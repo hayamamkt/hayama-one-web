@@ -1,0 +1,88 @@
+@let t = i18n.t();
+@let s = t.sigiroll;
+@let lang = i18n.lang();
+<app-page-shell>
+  <section class="hero">
+    <p class="kicker">{{ s.kicker }}</p>
+    <h1>{{ s.title }}</h1>
+    <p class="intro">{{ s.intro }}</p>
+    <ul class="chips">
+      <li class="status">{{ t.game.status[game.status] }}</li>
+      @for (f of s.facts; track f) {
+        <li>{{ f }}</li>
+      }
+    </ul>
+  </section>
+
+  <section class="map-section">
+    <p class="hint">{{ s.mapHint }}</p>
+    <div class="map-layout">
+      <div class="map">
+        <img src="/art/sigiroll-map.svg" [alt]="s.mapLabel" width="1440" height="640" />
+        @for (z of zones; track z.id) {
+          <button
+            type="button"
+            class="node"
+            [style.left.%]="z.x"
+            [style.top.%]="z.y"
+            [attr.aria-pressed]="zoneId() === z.id"
+            aria-controls="zone-card"
+            (click)="zoneId.set(z.id)"
+          >
+            <span class="sr-only">{{ s.zones[z.id].name }}</span>
+          </button>
+        }
+      </div>
+      @let zn = zone();
+      <aside id="zone-card" class="zone" aria-live="polite">
+        <h2>{{ zn.name }}</h2>
+        <p>{{ zn.desc }}</p>
+        <h3>{{ s.seenHere }}</h3>
+        <ul class="mobs">
+          @for (m of zn.mobs; track m) {
+            <li>{{ m }}</li>
+          }
+        </ul>
+      </aside>
+    </div>
+  </section>
+
+  <section class="dice">
+    <h2>{{ s.diceTitle }}</h2>
+    <p class="lead">{{ s.diceIntro }}</p>
+    <div class="dims">
+      @for (d of s.dims; track d.name; let last = $last) {
+        <article>
+          <h3>{{ d.name }}</h3>
+          <p>{{ d.text }}</p>
+          @if (last) {
+            <ul class="materials">
+              @for (m of materials(); track m.name) {
+                <li><span class="swatch" [style.background]="m.color"></span>{{ m.name }}</li>
+              }
+            </ul>
+          }
+        </article>
+      }
+    </div>
+  </section>
+
+  @if (devlogs().length) {
+    <section class="devlog">
+      <div class="devlog-head">
+        <h2>{{ t.game.devlog }}</h2>
+        <a [routerLink]="['/', lang, 'news']">{{ t.game.allNews }} →</a>
+      </div>
+      <ul>
+        @for (n of devlogs(); track n.slug) {
+          <li>
+            <a [routerLink]="['/', lang, 'news', n.slug]">
+              <time [attr.datetime]="n.date">{{ i18n.formatDate(n.date) }}</time>
+              <span [attr.lang]="n.contentLang !== lang ? n.contentLang : null">{{ n.title }}</span>
+            </a>
+          </li>
+        }
+      </ul>
+    </section>
+  }
+</app-page-shell>

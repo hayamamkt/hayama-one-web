@@ -1,13 +1,88 @@
-/* You can add global styles to this file, and also import other style files */
-@import "tailwindcss";
-@plugin "daisyui" {
-  themes: lemonade --default, dim --prefersdark;
+/* 全站設計 token 與基本樣式。元件自己的樣式放在各自的 .css。 */
+:root {
+  --paper: #f7f4ee;
+  --ink: #1b2733;
+
+  /* 希戟羅紫 */
+  --siroll-100: #ece5ff;
+  --siroll-500: #7b4dff;
+  --siroll-600: #5b33e0;
+  --siroll-700: #3a1d8c;
+
+  /* Breakout 霓虹 */
+  --neon-bg: #120e24;
+  --neon-pink: #ff5fa2;
+  --neon-orange: #ff8a3d;
+  --neon-ice: #60c8ff;
+  --neon-hot: #fff3c4;
+
+  --font-body: 'Noto Sans TC', 'Noto Sans JP', system-ui, sans-serif;
+  --font-latin: 'Chakra Petch', var(--font-body);
+  --font-pixel: 'DotGothic16', var(--font-body);
+
+  color-scheme: light;
 }
 
-@custom-variant dark (&:where([data-theme=dim], [data-theme=dim] *));
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
 
-@layer components {
-  .bg-hero {
-    background-image: url(/images/hero2.jpg);
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-body);
+  line-height: 1.6;
+}
+
+:lang(ja) {
+  --font-body: 'Noto Sans JP', 'Noto Sans TC', system-ui, sans-serif;
+}
+
+a {
+  color: var(--siroll-600);
+}
+a:hover {
+  color: var(--siroll-700);
+}
+
+button {
+  font: inherit;
+  cursor: pointer;
+}
+
+img {
+  max-width: 100%;
+}
+
+:focus-visible {
+  outline: 3px solid var(--siroll-500);
+  outline-offset: 2px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
   }
 }

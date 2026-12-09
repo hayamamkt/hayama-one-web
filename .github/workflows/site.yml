@@ -1,0 +1,61 @@
+# 建置並部署 hayama.one 到 Firebase Hosting。
+# - push 到 main：直接建置部署
+# - 每天排程：先同步部落格、產生翻譯草稿並提交回 main，再建置部署（預約發布的文章也會在這時上線）
+name: Site
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '17 22 * * *' # 台北時間每天 06:17
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: site
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Sync blog and translate
+        if: github.event_name != 'push'
+        env:
+          HOLD_KEYWORDS: ${{ secrets.HOLD_KEYWORDS }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          npm run sync-blog
+          if [ -n "$ANTHROPIC_API_KEY" ]; then npm run translate; else echo "沒有 ANTHROPIC_API_KEY，略過翻譯"; fi
+
+      - name: Commit new content
+        if: github.event_name != 'push'
+        run: |
+          if [ -n "$(git status --porcelain content)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add content
+            git commit -m "content: 同步部落格新文章"
+            git push
+          fi
+
+      - run: npm run build
+
+      - uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_HAYAMA_ONE_ALT }}
+          projectId: hayama-one-alt
+          target: main
+          channelId: live

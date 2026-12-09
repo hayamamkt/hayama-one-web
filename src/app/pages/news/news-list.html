@@ -1,0 +1,51 @@
+@let t = i18n.t();
+@let lang = i18n.lang();
+<app-page-shell>
+  <div class="wrap">
+    <div class="head">
+      <h1>{{ t.news.title }}</h1>
+      <p class="lead">{{ t.news.description }}</p>
+      <div class="filters" role="group" [attr.aria-label]="t.news.filterLabel">
+        @for (f of filters; track f) {
+          <button type="button" [attr.aria-pressed]="filter() === f" (click)="filter.set(f)">
+            {{ t.news.filters[f] }}
+          </button>
+        }
+      </div>
+    </div>
+
+    <div class="layout">
+      <ol class="list">
+        @for (n of visible(); track n.slug; let first = $first) {
+          <li [class.featured]="first">
+            <a class="item" [class.no-cover]="!n.cover" [routerLink]="['/', lang, 'news', n.slug]">
+              @if (n.cover) {
+                <img [src]="n.cover" alt="" loading="lazy" decoding="async" />
+              }
+              <div class="text">
+                <p class="meta">
+                  <time [attr.datetime]="n.date">{{ i18n.formatDate(n.date) }}</time>
+                  @for (tag of n.tags; track tag) {
+                    <span class="tag">{{ t.news.filters[tag] }}</span>
+                  }
+                </p>
+                <h2 [attr.lang]="n.contentLang !== lang ? n.contentLang : null">{{ n.title }}</h2>
+                <p class="summary" [attr.lang]="n.contentLang !== lang ? n.contentLang : null">
+                  {{ n.summary }}
+                </p>
+              </div>
+            </a>
+          </li>
+        } @empty {
+          <li class="empty">{{ t.news.empty }}</li>
+        }
+      </ol>
+
+      <aside class="rss">
+        <h2>{{ t.news.rssTitle }}</h2>
+        <p>{{ t.news.rssText }}</p>
+        <a [href]="'/' + lang + '/index.xml'">hayama.one/{{ lang }}/index.xml</a>
+      </aside>
+    </div>
+  </div>
+</app-page-shell>

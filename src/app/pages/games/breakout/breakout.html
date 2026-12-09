@@ -1,0 +1,75 @@
+@let t = i18n.t();
+@let b = t.breakout;
+<app-page-shell theme="neon">
+  <section class="hero">
+    <div class="copy">
+      <p class="kicker">{{ b.kicker }}</p>
+      <h1>Breakout Fever Forever</h1>
+      <p class="tagline">{{ b.tagline }}</p>
+      <p>{{ b.intro }}</p>
+      <ul class="chips">
+        <li class="status">{{ t.game.status[game.status] }}</li>
+        @for (f of b.facts; track f) {
+          <li>{{ f }}</li>
+        }
+      </ul>
+    </div>
+    <app-play-box class="play" [game]="game" title="Breakout Fever Forever">
+      <p class="fever-word" aria-hidden="true">FEVER</p>
+    </app-play-box>
+  </section>
+
+  <section class="band">
+    <h2>{{ b.feverTitle }}</h2>
+    <p class="lead">{{ b.feverIntro }}</p>
+    <ol class="gauge">
+      @for (s of b.fever; track s.range; let i = $index) {
+        <li [style.--c]="feverColors[i]">
+          <span class="bar" [style.width.%]="25 * (i + 1)"></span>
+          <strong>{{ s.range }}</strong>
+          <span>{{ s.text }}</span>
+        </li>
+      }
+    </ol>
+  </section>
+
+  <section class="band">
+    <h2>{{ b.elementsTitle }}</h2>
+    <div class="elements">
+      @for (e of b.elements; track e.name; let i = $index) {
+        <article [style.--c]="elementColors[i]">
+          <h3>
+            {{ e.name }}<small>{{ e.kind }}</small>
+          </h3>
+          <p>{{ e.text }}</p>
+        </article>
+      }
+    </div>
+    <p class="waves">{{ b.waves }}</p>
+  </section>
+
+  <section class="band">
+    <h2>{{ t.game.controls }}</h2>
+    <div class="table-scroll">
+      <table>
+        <thead>
+          <tr>
+            @for (h of b.controlHead; track $index) {
+              <th scope="col">{{ h }}</th>
+            }
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of b.controlRows; track $index) {
+            <tr>
+              <th scope="row">{{ row[0] }}</th>
+              @for (cell of row.slice(1); track $index) {
+                <td>{{ cell }}</td>
+              }
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </section>
+</app-page-shell>

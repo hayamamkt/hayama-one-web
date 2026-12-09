@@ -1,59 +1,54 @@
-# HayamaOneWeb
+# hayama.one — 葉山的遊戲島
 
-This project was generated using [Angular CLI](https://github.com/angular/angular-cli) version 20.1.4.
+獨立遊戲的宣傳站（前期測試版）。首頁只有一座島，點建築就走進對應的頁面。
+Angular 22，全站預渲染成靜態檔，部署在 Firebase Hosting。
 
-## Development server
+## 常用指令
 
-To start a local development server, run:
+| 指令 | 做什麼 |
+| --- | --- |
+| `npm start` | 建置內容後開本機開發伺服器 |
+| `npm run build` | 建置內容 → 預渲染全站 → 輸出到 `dist/hayama-one-web/browser` |
+| `npm test` | 單元測試 |
+| `npm run sync-blog` | 從 blog.hayama.one 的 RSS 產生「有新文章」預告 |
+| `npm run translate` | 用 Claude 產生英文、日文翻譯草稿（需要 `ANTHROPIC_API_KEY`） |
+| `npm run art` | 重新產生島嶼插畫（需要 Python 3） |
 
-```bash
-ng serve
+## 資料夾
+
+```
+content/news/<slug>/index.zh-tw.md   新聞原文（必備），index.en.md / index.ja.md 是翻譯
+scripts/                             內容管線：同步部落格、翻譯、建置 JSON / RSS / sitemap
+tools/art/                           低多邊形插畫產生器
+src/app/core/                        語言、字典、SEO、內容讀取、網站資料
+src/app/pages/                       島嶼首頁、遊戲頁、新聞、404
+src/app/shared/                      頁面外框、語言切換、遊戲試玩框
 ```
 
-Once the server is running, open your browser and navigate to `http://localhost:4200/`. The application will automatically reload whenever you modify any of the source files.
+## 網址
 
-## Code scaffolding
+`/zh-tw/`（首頁）、`/zh-tw/games/<slug>/`、`/zh-tw/news/`、`/zh-tw/news/<slug>/`，英文日文把 `zh-tw` 換成 `en`、`ja`。
+RSS 在 `/<lang>/index.xml`。
 
-Angular CLI includes powerful code scaffolding tools. To generate a new component, run:
+## 內容規則
 
-```bash
-ng generate component component-name
-```
+- frontmatter：`title`、`date`、`summary`、`cover`（同資料夾檔名或完整網址）、`tags`（`devlog` / `daily`）、`game`、`source`、`draft`
+- `draft: true` 不發布；`date` 在未來的文章，等每日排程重建時才上線
+- 翻譯缺檔時顯示中文原文並附提示；`translation: machine` 會顯示「AI 草稿」提示，人工校過改成 `human`
+- 介面文字在 `src/app/core/i18n/dict.*.ts`，以 `dict.zh-tw.ts` 為正本，其他語言少一個鍵就編譯失敗
 
-For a complete list of available schematics (such as `components`, `directives`, or `pipes`), run:
+## 保密閘門
 
-```bash
-ng generate --help
-```
+還不能公開的關鍵字**不要寫進版控**。放在 GitHub Secret `HOLD_KEYWORDS`（逗號分隔），
+本機則放在 `.hold-keywords`（已 gitignore）。同步部落格時命中的文章會存成 `draft: true`，
+沒設定關鍵字時則一律存成草稿。草稿不會發布，也不會送去翻譯。
 
-## Building
+## 部署（GitHub Actions）
 
-To build the project run:
+`.github/workflows/site.yml`：push 到 `main` 時部署；每天台北時間 06:17 先同步部落格與翻譯、提交回 `main`，再部署。
 
-```bash
-ng build
-```
+需要的 Secrets：
 
-This will compile your project and store the build artifacts in the `dist/` directory. By default, the production build optimizes your application for performance and speed.
-
-## Running unit tests
-
-To execute unit tests with the [Karma](https://karma-runner.github.io) test runner, use the following command:
-
-```bash
-ng test
-```
-
-## Running end-to-end tests
-
-For end-to-end (e2e) testing, run:
-
-```bash
-ng e2e
-```
-
-Angular CLI does not come with an end-to-end testing framework by default. You can choose one that suits your needs.
-
-## Additional Resources
-
-For more information on using the Angular CLI, including detailed command references, visit the [Angular CLI Overview and Command Reference](https://angular.dev/tools/cli) page.
+- `FIREBASE_SERVICE_ACCOUNT_HAYAMA_ONE_ALT`：Firebase 服務帳戶 JSON
+- `HOLD_KEYWORDS`：保密關鍵字
+- `ANTHROPIC_API_KEY`：翻譯用（沒設就略過翻譯）

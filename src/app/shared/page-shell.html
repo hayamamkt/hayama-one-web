@@ -1,0 +1,34 @@
+@let t = i18n.t();
+@let lang = i18n.lang();
+<a class="skip" href="#main">{{ t.nav.skip }}</a>
+<header class="bar">
+  <a class="home" [routerLink]="['/', lang]" [attr.aria-label]="t.nav.island">
+    <span class="dot" aria-hidden="true"></span>
+    <span class="brand">{{ t.site.name }}</span>
+    <span class="domain">hayama.one</span>
+  </a>
+  <nav class="nav" [attr.aria-label]="t.nav.label">
+    <a
+      [routerLink]="['/', lang]"
+      [routerLinkActiveOptions]="{ exact: true }"
+      routerLinkActive="on"
+      >{{ t.nav.island }}</a
+    >
+    <a [routerLink]="['/', lang, 'news']" routerLinkActive="on">{{ t.nav.news }}</a>
+    <a [href]="blogUrl" target="_blank" rel="noopener"
+      >{{ t.nav.blog }} ↗<span class="sr-only">{{ t.nav.external }}</span></a
+    >
+  </nav>
+  <app-lang-switch />
+</header>
+
+<main id="main" tabindex="-1">
+  <ng-content />
+</main>
+
+<footer class="foot">
+  <span>hayama.one　{{ t.site.copyright }}</span>
+  <a [href]="blogUrl" target="_blank" rel="noopener">{{ t.nav.blog }}</a>
+  <a [href]="itchUrl" target="_blank" rel="noopener">{{ t.nav.itch }}</a>
+  <a [href]="'/' + lang + '/index.xml'">{{ t.nav.rss }}</a>
+</footer>

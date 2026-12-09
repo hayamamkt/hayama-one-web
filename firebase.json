@@ -1,49 +1,24 @@
 {
-  "hosting": [
-    {
-      "target": "main",
-      "public": "dist/hayama-one-web/browser",
-      "ignore": [
-        "firebase.json",
-        "**/.*",
-        "**/node_modules/**"
-      ],
-      "rewrites": [{
-        "source": "**",
-        "destination": "/index.html"
-      }]
-    },
-    {
-      "target": "todos",
-      "public": "dist/todos/browser",
-      "ignore": [
-        "firebase.json",
-        "**/.*",
-        "**/node_modules/**"
-      ],
-      "rewrites": [{
-        "source": "**",
-        "destination": "/index.html"
-      }],
-      "headers": [
-        {
-          "source": "**/*.{js,json}",
-          "headers": [
-            {
-              "key": "Access-Control-Allow-Origin",
-              "value": "*"
-            },
-            {
-              "key": "Access-Control-Allow-Methods",
-              "value": "GET, HEAD, OPTIONS"
-            },
-            {
-              "key": "Access-Control-Allow-Headers",
-              "value": "Content-Type"
-            }
-          ]
-        }
-      ]
-    }
-  ]
+  "hosting": {
+    "target": "main",
+    "public": "dist/hayama-one-web/browser",
+    "ignore": ["firebase.json", "**/.*", "index.csr.html"],
+    "cleanUrls": true,
+    "trailingSlash": true,
+    "redirects": [{ "source": "/", "destination": "/zh-tw/", "type": 302 }],
+    "headers": [
+      {
+        "source": "**/*.@(js|css)",
+        "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }]
+      },
+      {
+        "source": "**/*.@(html|json|xml)",
+        "headers": [{ "key": "Cache-Control", "value": "public, max-age=300" }]
+      },
+      {
+        "source": "**/index.xml",
+        "headers": [{ "key": "Content-Type", "value": "application/rss+xml; charset=utf-8" }]
+      }
+    ]
+  }
 }

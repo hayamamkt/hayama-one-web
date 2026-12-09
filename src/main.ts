@@ -1,9 +1,5 @@
-import { initFederation } from '@angular-architects/native-federation';
-import { environment } from './environments/environment';
+import { bootstrapApplication } from '@angular/platform-browser';
+import { appConfig } from './app/app.config';
+import { App } from './app/app';
 
-const devStr = !environment.production ? '.dev' : ''
-
-initFederation(`federation.manifest${devStr}.json`)
-  .catch(err => console.error(err))
-  .then(_ => import('./bootstrap'))
-  .catch(err => console.error(err));
+bootstrapApplication(App, appConfig).catch((err) => console.error(err));
