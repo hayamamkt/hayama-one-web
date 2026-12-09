@@ -5,14 +5,8 @@
   "targets": {
     "hayama-one-alt": {
       "hosting": {
-        "todos": [
-          "todos-hayama-one"
-        ],
-        "main": [
-          "hayama-one-alt"
-        ]
+        "main": ["hayama-one-alt"]
       }
     }
-  },
-  "etags": {}
+  }
 }

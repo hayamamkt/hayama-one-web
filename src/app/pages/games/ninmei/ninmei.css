@@ -1,0 +1,193 @@
+:host {
+  --box-radius: 0;
+  --box-bg: #10131f;
+  --box-accent: #ff8a3d;
+}
+section {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 48px clamp(16px, 4vw, 40px);
+}
+/* 像素字型只用在英數字（中文字型沒有像素版，混用會一格一格不一致） */
+.kicker,
+.no,
+.pixel-title,
+kbd {
+  font-family: var(--font-pixel);
+}
+h2,
+h3 {
+  font-weight: 900;
+}
+
+.hero {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  min-height: 420px;
+  max-width: none;
+  padding: 0;
+  overflow: hidden;
+}
+.half {
+  image-rendering: pixelated;
+}
+/* 用重複的方格模擬像素背景：左邊是星空，右邊是地牢磚牆 */
+.space {
+  background:
+    radial-gradient(circle, #fff 1px, transparent 1.5px) 0 0 / 48px 48px,
+    radial-gradient(circle, #9fd4ff 1px, transparent 1.5px) 24px 24px / 64px 64px,
+    linear-gradient(#0d1030, #1c1f4d);
+}
+.dungeon {
+  background:
+    linear-gradient(90deg, rgb(0 0 0 / 0.35) 2px, transparent 2px) 0 0 / 32px 16px,
+    linear-gradient(rgb(0 0 0 / 0.35) 2px, transparent 2px) 0 0 / 32px 16px,
+    linear-gradient(#3b2e2a, #241b18);
+}
+.title-card {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+  width: min(640px, calc(100% - 32px));
+  padding: 28px;
+  background: var(--paper);
+  border: 4px solid var(--ink);
+  box-shadow: 8px 8px 0 var(--ink);
+  text-align: center;
+}
+.kicker {
+  margin: 0;
+  font-size: 13px;
+  letter-spacing: 0.15em;
+  color: #ff8a3d;
+}
+h1 {
+  margin: 8px 0;
+  font-size: clamp(22px, 3.4vw, 34px);
+  line-height: 1.4;
+}
+.tagline {
+  margin: 0 0 6px;
+  font-size: 18px;
+  font-weight: 800;
+}
+.meta {
+  margin: 0;
+  font-size: 14px;
+  color: rgb(27 39 51 / 0.65);
+}
+.status {
+  display: inline-block;
+  margin: 14px 0 0;
+  padding: 4px 12px;
+  background: #ff8a3d;
+  color: var(--ink);
+}
+
+.jam {
+  display: grid;
+  grid-template-columns: 1fr 1.3fr;
+  gap: 32px;
+  align-items: start;
+}
+.jam p {
+  line-height: 1.8;
+}
+.keys {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+.keys div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 2px dashed rgb(27 39 51 / 0.2);
+}
+.keys dd {
+  margin: 0;
+}
+kbd {
+  padding: 2px 8px;
+  background: var(--ink);
+  color: var(--paper);
+  font-size: 14px;
+}
+.pixel-title {
+  margin: 0;
+  font-size: 32px;
+  color: #ff8a3d;
+}
+
+.lead {
+  max-width: 760px;
+  line-height: 1.8;
+}
+.steps {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+}
+.steps li {
+  padding: 16px;
+  border: 3px solid var(--ink);
+  background: #fff;
+}
+.no {
+  font-size: 24px;
+  color: #ff8a3d;
+}
+.steps h3 {
+  margin: 6px 0;
+  font-size: 17px;
+}
+.steps p {
+  margin: 0;
+  line-height: 1.6;
+  font-size: 15px;
+}
+.sides {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  margin-top: 16px;
+}
+.sides article {
+  padding: 20px;
+  border: 4px solid var(--ink);
+  color: #f2f4ff;
+}
+.space-card {
+  background: #1c1f4d;
+}
+.dungeon-card {
+  background: #3b2e2a;
+}
+.sides h3 {
+  margin: 0;
+  font-size: 24px;
+}
+.loot {
+  font-weight: 800;
+  color: #ffd23f;
+}
+.sides ul {
+  margin: 0;
+  padding-left: 20px;
+  line-height: 1.8;
+}
+
+@media (max-width: 860px) {
+  .jam,
+  .sides {
+    grid-template-columns: 1fr;
+  }
+  .steps {
+    grid-template-columns: 1fr 1fr;
+  }
+}

@@ -1,0 +1,32 @@
+@let t = i18n.t();
+@let lang = i18n.lang();
+@let p = post();
+<app-page-shell>
+  <article class="post" [attr.lang]="p.contentLang !== lang ? p.contentLang : null">
+    <a class="back" [routerLink]="['/', lang, 'news']" [attr.lang]="null">← {{ t.news.back }}</a>
+
+    @if (p.translation === 'missing') {
+      <p class="notice" [attr.lang]="lang">{{ t.news.missingNotice }}</p>
+    } @else if (p.translation === 'machine') {
+      <p class="notice" [attr.lang]="lang">{{ t.news.machineNotice }}</p>
+    }
+
+    <p class="meta">
+      <time [attr.datetime]="p.date">{{ i18n.formatDate(p.date) }}</time>
+      @for (tag of p.tags; track tag) {
+        <span class="tag" [attr.lang]="lang">{{ t.news.filters[tag] }}</span>
+      }
+    </p>
+    <h1>{{ p.title }}</h1>
+    @if (p.cover) {
+      <img class="cover" [src]="p.cover" alt="" decoding="async" />
+    }
+    <div class="body" [innerHTML]="p.html"></div>
+
+    @if (p.sourceUrl) {
+      <a class="cta" [href]="p.sourceUrl" target="_blank" rel="noopener" [attr.lang]="lang"
+        >{{ t.news.readOnBlog }} ↗<span class="sr-only">{{ t.nav.external }}</span></a
+      >
+    }
+  </article>
+</app-page-shell>

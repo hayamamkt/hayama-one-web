@@ -1,0 +1,268 @@
+.island {
+  --sea: #2f8db0;
+  --sea-band: #3596b8;
+  --grass: #84bf76;
+  --grass-2: #91c983;
+  --window: #bfe3f2;
+  --shade: 0;
+  position: relative;
+  height: 100dvh;
+  min-height: 480px;
+  overflow: hidden;
+  background: var(--sea);
+  transition: background 0.6s;
+}
+.island.night {
+  --sea: #17304d;
+  --sea-band: #1e3b5c;
+  --grass: #4e7a55;
+  --grass-2: #577f5c;
+  --window: #ffe27a;
+  --shade: 0.28;
+}
+
+/* 插畫維持 2:1，置中；寬螢幕時塞滿高度，窄螢幕時塞滿寬度 */
+.stage {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: min(100%, 200dvh);
+  aspect-ratio: 1440 / 720;
+  translate: -50% -50%;
+}
+.art {
+  position: absolute;
+  inset: 0;
+}
+.pins {
+  position: absolute;
+  inset: 0;
+}
+
+.pin {
+  position: absolute;
+  translate: -50% -100%;
+  padding: 6px 12px;
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: clamp(12px, 1.05vw, 15px);
+  font-weight: 800;
+  white-space: nowrap;
+  box-shadow: 0 4px 12px rgb(16 35 58 / 0.25);
+  transition:
+    transform 0.15s,
+    background 0.15s;
+}
+.pin::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -8px;
+  translate: -50% 0;
+  border: 6px solid transparent;
+  border-top-color: var(--ink);
+  border-bottom: 0;
+}
+.pin:hover {
+  transform: translateY(-3px);
+}
+.pin[aria-pressed='true'] {
+  background: var(--siroll-500);
+  border-color: #fff;
+  color: #fff;
+  box-shadow: 0 6px 18px rgb(59 29 140 / 0.45);
+}
+.pin[aria-pressed='true']::after {
+  border-top-color: #fff;
+}
+
+.badge {
+  position: absolute;
+  left: 20px;
+  top: 20px;
+  padding: 12px 18px;
+  border-radius: 16px;
+  background: rgb(247 244 238 / 0.94);
+  box-shadow: 0 6px 20px rgb(16 35 58 / 0.2);
+}
+.badge h1 {
+  margin: 0;
+  font-size: clamp(18px, 2vw, 24px);
+  font-weight: 900;
+}
+.domain {
+  margin: 2px 0 0;
+  font-family: var(--font-latin);
+  font-size: 12px;
+  letter-spacing: 0.2em;
+  color: var(--siroll-600);
+}
+
+.controls {
+  position: absolute;
+  right: 20px;
+  top: 20px;
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.mood {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  background: rgb(247 244 238 / 0.92);
+}
+.mood button {
+  min-height: 36px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink);
+  font-weight: 700;
+  font-size: 14px;
+}
+.mood button[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.hint {
+  position: absolute;
+  left: 20px;
+  bottom: 20px;
+  margin: 0;
+  padding: 10px 16px;
+  border-radius: 999px;
+  background: rgb(27 39 51 / 0.78);
+  color: var(--paper);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.card {
+  position: absolute;
+  right: 20px;
+  bottom: 20px;
+  width: min(360px, calc(100% - 40px));
+  padding: 20px 22px;
+  border-radius: 20px;
+  background: var(--paper);
+  box-shadow: 0 12px 32px rgb(16 35 58 / 0.3);
+}
+.stepper {
+  position: absolute;
+  right: 16px;
+  top: 16px;
+  display: flex;
+  gap: 6px;
+}
+.stepper button {
+  width: 36px;
+  height: 36px;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink);
+  font-size: 20px;
+  font-weight: 900;
+  line-height: 1;
+}
+.stepper button:hover {
+  background: var(--ink);
+  color: var(--paper);
+}
+.status {
+  display: inline-block;
+  margin: 0 0 10px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--siroll-100);
+  color: var(--siroll-700);
+  font-size: 12px;
+  font-weight: 800;
+}
+.label {
+  margin: 0;
+  color: rgb(27 39 51 / 0.6);
+  font-size: 13px;
+  font-weight: 700;
+}
+.card h2 {
+  margin: 2px 0 8px;
+  font-size: 21px;
+  line-height: 1.35;
+}
+.desc {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.7;
+}
+.enter {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-top: 14px;
+  padding: 0 18px;
+  border-radius: 999px;
+  background: var(--siroll-500);
+  color: #fff;
+  font-weight: 800;
+  text-decoration: none;
+}
+.enter:hover {
+  background: var(--siroll-600);
+}
+
+/* 手機直向：島放在上半部，卡片固定在下方 */
+@media (max-aspect-ratio: 1 / 1) {
+  .stage {
+    top: 40%;
+    width: 210%;
+  }
+  /* 沒選到的建築收成圓點（文字留給螢幕閱讀器），選到的才展開名稱 */
+  .pin {
+    font-size: 14px;
+    padding: 8px 14px;
+  }
+  .pin:not([aria-pressed='true']) {
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    font-size: 0;
+    translate: -50% -50%;
+    background: var(--siroll-500);
+    border: 3px solid #fff;
+  }
+  .pin:not([aria-pressed='true'])::after {
+    display: none;
+  }
+  .hint {
+    display: none;
+  }
+  .card {
+    left: 12px;
+    right: 12px;
+    bottom: 12px;
+    width: auto;
+    padding: 16px 18px;
+  }
+  .card h2 {
+    font-size: 18px;
+  }
+  .badge {
+    left: 12px;
+    top: 12px;
+    padding: 10px 14px;
+  }
+  .controls {
+    right: 12px;
+    top: 12px;
+    flex-direction: column;
+    align-items: flex-end;
+  }
+}

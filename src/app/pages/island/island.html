@@ -1,0 +1,84 @@
+@let t = i18n.t();
+@let lang = i18n.lang();
+<main class="island" [class.night]="night()">
+  <div class="stage">
+    <app-island-art class="art" aria-hidden="true" />
+    <div class="pins">
+      @for (b of buildings; track b.id) {
+        <button
+          type="button"
+          class="pin"
+          [style.left.%]="b.x"
+          [style.top.%]="b.y"
+          [attr.aria-pressed]="selectedId() === b.id"
+          [attr.aria-controls]="'building-card'"
+          (click)="select(b.id)"
+        >
+          {{ t.island.buildings[b.id].label }}
+        </button>
+      }
+    </div>
+  </div>
+
+  <header class="badge">
+    <h1>{{ t.site.name }}</h1>
+    <p class="domain">HAYAMA.ONE</p>
+  </header>
+
+  <div class="controls">
+    <div class="mood" role="group" [attr.aria-label]="t.island.mood">
+      <button type="button" [attr.aria-pressed]="!night()" (click)="night.set(false)">
+        {{ t.island.day }}
+      </button>
+      <button type="button" [attr.aria-pressed]="night()" (click)="night.set(true)">
+        {{ t.island.night }}
+      </button>
+    </div>
+    <app-lang-switch />
+  </div>
+
+  <p class="hint">{{ t.island.hint }}</p>
+
+  @let c = copy();
+  @let link = selected().link;
+  <section id="building-card" class="card" aria-live="polite">
+    <div class="stepper">
+      <button type="button" (click)="step(-1)" [attr.aria-label]="t.island.prev">‹</button>
+      <button type="button" (click)="step(1)" [attr.aria-label]="t.island.next">›</button>
+    </div>
+    <p class="status">{{ c.status }}</p>
+    <p class="label">{{ c.label }}</p>
+    <h2>{{ c.title }}</h2>
+    <p class="desc">{{ c.desc }}</p>
+    @switch (link.kind) {
+      @case ('route') {
+        <a class="enter" [routerLink]="['/', lang, ...link.path]">{{ c.cta }} →</a>
+      }
+      @case ('external') {
+        <a class="enter" [href]="link.href" target="_blank" rel="noopener"
+          >{{ c.cta }} ↗<span class="sr-only">{{ t.nav.external }}</span></a
+        >
+      }
+    }
+  </section>
+
+  <nav class="sr-only" [attr.aria-label]="t.island.allPlaces">
+    <ul>
+      @for (b of buildings; track b.id) {
+        @let bc = t.island.buildings[b.id];
+        @switch (b.link.kind) {
+          @case ('route') {
+            <li>
+              <a [routerLink]="['/', lang, ...b.link.path]">{{ bc.label }}：{{ bc.title }}</a>
+            </li>
+          }
+          @case ('external') {
+            <li>
+              <a [href]="b.link.href">{{ bc.label }}：{{ bc.title }}</a>
+            </li>
+          }
+        }
+      }
+    </ul>
+  </nav>
+</main>

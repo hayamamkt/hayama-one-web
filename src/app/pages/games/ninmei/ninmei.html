@@ -1,0 +1,63 @@
+@let t = i18n.t();
+@let n = t.ninmei;
+<app-page-shell theme="pixel">
+  <section class="hero">
+    <div class="half space" aria-hidden="true"></div>
+    <div class="half dungeon" aria-hidden="true"></div>
+    <div class="title-card">
+      <p class="kicker">{{ n.kicker }}</p>
+      <h1>{{ n.title }}</h1>
+      <p class="tagline">{{ n.tagline }}</p>
+      <p class="meta">{{ n.meta }}</p>
+      <p class="status">{{ t.game.status[game.status] }}</p>
+    </div>
+  </section>
+
+  <section class="jam">
+    <div>
+      <h2>{{ n.jamTitle }}</h2>
+      <p>{{ n.jamText }}</p>
+      <h3>{{ n.controlsTitle }}</h3>
+      <dl class="keys">
+        @for (c of n.controls; track $index) {
+          <div>
+            <dt>{{ c[0] }}</dt>
+            <dd>
+              <kbd>{{ c[1] }}</kbd>
+            </dd>
+          </div>
+        }
+      </dl>
+    </div>
+    <app-play-box [game]="game" [title]="n.title" [keyboardOnly]="true">
+      <p class="pixel-title" aria-hidden="true">JOB #0001</p>
+    </app-play-box>
+  </section>
+
+  <section class="loop">
+    <h2>{{ n.loopTitle }}</h2>
+    <p class="lead">{{ n.loopIntro }}</p>
+    <ol class="steps">
+      @for (step of n.loop; track step.name; let i = $index) {
+        <li>
+          <span class="no">0{{ i + 1 }}</span>
+          <h3>{{ step.name }}</h3>
+          <p>{{ step.text }}</p>
+        </li>
+      }
+    </ol>
+    <div class="sides">
+      @for (side of [n.space, n.dungeon]; track side.name; let first = $first) {
+        <article [class.space-card]="first" [class.dungeon-card]="!first">
+          <h3>{{ side.name }}</h3>
+          <p class="loot">{{ side.loot }}</p>
+          <ul>
+            @for (pt of side.points; track pt) {
+              <li>{{ pt }}</li>
+            }
+          </ul>
+        </article>
+      }
+    </div>
+  </section>
+</app-page-shell>
