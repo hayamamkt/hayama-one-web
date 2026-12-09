@@ -1,7 +1,7 @@
 import type { Euler, Object3D } from 'three';
 
 /**
- * 島上的風：向日葵和稻草人跟著同一陣風擺動。
+ * 島上的風：向日葵、稻草人、大樹跟著同一陣風擺動。
  * 風從左（-x）往右吹，越右邊的越晚擺到，整片花田看起來像一波一波的。
  * 物件的原點都在底部，所以轉動就是「從根部彎」。
  */
@@ -26,6 +26,11 @@ export class Wind {
 
   addStiff(obj: Object3D): void {
     this.add(obj, 0.25);
+  }
+
+  /** 大樹：很高，只能晃一點點，不然樹冠會掃到房子 */
+  addTree(obj: Object3D): void {
+    this.add(obj, 0.08);
   }
 
   update(t: number): void {

@@ -29,7 +29,7 @@ export const en: Dict = {
     next: 'Next place',
     buildings: {
       breakout: {
-        label: 'Neon Arcade',
+        label: 'Breakout Fever Forever',
         title: 'Breakout Fever Forever',
         status: 'Playable now',
         desc: 'Breakout, except the bricks never stop falling. Keep the Fever gauge up, or the world slowly turns cold and grey.',

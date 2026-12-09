@@ -8,7 +8,6 @@ import {
   Material,
   Mesh,
   MeshBasicMaterial,
-  MeshLambertMaterial,
   MeshStandardMaterial,
   Object3D,
   PCFShadowMap,
@@ -26,14 +25,16 @@ import {
 } from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { BUILDINGS, type BuildingId } from '../../../core/site/island';
 import { fitHeight, loadMob } from './mob-loader';
+import { Neon } from './neon';
 import { Slime } from './slime';
 import { Wind } from './wind';
 
 /**
  * 首頁的 3D 島。模型由 tools/blender/build_island.py 在 Blender 裡生成：
- * - /models/island.glb   地形、建築、植物、島民
+ * - /models/island.glb   地形、建築、植物（平滑的一般 3D，帶法線，meshopt 壓縮）
  * - /models/island.json  海岸線、小路、建築與路燈位置（海的顏色與小地圖都靠它）
  *
  * 這裡只負責：打光、海、鏡頭、點選、夜晚、讓小東西動起來。純 Three.js，不依賴 Angular。
@@ -53,6 +54,8 @@ export interface IslandData {
   slimeHome: XZ;
   /** 稻草人站的位置 [x, y, z] */
   scarecrow: [number, number, number];
+  /** 電玩館大招牌打在地上的燈 [x, y, z] */
+  neonLight: [number, number, number];
 }
 
 /** 標籤位置：相對畫面的百分比 */
@@ -107,18 +110,22 @@ const LIGHT = {
   night: { sky: '#6f84c4', ground: '#1a2444', hemi: 0.75, sun: '#9db8ff', sunI: 0.55, lamp: 14 },
 };
 
-/** 會發光的材質（依 Blender 裡的材質名稱）：[名稱, 夜晚改用的顏色, 白天強度, 夜晚強度] */
+/**
+ * 會發光的材質（依 Blender 裡的材質名稱）：[名稱, 夜晚改用的顏色, 白天強度, 夜晚強度]。
+ * 霓虹（neon_<色碼>）另外由 Neon 處理：白天不亮、晚上閃爍
+ */
 const GLOW: [RegExp, string | null, number, number][] = [
   [/^window$/, '#ffd77a', 0, 1.1],
+  [/^window_warm$/, '#ffd77a', 0.08, 1.2],
   [/^window_sigil$/, null, 0.35, 1.6],
   [/^lamp_glow$/, '#ffe2a0', 0, 2.2],
-  [/^neon_/, null, 0.45, 1.4],
+  [/^robot_eye/, null, 0.6, 1.6],
   [/^dice$/, null, 0.15, 0.9],
   [/^sign_yellow$/, null, 0, 0.35],
 ];
 
 interface Glow {
-  material: MeshLambertMaterial;
+  material: MeshStandardMaterial;
   day: number;
   night: number;
   base: Color;
@@ -155,8 +162,11 @@ export class IslandScene {
   private readonly mobs: {
     dice?: Object3D;
     boat?: Object3D;
+    walker?: Object3D;
     gulls: Object3D[];
   } = { gulls: [] };
+  private walkerBase: { y: number; ry: number } | null = null;
+  private readonly neon = new Neon();
   private boatY = 0;
   private slime: Slime | null = null;
   private readonly wind = new Wind();
@@ -229,8 +239,9 @@ export class IslandScene {
     // 島民載入失敗不影響島本身
     const optional = <T>(what: string, p: Promise<T>) =>
       p.catch((err: unknown) => (console.warn(`${what}沒來`, err), null));
+    const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder); // 模型用 gltfpack 壓縮過
     const [gltf, data, slime, scarecrow] = await Promise.all([
-      new GLTFLoader().loadAsync(`${MODEL_URL}.glb`),
+      loader.loadAsync(`${MODEL_URL}.glb`),
       dataPromise,
       optional(
         '史萊姆',
@@ -243,14 +254,14 @@ export class IslandScene {
 
     const root = gltf.scene;
     const ids = new Set<string>(BUILDINGS.map((b) => b.id));
-    const converted = new Map<Material, MeshLambertMaterial>();
+    const converted = new Map<Material, MeshStandardMaterial>();
     root.traverse((obj) => {
       const id = /^bld_([a-z]+)/.exec(obj.name)?.[1];
       if (id && ids.has(id)) obj.userData['building'] = id;
       if (!(obj instanceof Mesh)) return;
       obj.castShadow = obj.name !== 'terrain';
       obj.receiveShadow = true;
-      obj.material = this.toLambert(obj.material, !!obj.geometry.attributes['color'], converted);
+      obj.material = this.convertMaterial(obj.material, !!obj.geometry.attributes['color'], converted);
     });
     this.scene.add(root);
     this.pickables = [];
@@ -271,6 +282,8 @@ export class IslandScene {
     root.traverse((obj) => {
       if (/^sunflower_\d+$/.test(obj.name)) this.wind.addSunflower(obj);
     });
+    const bigTree = root.getObjectByName('bigtree');
+    if (bigTree) this.wind.addTree(bigTree);
     this.mobs.boat = root.getObjectByName('mob_boat');
     this.boatY = this.mobs.boat?.position.y ?? 0;
     const gull = root.getObjectByName('mob_gull');
@@ -292,6 +305,16 @@ export class IslandScene {
       light.position.set(x, y - 0.2, z);
       this.lampLights.push(light);
       this.scene.add(light);
+    }
+    const neonLight = new PointLight('#ff3fa4', 0, 10, 2);
+    neonLight.position.set(...data.neonLight);
+    this.neon.addLight(neonLight, 'ff3fa4', 16);
+    this.scene.add(neonLight);
+
+    const walker = root.getObjectByName('bld_breakout_walker');
+    if (walker) {
+      this.mobs.walker = walker;
+      this.walkerBase = { y: walker.position.y, ry: walker.rotation.y };
     }
 
     this.buildSea(data);
@@ -397,7 +420,14 @@ export class IslandScene {
   private animate(t: number, dt: number): void {
     this.seaTime.value = t;
     this.wind.update(t);
-    const { dice, boat, gulls } = this.mobs;
+    this.neon.update(t);
+    const { dice, boat, walker, gulls } = this.mobs;
+    if (walker && this.walkerBase) {
+      // 機器人在充電：像呼吸一樣上下、慢慢左右張望
+      walker.position.y = this.walkerBase.y + Math.sin(t * 2.1) * 0.025;
+      walker.rotation.y = this.walkerBase.ry + Math.sin(t * 0.35) * 0.4 + Math.sin(t * 1.1) * 0.05;
+      walker.rotation.x = Math.sin(t * 2.1 + 0.6) * 0.02;
+    }
     if (dice && this.data) {
       dice.rotation.y += dt * 0.7;
       dice.rotation.x = Math.sin(t * 0.6) * 0.3;
@@ -426,18 +456,21 @@ export class IslandScene {
 
   // ---------------------------------------------------------------- 建立
 
-  /** glTF 給的是 PBR 材質；低多邊形風格用 Lambert＋flat shading 就好，也比較省 */
-  private toLambert(
+  /**
+   * glTF 給的 PBR 材質重建一份乾淨的：保留顏色與粗糙度、不要金屬感；
+   * 自發光交給 applyMood 依白天晚上調整（見 GLOW）
+   */
+  private convertMaterial(
     src: Material | Material[],
     vertexColors: boolean,
-    cache: Map<Material, MeshLambertMaterial>,
-  ): MeshLambertMaterial {
+    cache: Map<Material, MeshStandardMaterial>,
+  ): MeshStandardMaterial {
     const s = (Array.isArray(src) ? src[0] : src) as MeshStandardMaterial;
     const hit = cache.get(s);
     if (hit) return hit;
-    const m = new MeshLambertMaterial({ color: s.color, vertexColors, flatShading: true });
+    const m = new MeshStandardMaterial({ color: s.color, vertexColors, roughness: s.roughness, metalness: 0 });
     m.name = s.name;
-    const rule = GLOW.find(([re]) => re.test(s.name));
+    const rule = this.neon.adopt(m) ? undefined : GLOW.find(([re]) => re.test(s.name));
     if (rule) {
       const [, nightColor, day, night] = rule;
       this.glows.push({
@@ -462,20 +495,32 @@ export class IslandScene {
       this.seaDist[i] = -signedDistance(pos.getX(i), pos.getZ(i), data.outline);
     }
     geo.setAttribute('color', new BufferAttribute(new Float32Array(pos.count * 4), 4));
-    const material = new MeshLambertMaterial({
+    const material = new MeshStandardMaterial({
       vertexColors: true,
       transparent: true,
-      flatShading: true,
+      roughness: 0.3,
+      metalness: 0,
     });
+    // 波浪：頂點上下起伏，法線跟著波的斜率算，陽光才會在浪上閃
     material.onBeforeCompile = (shader) => {
       shader.uniforms['uTime'] = this.seaTime;
       shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\nuniform float uTime;')
+        .replace(
+          '#include <common>',
+          `#include <common>
+          uniform float uTime;
+          float waveX(vec3 p) { return p.x * 0.55 + uTime * 1.1; }
+          float waveZ(vec3 p) { return p.z * 0.45 + uTime * 0.8; }`,
+        )
+        .replace(
+          '#include <beginnormal_vertex>',
+          `vec3 objectNormal = normalize(vec3(
+            -cos(waveX(position)) * 0.55 * 0.07, 1.0, sin(waveZ(position)) * 0.45 * 0.06));`,
+        )
         .replace(
           '#include <begin_vertex>',
           `#include <begin_vertex>
-          transformed.y += sin(position.x * 0.55 + uTime * 1.1) * 0.07
-            + cos(position.z * 0.45 + uTime * 0.8) * 0.06;`,
+          transformed.y += sin(waveX(position)) * 0.07 + cos(waveZ(position)) * 0.06;`,
         );
     };
     this.sea = new Mesh(geo, material);
@@ -551,6 +596,7 @@ export class IslandScene {
       g.material.emissive.copy(this.night && g.nightColor ? g.nightColor : g.base);
       g.material.emissiveIntensity = this.night ? g.night : g.day;
     }
+    this.neon.setNight(this.night);
     this.paintSea();
     this.dirty = true;
   }

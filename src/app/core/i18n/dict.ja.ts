@@ -29,7 +29,7 @@ export const ja: Dict = {
     next: '次の場所',
     buildings: {
       breakout: {
-        label: 'ネオンゲームセンター',
+        label: 'Breakout Fever Forever',
         title: 'Breakout Fever Forever',
         status: 'プレイできます',
         desc: 'ブロック崩し。ただしブロックは降り続ける。Fever ゲージを保たないと、世界がだんだん冷たく、灰色になっていく。',

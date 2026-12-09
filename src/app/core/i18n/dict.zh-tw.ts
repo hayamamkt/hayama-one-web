@@ -30,7 +30,7 @@ export const zhTW = {
     next: '下一個地方',
     buildings: {
       breakout: {
-        label: '霓虹電玩館',
+        label: 'Breakout Fever Forever',
         title: 'Breakout Fever Forever',
         status: '可以玩了',
         desc: '打磚塊，但磚塊會一直掉下來。維持 Fever 量表，不然世界會慢慢變冷、變灰。',
