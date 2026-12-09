@@ -3,12 +3,13 @@
     blender -b --factory-startup --python tools/blender/build_mobs.py
 
 來源放在 tools/blender/assets/（原始檔，不上網站），產出到 public/models/mobs/。
-整理的內容：拿掉島上用不到的部分（多餘的表情、特效），其他維持原樣。
+整理的內容：拿掉島上用不到的部分（特效、地上的水窪），其他維持原樣。
 
 網站端的約定（island-scene.ts）：
 - 根節點的原點在腳底，臉朝 +Z（glTF 的前方）
-- 名字是 Face<表情> 的節點是一組表情，同時只顯示一組；FaceNormal 是平常的臉
-- 名字以 Line 結尾的是描邊外殼（法線朝內），網站只畫正面就會變成輪廓線
+- 名字是 Face<表情> 的節點是一組表情，同時只顯示一組；FaceNormal 是平常的臉，FaceHurt（有的話）是被戳的臉
+- 名字以 Line 結尾的是描邊外殼、以 Back 結尾的是半透明外皮的內壁，兩者法線都朝內，
+  網站只畫正面就會變成輪廓線／從外皮透出來的內側
 """
 import bpy, pathlib
 
@@ -18,7 +19,7 @@ OUT = ROOT / "public" / "models" / "mobs"
 
 # 模型 → 要拿掉的節點（連同底下的子節點）
 MOBS = {
-    "slime": ("slime_pastel.glb", ["FaceAngry", "FaceDead", "SlimePool"]),
+    "slime": ("slime_game_look.glb", ["SlimePool"]),  # 地上那攤水窪在島上用不到
 }
 
 
