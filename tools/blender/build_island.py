@@ -3,7 +3,8 @@
     blender -b --factory-startup --python tools/blender/build_island.py
 
 產出：
-- public/models/island.glb   整座島（地形、建築、植物、小物件、島民）
+- public/models/island.glb         整座島（地形、建築、植物、小物件、島民），低多邊形
+- public/models/island-smooth.glb  平滑的一般 3D 部分（目前是葉山的部屋和大樹，見 room.py）
 - public/models/island.json  小地圖與 3D 場景要用的資料（海岸線、小路、建築與路燈位置）
 
 座標：Blender 的 X 向右、-Y 向「後方」、Z 向上；匯出 glTF 後在 Three.js 變成 X 向右、Z 向前、Y 向上。
@@ -16,8 +17,12 @@
 - mob_*          會動的小東西（史萊姆等島民另外放在 public/models/mobs/，見 build_mobs.py）
 - 材質 window / lamp_glow / neon_* 夜晚會發光
 """
-import bpy, bmesh, json, math, random, pathlib
+import bpy, bmesh, json, math, random, pathlib, subprocess, sys
 from mathutils import Vector
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from common import B, hex_rgba  # noqa: E402
+import room  # noqa: E402
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 OUT_DIR = ROOT / "public" / "models"
@@ -30,17 +35,13 @@ SCENE = bpy.context.scene
 _mats = {}
 
 
-def hex_rgba(h):
-    h = h.lstrip("#")
-    srgb = [int(h[i : i + 2], 16) / 255 for i in (0, 2, 4)]
-    lin = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in srgb]
-    return (*lin, 1.0)
-
-
 def mat(color, name=None, emission=0.0):
     """同色共用一個材質；有名字的材質（window 等）給 Three.js 辨識"""
     key = name or color
     if key in _mats:
+        return _mats[key]
+    if name and name in bpy.data.materials:  # room.py 先建好的同名材質（window 等）
+        _mats[key] = bpy.data.materials[name]
         return _mats[key]
     m = bpy.data.materials.new(name or f"c_{color.lstrip('#')}")
     m.use_nodes = True
@@ -52,11 +53,6 @@ def mat(color, name=None, emission=0.0):
         bsdf.inputs["Emission Strength"].default_value = emission
     _mats[key] = m
     return m
-
-
-def B(x, z, y=0.0):
-    """網站座標 (x, z, 高度 y) → Blender 座標"""
-    return (x, -z, y)
 
 
 def finish(obj, material):
@@ -153,7 +149,7 @@ PLAZA_R = 3.6
 
 # 小路（折線），之後也拿來放路燈
 PATHS = [
-    [PLAZA, (-4.5, 2.6), (-8.2, 3.2)],          # 葉山的部屋
+    [PLAZA, (-4.5, 2.6), (-6.6, 4.4), (-7.6, 6.0)],  # 葉山的部屋（走到店門口）
     [PLAZA, (3.8, 3.6), (6.6, 7.2)],            # 機庫門口
     [(3.8, 3.6), (6.8, 8.0), (9.6, 9.6)],       # 碼頭
     [PLAZA, (-1.6, 6.5), (-1.0, 11.5)],         # 往前面的沙灘
@@ -481,40 +477,6 @@ def build_hangar(x, z):
     return join(p, "bld_ninmei"), (x + 0.6, z, y + 3.4)
 
 
-def build_house(x, z):
-    """葉山的部屋：小木屋、紅瓦屋頂、煙囪、門口的腳踏車與信箱"""
-    y = ground(x, z)
-    p = [cube(x, z, y, 3.0, 2.6, 1.9, mat("#F2EBDD")),
-         cube(x, z, y, 3.2, 2.8, 0.25, mat("#B9A88E"))]
-    # 屋頂：三角柱
-    mesh = bpy.data.meshes.new("roof")
-    w, d, h = 1.75, 1.6, 1.5
-    pts = [(-w, -d, 0), (w, -d, 0), (0, -d, h), (-w, d, 0), (w, d, 0), (0, d, h)]
-    mesh.from_pydata(pts, [], [(0, 1, 2), (3, 5, 4), (0, 3, 4, 1), (1, 4, 5, 2), (2, 5, 3, 0)])
-    roof = bpy.data.objects.new("roof", mesh)
-    SCENE.collection.objects.link(roof)
-    roof.location = B(x, z, y + 1.9)
-    roof.rotation_euler = (0, 0, math.pi / 2)
-    p.append(finish(roof, mat("#D9734E")))
-    p += [cube(x + 0.8, z - 0.5, y + 2.4, 0.4, 0.4, 1.0, mat("#9C5A3C")),
-          cube(x - 0.6, z + 1.31, y, 0.7, 0.06, 1.3, mat("#8A5A3B")),
-          cube(x + 0.7, z + 1.32, y + 0.7, 0.7, 0.06, 0.6, mat("#BFE3F2", "window")),
-          cube(x + 1.51, z, y + 0.7, 0.06, 0.8, 0.6, mat("#BFE3F2", "window"))]
-    # 腳踏車
-    bx, bz = x - 2.0, z + 0.2
-    by = ground(bx, bz)
-    for off in (-0.35, 0.35):
-        bpy.ops.mesh.primitive_torus_add(major_radius=0.28, minor_radius=0.04, major_segments=12, minor_segments=4,
-                                         location=B(bx + off, bz, by + 0.3), rotation=(math.pi / 2, 0, 0))
-        p.append(finish(bpy.context.object, mat("#1B2733")))
-    p += [cube(bx, bz, by + 0.48, 0.75, 0.06, 0.06, mat("#7B4DFF")),
-          cube(bx - 0.1, bz, by + 0.3, 0.06, 0.06, 0.4, mat("#7B4DFF"))]
-    # 信箱
-    p += [cube(x - 1.9, z + 1.7, ground(x - 1.9, z + 1.7), 0.08, 0.08, 0.8, mat("#8A5A3B")),
-          cube(x - 1.9, z + 1.7, ground(x - 1.9, z + 1.7) + 0.8, 0.3, 0.45, 0.28, mat("#7B4DFF"))]
-    return join(p, "bld_blog"), (x, z, y + 4.2)
-
-
 def build_lot(x, z):
     """施工中：圍籬、木頭鷹架、問號看板（還沒公開的下一個）"""
     y = ground(x, z)
@@ -608,7 +570,7 @@ def build_field(x, z):
 
 
 FIELD = (-6.4, -1.2)  # 稻草人的田
-SUNFLOWER_PATCH = (-8.2, 7.0, 2.6, 1.4)  # 葉山的部屋右前方：中心 x, z、寬、深（花朝前，從鏡頭看得到；再往左就到沙灘了）
+SUNFLOWER_PATCH = (-5.6, 6.9, 1.8, 1.2)  # 葉山的部屋右邊：中心 x, z、寬、深（花朝前，從鏡頭看得到；不擋店面）
 
 
 def build_sunflowers(cx, cz, w, d):
@@ -702,7 +664,7 @@ FOOTPRINTS = {
     "breakout": [(0, 0, 4.4, 3.4)],
     "sigiroll": [(0, 0, 3.5, 3.5)],
     "lot": [(0, 0, 4.2, 3.6)],
-    "blog": [(0, 0, 3.2, 2.8), (-2.0, 0.2, 1.0, 0.4)],
+    "blog": [(0, 0, 4.6, 2.8), (0, 1.75, 4.8, 0.8), (-2.6, 0.35, 0.5, 1.2), (2.75, 0.9, 0.4, 0.5)],  # 房子含招牌、門口、腳踏車、信箱
     "ninmei": [(0, 0, 4.6, 4.6), (3.4, -1.6, 2.2, 2.2), (2.8, 1.1, 1.6, 1.3)],
     "news": [(0, 0, 2.3, 0.6)],
 }
@@ -714,6 +676,7 @@ GARDENS = {
     "sunflowers": SUNFLOWER_PATCH,
 }
 EDGE_MARGIN = 1.2  # 離崖邊、沙灘至少這麼遠
+BIG_TREE = (-11.2, 1.5, 3.4)  # 葉山的部屋後面的大樹：x, z, 樹冠半徑（樹冠底下不種別的樹）
 
 
 def check_footprints():
@@ -740,11 +703,12 @@ def check_footprints():
 
 check_footprints()
 anchors = {}
-RING = {"breakout": 3.2, "sigiroll": 2.3, "lot": 3.0, "blog": 2.6, "ninmei": 3.0, "news": 1.6}  # 選取圈半徑
+RING = {"breakout": 3.2, "sigiroll": 2.3, "lot": 3.0, "blog": 3.0, "ninmei": 3.0, "news": 1.6}  # 選取圈半徑
 _, anchors["breakout"] = build_arcade(*SPOTS["breakout"])
 _, anchors["sigiroll"] = build_tower(*SPOTS["sigiroll"])
 _, anchors["lot"] = build_lot(*SPOTS["lot"])
-_, anchors["blog"] = build_house(*SPOTS["blog"])
+_, anchors["blog"] = room.build_room(*SPOTS["blog"], ground(*SPOTS["blog"]))
+room.build_big_tree(BIG_TREE[0], BIG_TREE[1], ground(*BIG_TREE[:2]))
 _, anchors["ninmei"] = build_hangar(*SPOTS["ninmei"])
 _, anchors["news"] = build_board(*SPOTS["news"])
 _, boat, dock_at = build_plaza()
@@ -755,23 +719,41 @@ build_gull()
 # 不能種樹、放路燈的地方：每棟建築佔的地（外接圓再加一點）、稻草人的田、階梯
 blocked = [(SPOTS[bid][0] + ox, SPOTS[bid][1] + oz, math.hypot(w, d) / 2 + 0.6)
            for bid, parts in FOOTPRINTS.items() for ox, oz, w, d in parts] + [
-    (gx, gz, math.hypot(w, d) / 2 + 0.4) for gx, gz, w, d in GARDENS.values()] + [(0, -4, 1.6)]
+    (gx, gz, math.hypot(w, d) / 2 + 0.4) for gx, gz, w, d in GARDENS.values()] + [(0, -4, 1.6), BIG_TREE]
 _, lamp_positions = build_lamps(blocked)
 build_nature(blocked + [(x, z, 0.8) for x, _, z in lamp_positions])
 for bid, (x, z, y) in anchors.items():
     empty(f"anchor_{bid}", x, z, y)
 
 OUT_DIR.mkdir(parents=True, exist_ok=True)
-bpy.ops.export_scene.gltf(
-    filepath=str(OUT_DIR / "island.glb"),
-    export_format="GLB",
-    export_normals=False,       # 網站用 flatShading，自己算法線，檔案小很多
-    export_texcoords=False,
-    export_apply=True,
-    export_yup=True,
-    export_extras=False,
-    # 不用 Draco：gzip 後只差十幾 KB，解碼器卻要 250 KB
-)
+smooth = set(bpy.data.collections[room.SMOOTH].objects)
+
+
+def export(filename, objs, normals):
+    bpy.ops.object.select_all(action="DESELECT")
+    for o in objs:
+        o.select_set(True)
+    bpy.ops.export_scene.gltf(
+        filepath=str(OUT_DIR / filename),
+        export_format="GLB",
+        use_selection=True,
+        export_normals=normals,
+        export_texcoords=False,
+        export_apply=True,
+        export_yup=True,
+        export_extras=False,
+        # 不用 Draco：gzip 後只差十幾 KB，解碼器卻要 250 KB
+    )
+
+
+# 低多邊形：網站用 flatShading 自己算法線，檔案小很多；平滑的部分要帶法線
+export("island.glb", [o for o in SCENE.objects if o not in smooth], normals=False)
+# 平滑的部分頂點多，再用 gltfpack 量化＋meshopt 壓縮（gzip 後約剩 1/4，網站要 MeshoptDecoder）
+raw = OUT_DIR / "island-smooth.raw.glb"
+export(raw.name, list(smooth), normals=True)
+subprocess.run(["npx", "--no-install", "gltfpack", "-i", str(raw), "-o", str(OUT_DIR / "island-smooth.glb"),
+                "-cc", "-kn", "-km"], cwd=ROOT, check=True)
+raw.unlink()
 
 r2 = lambda v: round(v, 2)
 data = {
@@ -787,4 +769,4 @@ data = {
     "scarecrow": [r2(scarecrow_at[0]), r2(scarecrow_at[2]), r2(scarecrow_at[1])],
 }
 (OUT_DIR / "island.json").write_text(json.dumps(data, ensure_ascii=False))
-print("ISLAND BUILT", {o.name: len(o.data.polygons) for o in SCENE.objects if o.type == "MESH"})
+print("ISLAND BUILT", {o.name: len(o.data.polygons) for o in SCENE.objects if o.type == "MESH" and not o.name.startswith("sunflower")})

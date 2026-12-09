@@ -26,6 +26,7 @@ import {
 } from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { BUILDINGS, type BuildingId } from '../../../core/site/island';
 import { fitHeight, loadMob } from './mob-loader';
 import { Slime } from './slime';
@@ -33,7 +34,8 @@ import { Wind } from './wind';
 
 /**
  * 首頁的 3D 島。模型由 tools/blender/build_island.py 在 Blender 裡生成：
- * - /models/island.glb   地形、建築、植物、島民
+ * - /models/island.glb   地形、建築、植物、島民（低多邊形，flat shading）
+ * - /models/island-smooth.glb  平滑的一般 3D 部分（葉山的部屋、大樹），帶法線
  * - /models/island.json  海岸線、小路、建築與路燈位置（海的顏色與小地圖都靠它）
  *
  * 這裡只負責：打光、海、鏡頭、點選、夜晚、讓小東西動起來。純 Three.js，不依賴 Angular。
@@ -110,6 +112,7 @@ const LIGHT = {
 /** 會發光的材質（依 Blender 裡的材質名稱）：[名稱, 夜晚改用的顏色, 白天強度, 夜晚強度] */
 const GLOW: [RegExp, string | null, number, number][] = [
   [/^window$/, '#ffd77a', 0, 1.1],
+  [/^window_warm$/, '#ffd77a', 0.08, 1.2],
   [/^window_sigil$/, null, 0.35, 1.6],
   [/^lamp_glow$/, '#ffe2a0', 0, 2.2],
   [/^neon_/, null, 0.45, 1.4],
@@ -118,7 +121,7 @@ const GLOW: [RegExp, string | null, number, number][] = [
 ];
 
 interface Glow {
-  material: MeshLambertMaterial;
+  material: MeshLambertMaterial | MeshStandardMaterial;
   day: number;
   night: number;
   base: Color;
@@ -229,8 +232,10 @@ export class IslandScene {
     // 島民載入失敗不影響島本身
     const optional = <T>(what: string, p: Promise<T>) =>
       p.catch((err: unknown) => (console.warn(`${what}沒來`, err), null));
-    const [gltf, data, slime, scarecrow] = await Promise.all([
-      new GLTFLoader().loadAsync(`${MODEL_URL}.glb`),
+    const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder); // island-smooth.glb 用 meshopt 壓縮
+    const [gltf, smooth, data, slime, scarecrow] = await Promise.all([
+      loader.loadAsync(`${MODEL_URL}.glb`),
+      loader.loadAsync(`${MODEL_URL}-smooth.glb`),
       dataPromise,
       optional(
         '史萊姆',
@@ -243,15 +248,23 @@ export class IslandScene {
 
     const root = gltf.scene;
     const ids = new Set<string>(BUILDINGS.map((b) => b.id));
-    const converted = new Map<Material, MeshLambertMaterial>();
-    root.traverse((obj) => {
+    const converted = new Map<Material, MeshLambertMaterial | MeshStandardMaterial>();
+    const prepare = (obj: Object3D, smoothShading: boolean) => {
       const id = /^bld_([a-z]+)/.exec(obj.name)?.[1];
       if (id && ids.has(id)) obj.userData['building'] = id;
       if (!(obj instanceof Mesh)) return;
       obj.castShadow = obj.name !== 'terrain';
       obj.receiveShadow = true;
-      obj.material = this.toLambert(obj.material, !!obj.geometry.attributes['color'], converted);
-    });
+      obj.material = this.convertMaterial(
+        obj.material,
+        !!obj.geometry.attributes['color'],
+        smoothShading,
+        converted,
+      );
+    };
+    root.traverse((obj) => prepare(obj, false));
+    smooth.scene.traverse((obj) => prepare(obj, true));
+    root.add(smooth.scene);
     this.scene.add(root);
     this.pickables = [];
     root.traverse((obj) => {
@@ -271,6 +284,8 @@ export class IslandScene {
     root.traverse((obj) => {
       if (/^sunflower_\d+$/.test(obj.name)) this.wind.addSunflower(obj);
     });
+    const bigTree = root.getObjectByName('bigtree');
+    if (bigTree) this.wind.addTree(bigTree);
     this.mobs.boat = root.getObjectByName('mob_boat');
     this.boatY = this.mobs.boat?.position.y ?? 0;
     const gull = root.getObjectByName('mob_gull');
@@ -426,16 +441,22 @@ export class IslandScene {
 
   // ---------------------------------------------------------------- 建立
 
-  /** glTF 給的是 PBR 材質；低多邊形風格用 Lambert＋flat shading 就好，也比較省 */
-  private toLambert(
+  /**
+   * glTF 給的是 PBR 材質。低多邊形的部分用 Lambert＋flat shading 就好，也比較省；
+   * 平滑的部分保留 PBR（粗糙度），用模型帶的法線畫
+   */
+  private convertMaterial(
     src: Material | Material[],
     vertexColors: boolean,
-    cache: Map<Material, MeshLambertMaterial>,
-  ): MeshLambertMaterial {
+    smooth: boolean,
+    cache: Map<Material, MeshLambertMaterial | MeshStandardMaterial>,
+  ): MeshLambertMaterial | MeshStandardMaterial {
     const s = (Array.isArray(src) ? src[0] : src) as MeshStandardMaterial;
     const hit = cache.get(s);
     if (hit) return hit;
-    const m = new MeshLambertMaterial({ color: s.color, vertexColors, flatShading: true });
+    const m = smooth
+      ? new MeshStandardMaterial({ color: s.color, vertexColors, roughness: s.roughness, metalness: 0 })
+      : new MeshLambertMaterial({ color: s.color, vertexColors, flatShading: true });
     m.name = s.name;
     const rule = GLOW.find(([re]) => re.test(s.name));
     if (rule) {
