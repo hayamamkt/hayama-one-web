@@ -28,6 +28,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { BUILDINGS, type BuildingId } from '../../../core/site/island';
 import { fitHeight, loadMob } from './mob-loader';
+import { Neon } from './neon';
 import { Slime } from './slime';
 import { Wind } from './wind';
 
@@ -53,6 +54,8 @@ export interface IslandData {
   slimeHome: XZ;
   /** 稻草人站的位置 [x, y, z] */
   scarecrow: [number, number, number];
+  /** 電玩館大招牌打在地上的燈 [x, y, z] */
+  neonLight: [number, number, number];
 }
 
 /** 標籤位置：相對畫面的百分比 */
@@ -107,13 +110,16 @@ const LIGHT = {
   night: { sky: '#6f84c4', ground: '#1a2444', hemi: 0.75, sun: '#9db8ff', sunI: 0.55, lamp: 14 },
 };
 
-/** 會發光的材質（依 Blender 裡的材質名稱）：[名稱, 夜晚改用的顏色, 白天強度, 夜晚強度] */
+/**
+ * 會發光的材質（依 Blender 裡的材質名稱）：[名稱, 夜晚改用的顏色, 白天強度, 夜晚強度]。
+ * 霓虹（neon_<色碼>）另外由 Neon 處理：白天不亮、晚上閃爍
+ */
 const GLOW: [RegExp, string | null, number, number][] = [
   [/^window$/, '#ffd77a', 0, 1.1],
   [/^window_warm$/, '#ffd77a', 0.08, 1.2],
   [/^window_sigil$/, null, 0.35, 1.6],
   [/^lamp_glow$/, '#ffe2a0', 0, 2.2],
-  [/^neon_/, null, 0.45, 1.4],
+  [/^robot_eye/, null, 0.6, 1.6],
   [/^dice$/, null, 0.15, 0.9],
   [/^sign_yellow$/, null, 0, 0.35],
 ];
@@ -156,8 +162,11 @@ export class IslandScene {
   private readonly mobs: {
     dice?: Object3D;
     boat?: Object3D;
+    walker?: Object3D;
     gulls: Object3D[];
   } = { gulls: [] };
+  private walkerBase: { y: number; ry: number } | null = null;
+  private readonly neon = new Neon();
   private boatY = 0;
   private slime: Slime | null = null;
   private readonly wind = new Wind();
@@ -297,6 +306,16 @@ export class IslandScene {
       this.lampLights.push(light);
       this.scene.add(light);
     }
+    const neonLight = new PointLight('#ff3fa4', 0, 10, 2);
+    neonLight.position.set(...data.neonLight);
+    this.neon.addLight(neonLight, 'ff3fa4', 16);
+    this.scene.add(neonLight);
+
+    const walker = root.getObjectByName('bld_breakout_walker');
+    if (walker) {
+      this.mobs.walker = walker;
+      this.walkerBase = { y: walker.position.y, ry: walker.rotation.y };
+    }
 
     this.buildSea(data);
     this.buildRing();
@@ -401,7 +420,14 @@ export class IslandScene {
   private animate(t: number, dt: number): void {
     this.seaTime.value = t;
     this.wind.update(t);
-    const { dice, boat, gulls } = this.mobs;
+    this.neon.update(t);
+    const { dice, boat, walker, gulls } = this.mobs;
+    if (walker && this.walkerBase) {
+      // 機器人在充電：像呼吸一樣上下、慢慢左右張望
+      walker.position.y = this.walkerBase.y + Math.sin(t * 2.1) * 0.025;
+      walker.rotation.y = this.walkerBase.ry + Math.sin(t * 0.35) * 0.4 + Math.sin(t * 1.1) * 0.05;
+      walker.rotation.x = Math.sin(t * 2.1 + 0.6) * 0.02;
+    }
     if (dice && this.data) {
       dice.rotation.y += dt * 0.7;
       dice.rotation.x = Math.sin(t * 0.6) * 0.3;
@@ -444,7 +470,7 @@ export class IslandScene {
     if (hit) return hit;
     const m = new MeshStandardMaterial({ color: s.color, vertexColors, roughness: s.roughness, metalness: 0 });
     m.name = s.name;
-    const rule = GLOW.find(([re]) => re.test(s.name));
+    const rule = this.neon.adopt(m) ? undefined : GLOW.find(([re]) => re.test(s.name));
     if (rule) {
       const [, nightColor, day, night] = rule;
       this.glows.push({
@@ -570,6 +596,7 @@ export class IslandScene {
       g.material.emissive.copy(this.night && g.nightColor ? g.nightColor : g.base);
       g.material.emissiveIntensity = this.night ? g.night : g.day;
     }
+    this.neon.setNight(this.night);
     this.paintSea();
     this.dirty = true;
   }

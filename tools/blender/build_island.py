@@ -8,7 +8,7 @@
 
 座標：Blender 的 X 向右、-Y 向「後方」、Z 向上；匯出 glTF 後在 Three.js 變成 X 向右、Z 向前、Y 向上。
 本檔內的 2D 位置一律寫成 (x, z)，z 向前（鏡頭那一側），建立物件時再換成 Blender 的 (x, -z, y)。
-建模工具在 kit.py，葉山的部屋在 room.py。
+建模工具在 kit.py，葉山的部屋在 room.py，Breakout Fever Forever 電玩館和機器人在 arcade.py。
 
 物件命名規則（Three.js 端靠名字辨識）：
 - bld_<id>       可以點的建築（id 與網站的 BuildingId 相同）
@@ -16,7 +16,8 @@
 - anchor_<id>    標籤要掛的位置（空物件）
 - mob_*          會動的小東西（史萊姆等島民另外放在 public/models/mobs/，見 build_mobs.py）
 - sunflower_<n>  向日葵（花盤是子物件）、bigtree 大樹：網站讓它們跟著風擺
-- 材質 window / window_warm / lamp_glow / neon_* 等夜晚會發光
+- bld_breakout_walker  電玩館旁的機器人身體（原點在髖部），網站讓它呼吸、左右看
+- 材質 window / window_warm / lamp_glow / robot_eye* 夜晚會發光；neon_<色碼> 是霓虹，白天不亮、晚上點亮並閃爍
 """
 import bpy, bmesh, json, math, random, pathlib, subprocess, sys
 from mathutils import Vector, noise
@@ -24,6 +25,7 @@ from mathutils import Vector, noise
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from common import B, hex_rgba  # noqa: E402
 from kit import blob, box, bush, cyl, empty, finish, join, leaf, mat, mesh_obj, sphere, text, tube  # noqa: E402
+import arcade  # noqa: E402
 import room  # noqa: E402
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
@@ -352,50 +354,6 @@ def build_nature(blocked):
 
 # ---------------------------------------------------------------- 建築
 
-def build_arcade(x, z):
-    """霓虹電玩館：奶油色外牆、粉紅屋簷，四面都有一圈打磚塊磚帶；只有招牌是深色，霓虹才亮"""
-    y = ground(x, z)
-    w, d, h = 4.2, 3.2, 3.0
-    wall, trim, pink = mat("#FFF1DC"), mat("#3B3360"), mat("#FF5FA2", "neon_pink", rough=0.4, emission=3.0)
-    p = [box(x, z, y - 0.05, w + 0.2, d + 0.2, 0.35, trim, bevel=0.05),         # 牆腳
-         box(x, z, y + 0.3, w, d, h - 0.3, wall, bevel=0.04),
-         box(x, z, y + h, w + 0.4, d + 0.4, 0.28, pink, bevel=0.08),           # 粉紅屋簷
-         box(x, z, y + h + 0.28, w + 0.1, d + 0.1, 0.12, mat("#F6DCE8"), bevel=0.04),  # 淡粉紅屋頂
-         box(x - 0.7, z + d / 2, y + 0.3, 1.5, 0.08, 1.9, trim),               # 櫥窗框
-         box(x - 0.7, z + d / 2 + 0.03, y + 0.35, 1.36, 0.04, 1.76, mat("#BFE3F2", "window", rough=0.2), bevel=0.0),
-         box(x + 0.9, z + d / 2, y + 0.3, 1.1, 0.1, 1.7, trim),                # 門
-         cyl(x + 1.3, z + d / 2 + 0.08, y + 0.95, 0.03, 0.3, mat("#FFD166", rough=0.3), verts=10)]
-    # 磚帶：兩排彩色磚繞四面一圈（固定的配色順序，不吃亂數）
-    bricks = ["#FF5FA2", "#FF8A3D", "#60C8FF", "#FFE45E", "#7B4DFF"]
-    bw, bh = 0.5, 0.26
-    for row, by in enumerate((y + 2.05, y + 2.37)):
-        for side in ("front", "back", "left", "right"):
-            span = w if side in ("front", "back") else d
-            n = int(span / (bw + 0.06))
-            for k in range(n):
-                t = -span / 2 + (k + 0.5) * span / n + (0.14 if row % 2 else 0)
-                if abs(t) > span / 2 - bw / 2:
-                    continue
-                c = (k + row * 2 + len(side)) % len(bricks)
-                m = mat(bricks[c], f"neon_brick{c}", rough=0.5, emission=1.2)
-                if side == "front" and abs(t) < 1.6:
-                    continue  # 正面留給招牌和門
-                if side in ("front", "back"):
-                    zz = z + (d / 2 + 0.03) * (1 if side == "front" else -1)
-                    p.append(box(x + t, zz, by, bw, 0.08, bh, m, bevel=0.03))
-                else:
-                    xx = x + (w / 2 + 0.03) * (1 if side == "right" else -1)
-                    p.append(box(xx, z + t, by, 0.08, bw, bh, m, bevel=0.03))
-    # 招牌：深色底板＋FEVER 霓虹字（從屋簷往上立）
-    p += [box(x, z + 0.9, y + h + 0.4, 3.4, 0.25, 1.1, mat("#1E1838"), bevel=0.06),
-          box(x, z + 0.9, y + h + 0.4, 3.6, 0.2, 0.1, pink, bevel=0.03),
-          text("FEVER", x, z + 1.04, y + h + 0.95, 0.75, pink, depth=0.05)]
-    # 屋頂上的板子和球
-    p.append(box(x - 0.3, z - 0.7, y + h + 0.4, 1.6, 0.3, 0.22, mat("#F7F4EE"), bevel=0.05))
-    p.append(sphere(x + 0.9, z - 0.4, y + h + 0.85, 0.22, mat("#FFF3C4", "neon_ball", rough=0.3, emission=2.0)))
-    return join(p, "bld_breakout"), (x, z, y + 5.3)
-
-
 def build_tower(x, z):
     """希戟羅之塔：圓石塔、紫色拱形符號窗，塔頂漂浮一顆 D20（另外一個物件，網站會讓它轉）"""
     y = ground(x, z)
@@ -700,7 +658,7 @@ SPOTS = {
 
 # 每棟建築佔的地（寬, 深），加上旁邊的附屬物（x 偏移, z 偏移, 寬, 深）
 FOOTPRINTS = {
-    "breakout": [(0, 0, 4.4, 3.4)],
+    "breakout": [(0, 0, 3.6, 3.2), (-2.25, 0.6, 0.6, 0.6), (2.55, 0.4, 1.2, 1.6)],  # 樓、瓦斯桶、機器人
     "sigiroll": [(0, 0, 3.5, 3.5)],
     "lot": [(0, 0, 4.2, 3.6)],
     "blog": [(0, 0, 4.6, 2.8), (0, 1.75, 4.8, 0.8), (-2.6, 0.35, 0.5, 1.2), (2.75, 0.9, 0.4, 0.5)],  # 房子含招牌、門口、腳踏車、信箱
@@ -743,7 +701,7 @@ def check_footprints():
 check_footprints()
 anchors = {}
 RING = {"breakout": 3.2, "sigiroll": 2.3, "lot": 3.0, "blog": 3.0, "ninmei": 3.0, "news": 1.6}  # 選取圈半徑
-_, anchors["breakout"] = build_arcade(*SPOTS["breakout"])
+_, anchors["breakout"], neon_light = arcade.build_arcade(*SPOTS["breakout"], ground(*SPOTS["breakout"]))
 _, anchors["sigiroll"] = build_tower(*SPOTS["sigiroll"])
 _, anchors["lot"] = build_lot(*SPOTS["lot"])
 _, anchors["blog"] = room.build_room(*SPOTS["blog"], ground(*SPOTS["blog"]))
@@ -792,6 +750,7 @@ data = {
     "dock": [r2(dock_at[0]), r2(dock_at[1])],
     "slimeHome": [PLAZA[0], PLAZA[1]],
     "scarecrow": [r2(scarecrow_at[0]), r2(scarecrow_at[2]), r2(scarecrow_at[1])],
+    "neonLight": [r2(neon_light[0]), r2(neon_light[1]), r2(neon_light[2])],
 }
 (OUT_DIR / "island.json").write_text(json.dumps(data, ensure_ascii=False))
 print("ISLAND BUILT", {o.name: len(o.data.polygons) for o in SCENE.objects

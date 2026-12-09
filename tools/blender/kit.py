@@ -37,6 +37,13 @@ def mat(color, name=None, rough=0.85, emission=0.0):
     return m
 
 
+def neon(color):
+    """霓虹燈管。模型裡是沒點亮的玻璃管顏色（淡淡的），網站照材質名稱 neon_<色碼> 在晚上點亮、閃爍"""
+    a, b = color.lstrip("#").lower(), "d9d6e0"
+    muted = "".join(f"{round(int(a[i:i + 2], 16) * 0.45 + int(b[i:i + 2], 16) * 0.55):02x}" for i in (0, 2, 4))
+    return mat(f"#{muted}", f"neon_{a}", rough=0.25)
+
+
 def _only(o):
     bpy.ops.object.select_all(action="DESELECT")
     o.select_set(True)
@@ -109,8 +116,8 @@ def leaf(x, z, y, length, material, yaw, pitch, width=0.45):
     return o
 
 
-def tube(points, material, res=8):
-    """沿著一串點 [(x, z, y, 半徑)] 長出來的圓管：樹幹、樹枝、腳踏車架"""
+def tube(points, material, res=8, closed=False):
+    """沿著一串點 [(x, z, y, 半徑)] 長出來的圓管：樹幹、樹枝、腳踏車架、霓虹燈管；closed 接成一圈"""
     cu = bpy.data.curves.new("tube", "CURVE")
     cu.dimensions = "3D"
     cu.bevel_depth = 1.0
@@ -118,6 +125,7 @@ def tube(points, material, res=8):
     cu.resolution_u = res
     cu.use_fill_caps = True
     sp = cu.splines.new("BEZIER")
+    sp.use_cyclic_u = closed
     sp.bezier_points.add(len(points) - 1)
     for bp, (x, z, y, r) in zip(sp.bezier_points, points):
         bp.co = B(x, z, y)
