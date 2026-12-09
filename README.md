@@ -25,6 +25,14 @@ src/app/pages/                       島嶼首頁、遊戲頁、新聞、404
 src/app/shared/                      頁面外框、語言切換、遊戲試玩框
 ```
 
+## 首頁的 3D 島
+
+- `src/app/pages/island/three/island-scene.ts`：純 Three.js 的場景（低多邊形、平面著色），建築位置沿用 `tools/art/hub.py` 的格子座標
+- `island-3d.ts`：Angular 外殼，用 `@defer (on idle)` 延遲載入，只在瀏覽器執行
+- 預渲染與 3D 載入前顯示 SVG 插畫；裝置不支援 WebGL 時一直使用 SVG
+- 可以拖曳旋轉（角度有限制）、縮放；`prefers-reduced-motion` 時關閉海浪與骰子動畫
+- 改建築位置時，`island-scene.ts` 的 `LABEL_SPOTS`、`src/app/core/site/island.ts` 和 `tools/art/hub.py` 要一起改
+
 ## 網址
 
 `/zh-tw/`（首頁）、`/zh-tw/games/<slug>/`、`/zh-tw/news/`、`/zh-tw/news/<slug>/`，英文日文把 `zh-tw` 換成 `en`、`ja`。

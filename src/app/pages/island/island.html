@@ -1,23 +1,40 @@
 @let t = i18n.t();
 @let lang = i18n.lang();
 <main class="island" [class.night]="night()">
-  <div class="stage">
+  <div class="stage" [class.hidden]="mode() === '3d'">
     <app-island-art class="art" aria-hidden="true" />
-    <div class="pins">
-      @for (b of buildings; track b.id) {
-        <button
-          type="button"
-          class="pin"
-          [style.left.%]="b.x"
-          [style.top.%]="b.y"
-          [attr.aria-pressed]="selectedId() === b.id"
-          [attr.aria-controls]="'building-card'"
-          (click)="select(b.id)"
-        >
-          {{ t.island.buildings[b.id].label }}
-        </button>
-      }
-    </div>
+  </div>
+
+  @if (mode() !== 'failed') {
+    @defer (on idle) {
+      <app-island-3d
+        class="three"
+        [class.on]="mode() === '3d'"
+        [night]="night()"
+        [selected]="selectedId()"
+        (pick)="select($event)"
+        (anchors)="anchors.set($event)"
+        (ready)="mode.set('3d')"
+        (failed)="mode.set('failed')"
+      />
+    }
+  }
+
+  <div class="pins" [class.free]="mode() === '3d'">
+    @for (b of buildings; track b.id) {
+      @let pos = pinPosition(b);
+      <button
+        type="button"
+        class="pin"
+        [style.left.%]="pos.x"
+        [style.top.%]="pos.y"
+        [attr.aria-pressed]="selectedId() === b.id"
+        [attr.aria-controls]="'building-card'"
+        (click)="select(b.id)"
+      >
+        {{ t.island.buildings[b.id].label }}
+      </button>
+    }
   </div>
 
   <header class="badge">
