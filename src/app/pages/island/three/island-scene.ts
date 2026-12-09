@@ -71,7 +71,7 @@ export interface IslandSceneOptions {
 
 const MODEL_URL = '/models/island';
 const FOV = 30;
-const HOME = new Vector3(0, 1.4, 1.2);
+const HOME = new Vector3(0, 1.4, 0.4);
 const PAN_LIMIT = 11;
 
 /**

@@ -45,7 +45,8 @@ npm run island   # 需要 PATH 裡有 blender（4.x）
 - `island-minimap.ts`：左下角的小地圖，畫出島形與鏡頭正看著的方向，點圓點等於點建築
 - 預渲染與 3D 載入前顯示 SVG 插畫（`tools/art/`）；不支援 WebGL 或模型載入失敗時一直使用 SVG
 - `prefers-reduced-motion` 時關閉海浪、島民動畫與鏡頭飛行
-- 改建築位置：`build_island.py` 的 `SPOTS`，以及 SVG 版的 `src/app/core/site/island.ts`、`tools/art/hub.py`
+- 改建築位置：`build_island.py` 的 `SPOTS`（佔地大小在 `FOOTPRINTS`），以及 SVG 版的 `src/app/core/site/island.ts`、`tools/art/hub.py`
+  - 建模時會檢查每棟建築是否完整坐在同一層地上、離崖邊和沙灘至少 1.2；太靠邊會直接報錯
 
 ## 網址
 
