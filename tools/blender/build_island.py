@@ -13,7 +13,7 @@
 - bld_<id>       可以點的建築（id 與網站的 BuildingId 相同）
 - bld_<id>_*     同一棟建築的其他部分（例如會轉的骰子）
 - anchor_<id>    標籤要掛的位置（空物件）
-- mob_*          會動的島民
+- mob_*          會動的小東西（史萊姆等島民另外放在 public/models/mobs/，見 build_mobs.py）
 - 材質 window / lamp_glow / neon_* 夜晚會發光
 """
 import bpy, bmesh, json, math, random, pathlib
@@ -587,15 +587,6 @@ def build_field(x, z):
     return join(p, "field"), (sx, sz, y + 2.8)
 
 
-def build_slime():
-    """史萊姆（網站讓牠在廣場附近散步）"""
-    bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1, radius=0.45, location=(0, 0, 0.32))
-    body = finish(bpy.context.object, mat("#7FD38A"))
-    body.scale = (1, 1, 0.72)
-    eyes = [ico(-0.15, 0.38, 0.42, 0.06, mat("#1B2733"), sub=0), ico(0.15, 0.38, 0.42, 0.06, mat("#1B2733"), sub=0)]
-    return join([body] + eyes, "mob_slime")
-
-
 def build_gull():
     mesh = bpy.data.meshes.new("gull")
     mesh.from_pydata([(0, 0.35, 0), (0, -0.3, 0), (-0.9, 0, 0.12), (0.9, 0, 0.12), (0, 0.5, 0.02)], [],
@@ -650,7 +641,6 @@ _, anchors["ninmei"] = build_hangar(*SPOTS["ninmei"])
 _, anchors["news"] = build_board(*SPOTS["news"])
 _, boat, dock_at = build_plaza()
 _, scarecrow_at = build_field(-6.4, -1.8)
-build_slime()
 build_gull()
 
 blocked = [(x, z, 3.4) for x, z in SPOTS.values()] + [(SPOTS["ninmei"][0] + 3.6, SPOTS["ninmei"][1] - 1.2, 1.6),

@@ -27,6 +27,7 @@ import {
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { BUILDINGS, type BuildingId } from '../../../core/site/island';
+import { Slime } from './slime';
 
 /**
  * 首頁的 3D 島。模型由 tools/blender/build_island.py 在 Blender 裡生成：
@@ -148,11 +149,11 @@ export class IslandScene {
   private pickables: Object3D[] = [];
   private readonly mobs: {
     dice?: Object3D;
-    slime?: Object3D;
     boat?: Object3D;
     gulls: Object3D[];
   } = { gulls: [] };
   private boatY = 0;
+  private slime: Slime | null = null;
 
   private night = false;
   private selected: BuildingId | null = null;
@@ -215,12 +216,18 @@ export class IslandScene {
 
   /** 載入模型與資料。完成前什麼都不畫，外殼會繼續顯示插畫版 */
   async load(): Promise<IslandData> {
-    const [gltf, data] = await Promise.all([
+    const dataPromise = fetch(`${MODEL_URL}.json`).then((r) => {
+      if (!r.ok) throw new Error(`island.json ${r.status}`);
+      return r.json() as Promise<IslandData>;
+    });
+    // 島民載入失敗不影響島本身
+    const slimePromise = dataPromise
+      .then((d) => Slime.load(d.slimeHome))
+      .catch((err: unknown) => (console.warn('史萊姆沒來', err), null));
+    const [gltf, data, slime] = await Promise.all([
       new GLTFLoader().loadAsync(`${MODEL_URL}.glb`),
-      fetch(`${MODEL_URL}.json`).then((r) => {
-        if (!r.ok) throw new Error(`island.json ${r.status}`);
-        return r.json() as Promise<IslandData>;
-      }),
+      dataPromise,
+      slimePromise,
     ]);
     if (this.disposed) return data;
     this.data = data;
@@ -243,7 +250,8 @@ export class IslandScene {
     });
 
     this.mobs.dice = root.getObjectByName('bld_sigiroll_dice');
-    this.mobs.slime = root.getObjectByName('mob_slime');
+    this.slime = slime;
+    if (slime) this.scene.add(slime.root);
     this.mobs.boat = root.getObjectByName('mob_boat');
     this.boatY = this.mobs.boat?.position.y ?? 0;
     const gull = root.getObjectByName('mob_gull');
@@ -357,7 +365,9 @@ export class IslandScene {
     }
     const moved = this.controls.update();
 
-    if (animate) this.animate(this.timer.getElapsed(), dt);
+    const t = this.timer.getElapsed();
+    if (animate) this.animate(t, dt);
+    if (this.slime?.update(t, animate)) this.dirty = true;
     if (animate || moved || this.dirty) {
       this.renderer.render(this.scene, this.camera);
       this.dirty = false;
@@ -367,21 +377,11 @@ export class IslandScene {
 
   private animate(t: number, dt: number): void {
     this.seaTime.value = t;
-    const { dice, slime, boat, gulls } = this.mobs;
+    const { dice, boat, gulls } = this.mobs;
     if (dice && this.data) {
       dice.rotation.y += dt * 0.7;
       dice.rotation.x = Math.sin(t * 0.6) * 0.3;
       dice.position.y = this.data.buildings.sigiroll.y + 9 + Math.sin(t * 1.4) * 0.25;
-    }
-    if (slime && this.data) {
-      // 繞著廣場散步，一跳一跳；模型的臉朝 -z
-      const [hx, hz] = this.data.slimeHome;
-      const a = t * 0.18;
-      const r = 4.4 + Math.sin(t * 0.37) * 0.4;
-      const hop = Math.abs(Math.sin(t * 3.2));
-      slime.position.set(hx + Math.cos(a) * r, 1.1 + hop * 0.32, hz + Math.sin(a) * r);
-      slime.rotation.y = Math.atan2(Math.sin(a), -Math.cos(a));
-      slime.scale.set(1 + (1 - hop) * 0.12, 0.85 + hop * 0.25, 1 + (1 - hop) * 0.12);
     }
     if (boat) {
       boat.position.y = this.boatY + Math.sin(t * 1.3) * 0.08;
@@ -581,8 +581,9 @@ export class IslandScene {
     const start = this.pointerDown;
     this.pointerDown = null;
     if (!start || start.distanceTo(new Vector2(e.clientX, e.clientY)) > 6) return; // 是拖曳，不是點
-    const id = this.hit(e);
-    if (id) this.opts.onPick(id);
+    const hit = this.hit(e);
+    if (hit === 'slime') this.slime?.poke(this.timer.getElapsed());
+    else if (hit) this.opts.onPick(hit);
   };
 
   private readonly onPointerMove = (e: PointerEvent): void => {
@@ -590,15 +591,18 @@ export class IslandScene {
     this.canvas.style.cursor = this.hit(e) ? 'pointer' : '';
   };
 
-  private hit(e: PointerEvent): BuildingId | null {
+  /** 滑鼠底下是哪棟建築，或是史萊姆 */
+  private hit(e: PointerEvent): BuildingId | 'slime' | null {
     const rect = this.canvas.getBoundingClientRect();
     const ndc = new Vector2(
       ((e.clientX - rect.left) / rect.width) * 2 - 1,
       -((e.clientY - rect.top) / rect.height) * 2 + 1,
     );
     this.raycaster.setFromCamera(ndc, this.camera);
-    const [first] = this.raycaster.intersectObjects(this.pickables, false);
-    return first ? this.buildingOf(first.object) : null;
+    const targets = this.slime ? [...this.pickables, this.slime.root] : this.pickables;
+    const [first] = this.raycaster.intersectObjects(targets, true);
+    if (!first) return null;
+    return this.slime?.owns(first.object) ? 'slime' : this.buildingOf(first.object);
   }
 
   private buildingOf(obj: Object3D | null): BuildingId | null {

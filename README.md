@@ -37,6 +37,9 @@ npm run island   # 需要 PATH 裡有 blender（4.x）
   - `island.glb`：整座島。物件命名規則寫在腳本開頭（`bld_<id>` 可點、`mob_*` 會動、`window` / `lamp_glow` / `neon_*` 材質晚上發光）
   - `island.json`：海岸線、小路、建築與路燈位置，海的顏色漸層和小地圖都用它
   - 產出的檔案要一起提交（CI 裡沒有 Blender）
+- `tools/blender/build_mobs.py`（`npm run mobs`）：島民。美術做好的原始模型放在 `tools/blender/assets/`，整理後輸出到 `public/models/mobs/`
+  - 約定：原點在腳底、臉朝 +Z；`Face<表情>` 節點是表情（`FaceNormal` 平常、`FaceHurt` 被戳，可省略）；`*Line`（描邊外殼）和 `*Back`（半透明外皮的內壁）法線朝內
+  - 史萊姆（`three/slime.ts`）在廣場附近散步，戳牠一下會彈起來
 - `src/app/pages/island/three/island-scene.ts`：純 Three.js。透視鏡頭、暖色日光與陰影、會起伏的漸層海、夜晚路燈；點建築後鏡頭會靠過去
 - `island-3d.ts`：Angular 外殼，用 `@defer (on idle)` 延遲載入，只在瀏覽器執行
 - `island-minimap.ts`：左下角的小地圖，畫出島形與鏡頭正看著的方向，點圓點等於點建築

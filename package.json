@@ -11,6 +11,7 @@
     "translate": "node scripts/translate.mjs",
     "art": "python3 tools/art/build.py",
     "island": "blender -b --factory-startup --python tools/blender/build_island.py",
+    "mobs": "blender -b --factory-startup --python tools/blender/build_mobs.py",
     "format": "prettier --write \"src/**/*.{ts,html,css}\" \"scripts/**/*.mjs\""
   },
   "private": true,
