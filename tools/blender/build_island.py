@@ -133,9 +133,16 @@ def outline_radius(a):
     return 1 + 0.07 * math.sin(3 * a + 0.4) + 0.05 * math.sin(5 * a + 1.3) + 0.03 * math.sin(9 * a + 2.0)
 
 
-OUTLINE = [(16.5 * outline_radius(a) * math.cos(a), 13.5 * outline_radius(a) * math.sin(a))
-           for a in (2 * math.pi * k / 72 for k in range(72))]
-TERRACE = [(0.0 + 10.5 * (1 + 0.05 * math.sin(4 * a)) * math.cos(a), -10.0 + 5.6 * (1 + 0.06 * math.sin(3 * a + 1)) * math.sin(a))
+ISLAND_RX, ISLAND_RZ, ISLAND_CZ = 16.5, 15.0, -1.2  # 後半部留多一點地，高台才不會貼著海岸
+
+
+def outline_point(a):
+    r = outline_radius(a)
+    return ISLAND_RX * r * math.cos(a), ISLAND_CZ + ISLAND_RZ * r * math.sin(a)
+
+
+OUTLINE = [outline_point(2 * math.pi * k / 72) for k in range(72)]
+TERRACE = [(0.0 + 10.6 * (1 + 0.05 * math.sin(4 * a)) * math.cos(a), -8.7 + 4.4 * (1 + 0.06 * math.sin(3 * a + 1)) * math.sin(a))
            for a in (2 * math.pi * k / 48 for k in range(48))]
 
 LEVEL_BEACH = 0.35
@@ -147,14 +154,14 @@ PLAZA_R = 3.6
 # 小路（折線），之後也拿來放路燈
 PATHS = [
     [PLAZA, (-4.5, 2.6), (-8.2, 3.2)],          # 葉山的部屋
-    [PLAZA, (3.8, 3.6), (6.6, 5.4)],            # 機庫
+    [PLAZA, (3.8, 3.6), (6.6, 7.2)],            # 機庫門口
     [(3.8, 3.6), (6.8, 8.0), (9.6, 9.6)],       # 碼頭
     [PLAZA, (-1.6, 6.5), (-1.0, 11.5)],         # 往前面的沙灘
     [PLAZA, (0.0, -2.9)],                       # 階梯下
-    [(0.0, -4.8), (-2.6, -6.2), (-5.4, -7.0)],  # 電玩館
-    [(0.0, -4.8), (2.8, -6.6), (5.0, -7.6)],    # 希戟羅之塔
+    [(0.0, -4.8), (-2.4, -5.8), (-4.6, -6.3)],  # 電玩館
+    [(0.0, -4.8), (2.4, -5.9), (4.6, -6.5)],    # 希戟羅之塔
     [PLAZA, (4.6, 0.2), (7.6, -0.6)],           # 施工中
-    [(-4.5, 2.6), (-5.8, -0.6)],                # 稻草人的田
+    [(-4.5, 2.6), (-5.8, 0.4)],                 # 稻草人的田
 ]
 
 
@@ -327,7 +334,7 @@ def build_nature(blocked):
     tries = 0
     while len(spots) < 78 and tries < 6000:
         tries += 1
-        x, z = random.uniform(-16, 16), random.uniform(-14, 14)
+        x, z = random.uniform(-16, 16), random.uniform(-17, 14)
         if free(x, z, 1.0) and all(math.hypot(x - a, z - b) > 1.7 for a, b in spots):
             spots.append((x, z))
             back = z < -7
@@ -344,13 +351,13 @@ def build_nature(blocked):
     props = []
     # 灌木
     for _ in range(40):
-        x, z = random.uniform(-15, 15), random.uniform(-13, 13)
+        x, z = random.uniform(-15, 15), random.uniform(-16, 13)
         if free(x, z, 0.4):
             props.append(ico(x, z, ground(x, z) + 0.2, random.uniform(0.35, 0.55), mat(random.choice(["#5FA866", "#6DB46E"])),
                              sub=1, scale=(1, 1, 0.7)))
     # 花
     for _ in range(170):
-        x, z = random.uniform(-15, 15), random.uniform(-13, 13)
+        x, z = random.uniform(-15, 15), random.uniform(-16, 13)
         if free(x, z, 0.05):
             y = ground(x, z)
             props.append(cyl(x, z, y, 0.025, 0.28, mat("#5E9E55"), verts=4))
@@ -360,8 +367,9 @@ def build_nature(blocked):
         a = random.uniform(0, 2 * math.pi)
         r = random.uniform(-1.6, 0.8)
         px, pz = OUTLINE[int(a / (2 * math.pi) * len(OUTLINE)) % len(OUTLINE)]
-        L = math.hypot(px, pz)
-        x, z = px + px / L * r, pz + pz / L * r
+        ox, oz = px, pz - ISLAND_CZ  # 從島中心往外
+        L = math.hypot(ox, oz)
+        x, z = px + ox / L * r, pz + oz / L * r
         props.append(ico(x, z, ground(x, z) + 0.1, random.uniform(0.25, 0.6), mat(random.choice(["#B9B4AA", "#A39E95"])),
                          sub=0, scale=(1.2, 1, 0.7)))
     return join(trees, "trees"), join(props, "props")
@@ -370,29 +378,45 @@ def build_nature(blocked):
 # ---------------------------------------------------------------- 建築
 
 def build_arcade(x, z):
-    """霓虹電玩館：深紫外牆、FEVER 霓虹招牌、側牆是一整面打磚塊"""
+    """霓虹電玩館：奶油色外牆、粉紅屋簷，四面都有一圈打磚塊磚帶；只有招牌是深色，霓虹才亮"""
     y = ground(x, z)
-    dark, pink = mat("#2B2540"), mat("#FF5FA2", "neon_pink", 3.0)
-    p = [cube(x, z, y, 4.2, 3.2, 3.0, dark),
-         cube(x, z, y + 3.0, 4.4, 3.4, 0.25, mat("#1A1430")),
-         cube(x, z + 1.61, y + 2.55, 4.2, 0.05, 0.14, pink),
-         cube(x + 2.11, z, y + 2.55, 0.05, 3.2, 0.14, pink),
-         cube(x - 0.7, z + 1.62, y, 1.4, 0.06, 2.0, mat("#BFE3F2", "window")),
-         cube(x + 0.9, z + 1.62, y, 1.0, 0.06, 1.7, mat("#151025")),
-         # 招牌
-         cube(x, z + 0.4, y + 3.25, 3.4, 0.25, 1.1, mat("#120E24")),
-         text3d("FEVER", x, z + 0.56, y + 3.8, 0.75, pink, depth=0.05)]
-    # 側牆的磚塊（右側面）
+    w, d, h = 4.2, 3.2, 3.0
+    wall, trim, pink = mat("#FFF1DC"), mat("#3B3360"), mat("#FF5FA2", "neon_pink", 3.0)
+    p = [cube(x, z, y, w + 0.2, d + 0.2, 0.3, trim),                  # 牆腳
+         cube(x, z, y + 0.3, w, d, h - 0.3, wall),
+         cube(x, z, y + h, w + 0.4, d + 0.4, 0.28, pink),              # 粉紅屋簷
+         cube(x, z, y + h + 0.28, w + 0.1, d + 0.1, 0.12, mat("#F6DCE8")),  # 淡粉紅屋頂
+         cube(x - 0.7, z + d / 2 + 0.02, y + 0.3, 1.4, 0.06, 1.8, mat("#BFE3F2", "window")),
+         cube(x + 0.9, z + d / 2 + 0.02, y + 0.3, 1.0, 0.06, 1.6, mat("#3B3360"))]
+    # 磚帶：兩排彩色磚繞四面一圈（固定的配色順序，不吃亂數）
     bricks = ["#FF5FA2", "#FF8A3D", "#60C8FF", "#FFE45E", "#7B4DFF"]
-    for row in range(5):
-        for col in range(5):
-            if random.random() < 0.82:
-                p.append(cube(x + 2.12, z - 1.25 + col * 0.62 + (0.31 if row % 2 else 0) * 0, y + 0.3 + row * 0.42,
-                              0.08, 0.54, 0.32, mat(bricks[(row + col) % 5], f"neon_brick{(row + col) % 5}", 1.2)))
+    bw, bh = 0.5, 0.26
+    for row, by in enumerate((y + 2.05, y + 2.37)):
+        for side in ("front", "back", "left", "right"):
+            span = w if side in ("front", "back") else d
+            n = int(span / (bw + 0.06))
+            for k in range(n):
+                t = -span / 2 + (k + 0.5) * span / n + (0.14 if row % 2 else 0)
+                if abs(t) > span / 2 - bw / 2:
+                    continue
+                c = (k + row * 2 + len(side)) % len(bricks)
+                m = mat(bricks[c], f"neon_brick{c}", 1.2)
+                if side == "front" and abs(t) < 1.6:
+                    continue  # 正面留給招牌和門
+                if side in ("front", "back"):
+                    zz = z + (d / 2 + 0.03) * (1 if side == "front" else -1)
+                    p.append(cube(x + t, zz, by, bw, 0.06, bh, m))
+                else:
+                    xx = x + (w / 2 + 0.03) * (1 if side == "right" else -1)
+                    p.append(cube(xx, z + t, by, 0.06, bw, bh, m))
+    # 招牌：深色底板＋FEVER 霓虹字（從屋簷往上立）
+    p += [cube(x, z + 0.9, y + h + 0.4, 3.4, 0.25, 1.1, mat("#1E1838")),
+          cube(x, z + 0.9, y + h + 0.4, 3.6, 0.2, 0.08, pink),
+          text3d("FEVER", x, z + 1.06, y + h + 0.95, 0.75, pink, depth=0.05)]
     # 屋頂上的板子和球
-    p.append(cube(x - 0.2, z - 0.6, y + 3.25, 1.6, 0.3, 0.22, mat("#F7F4EE")))
-    p.append(ico(x + 0.9, z - 0.3, y + 3.7, 0.22, mat("#FFF3C4", "neon_ball", 2.0), sub=1))
-    return join(p, "bld_breakout"), (x, z, y + 5.1)
+    p.append(cube(x - 0.3, z - 0.7, y + h + 0.4, 1.6, 0.3, 0.22, mat("#F7F4EE")))
+    p.append(ico(x + 0.9, z - 0.4, y + h + 0.85, 0.22, mat("#FFF3C4", "neon_ball", 2.0), sub=1))
+    return join(p, "bld_breakout"), (x, z, y + 5.3)
 
 
 def build_tower(x, z):
@@ -441,7 +465,8 @@ def build_hangar(x, z):
         p.append(cube(x - 0.6 + k * 0.6, z + 2.23, y + 1.45, 0.4, 0.04, 0.18, mat("#BFE3F2", "window")))
     p.append(cube(x, z, y, 4.6, 4.6, 0.1, mat("#8F98A2")))
     # 火箭
-    rx, rz = x + 3.6, z - 1.2
+    _, (ox, oz, _, _), (gx, gz, _, _) = FOOTPRINTS["ninmei"]  # 機庫、火箭、地牢入口
+    rx, rz = x + ox, z + oz
     p += [cyl(rx, rz, y, 1.1, 0.25, mat("#6B7480"), verts=8),
           cyl(rx, rz, y + 0.25, 0.42, 2.6, mat("#E9EEF3"), verts=8),
           cone(rx, rz, y + 2.85, 0.42, 0.9, mat("#FF8A3D"), verts=8),
@@ -450,7 +475,7 @@ def build_hangar(x, z):
         a = k * math.pi / 2
         p.append(cube(rx + 0.45 * math.cos(a), rz + 0.45 * math.sin(a), y + 0.25, 0.1, 0.5, 0.8, mat("#5DA9FF"), rot=-a))
     # 地牢入口：石框＋黑洞
-    dx, dz = x - 2.0, z + 3.8
+    dx, dz = x + gx, z + gz
     dy = ground(dx, dz)
     p += [cube(dx, dz, dy, 1.6, 1.3, 0.2, mat("#7D756C")), cube(dx, dz, dy + 0.05, 1.1, 0.8, 0.17, mat("#120E0C"))]
     return join(p, "bld_ninmei"), (x + 0.6, z, y + 3.4)
@@ -476,7 +501,7 @@ def build_house(x, z):
           cube(x + 0.7, z + 1.32, y + 0.7, 0.7, 0.06, 0.6, mat("#BFE3F2", "window")),
           cube(x + 1.51, z, y + 0.7, 0.06, 0.8, 0.6, mat("#BFE3F2", "window"))]
     # 腳踏車
-    bx, bz = x + 2.1, z + 1.6
+    bx, bz = x - 2.0, z + 0.2
     by = ground(bx, bz)
     for off in (-0.35, 0.35):
         bpy.ops.mesh.primitive_torus_add(major_radius=0.28, minor_radius=0.04, major_segments=12, minor_segments=4,
@@ -550,9 +575,9 @@ def build_plaza():
                       (LEVEL_TERRACE - LEVEL_GRASS) * (k + 1) / steps + 0.1, mat("#DCD5C6")))
     # 碼頭
     a = 0.62
-    px, pz = 16.5 * outline_radius(a) * math.cos(a), 13.5 * outline_radius(a) * math.sin(a)
-    L = math.hypot(px, pz)
-    ux, uz = px / L, pz / L
+    px, pz = outline_point(a)
+    L = math.hypot(px, pz - ISLAND_CZ)
+    ux, uz = px / L, (pz - ISLAND_CZ) / L
     rot = -math.atan2(uz, ux)
     for k in range(10):
         cx, cz = px - ux * 1.2 + ux * k * 0.6, pz - uz * 1.2 + uz * k * 0.6
@@ -572,19 +597,58 @@ def build_plaza():
 
 
 def build_field(x, z):
-    """稻草人的田（希戟羅第一關的老朋友）"""
+    """稻草人的田（希戟羅第一關的老朋友）。回傳稻草人要站的位置"""
     y = ground(x, z)
     p = [cube(x, z, y, 3.4, 2.4, 0.12, mat("#9A6A45"))]
     for r in range(3):
         for c in range(5):
             p.append(cone(x - 1.3 + c * 0.65, z - 0.75 + r * 0.75, y + 0.1, 0.18, 0.5, mat("#6DB46E"), verts=5))
-    sx, sz = x + 0.2, z - 1.6
-    p += [cube(sx, sz, y, 0.1, 0.1, 1.9, mat("#8A5A3B")),
-          cube(sx, sz, y + 1.25, 1.3, 0.08, 0.08, mat("#8A5A3B")),
-          ico(sx, sz, y + 2.05, 0.3, mat("#E8D08A"), sub=1),
-          cone(sx, sz, y + 2.25, 0.45, 0.35, mat("#C8A15A"), verts=8),
-          cube(sx, sz, y + 1.0, 0.55, 0.3, 0.6, mat("#7B4DFF"))]
-    return join(p, "field"), (sx, sz, y + 2.8)
+    # 稻草人本人是美術做的模型（public/models/mobs/scarecrow.glb），網站會放在田的後面
+    return join(p, "field"), (x + 0.2, z - 1.6, y)
+
+
+FIELD = (-6.4, -1.2)  # 稻草人的田
+SUNFLOWER_PATCH = (-8.2, 7.0, 2.6, 1.4)  # 葉山的部屋右前方：中心 x, z、寬、深（花朝前，從鏡頭看得到；再往左就到沙灘了）
+
+
+def build_sunflowers(cx, cz, w, d):
+    """一片向日葵。每一株是一個物件（原點在莖的底部），花盤是它的子物件，網站讓莖擺、花盤點頭"""
+    stem_m, leaf_m = mat("#4F9447"), mat("#63AA55")
+    petal_m, seed_m = mat("#FFC93C", "sunflower_petal"), mat("#6B3F1F")
+    y0 = ground(cx, cz)
+    flowers = []
+    cols, rows = max(1, round(w / 0.62)), max(1, round(d / 0.48))  # 花盤直徑約 0.6，不要擠在一起
+    for r in range(rows):
+        for c in range(cols):
+            x = cx - w / 2 + (c + 0.5) * w / cols + random.uniform(-0.18, 0.18)
+            z = cz - d / 2 + (r + 0.5) * d / rows + random.uniform(-0.15, 0.15)
+            h = random.uniform(1.4, 2.0) - r * 0.12  # 後排高、前排矮，從前面看才不會擋住
+            i = len(flowers)
+            stem = cyl(x, z, y0, 0.05, h, stem_m, verts=5)
+            leaves = [ico(x + sx * 0.22, z, y0 + h * (0.35 + k * 0.2), 0.2, leaf_m, sub=0, scale=(1.4, 0.35, 0.6))
+                      for k, sx in enumerate((-1, 1))]
+            stem = join([stem] + leaves, f"sunflower_{i}")
+            bpy.context.scene.cursor.location = B(x, z, y0)
+            bpy.ops.object.origin_set(type="ORIGIN_CURSOR")
+            # 花盤：朝前（+z），褐色圓盤＋一圈黃色花瓣
+            hy = y0 + h + 0.05
+            disc = cyl(x, z, hy - 0.04, 0.2, 0.08, seed_m, verts=10, rot=(math.pi / 2, 0, 0))
+            disc.location = B(x, z, hy)
+            petals = []
+            for k in range(12):
+                a = 2 * math.pi * k / 12
+                bpy.ops.mesh.primitive_cone_add(vertices=4, radius1=0.09, radius2=0, depth=0.26,
+                                                location=B(x + math.cos(a) * 0.3, z - 0.01, hy + math.sin(a) * 0.3),
+                                                rotation=(0, -a + math.pi / 2, 0))
+                o = finish(bpy.context.object, petal_m)
+                o.scale = (1, 0.35, 1)
+                petals.append(o)
+            head = join([disc] + petals, f"sunflower_{i}_head")
+            head.rotation_euler = (math.radians(random.uniform(-25, -10)), 0, math.radians(random.uniform(-15, 15)))
+            head.parent = stem
+            head.matrix_parent_inverse = stem.matrix_world.inverted()
+            flowers.append(stem)
+    return flowers
 
 
 def build_gull():
@@ -624,13 +688,57 @@ def build_lamps(blocked):
 
 terrain = build_terrain()
 SPOTS = {
-    "breakout": (-5.8, -9.4),
-    "sigiroll": (5.6, -9.6),
+    "breakout": (-5.0, -8.6),
+    "sigiroll": (5.0, -8.7),
     "lot": (8.4, -1.4),
     "blog": (-9.4, 4.2),
-    "ninmei": (8.6, 5.6),
+    "ninmei": (7.4, 3.8),
     "news": (-3.6, 6.6),
 }
+
+
+# 每棟建築佔的地（寬, 深），加上旁邊的附屬物（x 偏移, z 偏移, 寬, 深）
+FOOTPRINTS = {
+    "breakout": [(0, 0, 4.4, 3.4)],
+    "sigiroll": [(0, 0, 3.5, 3.5)],
+    "lot": [(0, 0, 4.2, 3.6)],
+    "blog": [(0, 0, 3.2, 2.8), (-2.0, 0.2, 1.0, 0.4)],
+    "ninmei": [(0, 0, 4.6, 4.6), (3.4, -1.6, 2.2, 2.2), (2.8, 1.1, 1.6, 1.3)],
+    "news": [(0, 0, 2.3, 0.6)],
+}
+ON_TERRACE = {"breakout", "sigiroll"}
+# 不是建築、但也要好好坐在草地上的東西：(x, z, 寬, 深)
+GARDENS = {
+    "field": (*FIELD, 3.4, 2.4),
+    "scarecrow": (FIELD[0] + 0.2, FIELD[1] - 1.6, 1.8, 0.8),
+    "sunflowers": SUNFLOWER_PATCH,
+}
+EDGE_MARGIN = 1.2  # 離崖邊、沙灘至少這麼遠
+
+
+def check_footprints():
+    """建築要完整坐在同一層地上，離邊緣有餘裕，看起來才不會像要掉下去"""
+    problems = []
+    items = [(bid, SPOTS[bid], parts) for bid, parts in FOOTPRINTS.items()]
+    items += [(gid, (gx, gz), [(0, 0, w, d)]) for gid, (gx, gz, w, d) in GARDENS.items()]
+    for bid, (bx, bz), parts in items:
+        for ox, oz, w, d in parts:
+            for sx in (-0.5, 0.5):
+                for sz in (-0.5, 0.5):
+                    c = (bx + ox + sx * w, bz + oz + sz * d)
+                    t = signed_dist(c, TERRACE)
+                    coast = signed_dist(c, OUTLINE) - 2.2  # 草地從離岸 2.2 開始
+                    if bid in ON_TERRACE:
+                        ok = t >= EDGE_MARGIN
+                    else:
+                        ok = t <= -EDGE_MARGIN and coast >= EDGE_MARGIN
+                    if not ok:
+                        problems.append(f"{bid} 角落 {tuple(round(v, 2) for v in c)}：離高台 {t:.2f}、離沙灘 {coast:.2f}")
+    if problems:
+        raise SystemExit("建築太靠近邊緣：\n" + "\n".join(problems))
+
+
+check_footprints()
 anchors = {}
 RING = {"breakout": 3.2, "sigiroll": 2.3, "lot": 3.0, "blog": 2.6, "ninmei": 3.0, "news": 1.6}  # 選取圈半徑
 _, anchors["breakout"] = build_arcade(*SPOTS["breakout"])
@@ -640,12 +748,14 @@ _, anchors["blog"] = build_house(*SPOTS["blog"])
 _, anchors["ninmei"] = build_hangar(*SPOTS["ninmei"])
 _, anchors["news"] = build_board(*SPOTS["news"])
 _, boat, dock_at = build_plaza()
-_, scarecrow_at = build_field(-6.4, -1.8)
+_, scarecrow_at = build_field(*FIELD)
+build_sunflowers(*SUNFLOWER_PATCH)
 build_gull()
 
-blocked = [(x, z, 3.4) for x, z in SPOTS.values()] + [(SPOTS["ninmei"][0] + 3.6, SPOTS["ninmei"][1] - 1.2, 1.6),
-                                                       (SPOTS["ninmei"][0] - 2.0, SPOTS["ninmei"][1] + 3.8, 1.3),
-                                                       (-6.4, -1.8, 2.4), (0, -4, 1.6)]
+# 不能種樹、放路燈的地方：每棟建築佔的地（外接圓再加一點）、稻草人的田、階梯
+blocked = [(SPOTS[bid][0] + ox, SPOTS[bid][1] + oz, math.hypot(w, d) / 2 + 0.6)
+           for bid, parts in FOOTPRINTS.items() for ox, oz, w, d in parts] + [
+    (gx, gz, math.hypot(w, d) / 2 + 0.4) for gx, gz, w, d in GARDENS.values()] + [(0, -4, 1.6)]
 _, lamp_positions = build_lamps(blocked)
 build_nature(blocked + [(x, z, 0.8) for x, _, z in lamp_positions])
 for bid, (x, z, y) in anchors.items():
@@ -674,6 +784,7 @@ data = {
     "lamps": lamp_positions,
     "dock": [r2(dock_at[0]), r2(dock_at[1])],
     "slimeHome": [PLAZA[0], PLAZA[1]],
+    "scarecrow": [r2(scarecrow_at[0]), r2(scarecrow_at[2]), r2(scarecrow_at[1])],
 }
 (OUT_DIR / "island.json").write_text(json.dumps(data, ensure_ascii=False))
 print("ISLAND BUILT", {o.name: len(o.data.polygons) for o in SCENE.objects if o.type == "MESH"})

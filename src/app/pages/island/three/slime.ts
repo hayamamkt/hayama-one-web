@@ -1,19 +1,10 @@
-import {
-  FrontSide,
-  Material,
-  Mesh,
-  MeshLambertMaterial,
-  MeshStandardMaterial,
-  Object3D,
-} from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import type { Object3D } from 'three';
+import { loadMob } from './mob-loader';
 
 /**
- * 在廣場附近散步的史萊姆。模型是美術做的（tools/blender/build_mobs.py 整理過）：
- * 原點在腳底、臉朝 +Z；Face* 節點是表情；*Line（描邊外殼）和 *Back（半透明外皮的內壁）法線朝內。
+ * 在廣場附近散步的史萊姆（模型的約定見 mob-loader.ts）。Face* 節點是表情。
  * 戳牠一下會彈起來（模型有 FaceHurt 的話，也會露出受傷的臉）。
  */
-const MODEL_URL = '/models/mobs/slime.glb';
 const SCALE = 0.6;
 const GROUND = 1.1;
 const WALK_RADIUS = 4.4;
@@ -30,14 +21,7 @@ export class Slime {
   ) {}
 
   static async load(home: [number, number]): Promise<Slime> {
-    const gltf = await new GLTFLoader().loadAsync(MODEL_URL);
-    const root = gltf.scene;
-    const converted = new Map<Material, MeshLambertMaterial>();
-    root.traverse((obj) => {
-      if (!(obj instanceof Mesh)) return;
-      obj.castShadow = !obj.name.endsWith('Line');
-      obj.material = toLambert(obj.material, converted);
-    });
+    const root = await loadMob('slime');
     root.scale.setScalar(SCALE);
     const slime = new Slime(
       root,
@@ -99,30 +83,4 @@ export class Slime {
     if (this.faces.normal) this.faces.normal.visible = !hurt;
     if (this.faces.hurt) this.faces.hurt.visible = hurt;
   }
-}
-
-/**
- * 模型的材質轉成 Lambert，保留自發光與半透明。
- * 只畫正面：朝內的描邊外殼變成輪廓線，朝內的內壁從半透明的外皮透出來
- */
-function toLambert(
-  src: Material | Material[],
-  cache: Map<Material, MeshLambertMaterial>,
-): MeshLambertMaterial {
-  const s = (Array.isArray(src) ? src[0] : src) as MeshStandardMaterial;
-  let m = cache.get(s);
-  if (!m) {
-    m = new MeshLambertMaterial({
-      color: s.color,
-      emissive: s.emissive,
-      emissiveIntensity: s.emissiveIntensity,
-      transparent: s.transparent,
-      opacity: s.opacity,
-      side: FrontSide,
-    });
-    m.name = s.name;
-    cache.set(s, m);
-    s.dispose();
-  }
-  return m;
 }
