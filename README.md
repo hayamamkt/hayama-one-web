@@ -27,11 +27,22 @@ src/app/shared/                      頁面外框、語言切換、遊戲試玩�
 
 ## 首頁的 3D 島
 
-- `src/app/pages/island/three/island-scene.ts`：純 Three.js 的場景（低多邊形、平面著色），建築位置沿用 `tools/art/hub.py` 的格子座標
+島本身在 Blender 裡用程式生成，網站只負責打光、海、鏡頭和互動。
+
+```bash
+npm run island   # 需要 PATH 裡有 blender（4.x）
+```
+
+- `tools/blender/build_island.py`：地形（梯田、崖壁、沙灘）、六棟建築、樹、路燈、島民，輸出到 `public/models/`
+  - `island.glb`：整座島。物件命名規則寫在腳本開頭（`bld_<id>` 可點、`mob_*` 會動、`window` / `lamp_glow` / `neon_*` 材質晚上發光）
+  - `island.json`：海岸線、小路、建築與路燈位置，海的顏色漸層和小地圖都用它
+  - 產出的檔案要一起提交（CI 裡沒有 Blender）
+- `src/app/pages/island/three/island-scene.ts`：純 Three.js。透視鏡頭、暖色日光與陰影、會起伏的漸層海、夜晚路燈；點建築後鏡頭會靠過去
 - `island-3d.ts`：Angular 外殼，用 `@defer (on idle)` 延遲載入，只在瀏覽器執行
-- 預渲染與 3D 載入前顯示 SVG 插畫；裝置不支援 WebGL 時一直使用 SVG
-- 可以拖曳旋轉（角度有限制）、縮放；`prefers-reduced-motion` 時關閉海浪與骰子動畫
-- 改建築位置時，`island-scene.ts` 的 `LABEL_SPOTS`、`src/app/core/site/island.ts` 和 `tools/art/hub.py` 要一起改
+- `island-minimap.ts`：左下角的小地圖，畫出島形與鏡頭正看著的方向，點圓點等於點建築
+- 預渲染與 3D 載入前顯示 SVG 插畫（`tools/art/`）；不支援 WebGL 或模型載入失敗時一直使用 SVG
+- `prefers-reduced-motion` 時關閉海浪、島民動畫與鏡頭飛行
+- 改建築位置：`build_island.py` 的 `SPOTS`，以及 SVG 版的 `src/app/core/site/island.ts`、`tools/art/hub.py`
 
 ## 網址
 

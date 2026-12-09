@@ -12,8 +12,9 @@ import { Seo } from '../../core/seo/seo';
 import { BUILDINGS, Building, BuildingId, DEFAULT_BUILDING } from '../../core/site/island';
 import { LangSwitch } from '../../shared/lang-switch';
 import { IslandArt } from './island-art';
+import { IslandMinimap } from './island-minimap';
 import { Island3d } from './three/island-3d';
-import type { Anchors } from './three/island-scene';
+import type { Anchors, IslandData, View } from './three/island-scene';
 
 /**
  * 首頁：整個畫面只有「葉山的遊戲島」。點建築 → 右下角卡片介紹 → 走進去。
@@ -21,7 +22,7 @@ import type { Anchors } from './three/island-scene';
  */
 @Component({
   selector: 'app-island',
-  imports: [RouterLink, IslandArt, Island3d, LangSwitch],
+  imports: [RouterLink, IslandArt, Island3d, IslandMinimap, LangSwitch],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './island.html',
   styleUrl: './island.css',
@@ -36,6 +37,9 @@ export class IslandPage {
   /** 3D 版準備好之後，標籤改用 3D 投影出來的位置（相對整個畫面）；在那之前跟著 SVG 插畫 */
   protected readonly mode = signal<'svg' | '3d' | 'failed'>('svg');
   protected readonly anchors = signal<Anchors | null>(null);
+  /** 小地圖要的：島的形狀（3D 載好才有）、鏡頭正看著哪裡 */
+  protected readonly map = signal<IslandData | null>(null);
+  protected readonly view = signal<View | null>(null);
 
   protected readonly selected = computed<Building>(() =>
     BUILDINGS.find((b) => b.id === this.selectedId())!,
@@ -48,7 +52,15 @@ export class IslandPage {
   }
 
   protected pinPosition(b: Building): { x: number; y: number } {
-    return (this.mode() === '3d' && this.anchors()?.[b.id]) || b;
+    const a = this.mode() === '3d' && this.anchors()?.[b.id];
+    if (!a) return b;
+    // 鏡頭轉到某些角度時，高的建築會超出畫面；標籤至少留在畫面裡
+    return { x: clamp(a.x, 3, 97), y: clamp(a.y, 9, 100) };
+  }
+
+  protected onReady(data: IslandData): void {
+    this.map.set(data);
+    this.mode.set('3d');
   }
 
   protected select(id: BuildingId): void {
@@ -61,3 +73,5 @@ export class IslandPage {
     this.selectedId.set(BUILDINGS[(i + delta + BUILDINGS.length) % BUILDINGS.length].id);
   }
 }
+
+const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));

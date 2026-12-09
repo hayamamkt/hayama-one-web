@@ -14,7 +14,8 @@
         [selected]="selectedId()"
         (pick)="select($event)"
         (anchors)="anchors.set($event)"
-        (ready)="mode.set('3d')"
+        (view)="view.set($event)"
+        (ready)="onReady($event)"
         (failed)="mode.set('failed')"
       />
     }
@@ -53,6 +54,17 @@
     </div>
     <app-lang-switch />
   </div>
+
+  @let m = map();
+  @if (m && mode() === '3d') {
+    <app-island-minimap
+      class="minimap"
+      [data]="m"
+      [view]="view()"
+      [selected]="selectedId()"
+      (pick)="select($event)"
+    />
+  }
 
   <p class="hint">{{ t.island.hint }}</p>
 

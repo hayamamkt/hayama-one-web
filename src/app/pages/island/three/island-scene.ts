@@ -1,299 +1,593 @@
 import {
-  BoxGeometry,
+  ACESFilmicToneMapping,
   BufferAttribute,
-  CanvasTexture,
   Color,
-  ConeGeometry,
-  CylinderGeometry,
   DirectionalLight,
-  ExtrudeGeometry,
-  Group,
+  Fog,
   HemisphereLight,
+  Material,
   Mesh,
   MeshBasicMaterial,
   MeshLambertMaterial,
+  MeshStandardMaterial,
   Object3D,
-  OctahedronGeometry,
-  OrthographicCamera,
   PCFShadowMap,
+  PerspectiveCamera,
   PlaneGeometry,
+  PointLight,
   Raycaster,
+  RingGeometry,
   Scene,
-  Shape,
   SRGBColorSpace,
-  TorusGeometry,
+  Timer,
   Vector2,
   Vector3,
   WebGLRenderer,
 } from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import type { BuildingId } from '../../../core/site/island';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { BUILDINGS, type BuildingId } from '../../../core/site/island';
 
 /**
- * 首頁的低多邊形 3D 島。純 Three.js，不依賴 Angular，方便單獨調整。
+ * 首頁的 3D 島。模型由 tools/blender/build_island.py 在 Blender 裡生成：
+ * - /models/island.glb   地形、建築、植物、島民
+ * - /models/island.json  海岸線、小路、建築與路燈位置（海的顏色與小地圖都靠它）
  *
- * 座標沿用 tools/art/hub.py 的格子座標 (i, j)：世界座標 x = i、z = j，再減掉島中心。
- * 高度：插畫裡的像素高度 ÷ PX，換成世界單位。
+ * 這裡只負責：打光、海、鏡頭、點選、夜晚、讓小東西動起來。純 Three.js，不依賴 Angular。
  */
-const CENTER = { i: 6.5, j: 6 };
-const PX = 32;
 
+type XZ = [number, number];
+
+export interface IslandData {
+  outline: XZ[];
+  terrace: XZ[];
+  paths: XZ[][];
+  plaza: { x: number; z: number; r: number };
+  buildings: Record<BuildingId, { x: number; z: number; y: number; r: number }>;
+  anchors: Record<BuildingId, [number, number, number]>;
+  lamps: [number, number, number][];
+  dock: XZ;
+  slimeHome: XZ;
+}
+
+/** 標籤位置：相對畫面的百分比 */
 export type Anchors = Record<BuildingId, { x: number; y: number }>;
+
+/** 鏡頭看著哪裡、朝哪個方向（給小地圖） */
+export interface View {
+  x: number;
+  z: number;
+  /** 視線方向在 xz 平面上的角度：atan2(dx, dz) */
+  heading: number;
+}
 
 export interface IslandSceneOptions {
   reducedMotion: boolean;
   onPick: (id: BuildingId) => void;
   onAnchors: (anchors: Anchors) => void;
+  onView: (view: View) => void;
 }
 
-const PALETTE = {
-  day: {
-    sea: '#2F8DB0',
-    seaDeep: '#2a7fa0',
-    grass: '#84BF76',
-    sky: '#9fd7ec',
-    window: '#BFE3F2',
-    windowGlow: 0,
-    hemi: 2.4,
-    sun: 2.6,
-    sunColor: '#fff4e0',
-  },
-  night: {
-    sea: '#17304D',
-    seaDeep: '#122840',
-    grass: '#4E7A55',
-    sky: '#0f1c33',
-    window: '#FFE27A',
-    windowGlow: 1.6,
-    hemi: 0.9,
-    sun: 0.9,
-    sunColor: '#9db8ff',
-  },
+const MODEL_URL = '/models/island';
+const FOV = 30;
+const HOME = new Vector3(0, 1.4, 1.2);
+const PAN_LIMIT = 11;
+
+/**
+ * 海的顏色：[離海岸線多遠, 顏色, 不透明度]。淺的地方半透明，看得到水底的沙；
+ * 最外圈淡出，接上沒打光的背景色，才不會看到一條交界線
+ */
+const SEA_RAMP = {
+  day: [
+    [0.6, '#ffffff', 0.9],
+    [1.3, '#9be8dc', 0.55],
+    [4, '#5cc9d3', 0.78],
+    [9, '#3aa9cc', 1],
+    [13, '#2f97c2', 1],
+    [17, '#2f97c2', 0],
+  ],
+  night: [
+    [0.6, '#9fb8d8', 0.75],
+    [1.3, '#2f6f8c', 0.6],
+    [4, '#20506f', 0.85],
+    [9, '#183c5c', 1],
+    [13, '#132f4c', 1],
+    [17, '#132f4c', 0],
+  ],
+} as const;
+
+const LIGHT = {
+  day: { sky: '#fff4e0', ground: '#7fb0b0', hemi: 1.7, sun: '#ffe1b8', sunI: 2.6, lamp: 0 },
+  night: { sky: '#6f84c4', ground: '#1a2444', hemi: 0.75, sun: '#9db8ff', sunI: 0.55, lamp: 14 },
 };
 
-/** 標籤要掛在哪裡（格子座標 + 像素高度），跟 2D 版的 spots 一致 */
-const LABEL_SPOTS: Record<BuildingId, [number, number, number]> = {
-  breakout: [3.3, 3.6, 90],
-  sigiroll: [9.7, 2.9, 190],
-  ninmei: [9.9, 8, 80],
-  blog: [3.5, 9, 72],
-  lot: [7.1, 2.4, 70],
-  news: [7.9, 10.8, 70],
-};
-
-const TREES: [number, number][] = [
-  [1.5, 6],
-  [1.8, 7.2],
-  [4.8, 2],
-  [5.2, 11],
-  [11.6, 5],
-  [12, 6.2],
-  [8.2, 1.2],
-  [11.5, 10.4],
-  [4.6, 6.8],
-  [8.6, 5.2],
-  [1.6, 4.6],
-  [12.2, 8.2],
+/** 會發光的材質（依 Blender 裡的材質名稱）：[名稱, 夜晚改用的顏色, 白天強度, 夜晚強度] */
+const GLOW: [RegExp, string | null, number, number][] = [
+  [/^window$/, '#ffd77a', 0, 1.1],
+  [/^window_sigil$/, null, 0.35, 1.6],
+  [/^lamp_glow$/, '#ffe2a0', 0, 2.2],
+  [/^neon_/, null, 0.45, 1.4],
+  [/^dice$/, null, 0.15, 0.9],
+  [/^sign_yellow$/, null, 0, 0.35],
 ];
 
-const wx = (i: number) => i - CENTER.i;
-const wz = (j: number) => j - CENTER.j;
-const mat = (color: string) => new MeshLambertMaterial({ color, flatShading: true });
+interface Glow {
+  material: MeshLambertMaterial;
+  day: number;
+  night: number;
+  base: Color;
+  nightColor: Color | null;
+}
 
-/** 隨機數固定種子，每次產生的島長得一樣 */
-function seeded(seed: number) {
-  return () => {
-    seed = (seed * 16807) % 2147483647;
-    return (seed - 1) / 2147483646;
-  };
+interface Orbit {
+  r: number;
+  y: number;
+  speed: number;
+  phase: number;
 }
 
 export class IslandScene {
   private readonly renderer: WebGLRenderer;
   private readonly scene = new Scene();
-  private readonly camera = new OrthographicCamera();
+  private readonly camera = new PerspectiveCamera(FOV, 1, 1, 400);
   private readonly controls: OrbitControls;
+  private readonly timer = new Timer();
   private readonly raycaster = new Raycaster();
-  private readonly buildings = new Map<BuildingId, Group>();
-  private readonly baseY = new Map<BuildingId, number>();
 
-  private readonly hemi = new HemisphereLight('#ffffff', '#5a6b4a', PALETTE.day.hemi);
-  private readonly sun = new DirectionalLight(PALETTE.day.sunColor, PALETTE.day.sun);
-  private readonly seaMat = mat(PALETTE.day.sea);
-  private readonly grassMat = mat(PALETTE.day.grass);
-  private readonly windowMat = new MeshLambertMaterial({
-    color: PALETTE.day.window,
-    emissive: PALETTE.day.window,
-    emissiveIntensity: 0,
-  });
+  private readonly hemi = new HemisphereLight();
+  private readonly sun = new DirectionalLight();
+  private readonly lampLights: PointLight[] = [];
+  private readonly glows: Glow[] = [];
+  private readonly seaTime = { value: 0 };
+  private sea: Mesh | null = null;
+  private seaFloor: Mesh<PlaneGeometry, MeshBasicMaterial> | null = null;
+  private seaDist: Float32Array | null = null;
+  private ring: Mesh | null = null;
 
-  private sea!: Mesh;
-  private seaBase!: Float32Array;
-  private dice!: Mesh;
+  private data: IslandData | null = null;
+  private pickables: Object3D[] = [];
+  private readonly mobs: {
+    dice?: Object3D;
+    slime?: Object3D;
+    boat?: Object3D;
+    gulls: Object3D[];
+  } = { gulls: [] };
+  private boatY = 0;
+
+  private night = false;
   private selected: BuildingId | null = null;
-  private night = 0;
-  private nightTarget = 0;
-  private frame = 0;
-  private clockStart = performance.now();
-  private readonly downAt = new Vector2();
+  private flight: { from: Vector3; to: Vector3; t: number } | null = null;
+  private dirty = true;
+  private lastView = '';
   private disposed = false;
+  private pointerDown: Vector2 | null = null;
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
     private readonly opts: IslandSceneOptions,
   ) {
-    this.renderer = new WebGLRenderer({ canvas, antialias: true });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    // WebGL 建不起來會在這裡丟例外，外殼接到就改用插畫版
+    this.renderer = new WebGLRenderer({
+      canvas,
+      antialias: true,
+      powerPreference: 'high-performance',
+    });
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     this.renderer.outputColorSpace = SRGBColorSpace;
+    this.renderer.toneMapping = ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.05;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = PCFShadowMap;
 
-    this.scene.background = new Color(PALETTE.day.sky);
-    this.buildLights();
-    this.buildSea();
-    this.buildIsland();
-    this.buildBuildings();
-
-    // 等角視角：仰角 30°，從 +x +z 方向看過來（跟 2D 插畫一樣）
-    this.camera.position.set(20, 20 * Math.SQRT2 * Math.tan(Math.PI / 6), 20);
-    this.camera.near = 0.1;
-    this.camera.far = 200;
+    this.sun.position.set(-16, 30, 14);
+    this.sun.castShadow = true;
+    this.sun.shadow.mapSize.set(2048, 2048);
+    this.sun.shadow.bias = -0.0006;
+    Object.assign(this.sun.shadow.camera, {
+      left: -22,
+      right: 22,
+      top: 22,
+      bottom: -22,
+      near: 5,
+      far: 80,
+    });
+    this.scene.add(this.hemi, this.sun, this.sun.target);
 
     this.controls = new OrbitControls(this.camera, canvas);
-    this.controls.target.set(0, 0.5, 0);
-    this.controls.enablePan = false;
-    this.controls.enableDamping = true;
-    this.controls.dampingFactor = 0.08;
-    this.controls.minZoom = 0.8;
-    this.controls.maxZoom = 2.2;
-    this.controls.minPolarAngle = 0.75;
-    this.controls.maxPolarAngle = 1.2;
-    this.controls.minAzimuthAngle = Math.PI / 4 - 0.7;
-    this.controls.maxAzimuthAngle = Math.PI / 4 + 0.7;
-    this.controls.addEventListener('change', () => this.emitAnchors());
+    Object.assign(this.controls, {
+      enableDamping: true,
+      dampingFactor: 0.08,
+      minPolarAngle: 0.45,
+      maxPolarAngle: 1.08,
+      screenSpacePanning: false,
+      rotateSpeed: 0.6,
+      zoomSpeed: 0.8,
+    });
+    this.controls.target.copy(HOME);
+    this.camera.position.set(0, 30, 40).add(HOME);
+    this.controls.addEventListener('change', () => this.clampTarget());
+    this.controls.addEventListener('start', () => (this.flight = null));
 
     canvas.addEventListener('pointerdown', this.onPointerDown);
     canvas.addEventListener('pointerup', this.onPointerUp);
     canvas.addEventListener('pointermove', this.onPointerMove);
+  }
 
+  /** 載入模型與資料。完成前什麼都不畫，外殼會繼續顯示插畫版 */
+  async load(): Promise<IslandData> {
+    const [gltf, data] = await Promise.all([
+      new GLTFLoader().loadAsync(`${MODEL_URL}.glb`),
+      fetch(`${MODEL_URL}.json`).then((r) => {
+        if (!r.ok) throw new Error(`island.json ${r.status}`);
+        return r.json() as Promise<IslandData>;
+      }),
+    ]);
+    if (this.disposed) return data;
+    this.data = data;
+
+    const root = gltf.scene;
+    const ids = new Set<string>(BUILDINGS.map((b) => b.id));
+    const converted = new Map<Material, MeshLambertMaterial>();
+    root.traverse((obj) => {
+      const id = /^bld_([a-z]+)/.exec(obj.name)?.[1];
+      if (id && ids.has(id)) obj.userData['building'] = id;
+      if (!(obj instanceof Mesh)) return;
+      obj.castShadow = obj.name !== 'terrain';
+      obj.receiveShadow = true;
+      obj.material = this.toLambert(obj.material, !!obj.geometry.attributes['color'], converted);
+    });
+    this.scene.add(root);
+    this.pickables = [];
+    root.traverse((obj) => {
+      if (obj instanceof Mesh && this.buildingOf(obj)) this.pickables.push(obj);
+    });
+
+    this.mobs.dice = root.getObjectByName('bld_sigiroll_dice');
+    this.mobs.slime = root.getObjectByName('mob_slime');
+    this.mobs.boat = root.getObjectByName('mob_boat');
+    this.boatY = this.mobs.boat?.position.y ?? 0;
+    const gull = root.getObjectByName('mob_gull');
+    if (gull) {
+      this.mobs.gulls = [gull, gull.clone(), gull.clone()];
+      this.mobs.gulls.forEach((g, i) => {
+        g.userData['orbit'] = {
+          r: 9 + i * 3.5,
+          y: 9 + i * 0.8,
+          speed: 0.22 - i * 0.04,
+          phase: i * 2.1,
+        } satisfies Orbit;
+        this.scene.add(g);
+      });
+    }
+
+    for (const [x, y, z] of data.lamps) {
+      const light = new PointLight('#ffc76e', 0, 7.5, 2);
+      light.position.set(x, y - 0.2, z);
+      this.lampLights.push(light);
+      this.scene.add(light);
+    }
+
+    this.buildSea(data);
+    this.buildRing();
+    this.applyMood();
+    if (this.selected) this.placeRing(this.selected);
     this.resize();
-    this.loop();
+    this.timer.connect(document);
+    this.renderer.setAnimationLoop(this.tick);
+    return data;
   }
 
   setNight(night: boolean): void {
-    this.nightTarget = night ? 1 : 0;
+    this.night = night;
+    this.applyMood();
   }
 
+  /** 選了某棟：圈起來，鏡頭往那邊靠過去（第一次不飛，保持全景） */
   setSelected(id: BuildingId): void {
+    if (id === this.selected) return;
+    const first = this.selected === null;
     this.selected = id;
+    if (!this.data) return;
+    this.placeRing(id);
+    if (first) return;
+    const b = this.data.buildings[id];
+    const to = HOME.clone().lerp(new Vector3(b.x, b.y, b.z), 0.55);
+    if (this.opts.reducedMotion) {
+      this.moveTarget(to.sub(this.controls.target));
+    } else {
+      this.flight = { from: this.controls.target.clone(), to, t: 0 };
+    }
+    this.dirty = true;
   }
 
   resize(): void {
     const { clientWidth: w, clientHeight: h } = this.canvas;
     if (!w || !h) return;
-    this.renderer.setSize(w, h, false);
     const aspect = w / h;
-    // 寬螢幕以高度為準，直向手機以寬度為準，讓整座島都放得下
-    const halfH = Math.max(7.4, 8.8 / aspect);
-    this.camera.left = -halfH * aspect;
-    this.camera.right = halfH * aspect;
-    this.camera.top = halfH;
-    this.camera.bottom = -halfH;
-    // 直向時把島往上推，留位置給下方的卡片
-    if (aspect < 1) this.camera.setViewOffset(w, h, 0, h * 0.12, w, h);
+    this.renderer.setSize(w, h, false);
+    this.camera.aspect = aspect;
+    // 橫向能看到整座島；直向寬度不夠，退後一些、允許左右裁切
+    const fit = 13.5 / (Math.tan((FOV * Math.PI) / 360) * aspect);
+    const distance = Math.min(80, Math.max(58, fit));
+    // 直向時上面有標題和按鈕、下面有卡片：把畫面往下挪一點，塔頂的標籤才不會被蓋住
+    if (aspect < 1) this.camera.setViewOffset(w, h, 0, -h * 0.07, w, h);
     else this.camera.clearViewOffset();
+    this.controls.minDistance = 20;
+    this.controls.maxDistance = distance * 1.25;
+    const offset = this.camera.position.clone().sub(this.controls.target).setLength(distance);
+    this.camera.position.copy(this.controls.target).add(offset);
     this.camera.updateProjectionMatrix();
     this.controls.update();
-    this.emitAnchors();
+    this.dirty = true;
   }
 
   dispose(): void {
     this.disposed = true;
-    cancelAnimationFrame(this.frame);
-    this.controls.dispose();
+    this.renderer.setAnimationLoop(null);
     this.canvas.removeEventListener('pointerdown', this.onPointerDown);
     this.canvas.removeEventListener('pointerup', this.onPointerUp);
     this.canvas.removeEventListener('pointermove', this.onPointerMove);
+    this.controls.dispose();
+    const materials = new Set<Material>();
     this.scene.traverse((obj) => {
-      if (obj instanceof Mesh) {
-        obj.geometry.dispose();
-        const materials = Array.isArray(obj.material) ? obj.material : [obj.material];
-        materials.forEach((m) => {
-          (m as MeshLambertMaterial).map?.dispose();
-          m.dispose();
-        });
-      }
+      if (!(obj instanceof Mesh)) return;
+      obj.geometry.dispose();
+      (Array.isArray(obj.material) ? obj.material : [obj.material]).forEach((m) =>
+        materials.add(m),
+      );
     });
+    materials.forEach((m) => m.dispose());
+    this.timer.dispose();
     this.renderer.dispose();
   }
 
-  // ---------- 每一格畫面 ----------
+  // ---------------------------------------------------------------- 每一格
 
-  private loop = () => {
-    if (this.disposed) return;
-    this.frame = requestAnimationFrame(this.loop);
-    const t = (performance.now() - this.clockStart) / 1000;
-    this.controls.update();
-    this.updateNight();
-    if (!this.opts.reducedMotion) this.animate(t);
-    this.renderer.render(this.scene, this.camera);
+  private readonly tick = (time: number): void => {
+    this.timer.update(time);
+    const dt = Math.min(this.timer.getDelta(), 0.1);
+    const animate = !this.opts.reducedMotion;
+
+    if (this.flight) {
+      const f = this.flight;
+      f.t = Math.min(1, f.t + dt / 0.9);
+      const k = f.t < 0.5 ? 2 * f.t ** 2 : 1 - (-2 * f.t + 2) ** 2 / 2; // easeInOutQuad
+      this.moveTarget(f.from.clone().lerp(f.to, k).sub(this.controls.target));
+      if (f.t === 1) this.flight = null;
+    }
+    const moved = this.controls.update();
+
+    if (animate) this.animate(this.timer.getElapsed(), dt);
+    if (animate || moved || this.dirty) {
+      this.renderer.render(this.scene, this.camera);
+      this.dirty = false;
+      this.emitView();
+    }
   };
 
-  private animate(t: number): void {
-    // 海面起伏：只動頂點高度，法線交給 flatShading 在著色器裡算
-    const pos = this.sea.geometry.attributes['position'] as BufferAttribute;
-    for (let k = 0; k < pos.count; k++) {
-      const x = this.seaBase[k * 3];
-      const y = this.seaBase[k * 3 + 1];
-      pos.setZ(
-        k,
-        this.seaBase[k * 3 + 2] +
-          Math.sin(t * 0.9 + x * 0.35) * 0.12 +
-          Math.cos(t * 0.7 + y * 0.4) * 0.1,
+  private animate(t: number, dt: number): void {
+    this.seaTime.value = t;
+    const { dice, slime, boat, gulls } = this.mobs;
+    if (dice && this.data) {
+      dice.rotation.y += dt * 0.7;
+      dice.rotation.x = Math.sin(t * 0.6) * 0.3;
+      dice.position.y = this.data.buildings.sigiroll.y + 9 + Math.sin(t * 1.4) * 0.25;
+    }
+    if (slime && this.data) {
+      // 繞著廣場散步，一跳一跳；模型的臉朝 -z
+      const [hx, hz] = this.data.slimeHome;
+      const a = t * 0.18;
+      const r = 4.4 + Math.sin(t * 0.37) * 0.4;
+      const hop = Math.abs(Math.sin(t * 3.2));
+      slime.position.set(hx + Math.cos(a) * r, 1.1 + hop * 0.32, hz + Math.sin(a) * r);
+      slime.rotation.y = Math.atan2(Math.sin(a), -Math.cos(a));
+      slime.scale.set(1 + (1 - hop) * 0.12, 0.85 + hop * 0.25, 1 + (1 - hop) * 0.12);
+    }
+    if (boat) {
+      boat.position.y = this.boatY + Math.sin(t * 1.3) * 0.08;
+      boat.rotation.z = Math.sin(t * 0.9) * 0.04;
+    }
+    for (const g of gulls) {
+      const o = g.userData['orbit'] as Orbit;
+      const a = t * o.speed + o.phase;
+      g.position.set(
+        Math.cos(a) * o.r,
+        o.y + Math.sin(t * 0.8 + o.phase) * 0.6,
+        Math.sin(a) * o.r * 0.8,
       );
+      g.rotation.y = Math.atan2(Math.sin(a), -0.8 * Math.cos(a));
+      g.scale.y = 1 + Math.sin(t * 6 + o.phase) * 0.9;
     }
-    pos.needsUpdate = true;
-
-    this.dice.rotation.y = t * 0.8;
-    this.dice.rotation.x = Math.sin(t * 0.6) * 0.4;
-    this.dice.position.y = this.dice.userData['baseY'] + Math.sin(t * 1.6) * 0.12;
-
-    for (const [id, group] of this.buildings) {
-      const lift = id === this.selected ? 0.1 + Math.abs(Math.sin(t * 3)) * 0.14 : 0;
-      group.position.y += ((this.baseY.get(id) ?? 0) + lift - group.position.y) * 0.2;
+    if (this.ring) {
+      const s = 1 + Math.sin(t * 3) * 0.04;
+      this.ring.scale.set(s, 1, s);
     }
   }
 
-  private updateNight(): void {
-    if (Math.abs(this.night - this.nightTarget) < 0.001) return;
-    this.night += (this.nightTarget - this.night) * 0.08;
-    const k = this.night;
-    const mix = (a: string, b: string) => new Color(a).lerp(new Color(b), k);
-    this.seaMat.color = mix(PALETTE.day.sea, PALETTE.night.sea);
-    this.grassMat.color = mix(PALETTE.day.grass, PALETTE.night.grass);
-    (this.scene.background as Color).copy(mix(PALETTE.day.sky, PALETTE.night.sky));
-    this.windowMat.color = mix(PALETTE.day.window, PALETTE.night.window);
-    this.windowMat.emissive = this.windowMat.color;
-    this.windowMat.emissiveIntensity = PALETTE.night.windowGlow * k;
-    this.hemi.intensity = PALETTE.day.hemi + (PALETTE.night.hemi - PALETTE.day.hemi) * k;
-    this.sun.intensity = PALETTE.day.sun + (PALETTE.night.sun - PALETTE.day.sun) * k;
-    this.sun.color = mix(PALETTE.day.sunColor, PALETTE.night.sunColor);
+  // ---------------------------------------------------------------- 建立
+
+  /** glTF 給的是 PBR 材質；低多邊形風格用 Lambert＋flat shading 就好，也比較省 */
+  private toLambert(
+    src: Material | Material[],
+    vertexColors: boolean,
+    cache: Map<Material, MeshLambertMaterial>,
+  ): MeshLambertMaterial {
+    const s = (Array.isArray(src) ? src[0] : src) as MeshStandardMaterial;
+    const hit = cache.get(s);
+    if (hit) return hit;
+    const m = new MeshLambertMaterial({ color: s.color, vertexColors, flatShading: true });
+    m.name = s.name;
+    const rule = GLOW.find(([re]) => re.test(s.name));
+    if (rule) {
+      const [, nightColor, day, night] = rule;
+      this.glows.push({
+        material: m,
+        day,
+        night,
+        base: s.color.clone(),
+        nightColor: nightColor ? new Color(nightColor) : null,
+      });
+    }
+    s.dispose();
+    cache.set(s, m);
+    return m;
   }
 
-  // ---------- 點選 ----------
+  /** 海：島附近一張細的網格，頂點跟著時間起伏；更遠的地方交給背景色和霧 */
+  private buildSea(data: IslandData): void {
+    const geo = new PlaneGeometry(70, 70, 175, 175).rotateX(-Math.PI / 2);
+    const pos = geo.attributes['position'];
+    this.seaDist = new Float32Array(pos.count);
+    for (let i = 0; i < pos.count; i++) {
+      this.seaDist[i] = -signedDistance(pos.getX(i), pos.getZ(i), data.outline);
+    }
+    geo.setAttribute('color', new BufferAttribute(new Float32Array(pos.count * 4), 4));
+    const material = new MeshLambertMaterial({
+      vertexColors: true,
+      transparent: true,
+      flatShading: true,
+    });
+    material.onBeforeCompile = (shader) => {
+      shader.uniforms['uTime'] = this.seaTime;
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nuniform float uTime;')
+        .replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>
+          transformed.y += sin(position.x * 0.55 + uTime * 1.1) * 0.07
+            + cos(position.z * 0.45 + uTime * 0.8) * 0.06;`,
+        );
+    };
+    this.sea = new Mesh(geo, material);
+    this.sea.receiveShadow = true;
+    this.scene.add(this.sea);
 
-  private onPointerDown = (e: PointerEvent) => this.downAt.set(e.clientX, e.clientY);
+    // 比地形最低處還低，才不會擋住淺水區底下的沙
+    this.seaFloor = new Mesh(
+      new PlaneGeometry(600, 600).rotateX(-Math.PI / 2),
+      new MeshBasicMaterial(),
+    );
+    this.seaFloor.position.y = -3;
+    this.scene.add(this.seaFloor);
+  }
 
-  private onPointerUp = (e: PointerEvent) => {
-    // 拖曳旋轉不算點擊
-    if (this.downAt.distanceTo(new Vector2(e.clientX, e.clientY)) > 6) return;
+  private paintSea(): void {
+    if (!this.sea || !this.seaDist || !this.seaFloor) return;
+    const ramp = SEA_RAMP[this.night ? 'night' : 'day'].map(
+      ([d, c, a]) => [d, new Color(c), a] as const,
+    );
+    const colors = this.sea.geometry.attributes['color'] as BufferAttribute;
+    const c = new Color();
+    for (let i = 0; i < this.seaDist.length; i++) {
+      const d = this.seaDist[i];
+      let k = ramp.findIndex(([rd]) => rd >= d);
+      if (k === -1) k = ramp.length - 1;
+      const [d1, c1, a1] = ramp[Math.max(0, k - 1)];
+      const [d2, c2, a2] = ramp[k];
+      const f = d2 === d1 ? 1 : Math.min(1, Math.max(0, (d - d1) / (d2 - d1)));
+      c.copy(c1).lerp(c2, f);
+      colors.setXYZW(i, c.r, c.g, c.b, a1 + (a2 - a1) * f);
+    }
+    colors.needsUpdate = true;
+
+    const deep = ramp[ramp.length - 1][1];
+    this.scene.background = deep.clone();
+    this.scene.fog = new Fog(deep.clone(), 90, 200);
+    this.seaFloor.material.color.copy(deep);
+  }
+
+  private buildRing(): void {
+    this.ring = new Mesh(
+      new RingGeometry(0.82, 1, 48).rotateX(-Math.PI / 2),
+      new MeshBasicMaterial({
+        color: '#7b4dff',
+        transparent: true,
+        opacity: 0.9,
+        depthWrite: false,
+      }),
+    );
+    this.ring.renderOrder = 2;
+    this.scene.add(this.ring);
+  }
+
+  private placeRing(id: BuildingId): void {
+    const b = this.data?.buildings[id];
+    if (!b || !this.ring) return;
+    this.ring.position.set(b.x, b.y + 0.14, b.z);
+    this.ring.geometry.dispose();
+    this.ring.geometry = new RingGeometry(b.r - 0.28, b.r, 48).rotateX(-Math.PI / 2);
+    this.dirty = true;
+  }
+
+  private applyMood(): void {
+    const l = LIGHT[this.night ? 'night' : 'day'];
+    this.hemi.color.set(l.sky);
+    this.hemi.groundColor.set(l.ground);
+    this.hemi.intensity = l.hemi;
+    this.sun.color.set(l.sun);
+    this.sun.intensity = l.sunI;
+    this.lampLights.forEach((p) => (p.intensity = l.lamp));
+    for (const g of this.glows) {
+      g.material.emissive.copy(this.night && g.nightColor ? g.nightColor : g.base);
+      g.material.emissiveIntensity = this.night ? g.night : g.day;
+    }
+    this.paintSea();
+    this.dirty = true;
+  }
+
+  // ---------------------------------------------------------------- 鏡頭
+
+  private moveTarget(delta: Vector3): void {
+    this.controls.target.add(delta);
+    this.camera.position.add(delta);
+  }
+
+  /** 拖曳平移不要跑出島外太遠 */
+  private clampTarget(): void {
+    const t = this.controls.target;
+    const len = Math.hypot(t.x, t.z);
+    if (len > PAN_LIMIT) {
+      const k = PAN_LIMIT / len - 1;
+      this.moveTarget(new Vector3(t.x * k, 0, t.z * k));
+    }
+  }
+
+  /** 鏡頭動了才重新投影標籤位置，避免每一格都叫 Angular 更新 */
+  private emitView(): void {
+    if (!this.data) return;
+    const p = this.camera.position;
+    const key = `${p.x.toFixed(2)},${p.y.toFixed(2)},${p.z.toFixed(2)},${this.canvas.clientWidth}x${this.canvas.clientHeight}`;
+    if (key === this.lastView) return;
+    this.lastView = key;
+
+    const anchors = {} as Anchors;
+    const v = new Vector3();
+    for (const [id, [x, y, z]] of Object.entries(this.data.anchors) as [BuildingId, number[]][]) {
+      v.set(x, y, z).project(this.camera);
+      anchors[id] = { x: ((v.x + 1) / 2) * 100, y: ((1 - v.y) / 2) * 100 };
+    }
+    this.opts.onAnchors(anchors);
+    const t = this.controls.target;
+    this.opts.onView({ x: t.x, z: t.z, heading: Math.atan2(t.x - p.x, t.z - p.z) });
+  }
+
+  // ---------------------------------------------------------------- 點選
+
+  private readonly onPointerDown = (e: PointerEvent): void => {
+    this.pointerDown = new Vector2(e.clientX, e.clientY);
+  };
+
+  private readonly onPointerUp = (e: PointerEvent): void => {
+    const start = this.pointerDown;
+    this.pointerDown = null;
+    if (!start || start.distanceTo(new Vector2(e.clientX, e.clientY)) > 6) return; // 是拖曳，不是點
     const id = this.hit(e);
     if (id) this.opts.onPick(id);
   };
 
-  private onPointerMove = (e: PointerEvent) => {
-    if (e.buttons) return;
-    this.canvas.style.cursor = this.hit(e) ? 'pointer' : 'grab';
+  private readonly onPointerMove = (e: PointerEvent): void => {
+    if (e.buttons || e.pointerType !== 'mouse') return;
+    this.canvas.style.cursor = this.hit(e) ? 'pointer' : '';
   };
 
   private hit(e: PointerEvent): BuildingId | null {
@@ -303,358 +597,38 @@ export class IslandScene {
       -((e.clientY - rect.top) / rect.height) * 2 + 1,
     );
     this.raycaster.setFromCamera(ndc, this.camera);
-    const hits = this.raycaster.intersectObjects([...this.buildings.values()], true);
-    let obj: Object3D | null = hits[0]?.object ?? null;
-    while (obj && !obj.userData['building']) obj = obj.parent;
-    return (obj?.userData['building'] as BuildingId) ?? null;
+    const [first] = this.raycaster.intersectObjects(this.pickables, false);
+    return first ? this.buildingOf(first.object) : null;
   }
 
-  /** 把每棟建築的標籤點投影到畫面上（百分比），給 HTML 標籤定位 */
-  private emitAnchors(): void {
-    this.camera.updateMatrixWorld();
-    const anchors = {} as Anchors;
-    for (const [id, [i, j, h]] of Object.entries(LABEL_SPOTS) as [
-      BuildingId,
-      [number, number, number],
-    ][]) {
-      const v = new Vector3(wx(i), h / PX, wz(j)).project(this.camera);
-      anchors[id] = {
-        x: +(((v.x + 1) / 2) * 100).toFixed(2),
-        y: +(((1 - v.y) / 2) * 100).toFixed(2),
-      };
+  private buildingOf(obj: Object3D | null): BuildingId | null {
+    for (let o = obj; o; o = o.parent) {
+      if (o.userData['building']) return o.userData['building'] as BuildingId;
     }
-    this.opts.onAnchors(anchors);
-  }
-
-  // ---------- 場景 ----------
-
-  private buildLights(): void {
-    this.scene.add(this.hemi);
-    this.sun.position.set(-8, 16, 6);
-    this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(2048, 2048);
-    const s = this.sun.shadow.camera;
-    s.left = -11;
-    s.right = 11;
-    s.top = 11;
-    s.bottom = -11;
-    s.near = 1;
-    s.far = 50;
-    this.sun.shadow.bias = -0.0008;
-    this.scene.add(this.sun);
-  }
-
-  private buildSea(): void {
-    const rand = seeded(7);
-    const geo = new PlaneGeometry(90, 90, 36, 36).toNonIndexed();
-    const pos = geo.attributes['position'] as BufferAttribute;
-    // 同一個頂點在 non-indexed 幾何裡會出現多次，用座標當 key 讓它們一起動，海面才不會裂開
-    const jitter = new Map<string, number>();
-    for (let k = 0; k < pos.count; k++) {
-      const key = `${pos.getX(k).toFixed(2)},${pos.getY(k).toFixed(2)}`;
-      if (!jitter.has(key)) jitter.set(key, (rand() - 0.5) * 0.35);
-      pos.setZ(k, jitter.get(key)!);
-    }
-    this.seaBase = Float32Array.from(pos.array as Float32Array);
-    this.sea = new Mesh(geo, this.seaMat);
-    this.sea.rotation.x = -Math.PI / 2;
-    this.sea.position.y = -0.55;
-    this.sea.receiveShadow = true;
-    this.scene.add(this.sea);
-  }
-
-  private buildIsland(): void {
-    const rand = seeded(5);
-    const ring = (r1: number, r2: number, n = 26, jit = 0.05) =>
-      Array.from({ length: n }, (_, k) => {
-        const a = (2 * Math.PI * k) / n;
-        const r = 1 + (rand() - 0.5) * 2 * jit;
-        return [CENTER.i + r1 * r * Math.cos(a), CENTER.j + r2 * r * Math.sin(a)] as const;
-      });
-    const toShape = (pts: readonly (readonly [number, number])[], scale = 1) => {
-      const shape = new Shape();
-      pts.forEach(([i, j], k) => {
-        const x = wx(CENTER.i + (i - CENTER.i) * scale);
-        const y = -wz(CENTER.j + (j - CENTER.j) * scale);
-        if (k === 0) shape.moveTo(x, y);
-        else shape.lineTo(x, y);
-      });
-      return shape;
-    };
-    const outer = ring(7.6, 7.0);
-    const layer = (
-      shape: Shape,
-      depth: number,
-      y: number,
-      top: MeshLambertMaterial,
-      side: MeshLambertMaterial,
-    ) => {
-      const geo = new ExtrudeGeometry(shape, { depth, bevelEnabled: false });
-      geo.rotateX(-Math.PI / 2);
-      const mesh = new Mesh(geo, [top, side]);
-      mesh.position.y = y;
-      mesh.receiveShadow = true;
-      this.scene.add(mesh);
-    };
-    // 沙灘（含崖壁）、草地
-    layer(toShape(outer), 1.2, -1.0, mat('#E8D9B0'), mat('#A88B5E'));
-    layer(toShape(outer, 0.86), 0.06, 0.2, this.grassMat, this.grassMat);
-
-    // 草地上的淺色碎塊
-    const patchMat = mat('#91C983');
-    for (let k = 0; k < 26; k++) {
-      const i = 1 + rand() * 11;
-      const j = 1 + rand() * 10;
-      if (((i - 6.5) / 6.2) ** 2 + ((j - 6) / 5.7) ** 2 >= 0.85) continue;
-      const patch = new Mesh(new CylinderGeometry(0.45, 0.45, 0.02, 3), patchMat);
-      patch.position.set(wx(i), 0.27, wz(j));
-      patch.rotation.y = rand() * Math.PI;
-      patch.receiveShadow = true;
-      this.scene.add(patch);
-    }
-
-    // 小路與廣場
-    const pathMat = mat('#E6D7B6');
-    const plaza = { i: 6.5, j: 6 };
-    for (const [ti, tj] of [
-      [3.2, 4],
-      [9.5, 3],
-      [10, 8.2],
-      [3.5, 9],
-      [6.5, 12.6],
-    ]) {
-      const len = Math.hypot(ti - plaza.i, tj - plaza.j);
-      const path = new Mesh(new BoxGeometry(len, 0.03, 0.9), pathMat);
-      path.position.set(wx((ti + plaza.i) / 2), 0.28, wz((tj + plaza.j) / 2));
-      path.rotation.y = -Math.atan2(tj - plaza.j, ti - plaza.i);
-      path.receiveShadow = true;
-      this.scene.add(path);
-    }
-    const square = new Mesh(new CylinderGeometry(1.4, 1.4, 0.04, 10), pathMat);
-    square.position.set(wx(plaza.i), 0.29, wz(plaza.j));
-    square.receiveShadow = true;
-    this.scene.add(square);
-
-    // 碼頭
-    const dock = new Mesh(new BoxGeometry(1, 0.18, 2.4), mat('#B98E5E'));
-    dock.position.set(wx(6.5), 0.05, wz(13.4));
-    dock.castShadow = dock.receiveShadow = true;
-    this.scene.add(dock);
-
-    // 樹
-    const leafA = mat('#4E9A57');
-    for (const [i, j] of TREES) {
-      const tree = new Mesh(new ConeGeometry(0.38, 1.15, 5), leafA);
-      tree.position.set(wx(i), 0.85, wz(j));
-      tree.rotation.y = rand() * Math.PI;
-      tree.castShadow = true;
-      this.scene.add(tree);
-    }
-  }
-
-  private buildBuildings(): void {
-    // 霓虹電玩館
-    this.building(
-      'breakout',
-      (g) => {
-        const body = box(2.2, 62 / PX, 1.8, '#2B2540');
-        g.add(body);
-        g.add(place(box(2.2, 0.14, 0.02, '#FF5FA2', true), 0, 62 / PX - 0.35, 0.91));
-        g.add(place(new Mesh(new BoxGeometry(0.75, 1.0, 0.02), this.windowMat), -0.55, 0.75, 0.91));
-        const sign = new Mesh(
-          new PlaneGeometry(1.5, 0.42),
-          new MeshBasicMaterial({ map: textTexture('FEVER', '#120E24', '#FFB4D2', '#FF5FA2') }),
-        );
-        g.add(place(sign, 0.25, 62 / PX + 0.3, 0.6));
-      },
-      2.2,
-      3,
-      2.2,
-      1.8,
-    );
-
-    // 希戟羅之塔＋頂端的骰子
-    this.building(
-      'sigiroll',
-      (g) => {
-        const h = 130 / PX;
-        g.add(box(1.4, h, 1.4, '#5B4E78'));
-        g.add(place(box(0.02, 1.2, 0.6, '#7B4DFF', true), 0.71, h - 1.3, 0));
-        this.dice = new Mesh(new OctahedronGeometry(0.42, 0), mat('#9A7BFF'));
-        this.dice.userData['baseY'] = h + 0.75;
-        this.dice.position.y = h + 0.75;
-        this.dice.castShadow = true;
-        g.add(this.dice);
-      },
-      9,
-      2.2,
-      1.4,
-      1.4,
-    );
-
-    // 機庫、火箭、地牢入口
-    this.building(
-      'ninmei',
-      (g) => {
-        g.add(box(2.2, 46 / PX, 1.6, '#AEB5BD'));
-        g.add(place(box(1.4, 1.05, 0.02, '#1B2733'), 0, 0.53, 0.81));
-        const rocket = new Group();
-        rocket.add(place(cyl(0.22, 1.5, '#E9EEF3'), 0, 0.75, 0));
-        rocket.add(place(new Mesh(new ConeGeometry(0.22, 0.45, 6), mat('#FF8A3D')), 0, 1.72, 0));
-        for (const a of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) {
-          const fin = place(
-            box(0.05, 0.4, 0.3, '#5DA9FF'),
-            Math.cos(a) * 0.24,
-            0.2,
-            Math.sin(a) * 0.24,
-          );
-          fin.rotation.y = -a;
-          rocket.add(fin);
-        }
-        g.add(place(rocket, 2.0, 0, -0.2));
-        g.add(place(box(1.0, 0.04, 0.8, '#2E2826'), 1.2, 0.02, 2.0));
-        g.add(place(box(0.7, 0.05, 0.5, '#120E0C'), 1.2, 0.03, 2.0));
-      },
-      8.8,
-      7.2,
-      2.2,
-      1.6,
-    );
-
-    // 葉山的部屋：小屋、屋頂、腳踏車
-    this.building(
-      'blog',
-      (g) => {
-        const h = 34 / PX;
-        g.add(box(1.8, h, 1.6, '#E8DFD0'));
-        // 屋頂：三角形斷面擠出成三角柱，屋脊沿著 x 方向（跟 2D 插畫一樣）
-        const gable = new Shape();
-        gable.moveTo(-0.92, 0);
-        gable.lineTo(0.92, 0);
-        gable.lineTo(0, 0.72);
-        gable.closePath();
-        const roofGeo = new ExtrudeGeometry(gable, { depth: 2.0, bevelEnabled: false });
-        roofGeo.translate(0, 0, -1.0);
-        roofGeo.rotateY(Math.PI / 2);
-        g.add(place(new Mesh(roofGeo, mat('#D9734E')), 0, h, 0));
-        g.add(place(new Mesh(new BoxGeometry(0.5, 0.45, 0.02), this.windowMat), -0.4, 0.5, 0.81));
-        const bike = new Group();
-        const wheel = new TorusGeometry(0.2, 0.035, 5, 10);
-        bike.add(place(new Mesh(wheel, mat('#1B2733')), -0.27, 0.22, 0));
-        bike.add(place(new Mesh(wheel, mat('#1B2733')), 0.27, 0.22, 0));
-        bike.add(place(box(0.55, 0.05, 0.05, '#1B2733'), 0, 0.38, 0));
-        g.add(place(bike, 1.35, 0, 0.5));
-      },
-      2.6,
-      8.2,
-      1.8,
-      1.6,
-    );
-
-    // 施工中的空地（未公開的下一個）
-    this.building(
-      'lot',
-      (g) => {
-        g.add(place(box(1.8, 0.05, 1.6, '#CDB892'), 0, 0.03, 0));
-        for (let t = 0; t <= 5; t++)
-          g.add(place(box(0.06, 0.45, 0.06, '#F2A33B'), -0.9 + (1.8 * t) / 5, 0.23, 0.8));
-        g.add(place(box(1.8, 0.05, 0.03, '#F2A33B'), 0, 0.35, 0.8));
-        g.add(place(box(0.08, 1.2, 0.08, '#7F5530'), 0, 0.6, 0));
-        const sign = new Mesh(
-          new PlaneGeometry(0.8, 0.5),
-          new MeshBasicMaterial({ map: textTexture('?', '#FFD23F', '#1B2733', '#1B2733', 64) }),
-        );
-        g.add(place(sign, 0, 1.3, 0.05));
-      },
-      6.2,
-      1.6,
-      1.8,
-      1.6,
-    );
-
-    // 公告欄
-    this.building(
-      'news',
-      (g) => {
-        g.add(place(box(0.08, 1.1, 0.08, '#7F5530'), -0.45, 0.55, 0));
-        g.add(place(box(0.08, 1.1, 0.08, '#7F5530'), 0.45, 0.55, 0));
-        g.add(place(box(1.2, 0.75, 0.08, '#A0703F'), 0, 1.15, 0));
-        g.add(place(box(0.35, 0.28, 0.02, '#F7F4EE'), -0.22, 1.2, 0.05));
-        g.add(place(box(0.35, 0.34, 0.02, '#FFE27A'), 0.22, 1.12, 0.05));
-      },
-      7.1,
-      10.3,
-      1,
-      1,
-    );
-  }
-
-  /** 建築放在格子 (i, j)、佔 w×d 的範圍內；群組原點在底面中心 */
-  private building(
-    id: BuildingId,
-    fill: (g: Group) => void,
-    i: number,
-    j: number,
-    w: number,
-    d: number,
-  ): void {
-    const g = new Group();
-    g.userData['building'] = id;
-    fill(g);
-    // 每個子物件的 y 是相對地面；box() 產生的物件底部對齊 y=0
-    g.traverse((o) => {
-      if (o instanceof Mesh) o.castShadow = o.receiveShadow = true;
-    });
-    const y = 0.3;
-    g.position.set(wx(i + w / 2), y, wz(j + d / 2));
-    this.baseY.set(id, y);
-    this.buildings.set(id, g);
-    this.scene.add(g);
+    return null;
   }
 }
 
-// ---------- 小工具 ----------
+// ---------------------------------------------------------------- 幾何小工具
 
-/** 底部貼齊 y=0 的方塊 */
-function box(w: number, h: number, d: number, color: string, glow = false): Mesh {
-  const geo = new BoxGeometry(w, h, d);
-  geo.translate(0, h / 2, 0);
-  const material = glow ? new MeshBasicMaterial({ color }) : mat(color);
-  return new Mesh(geo, material);
+function segmentDistance(px: number, pz: number, [ax, az]: XZ, [bx, bz]: XZ): number {
+  const dx = bx - ax;
+  const dz = bz - az;
+  const t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / (dx * dx + dz * dz || 1)));
+  return Math.hypot(px - ax - t * dx, pz - az - t * dz);
 }
 
-function cyl(r: number, h: number, color: string): Mesh {
-  return new Mesh(new CylinderGeometry(r, r, h, 8), mat(color));
-}
-
-function place<T extends Object3D>(obj: T, x: number, y: number, z: number): T {
-  obj.position.set(x, y, z);
-  return obj;
-}
-
-/** 招牌文字：用 canvas 畫一張小貼圖 */
-function textTexture(
-  text: string,
-  bg: string,
-  fg: string,
-  border: string,
-  size = 44,
-): CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 72;
-  const ctx = canvas.getContext('2d')!;
-  ctx.fillStyle = bg;
-  ctx.fillRect(0, 0, 256, 72);
-  ctx.strokeStyle = border;
-  ctx.lineWidth = 8;
-  ctx.strokeRect(4, 4, 248, 64);
-  ctx.fillStyle = fg;
-  ctx.font = `700 ${size}px "Chakra Petch", sans-serif`;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(text, 128, 38);
-  const tex = new CanvasTexture(canvas);
-  tex.colorSpace = SRGBColorSpace;
-  return tex;
+/** 點到多邊形的距離：裡面為正、外面為負（跟 Blender 腳本的 signed_dist 一樣） */
+export function signedDistance(x: number, z: number, poly: XZ[]): number {
+  let d = Infinity;
+  let inside = false;
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i];
+    const b = poly[(i + 1) % poly.length];
+    d = Math.min(d, segmentDistance(x, z, a, b));
+    if (a[1] > z !== b[1] > z && x < ((b[0] - a[0]) * (z - a[1])) / (b[1] - a[1]) + a[0]) {
+      inside = !inside;
+    }
+  }
+  return inside ? d : -d;
 }

@@ -162,6 +162,18 @@
   color: var(--paper);
 }
 
+.minimap {
+  position: absolute;
+  left: 20px;
+  bottom: 72px;
+  width: 190px;
+  padding: 10px;
+  border-radius: 18px;
+  background: rgb(247 244 238 / 0.22);
+  backdrop-filter: blur(4px);
+  box-shadow: inset 0 0 0 2px rgb(255 255 255 / 0.45);
+}
+
 .hint {
   position: absolute;
   left: 20px;
@@ -275,6 +287,14 @@
   }
   .hint {
     display: none;
+  }
+  .minimap {
+    left: 12px;
+    top: 84px;
+    bottom: auto;
+    width: 112px;
+    padding: 6px;
+    border-radius: 14px;
   }
   .card {
     left: 12px;

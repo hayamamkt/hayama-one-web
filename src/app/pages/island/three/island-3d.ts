@@ -11,11 +11,11 @@ import {
   viewChild,
 } from '@angular/core';
 import type { BuildingId } from '../../../core/site/island';
-import { Anchors, IslandScene } from './island-scene';
+import { Anchors, IslandData, IslandScene, View } from './island-scene';
 
 /**
  * 3D 島的 Angular 外殼。只在瀏覽器裡（@defer 之後）建立；
- * WebGL 建不起來就送出 failed，首頁會繼續用 SVG 插畫。
+ * WebGL 建不起來、或模型載入失敗，就送出 failed，首頁會繼續用 SVG 插畫。
  */
 @Component({
   selector: 'app-island-3d',
@@ -40,7 +40,9 @@ export class Island3d {
 
   readonly pick = output<BuildingId>();
   readonly anchors = output<Anchors>();
-  readonly ready = output<void>();
+  readonly view = output<View>();
+  /** 模型載好、第一格畫出來了；附上島的資料給小地圖 */
+  readonly ready = output<IslandData>();
   readonly failed = output<void>();
 
   private readonly canvas = viewChild.required<ElementRef<HTMLCanvasElement>>('canvas');
@@ -49,25 +51,27 @@ export class Island3d {
   constructor() {
     const destroyRef = inject(DestroyRef);
 
-    afterNextRender(() => {
+    afterNextRender(async () => {
       const canvas = this.canvas().nativeElement;
       try {
-        this.scene = new IslandScene(canvas, {
+        const scene = (this.scene = new IslandScene(canvas, {
           reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
           onPick: (id) => this.pick.emit(id),
           onAnchors: (a) => this.anchors.emit(a),
-        });
+          onView: (v) => this.view.emit(v),
+        }));
+        scene.setNight(this.night());
+        scene.setSelected(this.selected());
+        const data = await scene.load();
+        if (this.scene !== scene) return; // 載入途中元件已經被拆掉
+        const observer = new ResizeObserver(() => scene.resize());
+        observer.observe(canvas);
+        destroyRef.onDestroy(() => observer.disconnect());
+        this.ready.emit(data);
       } catch (err) {
         console.warn('3D 島建立失敗，改用插畫版', err);
         this.failed.emit();
-        return;
       }
-      this.scene.setNight(this.night());
-      this.scene.setSelected(this.selected());
-      const observer = new ResizeObserver(() => this.scene?.resize());
-      observer.observe(canvas);
-      destroyRef.onDestroy(() => observer.disconnect());
-      this.ready.emit();
     });
 
     // 先讀 signal 再判斷 scene，effect 才會一直追蹤它們（scene 建好前也要追蹤）
@@ -79,6 +83,9 @@ export class Island3d {
       const id = this.selected();
       this.scene?.setSelected(id);
     });
-    destroyRef.onDestroy(() => this.scene?.dispose());
+    destroyRef.onDestroy(() => {
+      this.scene?.dispose();
+      this.scene = null;
+    });
   }
 }
