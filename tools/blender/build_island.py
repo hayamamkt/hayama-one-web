@@ -161,7 +161,7 @@ PATHS = [
     [(0.0, -4.8), (-2.4, -5.8), (-4.6, -6.3)],  # 電玩館
     [(0.0, -4.8), (2.4, -5.9), (4.6, -6.5)],    # 希戟羅之塔
     [PLAZA, (4.6, 0.2), (7.6, -0.6)],           # 施工中
-    [(-4.5, 2.6), (-5.8, -0.6)],                # 稻草人的田
+    [(-4.5, 2.6), (-5.8, 0.4)],                 # 稻草人的田
 ]
 
 
@@ -501,7 +501,7 @@ def build_house(x, z):
           cube(x + 0.7, z + 1.32, y + 0.7, 0.7, 0.06, 0.6, mat("#BFE3F2", "window")),
           cube(x + 1.51, z, y + 0.7, 0.06, 0.8, 0.6, mat("#BFE3F2", "window"))]
     # 腳踏車
-    bx, bz = x + 2.1, z + 1.6
+    bx, bz = x - 2.0, z + 0.2
     by = ground(bx, bz)
     for off in (-0.35, 0.35):
         bpy.ops.mesh.primitive_torus_add(major_radius=0.28, minor_radius=0.04, major_segments=12, minor_segments=4,
@@ -597,19 +597,58 @@ def build_plaza():
 
 
 def build_field(x, z):
-    """稻草人的田（希戟羅第一關的老朋友）"""
+    """稻草人的田（希戟羅第一關的老朋友）。回傳稻草人要站的位置"""
     y = ground(x, z)
     p = [cube(x, z, y, 3.4, 2.4, 0.12, mat("#9A6A45"))]
     for r in range(3):
         for c in range(5):
             p.append(cone(x - 1.3 + c * 0.65, z - 0.75 + r * 0.75, y + 0.1, 0.18, 0.5, mat("#6DB46E"), verts=5))
-    sx, sz = x + 0.2, z - 1.6
-    p += [cube(sx, sz, y, 0.1, 0.1, 1.9, mat("#8A5A3B")),
-          cube(sx, sz, y + 1.25, 1.3, 0.08, 0.08, mat("#8A5A3B")),
-          ico(sx, sz, y + 2.05, 0.3, mat("#E8D08A"), sub=1),
-          cone(sx, sz, y + 2.25, 0.45, 0.35, mat("#C8A15A"), verts=8),
-          cube(sx, sz, y + 1.0, 0.55, 0.3, 0.6, mat("#7B4DFF"))]
-    return join(p, "field"), (sx, sz, y + 2.8)
+    # 稻草人本人是美術做的模型（public/models/mobs/scarecrow.glb），網站會放在田的後面
+    return join(p, "field"), (x + 0.2, z - 1.6, y)
+
+
+FIELD = (-6.4, -1.2)  # 稻草人的田
+SUNFLOWER_PATCH = (-8.2, 7.0, 2.6, 1.4)  # 葉山的部屋右前方：中心 x, z、寬、深（花朝前，從鏡頭看得到；再往左就到沙灘了）
+
+
+def build_sunflowers(cx, cz, w, d):
+    """一片向日葵。每一株是一個物件（原點在莖的底部），花盤是它的子物件，網站讓莖擺、花盤點頭"""
+    stem_m, leaf_m = mat("#4F9447"), mat("#63AA55")
+    petal_m, seed_m = mat("#FFC93C", "sunflower_petal"), mat("#6B3F1F")
+    y0 = ground(cx, cz)
+    flowers = []
+    cols, rows = max(1, round(w / 0.62)), max(1, round(d / 0.48))  # 花盤直徑約 0.6，不要擠在一起
+    for r in range(rows):
+        for c in range(cols):
+            x = cx - w / 2 + (c + 0.5) * w / cols + random.uniform(-0.18, 0.18)
+            z = cz - d / 2 + (r + 0.5) * d / rows + random.uniform(-0.15, 0.15)
+            h = random.uniform(1.4, 2.0) - r * 0.12  # 後排高、前排矮，從前面看才不會擋住
+            i = len(flowers)
+            stem = cyl(x, z, y0, 0.05, h, stem_m, verts=5)
+            leaves = [ico(x + sx * 0.22, z, y0 + h * (0.35 + k * 0.2), 0.2, leaf_m, sub=0, scale=(1.4, 0.35, 0.6))
+                      for k, sx in enumerate((-1, 1))]
+            stem = join([stem] + leaves, f"sunflower_{i}")
+            bpy.context.scene.cursor.location = B(x, z, y0)
+            bpy.ops.object.origin_set(type="ORIGIN_CURSOR")
+            # 花盤：朝前（+z），褐色圓盤＋一圈黃色花瓣
+            hy = y0 + h + 0.05
+            disc = cyl(x, z, hy - 0.04, 0.2, 0.08, seed_m, verts=10, rot=(math.pi / 2, 0, 0))
+            disc.location = B(x, z, hy)
+            petals = []
+            for k in range(12):
+                a = 2 * math.pi * k / 12
+                bpy.ops.mesh.primitive_cone_add(vertices=4, radius1=0.09, radius2=0, depth=0.26,
+                                                location=B(x + math.cos(a) * 0.3, z - 0.01, hy + math.sin(a) * 0.3),
+                                                rotation=(0, -a + math.pi / 2, 0))
+                o = finish(bpy.context.object, petal_m)
+                o.scale = (1, 0.35, 1)
+                petals.append(o)
+            head = join([disc] + petals, f"sunflower_{i}_head")
+            head.rotation_euler = (math.radians(random.uniform(-25, -10)), 0, math.radians(random.uniform(-15, 15)))
+            head.parent = stem
+            head.matrix_parent_inverse = stem.matrix_world.inverted()
+            flowers.append(stem)
+    return flowers
 
 
 def build_gull():
@@ -663,19 +702,26 @@ FOOTPRINTS = {
     "breakout": [(0, 0, 4.4, 3.4)],
     "sigiroll": [(0, 0, 3.5, 3.5)],
     "lot": [(0, 0, 4.2, 3.6)],
-    "blog": [(0, 0, 3.2, 2.8), (2.1, 1.6, 1.0, 0.4)],
+    "blog": [(0, 0, 3.2, 2.8), (-2.0, 0.2, 1.0, 0.4)],
     "ninmei": [(0, 0, 4.6, 4.6), (3.4, -1.6, 2.2, 2.2), (2.8, 1.1, 1.6, 1.3)],
     "news": [(0, 0, 2.3, 0.6)],
 }
 ON_TERRACE = {"breakout", "sigiroll"}
+# 不是建築、但也要好好坐在草地上的東西：(x, z, 寬, 深)
+GARDENS = {
+    "field": (*FIELD, 3.4, 2.4),
+    "scarecrow": (FIELD[0] + 0.2, FIELD[1] - 1.6, 1.8, 0.8),
+    "sunflowers": SUNFLOWER_PATCH,
+}
 EDGE_MARGIN = 1.2  # 離崖邊、沙灘至少這麼遠
 
 
 def check_footprints():
     """建築要完整坐在同一層地上，離邊緣有餘裕，看起來才不會像要掉下去"""
     problems = []
-    for bid, parts in FOOTPRINTS.items():
-        bx, bz = SPOTS[bid]
+    items = [(bid, SPOTS[bid], parts) for bid, parts in FOOTPRINTS.items()]
+    items += [(gid, (gx, gz), [(0, 0, w, d)]) for gid, (gx, gz, w, d) in GARDENS.items()]
+    for bid, (bx, bz), parts in items:
         for ox, oz, w, d in parts:
             for sx in (-0.5, 0.5):
                 for sz in (-0.5, 0.5):
@@ -702,12 +748,14 @@ _, anchors["blog"] = build_house(*SPOTS["blog"])
 _, anchors["ninmei"] = build_hangar(*SPOTS["ninmei"])
 _, anchors["news"] = build_board(*SPOTS["news"])
 _, boat, dock_at = build_plaza()
-_, scarecrow_at = build_field(-6.4, -1.8)
+_, scarecrow_at = build_field(*FIELD)
+build_sunflowers(*SUNFLOWER_PATCH)
 build_gull()
 
 # 不能種樹、放路燈的地方：每棟建築佔的地（外接圓再加一點）、稻草人的田、階梯
 blocked = [(SPOTS[bid][0] + ox, SPOTS[bid][1] + oz, math.hypot(w, d) / 2 + 0.6)
-           for bid, parts in FOOTPRINTS.items() for ox, oz, w, d in parts] + [(-6.4, -1.8, 2.4), (0, -4, 1.6)]
+           for bid, parts in FOOTPRINTS.items() for ox, oz, w, d in parts] + [
+    (gx, gz, math.hypot(w, d) / 2 + 0.4) for gx, gz, w, d in GARDENS.values()] + [(0, -4, 1.6)]
 _, lamp_positions = build_lamps(blocked)
 build_nature(blocked + [(x, z, 0.8) for x, _, z in lamp_positions])
 for bid, (x, z, y) in anchors.items():
@@ -736,6 +784,7 @@ data = {
     "lamps": lamp_positions,
     "dock": [r2(dock_at[0]), r2(dock_at[1])],
     "slimeHome": [PLAZA[0], PLAZA[1]],
+    "scarecrow": [r2(scarecrow_at[0]), r2(scarecrow_at[2]), r2(scarecrow_at[1])],
 }
 (OUT_DIR / "island.json").write_text(json.dumps(data, ensure_ascii=False))
 print("ISLAND BUILT", {o.name: len(o.data.polygons) for o in SCENE.objects if o.type == "MESH"})

@@ -17,9 +17,12 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 SRC = ROOT / "tools" / "blender" / "assets"
 OUT = ROOT / "public" / "models" / "mobs"
 
-# 模型 → 要拿掉的節點（連同底下的子節點）
+# 模型 → 來源檔、要拿掉的節點（連同子節點）、要減面的網格（名稱: 目標三角形數）
 MOBS = {
-    "slime": ("slime_game_look.glb", ["SlimePool"]),  # 地上那攤水窪在島上用不到
+    "slime": {"src": "slime_game_look.glb", "drop": ["SlimePool"]},  # 地上那攤水窪在島上用不到
+    # 稻草人的描邊外殼原本有 22 萬個三角形（整個檔案 5MB 幾乎都是它），描邊用幾千個就夠
+    # 格子布紋理 512 → 256：在島上稻草人只有一百多像素高
+    "scarecrow": {"src": "scarecrow_game_look.glb", "decimate": {"ScarecrowOutline": 4000}, "texture": 256},
 }
 
 
@@ -29,16 +32,32 @@ def remove_tree(obj):
     bpy.data.objects.remove(obj, do_unlink=True)
 
 
+def decimate(obj, target):
+    tris = sum(len(p.vertices) - 2 for p in obj.data.polygons)
+    if tris <= target:
+        return
+    mod = obj.modifiers.new("decimate", "DECIMATE")
+    mod.ratio = target / tris
+    bpy.context.view_layer.objects.active = obj
+    bpy.ops.object.modifier_apply(modifier=mod.name)
+    print("DECIMATE", obj.name, tris, "->", sum(len(p.vertices) - 2 for p in obj.data.polygons))
+
+
 OUT.mkdir(parents=True, exist_ok=True)
-for name, (src, drop) in MOBS.items():
+for name, cfg in MOBS.items():
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    bpy.ops.import_scene.gltf(filepath=str(SRC / src))
-    for node in drop:
+    bpy.ops.import_scene.gltf(filepath=str(SRC / cfg["src"]))
+    for node in cfg.get("drop", []):
         remove_tree(bpy.data.objects[node])
+    for node, target in cfg.get("decimate", {}).items():
+        decimate(bpy.data.objects[node], target)
+    if size := cfg.get("texture"):
+        for img in bpy.data.images:
+            if img.size[0] > size:
+                img.scale(size, size)
     bpy.ops.export_scene.gltf(
         filepath=str(OUT / f"{name}.glb"),
         export_format="GLB",
-        export_texcoords=False,
         export_extras=False,
     )
-    print("MOB BUILT", name, sorted(o.name for o in bpy.context.scene.objects if o.parent is None))
+    print("MOB BUILT", name, (OUT / f"{name}.glb").stat().st_size, "bytes")

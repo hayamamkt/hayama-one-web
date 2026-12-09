@@ -27,7 +27,9 @@ import {
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { BUILDINGS, type BuildingId } from '../../../core/site/island';
+import { fitHeight, loadMob } from './mob-loader';
 import { Slime } from './slime';
+import { Wind } from './wind';
 
 /**
  * 首頁的 3D 島。模型由 tools/blender/build_island.py 在 Blender 裡生成：
@@ -49,6 +51,8 @@ export interface IslandData {
   lamps: [number, number, number][];
   dock: XZ;
   slimeHome: XZ;
+  /** 稻草人站的位置 [x, y, z] */
+  scarecrow: [number, number, number];
 }
 
 /** 標籤位置：相對畫面的百分比 */
@@ -73,6 +77,7 @@ const MODEL_URL = '/models/island';
 const FOV = 30;
 const HOME = new Vector3(0, 1.4, 0.4);
 const PAN_LIMIT = 11;
+const SCARECROW_HEIGHT = 2.4;
 
 /**
  * 海的顏色：[離海岸線多遠, 顏色, 不透明度]。淺的地方半透明，看得到水底的沙；
@@ -154,6 +159,7 @@ export class IslandScene {
   } = { gulls: [] };
   private boatY = 0;
   private slime: Slime | null = null;
+  private readonly wind = new Wind();
 
   private night = false;
   private selected: BuildingId | null = null;
@@ -221,13 +227,16 @@ export class IslandScene {
       return r.json() as Promise<IslandData>;
     });
     // 島民載入失敗不影響島本身
-    const slimePromise = dataPromise
-      .then((d) => Slime.load(d.slimeHome))
-      .catch((err: unknown) => (console.warn('史萊姆沒來', err), null));
-    const [gltf, data, slime] = await Promise.all([
+    const optional = <T>(what: string, p: Promise<T>) =>
+      p.catch((err: unknown) => (console.warn(`${what}沒來`, err), null));
+    const [gltf, data, slime, scarecrow] = await Promise.all([
       new GLTFLoader().loadAsync(`${MODEL_URL}.glb`),
       dataPromise,
-      slimePromise,
+      optional(
+        '史萊姆',
+        dataPromise.then((d) => Slime.load(d.slimeHome)),
+      ),
+      optional('稻草人', loadMob('scarecrow')),
     ]);
     if (this.disposed) return data;
     this.data = data;
@@ -252,6 +261,16 @@ export class IslandScene {
     this.mobs.dice = root.getObjectByName('bld_sigiroll_dice');
     this.slime = slime;
     if (slime) this.scene.add(slime.root);
+    if (scarecrow) {
+      // 大約一個半史萊姆高、比房子矮一截
+      fitHeight(scarecrow, SCARECROW_HEIGHT);
+      scarecrow.position.set(...data.scarecrow);
+      this.scene.add(scarecrow);
+      this.wind.addStiff(scarecrow);
+    }
+    root.traverse((obj) => {
+      if (/^sunflower_\d+$/.test(obj.name)) this.wind.addSunflower(obj);
+    });
     this.mobs.boat = root.getObjectByName('mob_boat');
     this.boatY = this.mobs.boat?.position.y ?? 0;
     const gull = root.getObjectByName('mob_gull');
@@ -377,6 +396,7 @@ export class IslandScene {
 
   private animate(t: number, dt: number): void {
     this.seaTime.value = t;
+    this.wind.update(t);
     const { dice, boat, gulls } = this.mobs;
     if (dice && this.data) {
       dice.rotation.y += dt * 0.7;
