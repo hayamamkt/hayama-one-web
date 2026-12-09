@@ -21,8 +21,9 @@
   --shade: 0.28;
 }
 
-/* 插畫維持 2:1，置中；寬螢幕時塞滿高度，窄螢幕時塞滿寬度 */
-.stage {
+/* 插畫維持 2:1，置中；寬螢幕時塞滿高度，窄螢幕時塞滿寬度。標籤層跟著同樣的框 */
+.stage,
+.pins {
   position: absolute;
   left: 50%;
   top: 50%;
@@ -34,9 +35,39 @@
   position: absolute;
   inset: 0;
 }
-.pins {
+.stage {
+  transition: opacity 0.6s;
+}
+.stage.hidden {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* 3D 版鋪滿整個畫面，準備好再淡入 */
+.three {
   position: absolute;
   inset: 0;
+  opacity: 0;
+  transition: opacity 0.8s;
+}
+.three.on {
+  opacity: 1;
+}
+
+/* 標籤層本身不吃滑鼠，才能拖曳 3D 島；按鈕自己吃 */
+.pins {
+  pointer-events: none;
+}
+.pins.free {
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  aspect-ratio: auto;
+  translate: none;
+}
+.pin {
+  pointer-events: auto;
 }
 
 .pin {
@@ -131,6 +162,18 @@
   color: var(--paper);
 }
 
+.minimap {
+  position: absolute;
+  left: 20px;
+  bottom: 72px;
+  width: 190px;
+  padding: 10px;
+  border-radius: 18px;
+  background: rgb(247 244 238 / 0.22);
+  backdrop-filter: blur(4px);
+  box-shadow: inset 0 0 0 2px rgb(255 255 255 / 0.45);
+}
+
 .hint {
   position: absolute;
   left: 20px;
@@ -220,7 +263,8 @@
 
 /* 手機直向：島放在上半部，卡片固定在下方 */
 @media (max-aspect-ratio: 1 / 1) {
-  .stage {
+  .stage,
+  .pins:not(.free) {
     top: 40%;
     width: 210%;
   }
@@ -243,6 +287,14 @@
   }
   .hint {
     display: none;
+  }
+  .minimap {
+    left: 12px;
+    top: 84px;
+    bottom: auto;
+    width: 112px;
+    padding: 6px;
+    border-radius: 14px;
   }
   .card {
     left: 12px;
