@@ -27,28 +27,27 @@ src/app/shared/                      頁面外框、語言切換、遊戲試玩�
 
 ## 首頁的 3D 島
 
-島本身在 Blender 裡用程式生成，網站只負責打光、海、鏡頭和互動。
-正在從低多邊形換成平滑的一般 3D：已經換好的部分（目前是葉山的部屋和後面的大樹）另外匯出成 `island-smooth.glb`。
+島本身在 Blender 裡用程式生成（平滑的一般 3D：圓角、平滑著色，不是低多邊形），網站只負責打光、海、鏡頭和互動。
 
 ```bash
-npm run island   # 需要 PATH 裡有 blender（4.x）
+npm run island   # 需要 PATH 裡有 blender（4.x），以及 npm ci 裝好的 gltfpack
 ```
 
-- `tools/blender/build_island.py`：地形（梯田、崖壁、沙灘）、六棟建築、樹、路燈、島民，輸出到 `public/models/`
-  - `island.glb`：整座島。物件命名規則寫在腳本開頭（`bld_<id>` 可點、`mob_*` 會動、`window` / `lamp_glow` / `neon_*` 材質晚上發光）
+- `tools/blender/build_island.py`：地形（草地、上層高台與岩壁、沙灘）、建築、樹、路燈，輸出到 `public/models/`
+  - `island.glb`：整座島，帶法線，用 gltfpack 量化＋meshopt 壓縮（網站用 `MeshoptDecoder` 解開）。物件命名規則寫在腳本開頭（`bld_<id>` 可點、`mob_*` 會動、`window` / `lamp_glow` / `neon_*` 材質晚上發光）
+  - 地形是 0.25 間距的網格，顏色存在頂點上、彼此漸變；高台邊緣另外蓋一圈岩壁（`build_cliff`），階梯的位置留空
   - `island.json`：海岸線、小路、建築與路燈位置，海的顏色漸層和小地圖都用它
-  - `island-smooth.glb`：平滑的部分（`room.py`），帶法線，再用 gltfpack 做 meshopt 壓縮；網站用 `MeshoptDecoder` 解開、用 PBR 材質平滑著色
   - 產出的檔案要一起提交（CI 裡沒有 Blender）
+- `tools/blender/kit.py`：建模工具（圓角方塊、圓柱、球、凹凸葉團、葉片、圓管、立體字）和幾種植物（盆栽、灌木、花叢、垂藤）
 - `tools/blender/room.py`：葉山的部屋（招牌 hayama's room）。兩層樓的綠色小店：條紋遮陽棚、窗台花箱、屋頂和牆角的長春藤、門口一圈盆栽；後面的大樹 `bigtree` 會跟著風輕晃
-  - 平滑版的小工具（圓角方塊、凹凸葉團、葉片、圓管、立體字）也在這裡，之後全島換成一般 3D 時共用
-- `tools/blender/common.py`：兩邊共用的顏色與座標換算
+- `tools/blender/common.py`：顏色與座標換算
 - `tools/blender/build_mobs.py`（`npm run mobs`）：島民。美術做好的原始模型放在 `tools/blender/assets/`，整理後輸出到 `public/models/mobs/`
   - 約定：原點在腳底、臉朝 +Z；`Face<表情>` 節點是表情（`FaceNormal` 平常、`FaceHurt` 被戳，可省略）；`*Line`（描邊外殼）和 `*Back`（半透明外皮的內壁）法線朝內
   - `*Outline` 同 `*Line`；描邊面數太多時在 `MOBS` 裡用 `decimate` 減面、`texture` 縮貼圖
   - 史萊姆（`three/slime.ts`）在廣場附近散步，戳牠一下會彈起來
   - 稻草人站在田邊，高度由 `island-scene.ts` 的 `SCARECROW_HEIGHT` 決定（共用的載入與縮放在 `three/mob-loader.ts`）
 - 風（`three/wind.ts`）：向日葵（`sunflower_<n>`，花頭是子物件）隨陣風搖擺、點頭，稻草人和大樹跟著輕晃
-- `src/app/pages/island/three/island-scene.ts`：純 Three.js。透視鏡頭、暖色日光與陰影、會起伏的漸層海、夜晚路燈；點建築後鏡頭會靠過去
+- `src/app/pages/island/three/island-scene.ts`：純 Three.js。透視鏡頭、暖色日光與陰影、會起伏的漸層海（法線跟著浪算，陽光會在浪上閃）、夜晚路燈；點建築後鏡頭會靠過去
 - `island-3d.ts`：Angular 外殼，用 `@defer (on idle)` 延遲載入，只在瀏覽器執行
 - `island-minimap.ts`：左下角的小地圖，畫出島形與鏡頭正看著的方向，點圓點等於點建築
 - 預渲染與 3D 載入前顯示 SVG 插畫（`tools/art/`）；不支援 WebGL 或模型載入失敗時一直使用 SVG

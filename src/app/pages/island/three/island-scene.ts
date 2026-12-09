@@ -8,7 +8,6 @@ import {
   Material,
   Mesh,
   MeshBasicMaterial,
-  MeshLambertMaterial,
   MeshStandardMaterial,
   Object3D,
   PCFShadowMap,
@@ -34,8 +33,7 @@ import { Wind } from './wind';
 
 /**
  * 首頁的 3D 島。模型由 tools/blender/build_island.py 在 Blender 裡生成：
- * - /models/island.glb   地形、建築、植物、島民（低多邊形，flat shading）
- * - /models/island-smooth.glb  平滑的一般 3D 部分（葉山的部屋、大樹），帶法線
+ * - /models/island.glb   地形、建築、植物（平滑的一般 3D，帶法線，meshopt 壓縮）
  * - /models/island.json  海岸線、小路、建築與路燈位置（海的顏色與小地圖都靠它）
  *
  * 這裡只負責：打光、海、鏡頭、點選、夜晚、讓小東西動起來。純 Three.js，不依賴 Angular。
@@ -121,7 +119,7 @@ const GLOW: [RegExp, string | null, number, number][] = [
 ];
 
 interface Glow {
-  material: MeshLambertMaterial | MeshStandardMaterial;
+  material: MeshStandardMaterial;
   day: number;
   night: number;
   base: Color;
@@ -232,10 +230,9 @@ export class IslandScene {
     // 島民載入失敗不影響島本身
     const optional = <T>(what: string, p: Promise<T>) =>
       p.catch((err: unknown) => (console.warn(`${what}沒來`, err), null));
-    const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder); // island-smooth.glb 用 meshopt 壓縮
-    const [gltf, smooth, data, slime, scarecrow] = await Promise.all([
+    const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder); // 模型用 gltfpack 壓縮過
+    const [gltf, data, slime, scarecrow] = await Promise.all([
       loader.loadAsync(`${MODEL_URL}.glb`),
-      loader.loadAsync(`${MODEL_URL}-smooth.glb`),
       dataPromise,
       optional(
         '史萊姆',
@@ -248,23 +245,15 @@ export class IslandScene {
 
     const root = gltf.scene;
     const ids = new Set<string>(BUILDINGS.map((b) => b.id));
-    const converted = new Map<Material, MeshLambertMaterial | MeshStandardMaterial>();
-    const prepare = (obj: Object3D, smoothShading: boolean) => {
+    const converted = new Map<Material, MeshStandardMaterial>();
+    root.traverse((obj) => {
       const id = /^bld_([a-z]+)/.exec(obj.name)?.[1];
       if (id && ids.has(id)) obj.userData['building'] = id;
       if (!(obj instanceof Mesh)) return;
       obj.castShadow = obj.name !== 'terrain';
       obj.receiveShadow = true;
-      obj.material = this.convertMaterial(
-        obj.material,
-        !!obj.geometry.attributes['color'],
-        smoothShading,
-        converted,
-      );
-    };
-    root.traverse((obj) => prepare(obj, false));
-    smooth.scene.traverse((obj) => prepare(obj, true));
-    root.add(smooth.scene);
+      obj.material = this.convertMaterial(obj.material, !!obj.geometry.attributes['color'], converted);
+    });
     this.scene.add(root);
     this.pickables = [];
     root.traverse((obj) => {
@@ -442,21 +431,18 @@ export class IslandScene {
   // ---------------------------------------------------------------- 建立
 
   /**
-   * glTF 給的是 PBR 材質。低多邊形的部分用 Lambert＋flat shading 就好，也比較省；
-   * 平滑的部分保留 PBR（粗糙度），用模型帶的法線畫
+   * glTF 給的 PBR 材質重建一份乾淨的：保留顏色與粗糙度、不要金屬感；
+   * 自發光交給 applyMood 依白天晚上調整（見 GLOW）
    */
   private convertMaterial(
     src: Material | Material[],
     vertexColors: boolean,
-    smooth: boolean,
-    cache: Map<Material, MeshLambertMaterial | MeshStandardMaterial>,
-  ): MeshLambertMaterial | MeshStandardMaterial {
+    cache: Map<Material, MeshStandardMaterial>,
+  ): MeshStandardMaterial {
     const s = (Array.isArray(src) ? src[0] : src) as MeshStandardMaterial;
     const hit = cache.get(s);
     if (hit) return hit;
-    const m = smooth
-      ? new MeshStandardMaterial({ color: s.color, vertexColors, roughness: s.roughness, metalness: 0 })
-      : new MeshLambertMaterial({ color: s.color, vertexColors, flatShading: true });
+    const m = new MeshStandardMaterial({ color: s.color, vertexColors, roughness: s.roughness, metalness: 0 });
     m.name = s.name;
     const rule = GLOW.find(([re]) => re.test(s.name));
     if (rule) {
@@ -483,20 +469,32 @@ export class IslandScene {
       this.seaDist[i] = -signedDistance(pos.getX(i), pos.getZ(i), data.outline);
     }
     geo.setAttribute('color', new BufferAttribute(new Float32Array(pos.count * 4), 4));
-    const material = new MeshLambertMaterial({
+    const material = new MeshStandardMaterial({
       vertexColors: true,
       transparent: true,
-      flatShading: true,
+      roughness: 0.3,
+      metalness: 0,
     });
+    // 波浪：頂點上下起伏，法線跟著波的斜率算，陽光才會在浪上閃
     material.onBeforeCompile = (shader) => {
       shader.uniforms['uTime'] = this.seaTime;
       shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\nuniform float uTime;')
+        .replace(
+          '#include <common>',
+          `#include <common>
+          uniform float uTime;
+          float waveX(vec3 p) { return p.x * 0.55 + uTime * 1.1; }
+          float waveZ(vec3 p) { return p.z * 0.45 + uTime * 0.8; }`,
+        )
+        .replace(
+          '#include <beginnormal_vertex>',
+          `vec3 objectNormal = normalize(vec3(
+            -cos(waveX(position)) * 0.55 * 0.07, 1.0, sin(waveZ(position)) * 0.45 * 0.06));`,
+        )
         .replace(
           '#include <begin_vertex>',
           `#include <begin_vertex>
-          transformed.y += sin(position.x * 0.55 + uTime * 1.1) * 0.07
-            + cos(position.z * 0.45 + uTime * 0.8) * 0.06;`,
+          transformed.y += sin(waveX(position)) * 0.07 + cos(waveZ(position)) * 0.06;`,
         );
     };
     this.sea = new Mesh(geo, material);
