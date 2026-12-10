@@ -6,6 +6,7 @@ export const ja: Dict = {
     description:
       'インディーゲーム開発者・葉山のゲーム島。Breakout Fever Forever、シギロール戦記、そして建設中のあれこれ。',
     copyright: '© 2026 葉山',
+    music: '島の音楽：',
   },
   nav: {
     label: 'メインメニュー',

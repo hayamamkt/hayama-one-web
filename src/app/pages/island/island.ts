@@ -11,11 +11,12 @@ import { RouterLink } from '@angular/router';
 import { I18n } from '../../core/i18n/i18n';
 import { Seo } from '../../core/seo/seo';
 import { BUILDINGS, Building, BuildingId, DEFAULT_BUILDING } from '../../core/site/island';
+import { MUSIC_CREDITS } from '../../core/site/music';
 import { LangSwitch } from '../../shared/lang-switch';
 import { IslandArt } from './island-art';
 import { IslandMinimap } from './island-minimap';
 import { Island3d } from './three/island-3d';
-import type { IslandMusic } from './music/player';
+import type { IslandMusic, Track } from './music/player';
 import type { Anchors, IslandData, View } from './three/island-scene';
 
 /**
@@ -32,11 +33,14 @@ import type { Anchors, IslandData, View } from './three/island-scene';
 export class IslandPage {
   protected readonly i18n = inject(I18n);
   protected readonly buildings = BUILDINGS;
+  protected readonly credits = MUSIC_CREDITS;
 
   protected readonly selectedId = signal<BuildingId>(DEFAULT_BUILDING);
   protected readonly night = signal(false);
   /** 背景音樂：要使用者按了才會響（瀏覽器規定），合成器模組也等到那時才載入 */
   protected readonly music = signal(false);
+  /** 正在播的歌：顯示歌名，也是免費方案要求的「Made with …」標註 */
+  protected readonly track = signal<Track | null>(null);
   private player: IslandMusic | null = null;
 
   /** 3D 版準備好之後，標籤改用 3D 投影出來的位置（相對整個畫面）；在那之前跟著 SVG 插畫 */
@@ -73,7 +77,7 @@ export class IslandPage {
       // AudioContext 要在點擊的當下建立，之後才去載入合成器
       const ctx = new AudioContext();
       const { IslandMusic } = await import('./music/player');
-      this.player = new IslandMusic(ctx);
+      this.player = new IslandMusic(ctx, (track) => this.track.set(track));
     }
     if (this.music()) await this.player.start(this.night());
   }

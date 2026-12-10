@@ -7,6 +7,7 @@ export const zhTW = {
     description:
       '獨立遊戲開發者葉山的遊戲島：Breakout Fever Forever、希戟羅戰記，還有其他正在蓋的東西。',
     copyright: '© 2026 葉山',
+    music: '島上的音樂：',
   },
   nav: {
     label: '主選單',

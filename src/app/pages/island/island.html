@@ -65,6 +65,17 @@
       </button>
     </div>
     <app-lang-switch />
+    @let song = track();
+    @if (music() && song) {
+      <p class="now-playing">
+        <span
+          >♪ {{ song.title }} ·
+          <a [href]="credits[song.madeWith]" target="_blank" rel="noopener"
+            >Made with {{ song.madeWith }}<span class="sr-only">{{ t.nav.external }}</span></a
+          ></span
+        >
+      </p>
+    }
   </div>
 
   @let m = map();

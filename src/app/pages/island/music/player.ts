@@ -6,10 +6,22 @@
  * 一首快結束時交叉淡入下一首；日夜切換時兩邊交叉淡入淡出；分頁切到背景就暫停。
  */
 
-const PLAYLISTS = {
-  day: ['seaside-swing', 'sunny-afternoon-swing', 'harbor-sun-swing'],
-  night: ['neon-drive-by-the-sea'],
-} as const;
+export interface Track {
+  /** 檔名：public/music/<file>.m4a */
+  file: string;
+  title: string;
+  /** 用哪個工具做的；免費方案的授權要求標註，畫面上會跟著歌名顯示 */
+  madeWith: 'Suno' | 'AIVA';
+}
+
+const PLAYLISTS: Record<'day' | 'night', readonly Track[]> = {
+  day: [
+    { file: 'seaside-swing', title: 'Seaside Swing', madeWith: 'Suno' },
+    { file: 'sunny-afternoon-swing', title: 'Sunny Afternoon Swing', madeWith: 'Suno' },
+    { file: 'harbor-sun-swing', title: 'Harbor Sun Swing', madeWith: 'AIVA' },
+  ],
+  night: [{ file: 'neon-drive-by-the-sea', title: 'Neon Drive by the Sea', madeWith: 'Suno' }],
+};
 
 type Mood = keyof typeof PLAYLISTS;
 
@@ -37,7 +49,11 @@ export class IslandMusic {
   private on = false;
 
   /** ctx 要在使用者點擊的當下建立（瀏覽器規定），所以由外面傳進來 */
-  constructor(private readonly ctx: AudioContext) {
+  constructor(
+    private readonly ctx: AudioContext,
+    /** 換歌時通知畫面（顯示歌名與標註） */
+    private readonly onTrack: (track: Track) => void,
+  ) {
     this.master = ctx.createGain();
     this.master.gain.value = 0;
     this.master.connect(ctx.destination);
@@ -80,10 +96,11 @@ export class IslandMusic {
 
   private play(mood: Mood): void {
     const list = PLAYLISTS[mood];
-    const name = list[this.cursor[mood] % list.length];
+    const track = list[this.cursor[mood] % list.length];
     this.cursor[mood]++;
+    this.onTrack(track);
 
-    const el = new Audio(`/music/${name}.m4a`);
+    const el = new Audio(`/music/${track.file}.m4a`);
     el.preload = 'auto';
     const gain = this.ctx.createGain();
     gain.gain.value = 0;

@@ -197,6 +197,25 @@
   }
 }
 
+/* 正在播的歌與「Made with …」標註，排在按鈕下面一行 */
+.now-playing {
+  flex-basis: 100%;
+  display: flex;
+  justify-content: flex-end;
+  margin: 0;
+}
+.now-playing > span {
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgb(27 39 51 / 0.72);
+  color: var(--paper);
+  font-family: var(--font-latin);
+  font-size: 12px;
+}
+.now-playing a {
+  color: inherit;
+}
+
 .mood {
   display: flex;
   gap: 2px;
