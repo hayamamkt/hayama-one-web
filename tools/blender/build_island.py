@@ -1,33 +1,47 @@
-"""葉山的遊戲島：用 Blender 程式化建模，匯出成網站用的 glTF。
+"""葉山的遊戲島：用 Blender 程式化建模，匯出成網站用的 glTF。首頁的島，也是騎腳踏車逛的「本島」。
 
-    blender -b --factory-startup --python tools/blender/build_island.py
+    blender -b --factory-startup --python tools/blender/build_island.py      （或 npm run island）
+    python3 tools/blender/build_island.py --plan plan.png                      （只畫配置的俯視圖，不建模）
 
 產出：
-- public/models/island.glb   整座島（地形、建築、植物、小物件），平滑的一般 3D，gltfpack 壓縮過
-- public/models/island.json  小地圖與 3D 場景要用的資料（海岸線、小路、建築與路燈位置）
+- public/models/island.glb         整座島（地形、路、建築、小物件），gltfpack 壓縮過
+- public/models/island.plants.glb  樹、花、灌木、石頭（GPU instancing）
+- public/models/island.json        首頁要用的資料（海岸線、小路、建築與路燈位置、史萊姆的路線…）
+- public/models/ride/home.json     騎腳踏車逛本島要用的路網和打卡點（格式同出海的島，見 ride_kit.py）
+
+尺寸：島原本只有 33 × 30，騎腳踏車十幾秒就繞完。現在地面的配置放大 S 倍（騎一圈一分多鐘），
+建築、樹這些東西放大 K 倍（從腳踏車上看才有氣勢）；碼頭、小帆船、門口的腳踏車維持真實大小，
+跟出海騎車的島一樣（腳踏車要騎上碼頭、小帆船要載腳踏車）。
+建築的函式照原本的尺寸在定位點蓋好，再用 grow_since 以定位點為中心整棟放大 K 倍。
 
 座標：Blender 的 X 向右、-Y 向「後方」、Z 向上；匯出 glTF 後在 Three.js 變成 X 向右、Z 向前、Y 向上。
-本檔內的 2D 位置一律寫成 (x, z)，z 向前（鏡頭那一側），建立物件時再換成 Blender 的 (x, -z, y)。
-建模工具在 kit.py，葉山的部屋在 room.py，Breakout Fever Forever 電玩館和機器人在 arcade.py。
+本檔內的 2D 位置一律寫成 (x, z)，z 向前（鏡頭那一側、碼頭那一側），建立物件時再換成 Blender 的 (x, -z, y)。
+建模工具在 kit.py，葉山的部屋在 room.py，Breakout Fever Forever 電玩館和機器人在 arcade.py，路網在 ride_kit.py。
 
 物件命名規則（Three.js 端靠名字辨識）：
-- bld_<id>       可以點的建築（id 與網站的 BuildingId 相同）
+- bld_<id>       可以點的建築（id 與網站的 BuildingId 相同）；bld_bike 是門口那台腳踏車（騎腳踏車逛島）
 - bld_<id>_*     同一棟建築的其他部分（例如會轉的骰子）
 - anchor_<id>    標籤要掛的位置（空物件）
 - bld_boat       碼頭邊的小帆船：可以點（出海），也會上下晃
 - mob_*          會動的小東西（史萊姆等島民另外放在 public/models/mobs/，見 build_mobs.py）
 - sunflower_<n>  向日葵（花盤是子物件）、bigtree 大樹：網站讓它們跟著風擺
 - bld_breakout_walker  電玩館旁的機器人身體（原點在髖部），網站讓它呼吸、左右看
+- terrain        地形（不投影）；roads 是路面
 - 材質 window / window_warm / lamp_glow / robot_eye* 夜晚會發光；neon_<色碼> 是霓虹，白天不亮、晚上點亮並閃爍
 """
-import bpy, bmesh, json, math, random, pathlib, subprocess, sys
-from mathutils import Vector, noise
+import json, math, random, pathlib, sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+PLAN = "--plan" in sys.argv  # 只畫配置圖
+
+import bpy  # noqa: E402
+from mathutils import Vector, noise  # noqa: E402
 from common import B, hex_rgba  # noqa: E402
 from kit import (blob, box, bush, cyl, empty, finish, join, leaf, mat, mesh_obj, pine_tree, round_tree, set_origin,  # noqa: E402
                  sphere, text, tube)
 from harbor import build_boat, build_dock  # noqa: E402
+from ride_kit import (ROAD_W, Island, Spacing, clear_scene, export, flower_templates, mix, rock_templates,  # noqa: E402
+                      scatter, smoothstep, template, tree_templates)
 import arcade  # noqa: E402
 import room  # noqa: E402
 
@@ -35,13 +49,13 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 OUT_DIR = ROOT / "public" / "models"
 random.seed(20261209)
 
-bpy.ops.wm.read_factory_settings(use_empty=True)
-SCENE = bpy.context.scene
+S = 4.0   # 地面的配置放大幾倍
+K = 2.0   # 建築、樹、路燈放大幾倍
 
 
-def smoothstep(t):
-    t = max(0.0, min(1.0, t))
-    return t * t * (3 - 2 * t)
+def P(x, z):
+    """原本（33 × 30 的小島）的座標 → 放大後的座標"""
+    return (x * S, z * S)
 
 
 # ---------------------------------------------------------------- 島的形狀與高度
@@ -50,7 +64,7 @@ def outline_radius(a):
     return 1 + 0.07 * math.sin(3 * a + 0.4) + 0.05 * math.sin(5 * a + 1.3) + 0.03 * math.sin(9 * a + 2.0)
 
 
-ISLAND_RX, ISLAND_RZ, ISLAND_CZ = 16.5, 15.0, -1.2  # 後半部留多一點地，高台才不會貼著海岸
+ISLAND_RX, ISLAND_RZ, ISLAND_CZ = 17.6 * S, 16.2 * S, -2.0 * S  # 比原本寬一點、往北多留一點地：高台後面要能走一條崖下小路
 
 
 def outline_point(a):
@@ -58,32 +72,22 @@ def outline_point(a):
     return ISLAND_RX * r * math.cos(a), ISLAND_CZ + ISLAND_RZ * r * math.sin(a)
 
 
-OUTLINE = [outline_point(2 * math.pi * k / 72) for k in range(72)]
-TERRACE = [(0.0 + 10.6 * (1 + 0.05 * math.sin(4 * a)) * math.cos(a), -8.7 + 4.4 * (1 + 0.06 * math.sin(3 * a + 1)) * math.sin(a))
-           for a in (2 * math.pi * k / 48 for k in range(48))]
+OUTLINE = [outline_point(2 * math.pi * k / 144) for k in range(144)]
+TERRACE_C, TERRACE_R = P(0.0, -8.7), P(10.6, 4.4)
+
+
+def terrace_point(a):
+    return (TERRACE_C[0] + TERRACE_R[0] * (1 + 0.05 * math.sin(4 * a)) * math.cos(a),
+            TERRACE_C[1] + TERRACE_R[1] * (1 + 0.06 * math.sin(3 * a + 1)) * math.sin(a))
+
+
+TERRACE = [terrace_point(2 * math.pi * k / 120) for k in range(120)]
 
 LEVEL_BEACH = 0.35
 LEVEL_GRASS = 1.1
-LEVEL_TERRACE = 3.0
-GRASS_FROM = 2.2   # 離海岸線多遠開始是草地
-PLAZA = (0.0, 2.0)
-PLAZA_R = 3.6
-
-# 小路（折線），之後也拿來放路燈
-ROOM_FRONT = (-9.4, 6.4)  # 葉山的部屋門口；往前直走就是碼頭
-DOCK_FROM, DOCK_TO = 10.4, 15.6  # 碼頭從沙灘（z）一直伸到海上
-
-PATHS = [
-    [PLAZA, (3.8, 3.6), (6.6, 7.2)],            # 機庫門口
-    [PLAZA, (-1.6, 6.5), (-1.0, 11.5)],         # 往前面的沙灘
-    [(-1.46, 7.7), (-5.2, 8.5), (ROOM_FRONT[0], 8.6)],  # 從沙灘的路岔出去，繞到葉山的部屋前面
-    [ROOM_FRONT, (ROOM_FRONT[0], DOCK_FROM + 0.6)],     # 店門口的走道，直通碼頭
-    [PLAZA, (0.0, -2.9)],                       # 階梯下
-    [(0.0, -4.8), (-2.4, -5.8), (-4.6, -6.3)],  # 電玩館
-    [(0.0, -4.8), (2.4, -5.9), (4.6, -6.5)],    # 希戟羅之塔
-    [PLAZA, (4.6, 0.2), (7.6, -0.6)],           # 施工中
-    [PLAZA, (-4.5, 2.6), (-5.8, 0.4)],          # 稻草人的田
-]
+OLD_TERRACE = 3.0                                          # 原本高台的高度（建築的函式照這個蓋）
+LEVEL_TERRACE = LEVEL_GRASS + (OLD_TERRACE - LEVEL_GRASS) * K  # 崖壁跟著建築一起放大
+GRASS_FROM = 2.2 * K   # 離海岸線多遠開始是草地
 
 
 def seg_dist(p, a, b):
@@ -108,31 +112,288 @@ def signed_dist(p, poly):
     return d if inside else -d
 
 
-def path_dist(p):
-    return min(seg_dist(p, a, b) for path in PATHS for a, b in zip(path, path[1:]))
+def coast_dist(x, z):
+    """離海岸多遠（島內為正）。海岸線是繞著 (0, ISLAND_CZ) 的極座標曲線：
+    先用角度找到海岸上那一點，再只跟附近幾段比，比整圈一段段算快很多"""
+    a = math.atan2((z - ISLAND_CZ) / ISLAND_RZ, x / ISLAND_RX)
+    n = len(OUTLINE)
+    k = round(a / (2 * math.pi) * n)
+    near = [OUTLINE[(k + j) % n] for j in range(-6, 7)]
+    d = min(seg_dist((x, z), p, q) for p, q in zip(near, near[1:]))
+    r = math.hypot(x / ISLAND_RX, (z - ISLAND_CZ) / ISLAND_RZ)
+    return d if r < outline_radius(a) else -d
+
+
+def terrace_dist(x, z):
+    """離高台邊緣多遠（台上為正）；離得很遠就不細算"""
+    e = math.hypot((x - TERRACE_C[0]) / (TERRACE_R[0] + 6), (z - TERRACE_C[1]) / (TERRACE_R[1] + 6))
+    if e > 1.15:
+        return -8.0
+    return signed_dist((x, z), TERRACE)
+
+
+# 上高台的坡道：從草地 A 沿直線爬到高台邊緣 B（B 在台上）。坡道上沒有崖壁，兩邊慢慢收回草地
+RAMPS = [((53.0, -9.0), (39.5, -27.0)), ((-53.0, -9.0), (-39.5, -27.0))]
+RAMP_HW, RAMP_FADE = 4.0, 5.0
+
+
+def ramp_height(x, z):
+    """坡道上的高度和權重（不在坡道附近回傳 (0, 0)）"""
+    best = (0.0, 0.0)
+    for (ax, az), (bx, bz) in RAMPS:
+        dx, dz = bx - ax, bz - az
+        L2 = dx * dx + dz * dz
+        u = ((x - ax) * dx + (z - az) * dz) / L2
+        if u < -0.2 or u > 1.3:
+            continue
+        cu = max(0.0, min(1.0, u))
+        d = math.hypot(x - ax - cu * dx, z - az - cu * dz)
+        w = 1 - smoothstep((d - RAMP_HW) / RAMP_FADE)
+        if w > best[1]:
+            best = (LEVEL_GRASS + (LEVEL_TERRACE - LEVEL_GRASS) * smoothstep(u * 1.08), w)
+    return best
+
+
+def near_ramp(x, z, pad):
+    return any(seg_dist((x, z), a, b) < RAMP_HW + pad for a, b in RAMPS)
 
 
 def height(x, z, bumps=False):
-    """地面高度。bumps：草地上加一點平緩的起伏（只給地形網格用，建築放在不含起伏的 ground 上）"""
-    s = signed_dist((x, z), OUTLINE)
-    if s < 0:
-        return max(-2.4, LEVEL_BEACH + 0.55 * s)
+    """地面高度（還沒鋪路）。bumps：草地上加一點平緩的起伏（只給地形網格用，建築放在不含起伏的 ground 上）"""
+    s = coast_dist(x, z)
+    if s < 0:  # 海底；離岸 9～12 公尺（海完全不透明的地方）再沉到海底色板（y=-3）下面，海淡出之後才不會露出一大片沙
+        return max(-2.4, LEVEL_BEACH + 0.55 * s) - 1.8 * smoothstep((-s - 9) / 3)
     beach = LEVEL_BEACH + 0.12 * min(s, GRASS_FROM)
     if s < GRASS_FROM:
         return beach
-    h = beach + (LEVEL_GRASS - beach) * smoothstep((s - GRASS_FROM) / 0.35)  # 沙灘到草地的小土坡
-    t = signed_dist((x, z), TERRACE)
+    h = beach + (LEVEL_GRASS - beach) * smoothstep((s - GRASS_FROM) / 0.7)  # 沙灘到草地的小土坡
+    t = terrace_dist(x, z)
     if bumps:  # 崖邊附近不起伏，才會跟崖壁接得剛好
-        h += 0.06 * noise.noise(Vector((x * 0.35, z * 0.35, 0.5))) * smoothstep((s - GRASS_FROM) / 0.8) \
-            * smoothstep((abs(t) - 0.6) / 0.6)
+        h += 0.12 * noise.noise(Vector((x * 0.09, z * 0.09, 0.5))) * smoothstep((s - GRASS_FROM) / 1.6) \
+            * smoothstep((abs(t) - 1.2) / 1.2)
     if t > 0:  # 上層高台；崖面由 build_cliff 的岩壁蓋住
-        h += (LEVEL_TERRACE - LEVEL_GRASS) * smoothstep(t / 0.3)
+        h += (LEVEL_TERRACE - LEVEL_GRASS) * smoothstep(t / 0.6)
+    ry, w = ramp_height(x, z)
+    if w > 0 and ry > h:
+        h = h + (ry - h) * w
     return h
 
 
 def ground(x, z):
     """建築、樹要放的地面高度（不含起伏）"""
     return height(x, z)
+
+
+def natural(x, z):
+    return height(x, z, bumps=True)
+
+
+# ---------------------------------------------------------------- 建築的位置
+
+SPOTS = {k: P(*v) for k, v in {
+    "breakout": (-5.0, -8.6),
+    "sigiroll": (5.0, -8.7),
+    "lot": (8.4, -1.4),
+    "blog": (-9.4, 4.2),
+    "ninmei": (7.4, 3.8),
+    "news": (-3.6, 6.6),
+}.items()}
+FIELD = P(-6.4, -1.2)  # 稻草人的田
+
+# 每棟建築佔的地（寬, 深），加上旁邊的附屬物（x 偏移, z 偏移, 寬, 深）。原本的尺寸，用的時候乘上 K
+FOOTPRINTS = {
+    "breakout": [(0, 0, 3.6, 3.2), (-2.25, 0.6, 0.6, 0.6), (2.55, 0.4, 1.2, 1.6)],  # 樓、瓦斯桶、機器人
+    "sigiroll": [(0, 0, 3.5, 3.5)],
+    "lot": [(0, 0, 4.2, 3.6)],
+    "blog": [(0, 0, 4.6, 2.8), (0, 1.75, 4.8, 0.8), (2.75, 0.9, 0.4, 0.5)],  # 房子含招牌、門口、信箱
+    "ninmei": [(0, 0, 4.6, 4.6), (3.4, -1.6, 2.2, 2.2), (2.8, 1.1, 1.6, 1.3)],
+    "news": [(0, 0, 2.3, 0.6)],
+}
+ON_TERRACE = {"breakout", "sigiroll"}
+
+
+def footprint_boxes():
+    """放大後每塊地 (id, 中心 x, 中心 z, 寬, 深)"""
+    return [(bid, SPOTS[bid][0] + ox * K, SPOTS[bid][1] + oz * K, w * K, d * K)
+            for bid, parts in FOOTPRINTS.items() for ox, oz, w, d in parts]
+
+
+# 門口那台腳踏車：停在葉山的部屋左邊（真實大小）
+# 腳踏車停在向日葵圍籬外面（貼著牆會被花擋住），跟房子一起放大
+BIKE = (SPOTS["blog"][0] - 4.4 * K, SPOTS["blog"][1] + room.BIKE_AT[1] * K)
+
+# 廣場和往上層的階梯：原本廣場中心在高台前緣往前 6.44 的地方，階梯跨在前緣上。整組照比例放大 K 倍，貼著前緣擺
+OLD_EDGE = -4.44           # 原本高台前緣（x = 0）的 z
+OLD_PLAZA, OLD_PLAZA_R = (0.0, 2.0), 3.6
+
+
+def front_edge():
+    """高台前緣（x = 0 那一點）的 z"""
+    return terrace_point(math.pi / 2)[1]
+
+
+EDGE_Z = front_edge()
+PLAZA = (0.0, EDGE_Z + (OLD_PLAZA[1] - OLD_EDGE) * K)
+PLAZA_R = OLD_PLAZA_R * K
+STAIRS = (-1.2 * K, 1.2 * K, EDGE_Z + (-5.0 - OLD_EDGE) * K, EDGE_Z + (-2.8 - OLD_EDGE) * K)  # 崖壁在這裡開口
+
+
+def from_plaza(x, z):
+    """原本廣場附近的座標 → 放大後"""
+    return PLAZA[0] + (x - OLD_PLAZA[0]) * K, PLAZA[1] + (z - OLD_PLAZA[1]) * K
+
+
+# 史萊姆散步的路線：繞著廣場外圍一大圈（原本的控制點，以廣場為中心放大），沿途不種樹、不放路燈
+SLIME_LOOP = [from_plaza(x, z) for x, z in
+              [(-3.6, -1.6), (-3.0, -2.9), (-1.7, -1.9), (1.7, -1.9), (3.2, -2.9), (4.9, -1.6), (4.1, 1.2), (3.8, 4.4),
+               (3.2, 7.6), (1.2, 9.6), (-0.8, 9.6), (-1.4, 7.6), (-1.4, 5.2), (-3.4, 4.4), (-3.7, 1.4)]]
+SLIME_ROOM = 0.8 * K  # 史萊姆有一個身體寬：路線兩邊要留這麼多空間
+
+BIG_TREE_SCALE = 1.45 * K  # 大樹整棵放大的倍數
+_bt = (SPOTS["blog"][0] + (-11.2 + 9.4) * K, SPOTS["blog"][1] + (1.5 - 4.2) * K)
+BIG_TREE = (_bt[0], _bt[1], 3.4 * BIG_TREE_SCALE)  # 葉山的部屋後面的大樹：x, z, 樹冠半徑（樹冠底下不種別的樹）
+
+
+
+# ---------------------------------------------------------------- 碼頭和路網
+
+def coast_z(x, south=True):
+    """沿著這條 x 往南（或往北）走到海岸的 z"""
+    lo, hi = (ISLAND_CZ, 200.0) if south else (-200.0, ISLAND_CZ)
+    for _ in range(60):
+        mid = (lo + hi) / 2
+        inside = coast_dist(x, mid) > 0
+        if south:
+            lo, hi = (mid, hi) if inside else (lo, mid)
+        else:
+            lo, hi = (lo, mid) if inside else (mid, hi)
+    return (lo + hi) / 2
+
+
+_cz = coast_z(SPOTS["blog"][0])
+DOCK = (SPOTS["blog"][0], round(_cz - 2.1, 1), round(_cz + 4.9, 1))  # 葉山的部屋門口直直往前就是碼頭
+DOCK_END = (DOCK[0], DOCK[2] - 1.0)
+BOAT = (DOCK[0] + 2.3, DOCK[2] - 1.6)
+
+
+def behind(deg, f=0.5):
+    """高台後面的小路：從高台中心往 deg 度（0 是東、-90 是北）看出去，取崖腳和海岸之間 f 的那一點（0.5 是正中間）"""
+    a = math.radians(deg)
+    dx, dz = math.cos(a), math.sin(a)
+    r, edge = 0.0, None
+    while True:
+        r += 0.25
+        x, z = TERRACE_C[0] + dx * r, TERRACE_C[1] + dz * r
+        if edge is None and terrace_dist(x, z) < 0:
+            edge = r
+        if edge is not None and coast_dist(x, z) < 0:
+            m = edge + (r - edge) * f
+            return TERRACE_C[0] + dx * m, TERRACE_C[1] + dz * m
+
+
+CHEST = behind(-78, 0.8)  # 崖下的寶箱（隱藏景點）：崖下小路再往海邊走幾步，北邊的海灘上
+
+NODES = {
+    "gate": (DOCK[0], 31.0),     # 葉山的部屋門口：碼頭、海邊、樹下小路在這裡交會
+    "beach": (-2.0, 34.0),       # 海邊往北岔進廣場
+    "east": (52.0, 4.0),         # 東邊：上高台、崖下小路、廣場路
+    "west": (-52.0, 0.0),        # 西邊：高台下來、崖下小路、樹下小路
+}
+EDGES = [
+    ("pier", "dock", "gate", "trail", "harbor",
+     [DOCK_END, (DOCK[0], DOCK[1] - 0.5), (DOCK[0], DOCK[1] - 6.0), NODES["gate"]]),
+    ("seaside_w", "gate", "beach", "trail", "seaside",
+     [NODES["gate"], (-31.0, 33.5), (-20.0, 33.0), (-10.0, 34.5), NODES["beach"]]),
+    ("seaside_e", "beach", "east", "trail", "seaside",
+     [NODES["beach"], (10.0, 35.0), (24.0, 31.0), (38.0, 28.0), (48.0, 20.0), (52.0, 12.0), NODES["east"]]),
+    ("plaza", "beach", "east", "trail", "plaza",
+     [NODES["beach"], (2.0, 24.0), (10.0, 14.0), (16.0, 5.0), (26.0, 2.5), (36.0, 3.5), (45.0, 4.5), NODES["east"]]),
+    ("terrace", "east", "west", "trail", "terrace",
+     [NODES["east"], RAMPS[0][0], (46.0, -18.0), RAMPS[0][1], (32.0, -24.0), (16.0, -23.0), (0.0, -22.5),
+      (-16.0, -23.0), (-32.0, -24.0), RAMPS[1][1], (-46.0, -18.0), RAMPS[1][0], NODES["west"]]),
+    ("cliff", "east", "west", "trail", "secret",
+     [NODES["east"], (57.0, -6.0)] + [behind(d) for d in range(-5, -180, -15)] + [(-57.0, -6.0), NODES["west"]]),
+    ("grove", "west", "gate", "trail", "grove",
+     [NODES["west"], (-55.0, 10.0), (-52.0, 20.0), (-46.0, 27.5), NODES["gate"]]),
+]
+
+isl = Island(natural, coast_dist, DOCK, NODES, EDGES)
+
+
+# ---------------------------------------------------------------- 配置圖（--plan）
+
+def draw_plan(path):
+    """俯視圖：海岸、高台、坡道、路、建築佔的地、打卡點（調配置的時候看）"""
+    from PIL import Image, ImageDraw
+    px = 6
+    W, H = int(160 * px), int(150 * px)
+
+    def at(x, z):
+        return ((x + 80) * px, (z + 75) * px)
+
+    im = Image.new("RGB", (W, H), "#4FA9C9")
+    d = ImageDraw.Draw(im)
+    d.polygon([at(*p) for p in OUTLINE], fill="#EEDCAB")
+    inner = [(x, z) for x, z in OUTLINE]
+    d.polygon([at(x * 0.93, ISLAND_CZ + (z - ISLAND_CZ) * 0.93) for x, z in inner], fill="#8CC56F")
+    d.polygon([at(*p) for p in TERRACE], fill="#74AE5C", outline="#A96A3A")
+    for a, b in RAMPS:
+        d.line([at(*a), at(*b)], fill="#C98652", width=int(RAMP_HW * 2 * px))
+    for pts in isl.road.values():
+        d.line([at(x, z) for x, _, z in pts], fill="#5E6270", width=int(2 * px))
+    for nid, (x, z) in isl.nodes.items():
+        d.ellipse([at(x - 1.5, z - 1.5), at(x + 1.5, z + 1.5)], fill="#FFFFFF")
+        d.text(at(x + 2, z), nid, fill="#000")
+    for bid, cx, cz, w, dd in footprint_boxes():
+        d.rectangle([at(cx - w / 2, cz - dd / 2), at(cx + w / 2, cz + dd / 2)], outline="#7B4DFF", width=2)
+    for bid, (x, z) in SPOTS.items():
+        d.text(at(x, z), bid, fill="#000")
+    d.ellipse([at(PLAZA[0] - PLAZA_R, PLAZA[1] - PLAZA_R), at(PLAZA[0] + PLAZA_R, PLAZA[1] + PLAZA_R)], outline="#D9A074", width=3)
+    d.rectangle([at(STAIRS[0], STAIRS[2]), at(STAIRS[1], STAIRS[3])], outline="#000")
+    bx, bz, br = BIG_TREE
+    d.ellipse([at(bx - br, bz - br), at(bx + br, bz + br)], outline="#2F6A4C", width=2)
+    d.line([at(x, z) for x, z in SLIME_LOOP + SLIME_LOOP[:1]], fill="#FF5FA2", width=2)
+    d.rectangle([at(DOCK[0] - 1, DOCK[1]), at(DOCK[0] + 1, DOCK[2])], fill="#B98E5E")
+    d.ellipse([at(CHEST[0] - 1, CHEST[1] - 1), at(CHEST[0] + 1, CHEST[1] + 1)], fill="#FFD23F")
+    d.ellipse([at(BIKE[0] - 0.6, BIKE[1] - 0.6), at(BIKE[0] + 0.6, BIKE[1] + 0.6)], fill="#7B4DFF")
+    for sp in isl.spots:
+        x, _, z = sp["at"]
+        cx, _, cz = sp["cam"]
+        d.line([at(cx, cz), at(x, z)], fill="#FF0000", width=2)
+        d.text(at(cx, cz), sp["id"], fill="#F00")
+    im.save(path)
+    lengths = {eid: round(sum(math.hypot(b[0] - a[0], b[2] - a[2]) for a, b in zip(pts, pts[1:])), 1)
+               for eid, pts in isl.road.items()}
+    print("PLAN", path, lengths, "一圈", round(sum(lengths[e] for e in ("pier", "seaside_w", "seaside_e", "terrace",
+                                                                        "grove")) + lengths["pier"], 1))
+
+
+# ---------------------------------------------------------------- 打卡點、步道
+
+def road_point(x, z):
+    """路上離 (x, z) 最近的那一點 (x, z)"""
+    return min(((px, pz) for pts in isl.road.values() for px, _, pz in pts),
+               key=lambda q: math.hypot(q[0] - x, q[1] - z))
+
+
+def door(bid, dz):
+    """建築正面往前 dz（原本的尺寸）那一點"""
+    return SPOTS[bid][0], SPOTS[bid][1] + dz * K
+
+
+# 步道：建築門口接到路上（只是地上畫一條沙色的路，不能騎）
+FOOT = [[door("blog", 2.2), (DOCK[0], NODES["gate"][1] - 2.0)],
+        [door("news", 0.4), road_point(*door("news", 0.4))],
+        [door("ninmei", 2.4), road_point(*door("ninmei", 2.4))],
+        [door("breakout", 1.7), road_point(*door("breakout", 1.7))],
+        [door("sigiroll", 1.9), road_point(*door("sigiroll", 1.9))],
+        [(PLAZA[0], PLAZA[1] - PLAZA_R + 0.5), (0.0, STAIRS[3] - 0.3)],
+        [(PLAZA[0] + PLAZA_R * 0.7, PLAZA[1] + PLAZA_R * 0.7), road_point(PLAZA[0] + PLAZA_R, PLAZA[1] + PLAZA_R)]]
+FOOT_W = 0.55 * K
+
+
+def foot_dist(x, z):
+    return min(seg_dist((x, z), a, b) for a, b in FOOT)
 
 
 # ---------------------------------------------------------------- 地形
@@ -143,84 +404,40 @@ TERRAIN_COLORS = {k: hex_rgba(v) for k, v in {
     "path": "#E8CD98", "plaza": "#D9A074", "plaza2": "#CC9068"}.items()}
 
 
-def mix(a, b, t):
-    return tuple(a[i] + (b[i] - a[i]) * t for i in range(4))
-
-
-def terrain_color(x, z, y, slope):
+def terrain_color(x, z, y):
     """每個頂點的顏色；相鄰頂點的顏色在面上漸變，所以交界都是柔的"""
     c = TERRAIN_COLORS
-    n = noise.noise(Vector((x * 0.45, z * 0.45, 2.0)))
+    n = noise.noise(Vector((x * 0.11, z * 0.11, 2.0)))
     if y < 0.05:
         return c["deep"]
-    if slope > 1.4 and y > 0.5:  # 岩壁後面、平常看不到的斜面
+    t = terrace_dist(x, z)
+    ramp = near_ramp(x, z, 2.0)
+    if abs(t) < 0.9 and LEVEL_GRASS + 0.4 < y < LEVEL_TERRACE - 0.4 and not ramp:  # 岩壁後面、平常看不到的斜面
         return c["cliff2"]
-    if y < LEVEL_GRASS - 0.3:
+    if y < LEVEL_GRASS - 0.3 and coast_dist(x, z) < GRASS_FROM + 2:
         return mix(c["sand"], c["sand2"], 0.5 + 0.5 * n)
-    if y > LEVEL_TERRACE - 0.15:
-        return mix(c["terrace"], c["terrace2"], 0.5 + 0.5 * n)
-    green = mix(c["grass"], c["grass2"], 0.5 + 0.5 * n)
+    if y > LEVEL_TERRACE - 0.15 or (ramp and y > LEVEL_GRASS + 0.5):
+        green = mix(c["terrace"], c["terrace2"], 0.5 + 0.5 * n)
+    else:
+        green = mix(c["grass"], c["grass2"], 0.5 + 0.5 * n)
     pd = math.hypot(x - PLAZA[0], z - PLAZA[1])
-    if pd < PLAZA_R + 0.3:
-        ring = c["plaza"] if int(pd / 0.9) % 2 == 0 else c["plaza2"]
-        return mix(ring, green, smoothstep((pd - PLAZA_R) / 0.3))
-    return mix(c["path"], green, smoothstep((path_dist((x, z)) - 0.55) / 0.35))
-
-
-def build_terrain():
-    step, half = 0.25, 20.0
-    n = int(2 * half / step) + 1
-    hs = [[height(-half + c * step, -half + r * step, bumps=True) for c in range(n)] for r in range(n)]
-    mesh = bpy.data.meshes.new("terrain")
-    bm = bmesh.new()
-    grid = [[bm.verts.new(B(-half + c * step, -half + r * step, hs[r][c])) for c in range(n)] for r in range(n)]
-    for r in range(n - 1):
-        for c in range(n - 1):
-            quad = (grid[r][c], grid[r][c + 1], grid[r + 1][c + 1], grid[r + 1][c])
-            if max(v.co.z for v in quad) >= -2.3:
-                bm.faces.new(quad)
-    bmesh.ops.triangulate(bm, faces=bm.faces[:])
-    bm.normal_update()
-    for f in bm.faces:  # 網站只畫正面：每個面都要朝上
-        if f.normal.z < 0:
-            f.normal_flip()
-        f.smooth = True
-    bm.to_mesh(mesh)
-    bm.free()
-    attr = mesh.color_attributes.new("Col", "FLOAT_COLOR", "POINT")
-    for v in mesh.vertices:
-        x, z, y = v.co.x, -v.co.y, v.co.z
-        c, r = round((x + half) / step), round((z + half) / step)
-        gx = (hs[r][min(c + 1, n - 1)] - hs[r][max(c - 1, 0)]) / (2 * step)
-        gz = (hs[min(r + 1, n - 1)][c] - hs[max(r - 1, 0)][c]) / (2 * step)
-        attr.data[v.index].color = terrain_color(x, z, y, math.hypot(gx, gz))
-    obj = bpy.data.objects.new("terrain", mesh)
-    SCENE.collection.objects.link(obj)
-    m = bpy.data.materials.new("terrain")
-    m.use_nodes = True
-    nodes = m.node_tree.nodes
-    vc = nodes.new("ShaderNodeVertexColor")
-    vc.layer_name = "Col"
-    m.node_tree.links.new(vc.outputs["Color"], nodes["Principled BSDF"].inputs["Base Color"])
-    nodes["Principled BSDF"].inputs["Roughness"].default_value = 0.95
-    obj.data.materials.append(m)
-    return obj
-
-
-STAIRS = (-1.2, 1.2, -5.0, -2.8)  # 階梯佔的範圍（x0, x1, z0, z1），崖壁在這裡開口
+    if pd < PLAZA_R + 0.6:
+        ring = c["plaza"] if int(pd / (0.9 * K)) % 2 == 0 else c["plaza2"]
+        green = mix(ring, green, smoothstep((pd - PLAZA_R) / 0.6))
+    green = mix(c["path"], green, smoothstep((foot_dist(x, z) - FOOT_W) / 0.7))
+    return isl.shoulder(x, z, green, c["path"])
 
 
 def build_cliff():
-    """上層高台的岩壁：沿著高台邊緣一圈直立的岩面，有一層層的岩層和凹凸，頂上一圈草皮蓋住地形的台階"""
-    cx, cz = 0.0, -8.7  # 高台中心
-    ring = []
-    for k in range(240):  # 沿著邊緣重新取樣
-        a = 2 * math.pi * k / 240
-        ring.append((cx + 10.6 * (1 + 0.05 * math.sin(4 * a)) * math.cos(a), cz + 4.4 * (1 + 0.06 * math.sin(3 * a + 1)) * math.sin(a)))
-    # 斷面：從外側崖腳往上，到頂再往內收成草皮（t 是往內多深、y 是高度、g 是不是草）
-    prof = [(-0.05, LEVEL_GRASS - 0.2, 0), (-0.1, LEVEL_GRASS + 0.3, 0), (-0.04, LEVEL_GRASS + 0.75, 0),
-            (-0.09, LEVEL_GRASS + 1.2, 0), (-0.03, LEVEL_GRASS + 1.6, 0), (-0.02, LEVEL_TERRACE - 0.08, 0),
-            (0.05, LEVEL_TERRACE + 0.03, 1), (0.5, LEVEL_TERRACE + 0.02, 1)]
+    """上層高台的岩壁：沿著高台邊緣一圈直立的岩面，有一層層的岩層和凹凸，頂上一圈草皮蓋住地形的台階。
+    階梯和上高台的坡道那裡開口"""
+    cx, cz = TERRACE_C
+    ring = [terrace_point(2 * math.pi * k / 600) for k in range(600)]
+    # 斷面：從外側崖腳往上，到頂再往內收成草皮（t 是往內多深、y 是高度、g 是不是草）。原本的斷面放大 K 倍
+    G, T = LEVEL_GRASS, LEVEL_TERRACE
+    prof = [(-0.05 * K, G - 0.2, 0), (-0.1 * K, G + 0.3 * K, 0), (-0.04 * K, G + 0.75 * K, 0),
+            (-0.09 * K, G + 1.2 * K, 0), (-0.03 * K, G + 1.6 * K, 0), (-0.02 * K, T - 0.08 * K, 0),
+            (0.05 * K, T + 0.03 * K, 1), (0.5 * K, T + 0.02 * K, 1)]
     strata = [hex_rgba(h) for h in ("#C98652", "#B5733F", "#D59866", "#BE7A47")]
     green = TERRAIN_COLORS["terrace"]
     verts, cols, faces = [], [], []
@@ -234,19 +451,20 @@ def build_cliff():
         if (x - cx) * nx + (z - cz) * nz < 0:
             nx, nz = -nx, -nz
         for t, y, g in prof:
-            bulge = 0 if g else 0.12 * noise.noise(Vector((x * 0.9, z * 0.9, y * 1.3)))
+            bulge = 0 if g else 0.12 * K * noise.noise(Vector((x * 0.45, z * 0.45, y * 0.65)))
             verts.append((x + nx * (bulge - t), z + nz * (bulge - t), y))
             if g:
                 cols.append(green)
             else:
-                band = int((y - LEVEL_GRASS + 0.25 * noise.noise(Vector((x * 0.5, z * 0.5, 7.0)))) / 0.38)
+                band = int((y - G + 0.25 * K * noise.noise(Vector((x * 0.25, z * 0.25, 7.0)))) / (0.38 * K))
                 cols.append(strata[band % len(strata)])
     m = len(prof)
     for i in range(n):
-        x0, z0 = ring[i]
-        x1, z1 = ring[(i + 1) % n]
-        if any(STAIRS[0] < xx < STAIRS[1] and STAIRS[2] < zz < STAIRS[3] for xx, zz in ((x0, z0), (x1, z1))):
+        ends = (ring[i], ring[(i + 1) % n])
+        if any(STAIRS[0] < xx < STAIRS[1] and STAIRS[2] < zz < STAIRS[3] for xx, zz in ends):
             continue  # 階梯的位置留空
+        if any(near_ramp(xx, zz, 1.0) for xx, zz in ends):
+            continue  # 坡道的位置留空
         j = (i + 1) % n
         faces += [(i * m + r, j * m + r, j * m + r + 1, i * m + r + 1) for r in range(m - 1)]
     o = mesh_obj(verts, faces, None, angle=50)
@@ -268,66 +486,33 @@ def build_cliff():
     return o
 
 
-# ---------------------------------------------------------------- 植物與小物件
+# ---------------------------------------------------------------- 放大
 
-LEAF = ["#7CC07A", "#6DB46E", "#8CCB7F", "#5FA866"]
-BLOSSOM = ["#E9B7C8", "#D9A6E6", "#F2C9B8"]  # 粉色、淡紫：呼應希戟羅紫
+def names():
+    return {o.name for o in bpy.context.scene.objects}
 
 
-def build_nature(blocked):
-    def free(x, z, r):
-        if signed_dist((x, z), OUTLINE) < 2.8 or path_dist((x, z)) < 1.2 + r:
-            return False
-        if math.hypot(x - PLAZA[0], z - PLAZA[1]) < PLAZA_R + 1:
-            return False
-        t = signed_dist((x, z), TERRACE)
-        if -1.0 < t < 0.9:  # 崖邊不種
-            return False
-        return all(math.hypot(x - bx, z - bz) > br + r for bx, bz, br in blocked)
+def grow_since(before, pivot, to=None, k=K):
+    """before 之後才建的物件，以 pivot (x, z, y) 為中心放大 k 倍；有 to 的話順便搬過去（pivot 對到 to）"""
+    a, b = Vector(B(*pivot)), Vector(B(*(to or pivot)))
+    for o in bpy.context.scene.objects:
+        if o.name in before or o.parent is not None:
+            continue
+        o.location = b + (o.location - a) * k
+        o.scale = o.scale * k
 
-    trees, spots = [], []
-    tries = 0
-    while len(spots) < 78 and tries < 6000:
-        tries += 1
-        x, z = random.uniform(-16, 16), random.uniform(-17, 14)
-        if free(x, z, 1.0) and all(math.hypot(x - a, z - b) > 1.7 for a, b in spots):
-            spots.append((x, z))
-            back = z < -7
-            roll = random.random()
-            s = random.uniform(0.85, 1.25)
-            if back and roll < 0.6 or roll < 0.22:
-                trees += pine_tree(x, z, ground(x, z), s)
-            elif roll < 0.36:
-                trees += round_tree(x, z, ground(x, z), s, BLOSSOM)
-            else:
-                trees += round_tree(x, z, ground(x, z), s, LEAF)
-    blocked += [(x, z, 1.0) for x, z in spots]
 
-    props = []
-    # 灌木
-    for _ in range(40):
-        x, z = random.uniform(-15, 15), random.uniform(-16, 13)
-        if free(x, z, 0.4):
-            props += bush(x, z, ground(x, z) + 0.15, random.uniform(0.4, 0.6), n=3, colors=["#5FA866", "#6DB46E", "#7CC07A"])
-    # 花
-    for _ in range(170):
-        x, z = random.uniform(-15, 15), random.uniform(-16, 13)
-        if free(x, z, 0.05):
-            y = ground(x, z)
-            props.append(cyl(x, z, y - 0.05, 0.02, 0.33, mat("#5E9E55"), verts=6))
-            props.append(sphere(x, z, y + 0.3, 0.08, mat(random.choice(["#F7A1B5", "#FFE27A", "#FFFFFF", "#C9A8FF"])),
-                                scale=(1, 1, 0.7), seg=10))
-    # 沙灘上的石頭
-    for k in range(26):
-        a = random.uniform(0, 2 * math.pi)
-        r = random.uniform(-1.6, 0.8)
-        px, pz = OUTLINE[int(a / (2 * math.pi) * len(OUTLINE)) % len(OUTLINE)]
-        ox, oz = px, pz - ISLAND_CZ  # 從島中心往外
-        L = math.hypot(ox, oz)
-        x, z = px + ox / L * r, pz + oz / L * r
-        props.append(blob(x, z, ground(x, z) + 0.08, random.uniform(0.25, 0.6), mat(random.choice(["#B9B4AA", "#A39E95"])),
-                          bump=0.25, scale=(1.2, 1, 0.65)))
-    return join(trees, "trees"), join(props, "props")
+def grown(pt, pivot, to=None, k=K):
+    """一個點（跟 pivot 同樣的座標順序）放大、搬過去之後在哪"""
+    return tuple(t + (v - p) * k for v, p, t in zip(pt, pivot, to or pivot))
+
+
+def build_grown(fn, x, z, *args):
+    """在 (x, z) 照原本的尺寸蓋，再整棟放大 K 倍。回傳 fn 的結果"""
+    before = names()
+    out = fn(x, z, *args)
+    grow_since(before, (x, z, ground(x, z)))
+    return out
 
 
 # ---------------------------------------------------------------- 建築
@@ -478,9 +663,9 @@ def build_board(x, z):
 
 
 def build_plaza():
-    """廣場中央的骰子雕像、長椅；往上層的階梯"""
-    y = ground(*PLAZA)
-    px0, pz0 = PLAZA
+    """廣場中央的骰子雕像、長椅；往上層的階梯。照原本的尺寸、原本的位置蓋（之後整組放大，搬到高台前緣）"""
+    y = LEVEL_GRASS
+    px0, pz0 = OLD_PLAZA
     p = [cyl(px0, pz0, y - 0.05, 1.3, 0.4, mat("#E7DCCB"), verts=48, bevel=0.06),
          cyl(px0, pz0, y + 0.35, 0.9, 0.5, mat("#D8CDBA"), verts=48, bevel=0.06),
          box(px0, pz0, y + 0.85, 1.1, 1.1, 1.1, mat("#F7F4EE", rough=0.5), rot=math.pi / 4, bevel=0.12)]
@@ -498,10 +683,10 @@ def build_plaza():
     for k in range(steps):
         t = k / steps
         p.append(box(0, z0 + (z1 - z0) * t, LEVEL_GRASS - 0.15, 1.8, abs(z1 - z0) / steps + 0.02,
-                     (LEVEL_TERRACE - LEVEL_GRASS) * (k + 1) / steps + 0.15, mat("#DCD5C6"), bevel=0.03))
+                     (OLD_TERRACE - LEVEL_GRASS) * (k + 1) / steps + 0.15, mat("#DCD5C6"), bevel=0.03))
     for s in (-1, 1):
         p.append(box(s * 1.0, (z0 + z1) / 2 - 0.1, LEVEL_GRASS - 0.15, 0.2, abs(z1 - z0) + 0.3,
-                     LEVEL_TERRACE - LEVEL_GRASS + 0.3, mat("#CFC6B4"), bevel=0.04))
+                     OLD_TERRACE - LEVEL_GRASS + 0.3, mat("#CFC6B4"), bevel=0.04))
     return join(p, "plaza")
 
 
@@ -521,48 +706,8 @@ def build_field(x, z):
     return join(p, "field"), (x + 0.2, z - 1.6, y)
 
 
-FIELD = (-6.4, -1.2)  # 稻草人的田
-# 向日葵圍住葉山的部屋：沿著房子外圍一圈（x0, z0, x1, z1），門口的走道（小路）自動空出來
-SUNFLOWER_RING = (-12.9, 2.0, -5.8, 7.3)
-SUNFLOWER_GAP = (0.5, 1.1)  # 相鄰兩株的間距範圍：忽疏忽密，像自己長出來的
-SUNFLOWER_MIN = 0.5         # 任兩株至少隔這麼遠，花盤才不會撞在一起
-SUNFLOWER_JITTER = 0.25     # 偏離圍籬線多遠
 # 向日葵用自己的亂數：調整它們時，島上其他東西（樹、灌木…）的隨機結果不會跟著洗牌
 sun_rng = random.Random(20261210)
-
-
-def sunflower_spots():
-    """沿著圍籬一圈、間距隨機地取點，偶爾旁邊多長一株湊成一小叢；
-    碰到小路、大樹樹幹、太靠沙灘或離別株太近就跳過。回傳 [(x, z, 高度)]"""
-    x0, z0, x1, z1 = SUNFLOWER_RING
-    corners = [(x0, z1), (x0, z0), (x1, z0), (x1, z1)]  # 從左前角繞到右前角，前面那一邊最後補
-    corners.append(corners[0])
-    spots = []
-
-    def plant(x, z):
-        if path_dist((x, z)) < 0.9 or math.hypot(x - BIG_TREE[0], z - BIG_TREE[1]) < 0.8 * BIG_TREE_SCALE \
-                or signed_dist((x, z), OUTLINE) - GRASS_FROM < 0.7:  # 小路、大樹樹幹、沙灘邊都跳過
-            return
-        if any(math.hypot(x - sx, z - sz) < SUNFLOWER_MIN for sx, sz, _ in spots):
-            return
-        front = z > z1 - 0.5
-        # 前排矮，才看得到店面；偶爾冒出一株特別矮或特別高的
-        lo, hi = (0.8, 1.35) if front else (1.2, 2.1)
-        h = sun_rng.uniform(lo, hi) * sun_rng.choice((1.0, 1.0, 1.0, 0.75, 1.15))
-        spots.append((x, z, h))
-
-    for (ax, az), (bx, bz) in zip(corners, corners[1:]):
-        L = math.hypot(bx - ax, bz - az)
-        t = sun_rng.uniform(0, SUNFLOWER_GAP[1])
-        while t < L:
-            x = ax + (bx - ax) * t / L + sun_rng.uniform(-SUNFLOWER_JITTER, SUNFLOWER_JITTER)
-            z = az + (bz - az) * t / L + sun_rng.uniform(-SUNFLOWER_JITTER, SUNFLOWER_JITTER)
-            plant(x, z)
-            if sun_rng.random() < 0.25:  # 旁邊多長一株
-                a = sun_rng.uniform(0, 2 * math.pi)
-                plant(x + 0.55 * math.cos(a), z + 0.55 * math.sin(a))
-            t += sun_rng.uniform(*SUNFLOWER_GAP)
-    return spots
 
 
 def build_sunflower(i, x, z, h):
@@ -617,76 +762,149 @@ def build_gull():
     return body
 
 
+def build_chest(x, z):
+    """崖下的寶箱（隱藏景點）：半埋在沙裡的木箱，蓋子半開，金幣滿出來；旁邊插一支小旗子"""
+    y = ground(x, z)
+    wood, band = mat("#A0703F"), mat("#5B4A3A", rough=0.5)
+    gold = mat("#FFD23F", "lamp_glow", rough=0.3, emission=0.2)
+    p = [box(x, z, y - 0.15, 1.1, 0.75, 0.6, wood, bevel=0.05)]
+    for dx in (-0.4, 0.4):
+        p.append(box(x + dx, z, y - 0.16, 0.1, 0.78, 0.63, band, bevel=0.02))
+    lid = box(x, z - 0.32, y + 0.45, 1.12, 0.1, 0.72, wood, tilt=math.radians(-62), bevel=0.04)
+    p.append(lid)
+    p.append(sphere(x, z, y + 0.42, 0.5, gold, scale=(0.95, 0.65, 0.25), seg=20))
+    for k in range(9):  # 滿出來的金幣
+        a = random.uniform(0, 2 * math.pi)
+        r = random.uniform(0.6, 1.1)
+        p.append(cyl(x + r * math.cos(a), z + r * math.sin(a) + 0.3, y - 0.02, 0.09, 0.03, gold, verts=14))
+    p += [cyl(x + 0.9, z + 0.5, y - 0.1, 0.03, 1.4, mat("#7F5530"), verts=8),
+          box(x + 1.08, z + 0.5, y + 1.05, 0.35, 0.03, 0.24, mat("#7B4DFF"), bevel=0.0)]
+    return join(p, "chest")
+
+
 def build_lamps(blocked):
-    """沿著小路每隔一段放路燈（路的一邊被擋住就放另一邊），回傳位置給網站夜晚點燈用"""
+    """沿著路每隔一段放路燈（左右輪流，擋到東西就換邊或跳過）。回傳位置給網站夜晚點燈用"""
     lamps, positions = [], []
     pole, glow = mat("#3A3F4A", rough=0.45), mat("#FFE9A8", "lamp_glow", rough=0.3, emission=0.2)
 
     def ok(x, z):
-        return all(math.hypot(x - px, z - pz) > 2.2 for px, pz in positions) and \
+        return all(math.hypot(x - px, z - pz) > 8 for px, pz in positions) and \
             all(math.hypot(x - bx, z - bz) > br for bx, bz, br in blocked) and \
-            math.hypot(x - PLAZA[0], z - PLAZA[1]) > PLAZA_R - 0.3
+            math.hypot(x - PLAZA[0], z - PLAZA[1]) > PLAZA_R and coast_dist(x, z) > GRASS_FROM and \
+            not -1.5 < terrace_dist(x, z) < 1.5 and isl.nearest_road(x, z)[0] > 0.6
 
-    for path in PATHS:
-        for a, b in zip(path, path[1:]):
-            L = math.hypot(b[0] - a[0], b[1] - a[1])
-            nx, nz = -(b[1] - a[1]) / L, (b[0] - a[0]) / L
-            for k in range(1, math.ceil(L / 3.4)):
-                t = k * 3.4 / L
-                cx, cz = a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t
-                spot = next(((cx + nx * s, cz + nz * s) for s in (1, -1) if ok(cx + nx * s, cz + nz * s)), None)
-                if not spot:
-                    continue
-                x, z = spot
-                y = ground(x, z)
-                lamps += [cyl(x, z, y - 0.05, 0.12, 0.2, pole, r2=0.08, verts=16),
-                          cyl(x, z, y, 0.05, 1.85, pole, verts=12),
-                          sphere(x, z, y + 2.0, 0.17, glow, seg=16),
-                          cyl(x, z, y + 2.13, 0.2, 0.1, pole, r2=0.05, verts=16)]
-                positions.append((x, z))
-    return join(lamps, "lamps"), [(round(x, 2), round(ground(x, z) + 2.0, 2), round(z, 2)) for x, z in positions]
-
-
-# ---------------------------------------------------------------- 組裝
-
-terrain = build_terrain()
-build_cliff()
-SPOTS = {
-    "breakout": (-5.0, -8.6),
-    "sigiroll": (5.0, -8.7),
-    "lot": (8.4, -1.4),
-    "blog": (-9.4, 4.2),
-    "ninmei": (7.4, 3.8),
-    "news": (-3.6, 6.6),
-}
+    side = 1
+    for eid, pts in isl.road.items():
+        for i in range(10, len(pts) - 10, 34):  # 大約 17 公尺一盞
+            x, _, z = pts[i]
+            ax, _, az = pts[i - 1]
+            bx, _, bz = pts[i + 1]
+            L = math.hypot(bx - ax, bz - az) or 1
+            nx, nz = -(bz - az) / L, (bx - ax) / L
+            off = ROAD_W["trail"] / 2 + 0.9
+            side = -side
+            spot = next(((x + nx * s * off, z + nz * s * off) for s in (side, -side)
+                         if ok(x + nx * s * off, z + nz * s * off)), None)
+            if not spot:
+                continue
+            lx, lz = spot
+            y = ground(lx, lz)
+            lamps += [cyl(lx, lz, y - 0.05, 0.12 * K, 0.2 * K, pole, r2=0.08 * K, verts=16),
+                      cyl(lx, lz, y, 0.05 * K, 1.85 * K, pole, verts=12),
+                      sphere(lx, lz, y + 2.0 * K, 0.17 * K, glow, seg=16),
+                      cyl(lx, lz, y + 2.13 * K, 0.2 * K, 0.1 * K, pole, r2=0.05 * K, verts=16)]
+            positions.append((lx, lz))
+    return join(lamps, "lamps"), [(round(x, 2), round(ground(x, z) + 2.0 * K, 2), round(z, 2)) for x, z in positions]
 
 
-# 每棟建築佔的地（寬, 深），加上旁邊的附屬物（x 偏移, z 偏移, 寬, 深）
-FOOTPRINTS = {
-    "breakout": [(0, 0, 3.6, 3.2), (-2.25, 0.6, 0.6, 0.6), (2.55, 0.4, 1.2, 1.6)],  # 樓、瓦斯桶、機器人
-    "sigiroll": [(0, 0, 3.5, 3.5)],
-    "lot": [(0, 0, 4.2, 3.6)],
-    "blog": [(0, 0, 4.6, 2.8), (0, 1.75, 4.8, 0.8), (-2.6, 0.35, 0.5, 1.2), (2.75, 0.9, 0.4, 0.5)],  # 房子含招牌、門口、腳踏車、信箱
-    "ninmei": [(0, 0, 4.6, 4.6), (3.4, -1.6, 2.2, 2.2), (2.8, 1.1, 1.6, 1.3)],
-    "news": [(0, 0, 2.3, 0.6)],
-}
-ON_TERRACE = {"breakout", "sigiroll"}
+# ---------------------------------------------------------------- 向日葵
+
+# 向日葵圍住葉山的部屋：沿著房子外圍一圈（相對房子的 x0, z0, x1, z1，原本的尺寸），門口的步道自動空出來
+SUNFLOWER_RING = (-3.5, -2.2, 3.6, 3.1)
+SUNFLOWER_GAP = (0.5 * K, 1.1 * K)  # 相鄰兩株的間距範圍：忽疏忽密，像自己長出來的
+SUNFLOWER_MIN = 0.5 * K             # 任兩株至少隔這麼遠，花盤才不會撞在一起
+SUNFLOWER_JITTER = 0.25 * K         # 偏離圍籬線多遠
+
+
+def sunflower_spots():
+    """沿著圍籬一圈、間距隨機地取點，偶爾旁邊多長一株湊成一小叢；
+    碰到步道、路、大樹樹幹、太靠沙灘或離別株太近就跳過。回傳 [(x, z, 高度（原本的尺寸）)]"""
+    rx, rz = SPOTS["blog"]
+    x0, z0, x1, z1 = (rx + SUNFLOWER_RING[0] * K, rz + SUNFLOWER_RING[1] * K,
+                      rx + SUNFLOWER_RING[2] * K, rz + SUNFLOWER_RING[3] * K)
+    corners = [(x0, z1), (x0, z0), (x1, z0), (x1, z1)]  # 從左前角繞到右前角，前面那一邊最後補
+    corners.append(corners[0])
+    spots = []
+
+    def plant(x, z):
+        if foot_dist(x, z) < 0.9 * K or isl.nearest_road(x, z)[0] < 1.0 \
+                or math.hypot(x - BIG_TREE[0], z - BIG_TREE[1]) < 0.8 * BIG_TREE_SCALE \
+                or math.hypot(x - BIKE[0], z - BIKE[1]) < 1.2 * K or coast_dist(x, z) - GRASS_FROM < 0.7 * K:
+            return
+        if any(math.hypot(x - sx, z - sz) < SUNFLOWER_MIN for sx, sz, _ in spots):
+            return
+        front = z > z1 - 0.5 * K
+        # 前排矮，才看得到店面；偶爾冒出一株特別矮或特別高的
+        lo, hi = (0.8, 1.35) if front else (1.2, 2.1)
+        h = sun_rng.uniform(lo, hi) * sun_rng.choice((1.0, 1.0, 1.0, 0.75, 1.15))
+        spots.append((x, z, h))
+
+    for (ax, az), (bx, bz) in zip(corners, corners[1:]):
+        L = math.hypot(bx - ax, bz - az)
+        t = sun_rng.uniform(0, SUNFLOWER_GAP[1])
+        while t < L:
+            x = ax + (bx - ax) * t / L + sun_rng.uniform(-SUNFLOWER_JITTER, SUNFLOWER_JITTER)
+            z = az + (bz - az) * t / L + sun_rng.uniform(-SUNFLOWER_JITTER, SUNFLOWER_JITTER)
+            plant(x, z)
+            if sun_rng.random() < 0.25:  # 旁邊多長一株
+                a = sun_rng.uniform(0, 2 * math.pi)
+                plant(x + 0.55 * K * math.cos(a), z + 0.55 * K * math.sin(a))
+            t += sun_rng.uniform(*SUNFLOWER_GAP)
+    return spots
+
+
+# ---------------------------------------------------------------- 檢查
+
 # 不是建築、但也要好好坐在草地上的東西：(x, z, 寬, 深)
 GARDENS = {
-    "field": (*FIELD, 3.4, 2.4),
-    "scarecrow": (FIELD[0] + 0.2, FIELD[1] - 1.6, 1.8, 0.8),
+    "field": (*FIELD, 3.4 * K, 2.4 * K),
+    "scarecrow": (FIELD[0] + 0.2 * K, FIELD[1] - 1.6 * K, 1.8 * K, 0.8 * K),
 }
-EDGE_MARGIN = 1.2  # 離崖邊、沙灘至少這麼遠
-BIG_TREE_SCALE = 1.45  # 大樹整棵放大的倍數
-BIG_TREE = (-11.2, 1.5, 3.4 * BIG_TREE_SCALE)  # 葉山的部屋後面的大樹：x, z, 樹冠半徑（樹冠底下不種別的樹）
-
-# 史萊姆散步的路線：繞著廣場外圍一大圈（閉合曲線的控制點），沿途不種樹、不放路燈
-SLIME_LOOP = [(-3.6, -1.6), (-3.0, -2.9), (-1.7, -1.9), (1.7, -1.9), (3.2, -2.9), (4.9, -1.6), (4.1, 1.2), (3.8, 4.4),
-              (3.2, 7.6), (1.2, 9.6), (-0.8, 9.6), (-1.4, 7.6), (-1.4, 5.2), (-3.4, 4.4), (-3.7, 1.4)]
-SLIME_ROOM = 0.8  # 史萊姆有一個身體寬：路線兩邊要留這麼多空間
+EDGE_MARGIN = 1.2 * K  # 離崖邊、沙灘至少這麼遠
 
 
-def slime_walk(step=0.4):
+def check_footprints(sunflowers):
+    """建築要完整坐在同一層地上、離邊緣有餘裕、不壓到路，看起來才不會像要掉下去；向日葵、史萊姆的路也一併檢查"""
+    problems = []
+    items = footprint_boxes() + [(gid, gx, gz, w, d) for gid, (gx, gz, w, d) in GARDENS.items()]
+    for bid, bx, bz, w, d in items:
+        for sx in (-0.5, 0, 0.5):
+            for sz in (-0.5, 0, 0.5):
+                c = (bx + sx * w, bz + sz * d)
+                t = terrace_dist(*c)
+                coast = coast_dist(*c) - GRASS_FROM
+                road = isl.nearest_road(*c, 2)[0]
+                if bid in ON_TERRACE:
+                    ok = t >= EDGE_MARGIN
+                else:
+                    ok = t <= -EDGE_MARGIN and coast >= EDGE_MARGIN and not near_ramp(*c, 2.0)
+                if not ok or road < 0.8:
+                    problems.append(f"{bid} 角落 {tuple(round(v, 1) for v in c)}：離高台 {t:.1f}、離沙灘 {coast:.1f}、離路 {road:.1f}")
+    for i, (x, z, _) in enumerate(sunflowers):
+        if coast_dist(x, z) - GRASS_FROM < 0.6 * K or terrace_dist(x, z) > -1.0 * K:
+            problems.append(f"向日葵 {i} ({x:.1f}, {z:.1f}) 太靠邊")
+    boxes = items + [("stairs", 0, (STAIRS[2] + STAIRS[3]) / 2, STAIRS[1] - STAIRS[0], STAIRS[3] - STAIRS[2])]
+    for x, z in SLIME_PATH:
+        if coast_dist(x, z) - GRASS_FROM < 0.5 * K or terrace_dist(x, z) > -0.9 * K:
+            problems.append(f"史萊姆的路 ({x:.1f}, {z:.1f}) 太靠邊")
+        for what, bx, bz, w, d in boxes:
+            if abs(x - bx) < w / 2 + SLIME_ROOM and abs(z - bz) < d / 2 + SLIME_ROOM:
+                problems.append(f"史萊姆的路 ({x:.1f}, {z:.1f}) 撞到 {what}")
+    if problems:
+        raise SystemExit("擺放有問題：\n" + "\n".join(problems))
+
+
+def slime_walk(step=0.4 * K):
     """把控制點連成平滑的閉合曲線（Catmull-Rom），每隔約 step 取一點"""
     pts, n = [], len(SLIME_LOOP)
     for i in range(n):
@@ -699,103 +917,171 @@ def slime_walk(step=0.4):
     return pts
 
 
-def check_footprints():
-    """建築要完整坐在同一層地上、離邊緣有餘裕，看起來才不會像要掉下去；向日葵、史萊姆的路也一併檢查"""
-    problems = []
-    items = [(bid, SPOTS[bid], parts) for bid, parts in FOOTPRINTS.items()]
-    items += [(gid, (gx, gz), [(0, 0, w, d)]) for gid, (gx, gz, w, d) in GARDENS.items()]
-    for bid, (bx, bz), parts in items:
-        for ox, oz, w, d in parts:
-            for sx in (-0.5, 0.5):
-                for sz in (-0.5, 0.5):
-                    c = (bx + ox + sx * w, bz + oz + sz * d)
-                    t = signed_dist(c, TERRACE)
-                    coast = signed_dist(c, OUTLINE) - GRASS_FROM
-                    if bid in ON_TERRACE:
-                        ok = t >= EDGE_MARGIN
-                    else:
-                        ok = t <= -EDGE_MARGIN and coast >= EDGE_MARGIN
-                    if not ok:
-                        problems.append(f"{bid} 角落 {tuple(round(v, 2) for v in c)}：離高台 {t:.2f}、離沙灘 {coast:.2f}")
-    for i, (x, z, _) in enumerate(SUNFLOWERS):
-        if signed_dist((x, z), OUTLINE) - GRASS_FROM < 0.6 or signed_dist((x, z), TERRACE) > -1.0:
-            problems.append(f"向日葵 {i} ({x:.2f}, {z:.2f}) 太靠邊")
-    for x, z in SLIME_PATH:
-        if signed_dist((x, z), OUTLINE) - GRASS_FROM < 0.5 or signed_dist((x, z), TERRACE) > -0.9:
-            problems.append(f"史萊姆的路 ({x:.2f}, {z:.2f}) 太靠邊")
-        boxes = [(bid, SPOTS[bid][0] + ox, SPOTS[bid][1] + oz, w, d) for bid, parts in FOOTPRINTS.items()
-                 for ox, oz, w, d in parts] + [(gid, *g) for gid, g in GARDENS.items()] + [("stairs", 0, -3.9, 2.2, 2.0)]
-        for what, bx, bz, w, d in boxes:
-            if abs(x - bx) < w / 2 + SLIME_ROOM and abs(z - bz) < d / 2 + SLIME_ROOM:
-                problems.append(f"史萊姆的路 ({x:.2f}, {z:.2f}) 撞到 {what}")
-    if problems:
-        raise SystemExit("擺放有問題：\n" + "\n".join(problems))
-
-
-SUNFLOWERS = sunflower_spots()
 SLIME_PATH = slime_walk()
-check_footprints()
+
+if PLAN:
+    draw_plan(sys.argv[sys.argv.index("--plan") + 1])
+    isl.check()
+    check_footprints(sunflower_spots())
+    raise SystemExit(0)
+
+
+# ---------------------------------------------------------------- 組裝
+
+clear_scene()
+isl.check()
+SUNFLOWERS = sunflower_spots()
+check_footprints(SUNFLOWERS)
+
+isl.build_terrain(terrain_color, 80.0, 80.0, step=0.6)
+build_cliff()
+isl.build_roads(trail="#D9BE8C")
+
 anchors = {}
-RING = {"boat": 2.0, "breakout": 3.2, "sigiroll": 2.3, "lot": 3.0, "blog": 3.0, "ninmei": 3.0, "news": 1.6}  # 選取圈半徑
-_, anchors["breakout"], neon_light = arcade.build_arcade(*SPOTS["breakout"], ground(*SPOTS["breakout"]))
-_, anchors["sigiroll"] = build_tower(*SPOTS["sigiroll"])
-_, anchors["lot"] = build_lot(*SPOTS["lot"])
-_, anchors["blog"] = room.build_room(*SPOTS["blog"], ground(*SPOTS["blog"]))
+RING = {"boat": 2.0, "bike": 1.2 * K, "breakout": 3.2 * K, "sigiroll": 2.3 * K, "lot": 3.0 * K, "blog": 3.0 * K,
+        "ninmei": 3.0 * K, "news": 1.6 * K}  # 選取圈半徑
+bx, bz = SPOTS["breakout"]
+by = ground(bx, bz)
+_, a, neon = build_grown(arcade.build_arcade, bx, bz, by)
+anchors["breakout"] = grown(a, (bx, bz, by))
+neon_light = grown(neon, (bx, by, bz))
+for bid, fn in (("sigiroll", build_tower), ("lot", build_lot), ("ninmei", build_hangar), ("news", build_board)):
+    x, z = SPOTS[bid]
+    _, a = build_grown(fn, x, z)
+    anchors[bid] = grown(a, (x, z, ground(x, z)))
+x, z = SPOTS["blog"]
+_, a = build_grown(room.build_room, x, z, ground(x, z))
+anchors["blog"] = grown(a, (x, z, ground(x, z)))
 room.build_big_tree(BIG_TREE[0], BIG_TREE[1], ground(*BIG_TREE[:2]), BIG_TREE_SCALE)
-_, anchors["ninmei"] = build_hangar(*SPOTS["ninmei"])
-_, anchors["news"] = build_board(*SPOTS["news"])
+bike, _ = room.build_bike(*BIKE, ground(*BIKE))
+bike.scale = bike.scale * K
+bike.rotation_euler.z = math.radians(70)  # 斜斜停著，從首頁的鏡頭看得到側面
+anchors["bike"] = (*BIKE, ground(*BIKE) + 1.5 * K)
+fx, fz = FIELD
+_, scarecrow_old = build_grown(build_field, fx, fz)
+scarecrow_at = grown(scarecrow_old, (fx, fz, ground(fx, fz)))
+before = names()
 build_plaza()
-_, dock_lamp = build_dock(ROOM_FRONT[0], DOCK_FROM, DOCK_TO)
-BOAT = (ROOM_FRONT[0] + 2.3, DOCK_TO - 1.6)
+grow_since(before, (OLD_PLAZA[0], OLD_PLAZA[1], LEVEL_GRASS), (PLAZA[0], PLAZA[1], LEVEL_GRASS))
+_, dock_lamp = build_dock(*DOCK)
 build_boat(*BOAT, name="bld_boat")
 anchors["boat"] = (BOAT[0], BOAT[1], 3.7)  # 桅杆頂再高一點
-_, scarecrow_at = build_field(*FIELD)
+build_chest(*CHEST)
 for i, (x, z, h) in enumerate(SUNFLOWERS):
+    before = names()
     build_sunflower(i, x, z, h)
+    grow_since(before, (x, z, ground(x, z)))
 build_gull()
 
-# 不能種樹、放路燈的地方：每棟建築佔的地（外接圓再加一點）、稻草人的田、向日葵、史萊姆的路、階梯、大樹
-blocked = [(SPOTS[bid][0] + ox, SPOTS[bid][1] + oz, math.hypot(w, d) / 2 + 0.6)
-           for bid, parts in FOOTPRINTS.items() for ox, oz, w, d in parts] + [
-    (gx, gz, math.hypot(w, d) / 2 + 0.4) for gx, gz, w, d in GARDENS.values()] + [
-    (x, z, 0.5) for x, z, _ in SUNFLOWERS] + [(0, -4, 1.6), BIG_TREE]
-_, lamp_positions = build_lamps(blocked + [(x, z, SLIME_ROOM) for x, z in SLIME_PATH])
+# 打卡點（明信片）：從碼頭一上岸就看到葉山的部屋；骰子廣場和後面的階梯、高台；機庫和火箭；
+# 高台上的電玩館、希戟羅之塔；最後是崖下小路上的寶箱（隱藏景點，練習用）
+rx, rz = SPOTS["blog"]
+isl.spot("room", (rx, ground(rx, rz) + 2.6 * K, rz + 1.3 * K), (DOCK[0], NODES["gate"][1] + 6.0), back=6.0, side=3.0,
+         up=2.2, aim=0.6)
+isl.spot("plaza", (PLAZA[0], LEVEL_GRASS + 1.6 * K, PLAZA[1]), (11.0, 13.0), back=6.0, side=-2.0, up=2.6, aim=0.65)
+hx, hz = SPOTS["ninmei"]
+isl.spot("hangar", (hx + 1.2 * K, ground(hx, hz) + 1.6 * K, hz), (hx + 2.0, 32.0), back=6.0, side=2.5, up=2.4, aim=0.6)
+isl.spot("arcade", (bx, by + 2.6 * K, bz), (bx + 2.0, -23.0), back=6.0, side=2.0, up=2.4, aim=0.6, fov=50)
+tx, tz = SPOTS["sigiroll"]
+isl.spot("tower", (tx, ground(tx, tz) + 4.2 * K, tz), (tx - 2.0, -23.0), back=8.0, side=-2.0, up=2.2, aim=0.6, fov=56)
+isl.spot("chest", (CHEST[0], ground(*CHEST) + 0.4, CHEST[1]), CHEST, back=4.5, side=2.0, up=1.8, aim=0.7)
+
+# 不能種樹、放路燈的地方：每棟建築佔的地（外接圓再加一點）、稻草人的田、向日葵、史萊姆的路、階梯、大樹、寶箱
+isl.blocked += [(x, z, math.hypot(w, d) / 2 + 0.6 * K) for _, x, z, w, d in footprint_boxes()] + [
+    (gx, gz, math.hypot(w, d) / 2 + 0.4 * K) for gx, gz, w, d in GARDENS.values()] + [
+    (x, z, 0.5 * K) for x, z, _ in SUNFLOWERS] + [(0, (STAIRS[2] + STAIRS[3]) / 2, 1.6 * K), BIG_TREE,
+                                                  (*CHEST, 3.0), (*BIKE, 1.5 * K)]
+_, lamp_positions = build_lamps(isl.blocked + [(x, z, SLIME_ROOM) for x, z in SLIME_PATH])
 lamp_positions.append(tuple(round(v, 2) for v in dock_lamp))
-build_nature(blocked + [(x, z, SLIME_ROOM + 0.3) for x, z in SLIME_PATH] + [(x, z, 0.8) for x, _, z in lamp_positions])
+
+
+LEAF = ["#7CC07A", "#6DB46E", "#8CCB7F", "#5FA866"]
+BLOSSOM = ["#E9B7C8", "#D9A6E6", "#F2C9B8"]  # 粉色、淡紫：呼應希戟羅紫
+
+
+def build_nature():
+    """樹、灌木、花、海邊的石頭：用樣板撒很多分身（GPU instancing），存在 island.plants.glb"""
+    def free(x, z, r):
+        if not isl.free(x, z, r, shore_gap=GRASS_FROM + 1.0) or foot_dist(x, z) < FOOT_W + 0.4 + r:
+            return False
+        if math.hypot(x - PLAZA[0], z - PLAZA[1]) < PLAZA_R + 1.5 or near_ramp(x, z, 1.5 + r):
+            return False
+        if -2.0 - r < terrace_dist(x, z) < 1.6 + r:  # 崖邊不種
+            return False
+        return all(math.hypot(x - sx, z - sz) > SLIME_ROOM + 0.6 + r for sx, sz in SLIME_PATH[::3])
+
+    room_ = Spacing()
+    plants = []
+    leafy_ = tree_templates(5, lambda: round_tree(0, 0, 0, 1.0, LEAF))
+    blossom = tree_templates(3, lambda: round_tree(0, 0, 0, 1.0, BLOSSOM))
+    pines = tree_templates(3, lambda: pine_tree(0, 0, 0, 1.0))
+    trees = 0
+    for _ in range(40000):
+        if trees >= 420:
+            break
+        x, z = random.uniform(-75, 75), random.uniform(-80, 60)
+        if not free(x, z, 1.4) or not room_.ok(x, z, 1.3 * K):
+            continue
+        # 一叢叢的樹林：雜訊高的地方種得密
+        grove = 0.5 + 0.5 * noise.noise(Vector((x * 0.035, z * 0.035, 4.0)))
+        if random.random() > 0.25 + 0.75 * grove:
+            continue
+        back = z < TERRACE_C[1] + 6
+        roll = random.random()
+        tpl = random.choice(pines if back and roll < 0.6 or roll < 0.2 else blossom if roll < 0.34 else leafy_)
+        room_.add(x, z, 1.3 * K)
+        plants.append((tpl, x, z, ground(x, z), random.uniform(0.85, 1.25) * K, random.uniform(0, 6.3)))
+        trees += 1
+    shrubs = [template(bush(0, 0, 0.15, 0.5, n=3, colors=["#5FA866", "#6DB46E", "#7CC07A"])) for _ in range(3)]
+    for _ in range(600):
+        x, z = random.uniform(-72, 72), random.uniform(-78, 56)
+        if free(x, z, 0.6) and room_.ok(x, z, 0.8):
+            room_.add(x, z, 0.8)
+            plants.append((random.choice(shrubs), x, z, ground(x, z), random.uniform(0.8, 1.2) * K, random.uniform(0, 6.3)))
+    flowers = flower_templates(["#F7A1B5", "#FFE27A", "#FFFFFF", "#C9A8FF"])
+    for _ in range(9000):
+        x, z = random.uniform(-72, 72), random.uniform(-78, 56)
+        if free(x, z, 0.05):
+            plants.append((random.choice(flowers), x, z, ground(x, z), random.uniform(1.2, 1.6), random.uniform(0, 6.3)))
+    rocks = rock_templates(["#B9B4AA", "#A39E95"])
+    for k in range(110):
+        a = random.uniform(0, 2 * math.pi)
+        x, z = outline_point(a)
+        ox, oz = x, z - ISLAND_CZ  # 從島中心往外
+        L = math.hypot(ox, oz)
+        r = random.uniform(-3.2, 1.6)
+        x, z = x + ox / L * r, z + oz / L * r
+        if abs(x - DOCK[0]) < 5 and z > 0 or math.hypot(x - BOAT[0], z - BOAT[1]) < 4:
+            continue
+        plants.append((random.choice(rocks), x, z, ground(x, z), random.uniform(0.25, 0.6) * K, random.uniform(0, 6.3)))
+    scatter(plants, "plant")
+    print("NATURE", {"trees": trees, "plants": len(plants)})
+
+
+build_nature()
 for bid, (x, z, y) in anchors.items():
     empty(f"anchor_{bid}", x, z, y)
 
-# 匯出：帶法線（平滑著色要用），再用 gltfpack 量化＋meshopt 壓縮（網站用 MeshoptDecoder 解開）
-OUT_DIR.mkdir(parents=True, exist_ok=True)
-raw = OUT_DIR / "island.raw.glb"
-bpy.ops.export_scene.gltf(
-    filepath=str(raw),
-    export_format="GLB",
-    export_normals=True,
-    export_texcoords=False,
-    export_apply=True,
-    export_yup=True,
-    export_extras=False,
-)
-subprocess.run(["npx", "--no-install", "gltfpack", "-i", str(raw), "-o", str(OUT_DIR / "island.glb"), "-cc", "-kn", "-km"],
-               cwd=ROOT, check=True)
-raw.unlink()
+export("island", OUT_DIR)
+isl.write_json("home", OUTLINE, BOAT, [])
 
 r2 = lambda v: round(v, 2)
+SIMPLE = 6  # 小地圖畫的路：每 6 點取一點就夠了
 data = {
     "outline": [[r2(x), r2(z)] for x, z in OUTLINE],
     "terrace": [[r2(x), r2(z)] for x, z in TERRACE],
-    "paths": [[[r2(x), r2(z)] for x, z in p] for p in PATHS],
-    "plaza": {"x": PLAZA[0], "z": PLAZA[1], "r": PLAZA_R},
+    "paths": [[[r2(x), r2(z)] for x, _, z in pts[::SIMPLE] + pts[-1:]] for pts in isl.road.values()],
+    "plaza": {"x": PLAZA[0], "z": r2(PLAZA[1]), "r": PLAZA_R},
     "buildings": {k: {"x": r2(x), "z": r2(z), "y": r2(ground(x, z)), "r": RING[k]} for k, (x, z) in SPOTS.items()}
-    | {"boat": {"x": r2(BOAT[0]), "z": r2(BOAT[1]), "y": 0.3, "r": RING["boat"]}},  # 船浮在海上，圈圈畫在水面
+    | {"bike": {"x": r2(BIKE[0]), "z": r2(BIKE[1]), "y": r2(ground(*BIKE)), "r": RING["bike"]},
+       "boat": {"x": r2(BOAT[0]), "z": r2(BOAT[1]), "y": 0.3, "r": RING["boat"]}},  # 船浮在海上，圈圈畫在水面
     "anchors": {k: [r2(x), r2(y), r2(z)] for k, (x, z, y) in anchors.items()},
     "lamps": lamp_positions,
-    "dock": [ROOM_FRONT[0], DOCK_TO],
+    "dock": [DOCK[0], DOCK[2]],
     "slimeWalk": [[r2(x), r2(z)] for x, z in SLIME_PATH],
     "scarecrow": [r2(scarecrow_at[0]), r2(scarecrow_at[2]), r2(scarecrow_at[1])],
     "neonLight": [r2(neon_light[0]), r2(neon_light[1]), r2(neon_light[2])],
+    "scale": K,
 }
 (OUT_DIR / "island.json").write_text(json.dumps(data, ensure_ascii=False))
-print("ISLAND BUILT", {o.name: len(o.data.polygons) for o in SCENE.objects
-                       if o.type == "MESH" and not o.name.startswith("sunflower")})
+print("ISLAND BUILT")

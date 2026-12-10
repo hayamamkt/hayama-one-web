@@ -63,8 +63,10 @@ export class Gulls {
    * @param model 島模型裡的 mob_gull（會複製成三隻）
    * @param dock 碼頭末端
    * @param blockers 會擋路的物件（房子、大樹），已經放進場景裡
+   * @param reach 島有多大（原本那座小島是 1）：繞圈的半徑跟著放大
+   * @param lift 建築放大幾倍：飛的高度跟著抬高
    */
-  constructor(model: Object3D, dock: XZ, blockers: Object3D[]) {
+  constructor(model: Object3D, dock: XZ, blockers: Object3D[], reach = 1, lift = 1) {
     this.obstacles = blockers.map((obj) => {
       const box = new Box3().setFromObject(obj);
       return { minX: box.min.x, maxX: box.max.x, minZ: box.min.z, maxZ: box.max.z, top: box.max.y };
@@ -76,8 +78,8 @@ export class Gulls {
         wings: ['l', 'r']
           .map((s) => root.getObjectByName(`mob_gull_wing_${s}`))
           .filter((w): w is Object3D => !!w),
-        r: 9 + i * 3.5,
-        y: 9 + i * 0.8,
+        r: (9 + i * 3.5) * reach,
+        y: (9 + i * 0.8) * lift,
         speed: 0.22 - i * 0.04,
         phase: i * 2.1,
         perch: [dock[0] + dx, PERCH_Y, dock[1] + dz, yaw],

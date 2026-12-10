@@ -9,6 +9,7 @@
         class="three"
         [class.on]="state() === 'ready'"
         [island]="current"
+        [mode]="mode()"
         [night]="night()"
         [outfit]="outfit()"
         [showcase]="showcase()"
@@ -22,6 +23,7 @@
         (snap)="onSnap($event)"
         (lap)="onLap($event)"
         (stars)="onStars($event)"
+        (rhythm)="rhythm.set($event)"
         (ready)="state.set('ready')"
         (failed)="state.set('failed')"
       />
@@ -57,19 +59,13 @@
       <app-journal />
       <app-sfx-button />
       <app-music-button />
-      <div class="mood" role="group" [attr.aria-label]="t.island.mood">
-        <button type="button" [attr.aria-pressed]="!night()" (click)="night.set(false)">
-          {{ t.island.day }}
-        </button>
-        <button type="button" [attr.aria-pressed]="night()" (click)="night.set(true)">
-          {{ t.island.night }}
-        </button>
-      </div>
     </div>
     @if (state() === 'ready' && phase() !== 'sailing') {
       <p class="speed" aria-live="off">
         <span class="sr-only">{{ r.speed }}</span><b>{{ speed() }}</b> km/h
       </p>
+    }
+    @if (state() === 'ready' && phase() !== 'sailing' && mode() === 'challenge') {
       <p class="speed clock" aria-live="off">
         <span class="sr-only">{{ r.timer.clock }}</span>⏱ <b>{{ formatTime(lapTime()) }}</b>
         @let target = challenge();
@@ -131,7 +127,13 @@
       }
       @case ('docked') {
         <section class="docked" aria-live="polite">
-          <h2>{{ r.docked.title }}</h2>
+          <h2>{{ home() ? r.docked.homeTitle : r.docked.title }}</h2>
+          @if (unlocked()) {
+            <p class="record">{{ r.docked.unlocked }}</p>
+          }
+          @if (mode() === 'tour') {
+            <p class="lap">{{ r.docked.toured }}</p>
+          }
           @let res = result();
           @let left = stars().total - stars().got;
           @if (res) {
@@ -160,10 +162,14 @@
           @if (!res && left > 0) {
             <p class="left">⭐ {{ r.timer.left.replace('{n}', '' + left) }}</p>
           }
-          <p>{{ r.docked.desc }}</p>
+          <p>{{ home() ? r.docked.homeDesc : r.docked.desc }}</p>
           <div class="actions">
-            <a class="pill primary" [routerLink]="['/', lang]">{{ r.docked.home }} ⛵</a>
-            @if (!res && left > 0) {
+            @if (home()) {
+              <a class="pill primary" [routerLink]="['/', lang]">{{ r.docked.park }} 🏠</a>
+            } @else {
+              <a class="pill primary" [routerLink]="['/', lang]">{{ r.docked.home }} ⛵</a>
+            }
+            @if (mode() === 'challenge' && !res && left > 0) {
               <button type="button" class="pill" (click)="again(false)">
                 {{ r.docked.keep }} ⭐
               </button>
@@ -173,7 +179,20 @@
             } @else {
               <button type="button" class="pill" (click)="again()">{{ r.docked.again }} 🚲</button>
             }
-            <a class="pill" [routerLink]="['/', lang, 'ride']">{{ r.docked.another }} 🏝️</a>
+            @if (mode() === 'challenge') {
+              <button type="button" class="pill" (click)="chooseMode('tour')">
+                {{ r.modes.switchTour }} 🌿
+              </button>
+            } @else {
+              <button type="button" class="pill" (click)="chooseMode('challenge')">
+                {{ r.modes.switchChallenge }} ⭐
+              </button>
+            }
+            @if (!home()) {
+              <a class="pill" [routerLink]="['/', lang, 'ride']">{{ r.docked.another }} 🏝️</a>
+            } @else if (canSail(done())) {
+              <a class="pill" [routerLink]="['/', lang, 'ride']">{{ r.docked.sail }} ⛵</a>
+            }
             @if (res) {
               <button type="button" class="pill" (click)="sendChallenge(res.seconds)">
                 {{ r.timer.challenge }} 🏁
@@ -186,8 +205,11 @@
         </section>
       }
       @default {
+        @if (!mode()) {
+          <app-ride-modes class="docked" aria-live="polite" (chosen)="chooseMode($event)" />
+        }
         @let f = fork();
-        @if (f) {
+        @if (f && mode()) {
           <div class="fork" role="group" [attr.aria-label]="r.fork">
             <p class="note">{{ r.fork }}</p>
             <div class="signs">
@@ -199,6 +221,9 @@
                   (pointerdown)="choose($index)"
                   (click)="choose($index)"
                 >
+                  @if (mode() === 'challenge' && !touch()) {
+                    <kbd>{{ $index + 1 }}</kbd>
+                  }
                   {{ arrow(o.turn) }} {{ r.roads[o.name] }}
                   @if (o.stars) {
                     <small>⭐{{ o.stars }}</small>
@@ -255,8 +280,33 @@
             📷 {{ r.photo.again.replace('{spot}', r.spots[again]) }}
           </button>
         }
-        <p class="hint">{{ touch() ? r.hintTouch : r.hintKeys }}</p>
-        @if (touch()) {
+        @if (mode() === 'challenge') {
+          <app-ride-rhythm [rhythm]="rhythm()" />
+          <p class="hint">{{ touch() ? r.hintChallengeTouch : r.hintChallengeKeys }}</p>
+          @if (touch()) {
+            <div class="pads feet">
+              <button type="button" class="pad foot-pad" (pointerdown)="stroke('L')">
+                {{ r.rhythm.left }}
+              </button>
+              <button
+                type="button"
+                class="pad brake"
+                (pointerdown)="brake(true)"
+                (pointerup)="brake(false)"
+                (pointerleave)="brake(false)"
+                (pointercancel)="brake(false)"
+              >
+                {{ r.brake }}
+              </button>
+              <button type="button" class="pad foot-pad" (pointerdown)="stroke('R')">
+                {{ r.rhythm.right }}
+              </button>
+            </div>
+          }
+        } @else if (mode() === 'tour') {
+          <p class="hint">{{ touch() ? r.hintTouch : r.hintKeys }}</p>
+        }
+        @if (touch() && mode() === 'tour') {
           <div class="pads">
             <button
               type="button"

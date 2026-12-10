@@ -36,8 +36,13 @@ import { Wind } from './wind';
 
 /**
  * 首頁的 3D 島。模型由 tools/blender/build_island.py 在 Blender 裡生成：
- * - /models/island.glb   地形、建築、植物（平滑的一般 3D，帶法線，meshopt 壓縮）
- * - /models/island.json  海岸線、小路、建築與路燈位置（海的顏色與小地圖都靠它）
+ * - /models/island.glb          地形、路、建築（平滑的一般 3D，帶法線，meshopt 壓縮）
+ * - /models/island.plants.glb   樹、花、灌木（GPU instancing）
+ * - /models/island.json         海岸線、小路、建築與路燈位置（海的顏色與小地圖都靠它）
+ * 同一座島也是騎腳踏車逛的本島（路網在 /models/ride/home.json，見 ride-scene.ts）。
+ *
+ * 島從原本的 33 × 30 放大過（建築放大 scale 倍，地面放大更多），鏡頭、平移範圍、霧、陰影都照
+ * 島的大小（reach：海岸最遠的 x 跟原本那座小島比）算。
  *
  * 這裡只負責：打光、海、鏡頭、點選、夜晚、讓小東西動起來。純 Three.js，不依賴 Angular。
  * 海（sea.ts）、材質與日夜（look.ts）跟出海騎車的島共用。
@@ -59,6 +64,8 @@ export interface IslandData {
   scarecrow: [number, number, number];
   /** 電玩館大招牌打在地上的燈 [x, y, z] */
   neonLight: [number, number, number];
+  /** 建築、樹、路燈放大了幾倍（沒有就是 1） */
+  scale?: number;
 }
 
 /** 標籤位置：相對畫面的百分比 */
@@ -88,9 +95,19 @@ export interface IslandSceneOptions extends IslandSceneHandlers {
 
 const MODEL_URL = '/models/island';
 const FOV = 30;
-const HOME = new Vector3(0, 1.4, 0.4);
+/** 原本那座小島海岸最遠的 x：島放大幾倍（reach）跟它比 */
+const BASE_REACH = 18.2;
+/** 以下是原本那座小島的尺寸，用的時候乘上 reach（地面）或 scale（建築）：
+ * 鏡頭看的中心（比島的中心往前一點）、能平移多遠、橫向要看得到多寬、鏡頭的遠近 */
+const HOME_AHEAD = 2.35;
+const HOME_Y = 1.4;
 const PAN_LIMIT = 13;
+const FIT_HALF = 13.5;
+const DISTANCE = { min: 58, max: 80 };
 const SCARECROW_HEIGHT = 2.4;
+/** 選到建築時鏡頭拉近：離建築最多這麼遠（選取圈半徑的倍數），但不會比 FOCUS_MIN 更近 */
+const FOCUS_BY_RING = 14;
+const FOCUS_MIN = 40;
 /**
  * 出海的航線：船停在碼頭旁邊、離棧板不到半格，原地掉頭船頭船尾都會掃到碼頭。
  * 所以先照原本的船頭方向直直開 DEPART_CLEAR（船尾過了碼頭末端），再用一段弧線慢慢轉向外海
@@ -105,7 +122,7 @@ const DEPART_TIME = 3.0;
 export class IslandScene {
   private readonly renderer: WebGLRenderer;
   private readonly scene = new Scene();
-  private readonly camera = new PerspectiveCamera(FOV, 1, 1, 400);
+  private readonly camera = new PerspectiveCamera(FOV, 1, 1, 1800);
   private readonly controls: OrbitControls;
   private readonly timer = new Timer();
   private readonly raycaster = new Raycaster();
@@ -125,6 +142,11 @@ export class IslandScene {
     walker?: Object3D;
   } = {};
   private walkerBase: { y: number; ry: number } | null = null;
+  private diceY = 0;
+  /** 島比原本那座小島大幾倍（地面）、建築放大幾倍；鏡頭看的中心 */
+  private reach = 1;
+  private scale = 1;
+  private readonly home = new Vector3(0, HOME_Y, 0.4);
   private boatY = 0;
   /** 小帆船停在碼頭的位置和方向（出海開走之後，回到首頁要放回來） */
   private boatHome: { x: number; z: number; yaw: number } | null = null;
@@ -136,7 +158,14 @@ export class IslandScene {
 
   private night = false;
   private selected: BuildingId | null = null;
-  private flight: { from: Vector3; to: Vector3; t: number } | null = null;
+  /** 鏡頭飛到選到的建築：看的點從 from 到 to，離它的距離從 fromDist 拉近到 toDist */
+  private flight: {
+    from: Vector3;
+    to: Vector3;
+    t: number;
+    fromDist: number;
+    toDist: number;
+  } | null = null;
   private dirty = true;
   private lastView = '';
   private disposed = false;
@@ -183,8 +212,8 @@ export class IslandScene {
       rotateSpeed: 0.6,
       zoomSpeed: 0.8,
     });
-    this.controls.target.copy(HOME);
-    this.camera.position.set(0, 30, 40).add(HOME);
+    this.controls.target.copy(this.home);
+    this.camera.position.set(0, 30, 40).add(this.home);
     this.controls.addEventListener('change', () => this.clampTarget());
     this.controls.addEventListener('start', () => (this.flight = null));
 
@@ -203,10 +232,19 @@ export class IslandScene {
     const optional = <T>(what: string, p: Promise<T>) =>
       p.catch((err: unknown) => (console.warn(`${what}沒來`, err), null));
     const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder); // 模型用 gltfpack 壓縮過
-    const [gltf, data, slime, scarecrow] = await Promise.all([
-      loader.loadAsync(`${MODEL_URL}.glb`, (e) => {
-        if (e.lengthComputable && e.total) this.opts.onProgress?.(e.loaded / e.total);
-      }),
+    // 島分兩個檔：地形與建築、樹和花（GPU instancing）。進度條算兩個檔加起來
+    const loaded = [0, 0];
+    const total = [0, 0];
+    const progress = (i: number) => (e: ProgressEvent) => {
+      if (!e.lengthComputable || !e.total) return;
+      loaded[i] = e.loaded;
+      total[i] = e.total;
+      if (total[0] && total[1])
+        this.opts.onProgress?.((loaded[0] + loaded[1]) / (total[0] + total[1]));
+    };
+    const [gltf, plants, data, slime, scarecrow] = await Promise.all([
+      loader.loadAsync(`${MODEL_URL}.glb`, progress(0)),
+      loader.loadAsync(`${MODEL_URL}.plants.glb`, progress(1)),
       dataPromise,
       optional(
         '史萊姆',
@@ -216,6 +254,7 @@ export class IslandScene {
     ]);
     if (this.disposed) return data;
     this.data = data;
+    this.fitIsland(data);
 
     const root = gltf.scene;
     const ids = new Set<string>(BUILDINGS.map((b) => b.id));
@@ -224,13 +263,15 @@ export class IslandScene {
       if (id && ids.has(id)) obj.userData['building'] = id;
     });
     this.look.adopt(root, (mesh) => mesh.name !== 'terrain');
-    this.scene.add(root);
+    this.look.adopt(plants.scene);
+    this.scene.add(root, plants.scene);
     this.pickables = [];
     root.traverse((obj) => {
       if (obj instanceof Mesh && this.buildingOf(obj)) this.pickables.push(obj);
     });
 
     this.mobs.dice = root.getObjectByName('bld_sigiroll_dice');
+    this.diceY = this.mobs.dice?.position.y ?? 0;
     this.slime = slime;
     if (slime) {
       slime.setNight(this.night, true);
@@ -238,7 +279,7 @@ export class IslandScene {
     }
     if (scarecrow) {
       // 大約一個半史萊姆高、比房子矮一截
-      fitHeight(scarecrow, SCARECROW_HEIGHT);
+      fitHeight(scarecrow, SCARECROW_HEIGHT * this.scale);
       scarecrow.position.set(...data.scarecrow);
       this.scene.add(scarecrow);
       this.wind.addStiff(scarecrow);
@@ -259,18 +300,18 @@ export class IslandScene {
       // 海鷗要閃開的：房子（含頂上的骰子）和大樹。小帆船不算，海鷗晚上就停在它旁邊的木樁上
       root.updateWorldMatrix(false, true);
       const blockers = root.children.filter((o) => /^bld_(?!boat)|^bigtree$/.test(o.name));
-      this.gulls = new Gulls(gull, data.dock, blockers);
+      this.gulls = new Gulls(gull, data.dock, blockers, this.reach, this.scale);
       this.gulls.setNight(this.night, true);
       this.scene.add(...this.gulls.roots);
     }
 
     for (const [x, y, z] of data.lamps) {
-      const light = new PointLight('#ffc76e', 0, 7.5, 2);
-      light.position.set(x, y - 0.2, z);
+      const light = new PointLight('#ffc76e', 0, 7.5 * this.scale, 2);
+      light.position.set(x, y - 0.2 * this.scale, z);
       this.lampLights.push(light);
       this.scene.add(light);
     }
-    const neonLight = new PointLight('#ff3fa4', 0, 10, 2);
+    const neonLight = new PointLight('#ff3fa4', 0, 10 * this.scale, 2);
     neonLight.position.set(...data.neonLight);
     this.look.neon.addLight(neonLight, 'ff3fa4', 16);
     this.scene.add(neonLight);
@@ -281,7 +322,8 @@ export class IslandScene {
       this.walkerBase = { y: walker.position.y, ry: walker.rotation.y };
     }
 
-    this.sea = new Sea(data.outline, 70, 175);
+    const sea = Math.ceil(70 * this.reach);
+    this.sea = new Sea(data.outline, sea, Math.min(280, Math.ceil(175 * this.reach)));
     this.scene.add(this.sea.surface, this.sea.floor);
     this.buildRing();
     this.applyMood();
@@ -339,12 +381,15 @@ export class IslandScene {
     this.placeRing(id);
     if (!id) return;
     const b = this.data.buildings[id];
-    // 看著建築的半腰（地面和標籤的中間），整棟才會在正中間
+    // 看著建築的半腰（地面和標籤的中間），整棟才會在正中間；島很大，離太遠就順便拉近
     const to = new Vector3(b.x, (b.y + this.data.anchors[id][1]) / 2, b.z);
+    const fromDist = this.camera.position.distanceTo(this.controls.target);
+    const toDist = Math.min(fromDist, Math.max(FOCUS_MIN, b.r * FOCUS_BY_RING));
     if (this.opts.reducedMotion) {
       this.moveTarget(to.sub(this.controls.target));
+      this.setDistance(toDist);
     } else {
-      this.flight = { from: this.controls.target.clone(), to, t: 0 };
+      this.flight = { from: this.controls.target.clone(), to, t: 0, fromDist, toDist };
     }
     this.dirty = true;
   }
@@ -356,8 +401,8 @@ export class IslandScene {
     this.renderer.setSize(w, h, false);
     this.camera.aspect = aspect;
     // 橫向能看到整座島；直向寬度不夠，退後一些、允許左右裁切
-    const fit = 13.5 / (Math.tan((FOV * Math.PI) / 360) * aspect);
-    const distance = Math.min(80, Math.max(58, fit));
+    const fit = (FIT_HALF * this.reach) / (Math.tan((FOV * Math.PI) / 360) * aspect);
+    const distance = Math.min(DISTANCE.max * this.reach, Math.max(DISTANCE.min * this.reach, fit));
     // 直向時上面有標題和按鈕、下面有卡片：把畫面往下挪一點，塔頂的標籤才不會被蓋住
     if (aspect < 1) this.camera.setViewOffset(w, h, 0, -h * 0.07, w, h);
     else this.camera.clearViewOffset();
@@ -402,6 +447,7 @@ export class IslandScene {
       f.t = Math.min(1, f.t + dt / 0.9);
       const k = f.t < 0.5 ? 2 * f.t ** 2 : 1 - (-2 * f.t + 2) ** 2 / 2; // easeInOutQuad
       this.moveTarget(f.from.clone().lerp(f.to, k).sub(this.controls.target));
+      this.setDistance(f.fromDist + (f.toDist - f.fromDist) * k);
       if (f.t === 1) this.flight = null;
     }
     if (this.departure) this.sailAway(dt);
@@ -463,7 +509,7 @@ export class IslandScene {
     if (dice && this.data) {
       dice.rotation.y += dt * 0.7;
       dice.rotation.x = Math.sin(t * 0.6) * 0.3;
-      dice.position.y = this.data.buildings.sigiroll.y + 9 + Math.sin(t * 1.4) * 0.25;
+      dice.position.y = this.diceY + Math.sin(t * 1.4) * 0.25 * this.scale;
     }
     if (boat) {
       boat.position.y = this.boatY + Math.sin(t * 1.3) * 0.08;
@@ -509,7 +555,7 @@ export class IslandScene {
     if (this.sea) {
       const deep = this.sea.paint(this.night);
       this.scene.background = deep;
-      this.scene.fog = new Fog(deep.clone(), 90, 200);
+      this.scene.fog = new Fog(deep.clone(), 90 * this.reach, 200 * this.reach);
     }
     this.dirty = true;
   }
@@ -521,13 +567,55 @@ export class IslandScene {
     this.camera.position.add(delta);
   }
 
+  /** 鏡頭離看的點多遠（方向不變） */
+  private setDistance(d: number): void {
+    const offset = this.camera.position.clone().sub(this.controls.target).setLength(d);
+    this.camera.position.copy(this.controls.target).add(offset);
+  }
+
+  /**
+   * 照島的大小擺鏡頭、陰影：reach 是海岸最遠的 x 跟原本那座小島比、scale 是建築放大幾倍。
+   * 鏡頭看的中心在島的中心再往前一點
+   */
+  private fitIsland(data: IslandData): void {
+    const xs = data.outline.map(([x]) => Math.abs(x));
+    const zs = data.outline.map(([, z]) => z);
+    this.reach = Math.max(...xs) / BASE_REACH;
+    this.scale = data.scale ?? 1;
+    this.home.set(
+      0,
+      HOME_Y * this.scale,
+      (Math.min(...zs) + Math.max(...zs)) / 2 + HOME_AHEAD * this.reach,
+    );
+    if (!this.flight && !this.selected) {
+      const offset = this.camera.position.clone().sub(this.controls.target);
+      this.controls.target.copy(this.home);
+      this.camera.position.copy(this.home).add(offset.multiplyScalar(this.reach));
+    }
+    const r = this.reach;
+    this.sun.position.set(-16 * r, 30 * r, 14 * r);
+    this.sun.shadow.mapSize.set(4096, 4096);
+    Object.assign(this.sun.shadow.camera, {
+      left: -22 * r,
+      right: 22 * r,
+      top: 22 * r,
+      bottom: -22 * r,
+      near: 5 * r,
+      far: 80 * r,
+    });
+    this.sun.shadow.camera.updateProjectionMatrix();
+  }
+
   /** 拖曳平移不要跑出島外太遠 */
   private clampTarget(): void {
     const t = this.controls.target;
-    const len = Math.hypot(t.x, t.z);
-    if (len > PAN_LIMIT) {
-      const k = PAN_LIMIT / len - 1;
-      this.moveTarget(new Vector3(t.x * k, 0, t.z * k));
+    const dx = t.x - this.home.x;
+    const dz = t.z - this.home.z;
+    const len = Math.hypot(dx, dz);
+    const limit = PAN_LIMIT * this.reach;
+    if (len > limit) {
+      const k = limit / len - 1;
+      this.moveTarget(new Vector3(dx * k, 0, dz * k));
     }
   }
 

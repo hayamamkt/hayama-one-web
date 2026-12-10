@@ -1,16 +1,30 @@
 /**
- * 出海騎車可以去的島。每座島的模型和路網由 tools/blender/build_ride.py 產生：
- * /models/ride/<島>.glb、/models/ride/<島>.json。名稱在字典的 ride.islands。
+ * 可以騎腳踏車的島。home 是本島（首頁那座葉山的島，模型由 tools/blender/build_island.py 產生，
+ * 跟首頁共用 /models/island.glb，路網在 /models/ride/home.json）；其他是搭小帆船出海去的島，
+ * 模型和路網由 tools/blender/build_ride.py 產生：/models/ride/<島>.glb、.json。名稱在字典的 ride.islands。
  */
-export const RIDE_ISLANDS = ['fuji', 'cape', 'sunflower'] as const;
+export const RIDE_ISLANDS = ['home', 'fuji', 'cape', 'sunflower'] as const;
 
 export type RideIsland = (typeof RIDE_ISLANDS)[number];
+
+/** 本島：門口牽腳踏車就能騎，不用搭船 */
+export const HOME_ISLAND = 'home' satisfies RideIsland;
+
+/** 搭小帆船出海才到得了的島（出海時從這裡面抽） */
+export const SEA_ISLANDS = RIDE_ISLANDS.filter(
+  (island): island is Exclude<RideIsland, 'home'> => island !== HOME_ISLAND,
+);
+
+/** 每座島的模型放在哪（不含副檔名；另外還有 .plants.glb） */
+export const rideModel = (island: RideIsland): string =>
+  island === HOME_ISLAND ? '/models/island' : `/models/ride/${island}`;
 
 /**
  * 每座島的打卡點（明信片），照網站上手帳排的順序。位置和鏡頭在 <島>.json 的 spots，
  * 名稱在字典的 ride.spots；兩邊的 id 要一樣（road.spec.ts 會檢查）
  */
 export const RIDE_SPOTS = {
+  home: ['room', 'plaza', 'hangar', 'arcade', 'tower', 'chest'],
   fuji: ['torii', 'pagoda', 'lake_torii', 'station'],
   cape: ['lighthouse', 'cliff', 'village'],
   sunflower: ['windmill', 'field', 'barn'],
@@ -18,6 +32,7 @@ export const RIDE_SPOTS = {
 
 /** 明信片郵票的圖案和底色 */
 export const RIDE_STAMPS: Record<RideIsland, { icon: string; tint: string }> = {
+  home: { icon: '🚲', tint: '#7B4DFF' },
   fuji: { icon: '🗻', tint: '#E0452F' },
   cape: { icon: '🗼', tint: '#3F6FA8' },
   sunflower: { icon: '🌻', tint: '#E8A93A' },
@@ -25,18 +40,80 @@ export const RIDE_STAMPS: Record<RideIsland, { icon: string; tint: string }> = {
 
 export type RideSpot = (typeof RIDE_SPOTS)[RideIsland][number];
 
+/** 隱藏景點：手帳裡沒拍到之前連名字都是問號（本島的寶箱，給人練習找路） */
+export const HIDDEN_SPOTS: readonly RideSpot[] = ['chest'];
+
 export const isRideIsland = (s: string | undefined | null): s is RideIsland =>
   (RIDE_ISLANDS as readonly string[]).includes(s ?? '');
 
 /**
- * 出海：隨便抽一座島，但不要跟上一次一樣（只有一座島時就只能是它）。
+ * 出海：從海上的島隨便抽一座，但不要跟上一次一樣（只有一座島時就只能是它）。
  * random 可以換掉，測試才抽得準
  */
 export function pickIsland(last: string | null, random = Math.random): RideIsland {
-  const pool = RIDE_ISLANDS.filter((island) => island !== last);
-  const from = pool.length ? pool : RIDE_ISLANDS;
+  const pool = SEA_ISLANDS.filter((island) => island !== last);
+  const from = pool.length ? pool : SEA_ISLANDS;
   return from[Math.min(from.length - 1, Math.floor(random() * from.length))];
 }
+
+// ---------------------------------------------------------------- 兩種玩法
+
+/**
+ * 同一座島有兩種騎法：
+ * - tour       逛島：按住踩踏板悠閒地騎，騎到打卡點停下來拍明信片，騎回碼頭就算逛完一圈
+ * - challenge  挑戰：路上擺滿星星，比誰吃完全部星星最快；踩踏板要左右腳輪流、抓節奏
+ */
+export const RIDE_MODES = ['tour', 'challenge'] as const;
+export type RideMode = (typeof RIDE_MODES)[number];
+
+/** 網址參數：/ride/<島>/?mode=challenge（挑戰連結 ?challenge= 一定是挑戰） */
+export const MODE_PARAM = 'mode';
+
+export const parseMode = (value: string | null | undefined): RideMode | null =>
+  (RIDE_MODES as readonly string[]).includes(value ?? '') ? (value as RideMode) : null;
+
+const DONE_KEY = 'hayama.ride.done';
+
+/**
+ * 每座島完成過哪幾種玩法（逛島騎回碼頭、挑戰吃完全部星星），記在訪客自己的瀏覽器。
+ * 本島兩種都完成過，小帆船才會載人出海
+ */
+export const rideProgress = {
+  all(): Partial<Record<RideIsland, RideMode[]>> {
+    try {
+      const data: unknown = JSON.parse(localStorage.getItem(DONE_KEY) ?? '{}');
+      if (!data || typeof data !== 'object') return {};
+      return Object.fromEntries(
+        Object.entries(data)
+          .filter(([island, modes]) => isRideIsland(island) && Array.isArray(modes))
+          .map(([island, modes]) => [
+            island,
+            (modes as unknown[]).filter((m) => parseMode(String(m))),
+          ]),
+      );
+    } catch {
+      return {};
+    }
+  },
+  done(island: RideIsland): RideMode[] {
+    return this.all()[island] ?? [];
+  },
+  /** 記下完成了；回傳是不是第一次完成 */
+  finish(island: RideIsland, mode: RideMode): boolean {
+    const done = this.done(island);
+    if (done.includes(mode)) return false;
+    try {
+      localStorage.setItem(DONE_KEY, JSON.stringify({ ...this.all(), [island]: [...done, mode] }));
+    } catch {
+      // 存不了就算了，這次頁面上還是當作完成
+    }
+    return true;
+  },
+};
+
+/** 小帆船可以出海了嗎：本島逛過、也挑戰過 */
+export const canSail = (done: readonly RideMode[] = rideProgress.done(HOME_ISLAND)): boolean =>
+  RIDE_MODES.every((mode) => done.includes(mode));
 
 const LAST_KEY = 'hayama.ride.last';
 

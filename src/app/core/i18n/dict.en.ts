@@ -33,12 +33,27 @@ export const en: Dict = {
       status: 'Welcome aboard',
       desc: 'Tap a building to see what is inside, or use the arrows to tour them one by one. Tap empty ground to deselect.',
     },
+    gate: {
+      night: "🌙 It's dark out. Come back in the daytime to ride",
+      locked: '🔒 Explore the home island first',
+      lockedDesc:
+        "The sailboat waits until you've ridden around the home island: do one Explore lap back to the pier and clear one Challenge by eating every star. Then you can set sail.",
+      tour: 'Explore',
+      challenge: 'Challenge',
+    },
     buildings: {
+      bike: {
+        label: 'Bicycle',
+        title: 'Ride around the home island',
+        status: 'Borrow my bike',
+        desc: 'My bike is parked by the door. Explore at your own pace and stop for postcards, or take the Challenge: pedal left, right, left, right and race to eat every star.',
+        cta: 'Ride the bike',
+      },
       boat: {
         label: 'Sailboat',
         title: 'Sail out and ride',
-        status: 'Borrow my bike',
-        desc: 'You can borrow my bike, just bring it back. Take the sailboat across and ride a lap around the island over there.',
+        status: 'Off to other islands',
+        desc: 'Load the bike onto the sailboat, cross the sea, and ride a lap on roads you have never seen.',
         cta: 'Set sail',
       },
       breakout: {
@@ -259,8 +274,13 @@ export const en: Dict = {
     },
   },
   ride: {
-    title: 'Sail out and ride',
-    islands: { fuji: 'Mt. Fuji Island', cape: 'Lighthouse Cape', sunflower: 'Sunflower Island' },
+    title: 'Bike ride',
+    islands: {
+      home: 'Home Island',
+      fuji: 'Mt. Fuji Island',
+      cape: 'Lighthouse Cape',
+      sunflower: 'Sunflower Island',
+    },
     description:
       "Take Hayama's sailboat out to sea. It lands on a different island every time: borrow the bike and ride a lap.",
     loading: 'The sailboat is heading out…',
@@ -272,8 +292,37 @@ export const en: Dict = {
     brake: 'Brake',
     hintKeys: 'Hold Space or ↑ to pedal · ↓ to brake · ← → to pick a road',
     hintTouch: 'Hold the screen to pedal · tap a sign to pick a road',
+    hintChallengeKeys:
+      'Alternate feet: A/← and D/→. Steadier rhythm, faster bike · ↓ brake · 1 2 3 pick a road',
+    hintChallengeTouch:
+      'Tap left and right in turn. Steadier rhythm, faster bike · tap a sign to pick a road',
+    modes: {
+      title: 'How do you want to ride?',
+      tour: {
+        name: '🌿 Explore',
+        desc: 'Take it easy and stop at the sights for postcards. Hold Space (or the screen) to pedal.',
+      },
+      challenge: {
+        name: '⭐ Challenge',
+        desc: 'Stars all over the roads. Eat them all, fast. Pedal with alternating feet (A/← and D/→) and keep a steady rhythm.',
+      },
+      switchTour: 'Switch to Explore',
+      switchChallenge: 'Switch to Challenge',
+    },
+    rhythm: {
+      left: 'Left',
+      right: 'Right',
+      combo: 'Rhythm',
+      slip: 'Same foot twice. Your foot slipped!',
+    },
     fork: 'Fork ahead',
     spots: {
+      room: "Hayama's Room",
+      plaza: 'Dice Plaza',
+      hangar: 'Rocket hangar',
+      arcade: 'Arcade',
+      tower: 'Sigiroll Tower',
+      chest: 'Treasure under the cliff',
       torii: 'Red torii gate',
       pagoda: 'Five-story pagoda',
       lake_torii: 'Torii in the lake',
@@ -291,6 +340,7 @@ export const en: Dict = {
       desc: 'Ride past a photo spot and a postcard lands in here. It stays in this browser on this device.',
       count: 'Collected',
       unknown: 'Island not visited yet',
+      hidden: 'Hidden spot',
       missing: 'Not taken yet',
       send: 'Send to a friend',
       save: 'Save image',
@@ -329,6 +379,11 @@ export const en: Dict = {
       field: 'Flower-field lane',
       windmill: 'Windmill hill',
       farm: 'Farm road',
+      seaside: 'Seaside path',
+      plaza: 'Plaza road',
+      terrace: 'Terrace road',
+      secret: 'Under the cliff',
+      grove: 'Under the big tree',
     },
     docked: {
       title: 'Back at the pier',
@@ -338,6 +393,12 @@ export const en: Dict = {
       keep: 'Keep looking',
       restart: 'Start over',
       another: 'Another island',
+      toured: 'Lap complete!',
+      homeTitle: 'Back at the pier',
+      homeDesc: 'Park the bike back by the door, ride another lap, or try the other mode?',
+      park: 'Park the bike',
+      sail: 'Take the sailboat out',
+      unlocked: "🎉 You've explored the home island! The sailboat can set out now",
     },
     photo: {
       title: 'Take a photo',

@@ -624,3 +624,27 @@
   font-size: 14px;
   font-weight: 700;
 }
+
+/* 挑戰：路牌上的數字鍵 */
+.sign kbd {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  margin-right: 4px;
+  border-radius: 6px;
+  background: rgb(255 255 255 / 0.25);
+  font: 800 13px var(--font-latin);
+}
+
+/* 觸控的挑戰：左腳、煞車、右腳排一排 */
+.pads.feet {
+  left: 16px;
+  right: 16px;
+  justify-content: space-between;
+  align-items: center;
+}
+.pad.foot-pad {
+  width: 104px;
+  height: 104px;
+}

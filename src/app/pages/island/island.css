@@ -308,3 +308,20 @@
   pointer-events: none;
   transition: opacity 0.5s ease-out;
 }
+
+/* 小帆船還不能出海：本島的兩種玩法完成了哪些 */
+.checklist {
+  display: flex;
+  gap: 14px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  font-weight: 700;
+  font-size: 14px;
+}
+.checklist li {
+  opacity: 0.7;
+}
+.checklist li.done {
+  opacity: 1;
+}

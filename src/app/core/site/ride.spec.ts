@@ -1,4 +1,15 @@
-import { challengeValue, formatTime, parseChallenge, pickIsland, RIDE_ISLANDS } from './ride';
+import {
+  canSail,
+  challengeValue,
+  formatTime,
+  HOME_ISLAND,
+  parseChallenge,
+  parseMode,
+  pickIsland,
+  RIDE_ISLANDS,
+  rideProgress,
+  SEA_ISLANDS,
+} from './ride';
 
 describe('pickIsland', () => {
   it('不會連續兩次抽到同一座島', () => {
@@ -9,9 +20,43 @@ describe('pickIsland', () => {
     }
   });
 
-  it('每座島都抽得到', () => {
+  it('海上的每座島都抽得到，不會抽到本島', () => {
     const seen = new Set([0, 0.2, 0.4, 0.6, 0.8, 0.99].map((r) => pickIsland(null, () => r)));
-    expect([...seen].sort()).toEqual([...RIDE_ISLANDS].sort());
+    expect([...seen].sort()).toEqual([...SEA_ISLANDS].sort());
+    expect(seen.has(HOME_ISLAND)).toBe(false);
+  });
+});
+
+describe('兩種玩法和出海', () => {
+  beforeEach(() => localStorage.removeItem('hayama.ride.done'));
+  afterEach(() => localStorage.removeItem('hayama.ride.done'));
+
+  it('網址的 mode 只認得逛島和挑戰', () => {
+    expect(parseMode('tour')).toBe('tour');
+    expect(parseMode('challenge')).toBe('challenge');
+    for (const v of [null, '', 'race', 'TOUR']) expect(parseMode(v)).toBeNull();
+  });
+
+  it('本島逛島、挑戰都完成過，小帆船才能出海', () => {
+    expect(canSail()).toBe(false);
+    expect(rideProgress.finish(HOME_ISLAND, 'tour')).toBe(true);
+    expect(canSail()).toBe(false);
+    expect(rideProgress.finish(HOME_ISLAND, 'tour')).toBe(false); // 第二次不算第一次完成
+    expect(rideProgress.finish(HOME_ISLAND, 'challenge')).toBe(true);
+    expect(canSail()).toBe(true);
+  });
+
+  it('別的島完成了不算本島', () => {
+    rideProgress.finish('fuji', 'tour');
+    rideProgress.finish('fuji', 'challenge');
+    expect(canSail()).toBe(false);
+  });
+
+  it('瀏覽器裡亂掉的紀錄當作沒有', () => {
+    localStorage.setItem('hayama.ride.done', '{"home": "tour", "mars": ["tour"]}');
+    expect(rideProgress.all()).toEqual({});
+    localStorage.setItem('hayama.ride.done', 'not json');
+    expect(canSail()).toBe(false);
   });
 });
 

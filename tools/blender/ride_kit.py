@@ -48,12 +48,12 @@ def clear_scene():
     forget_materials()
 
 
-def export(name):
-    """匯出目前場景成兩個檔，都帶法線、用 gltfpack 量化＋meshopt 壓縮（網站用 MeshoptDecoder 解開）：
+def export(name, out_dir=OUT_DIR):
+    """匯出目前場景成兩個檔（放在 out_dir），都帶法線、用 gltfpack 量化＋meshopt 壓縮（網站用 MeshoptDecoder 解開）：
     - <name>.glb：scatter 以外的東西。-kn 保留有名字的物件（網站要找 mob_boat、spin_* 等），-km 保留材質名稱
     - <name>.plants.glb：scatter 種的樹、花（inst_ 開頭）。-mi 存成 GPU instancing：一種樹只存一份網格加上每棵的位置。
       gltfpack 開了 -kn 就不做 instancing，所以分開存"""
-    OUT_DIR.mkdir(parents=True, exist_ok=True)
+    out_dir.mkdir(parents=True, exist_ok=True)
     objs = list(bpy.context.scene.objects)
     plants = [o for o in objs if o.name.startswith("inst_")]
     for out, group, flags in ((name, [o for o in objs if o not in plants], ["-kn", "-km"]),
@@ -63,11 +63,11 @@ def export(name):
         bpy.ops.object.select_all(action="DESELECT")
         for o in group:
             o.select_set(True)
-        raw = OUT_DIR / f"{out}.raw.glb"
+        raw = out_dir / f"{out}.raw.glb"
         bpy.ops.export_scene.gltf(filepath=str(raw), export_format="GLB", export_normals=True, export_texcoords=False,
                                   export_apply=True, export_yup=True, export_extras=False, use_selection=True)
         # -vp 16：島很大，位置的量化多給幾位，小東西才不會歪掉
-        subprocess.run(["npx", "--no-install", "gltfpack", "-i", str(raw), "-o", str(OUT_DIR / f"{out}.glb"), "-cc",
+        subprocess.run(["npx", "--no-install", "gltfpack", "-i", str(raw), "-o", str(out_dir / f"{out}.glb"), "-cc",
                         "-vp", "16", *flags], cwd=ROOT, check=True)
         raw.unlink()
     counts = {}
