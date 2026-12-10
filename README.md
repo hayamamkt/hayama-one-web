@@ -49,7 +49,7 @@ npm run island   # 需要 PATH 裡有 blender（4.x），以及 npm ci 裝好的
 - `tools/blender/build_mobs.py`（`npm run mobs`）：島民。美術做好的原始模型放在 `tools/blender/assets/`，整理後輸出到 `public/models/mobs/`
   - 約定：原點在腳底、臉朝 +Z；`Face<表情>` 節點是表情（`FaceNormal` 平常、`FaceHurt` 被戳，可省略）；`*Line`（描邊外殼）和 `*Back`（半透明外皮的內壁）法線朝內
   - `*Outline` 同 `*Line`；描邊面數太多時在 `MOBS` 裡用 `decimate` 減面、`texture` 縮貼圖
-  - 史萊姆（`three/slime.ts`）繞著廣場外圍一大圈散步，戳牠一下會彈起來。路線是 `build_island.py` 的 `SLIME_LOOP`（控制點連成平滑曲線，存進 `island.json` 的 `slimeWalk`），沿途不種樹、不放路燈；建模時會檢查路線離建築、田、階梯至少 `SLIME_ROOM`
+  - 史萊姆（`three/slime.ts`）繞著廣場外圍一大圈散步，戳牠一下會彈起來。路線是 `build_island.py` 的 `SLIME_LOOP`（控制點連成平滑曲線，存進 `island.json` 的 `slimeWalk`），沿途不種樹、不放路燈；建模時會檢查路線離建築、田、階梯至少 `SLIME_ROOM`。晚上走到路線上離稻草人最近的地方攤平睡覺
   - 稻草人站在田邊，高度由 `island-scene.ts` 的 `SCARECROW_HEIGHT` 決定（共用的載入與縮放在 `three/mob-loader.ts`）
 - 霓虹（`three/neon.ts`）：白天不亮；晚上用 shader 點燈，每根燈管各自嗡嗡閃、偶爾暗一下或抖兩下，旁邊的粉紅點光源跟著一起閃。蛋蛋會原地晃頭、張望
 - 背景音樂（`island/music/player.ts`）：白天輪播三首搖擺爵士，晚上播 city pop。右上角 ♪ 按了才響（瀏覽器規定），音檔也等那時才下載
@@ -60,7 +60,7 @@ npm run island   # 需要 PATH 裡有 blender（4.x），以及 npm ci 裝好的
 - 風（`three/wind.ts`）：向日葵（`sunflower_<n>`，花頭是子物件）隨陣風搖擺、點頭，稻草人和大樹跟著輕晃
 - `src/app/pages/island/three/island-scene.ts`：純 Three.js。透視鏡頭、暖色日光與陰影、海、夜晚路燈；點建築後鏡頭把它移到畫面正中間
   - 海：四道不同方向的浪疊在一起、離岸越遠浪越大（法線跟著浪算，陽光會在浪上閃）；靠岸有一條條往沙灘推的白浪，岸邊白邊跟著潮水進退，外海零星閃著陽光
-  - 海鷗 `mob_gull`：翅膀 `mob_gull_wing_l/r` 是子物件、原點在肩膀，拍幾下、滑翔一陣
+  - 海鷗 `mob_gull`：翅膀 `mob_gull_wing_l/r` 是子物件、原點在肩膀，拍幾下、滑翔一陣。網站上（`three/gulls.ts`）複製成三隻繞島飛，靠近房子或大樹會先爬升到屋頂以上；晚上飛回碼頭末端的木樁上收起翅膀休息
 - `island-3d.ts`：Angular 外殼，用 `@defer (on idle)` 延遲載入，只在瀏覽器執行。載好的場景換頁時只暫停不拆掉，回首頁直接接回去（狀態記在 `island-memory.ts`），不會先閃一下插畫
 - `island-minimap.ts`：右上角按鈕下面的小地圖，畫出島形與鏡頭正看著的方向，點圓點等於點建築
 - 換頁過場（`src/app/core/page-transition.ts`，樣式在 `styles.css`）：用 View Transitions API，新頁面從剛剛點的地方畫圓展開；只換語言、或 `prefers-reduced-motion` 時跳過

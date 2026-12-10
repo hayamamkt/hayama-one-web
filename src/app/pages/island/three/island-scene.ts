@@ -27,6 +27,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { BUILDINGS, type BuildingId } from '../../../core/site/island';
+import { Gulls } from './gulls';
 import { fitHeight, loadMob } from './mob-loader';
 import { Neon } from './neon';
 import { Slime } from './slime';
@@ -138,15 +139,6 @@ interface Glow {
   nightColor: Color | null;
 }
 
-interface Orbit {
-  r: number;
-  y: number;
-  speed: number;
-  phase: number;
-  /** 左右翅膀（原點在肩膀） */
-  wings: Object3D[];
-}
-
 export class IslandScene {
   private readonly renderer: WebGLRenderer;
   private readonly scene = new Scene();
@@ -175,12 +167,12 @@ export class IslandScene {
     dice?: Object3D;
     boat?: Object3D;
     walker?: Object3D;
-    gulls: Object3D[];
-  } = { gulls: [] };
+  } = {};
   private walkerBase: { y: number; ry: number } | null = null;
   private readonly neon = new Neon();
   private boatY = 0;
   private slime: Slime | null = null;
+  private gulls: Gulls | null = null;
   private readonly wind = new Wind();
 
   private night = false;
@@ -257,7 +249,7 @@ export class IslandScene {
       dataPromise,
       optional(
         '史萊姆',
-        dataPromise.then((d) => Slime.load(d.slimeWalk)),
+        dataPromise.then((d) => Slime.load(d.slimeWalk, [d.scarecrow[0], d.scarecrow[2]])),
       ),
       optional('稻草人', loadMob('scarecrow')),
     ]);
@@ -287,7 +279,10 @@ export class IslandScene {
 
     this.mobs.dice = root.getObjectByName('bld_sigiroll_dice');
     this.slime = slime;
-    if (slime) this.scene.add(slime.root);
+    if (slime) {
+      slime.setNight(this.night, true);
+      this.scene.add(slime.root);
+    }
     if (scarecrow) {
       // 大約一個半史萊姆高、比房子矮一截
       fitHeight(scarecrow, SCARECROW_HEIGHT);
@@ -304,17 +299,12 @@ export class IslandScene {
     this.boatY = this.mobs.boat?.position.y ?? 0;
     const gull = root.getObjectByName('mob_gull');
     if (gull) {
-      this.mobs.gulls = [gull, gull.clone(), gull.clone()];
-      this.mobs.gulls.forEach((g, i) => {
-        g.userData['orbit'] = {
-          r: 9 + i * 3.5,
-          y: 9 + i * 0.8,
-          speed: 0.22 - i * 0.04,
-          phase: i * 2.1,
-          wings: ['l', 'r'].map((s) => g.getObjectByName(`mob_gull_wing_${s}`)).filter((w) => !!w),
-        } satisfies Orbit;
-        this.scene.add(g);
-      });
+      // 海鷗要閃開的：房子（含頂上的骰子）和大樹
+      root.updateWorldMatrix(false, true);
+      const blockers = root.children.filter((o) => /^bld_|^bigtree$/.test(o.name));
+      this.gulls = new Gulls(gull, data.dock, blockers);
+      this.gulls.setNight(this.night, true);
+      this.scene.add(...this.gulls.roots);
     }
 
     for (const [x, y, z] of data.lamps) {
@@ -361,6 +351,8 @@ export class IslandScene {
 
   setNight(night: boolean): void {
     this.night = night;
+    this.slime?.setNight(night);
+    this.gulls?.setNight(night);
     this.applyMood();
   }
 
@@ -442,7 +434,8 @@ export class IslandScene {
 
     const t = this.timer.getElapsed();
     if (animate) this.animate(t, dt);
-    if (this.slime?.update(t, animate)) this.dirty = true;
+    if (this.slime?.update(t, dt, animate)) this.dirty = true;
+    if (this.gulls?.update(t, dt, animate)) this.dirty = true;
     if (animate || moved || this.dirty) {
       this.renderer.render(this.scene, this.camera);
       this.dirty = false;
@@ -454,7 +447,7 @@ export class IslandScene {
     this.seaTime.value = t;
     this.wind.update(t);
     this.neon.update(t);
-    const { dice, boat, walker, gulls } = this.mobs;
+    const { dice, boat, walker } = this.mobs;
     if (walker && this.walkerBase) {
       // 機器人在充電：像呼吸一樣上下、慢慢左右張望
       walker.position.y = this.walkerBase.y + Math.sin(t * 2.1) * 0.025;
@@ -469,21 +462,6 @@ export class IslandScene {
     if (boat) {
       boat.position.y = this.boatY + Math.sin(t * 1.3) * 0.08;
       boat.rotation.z = Math.sin(t * 0.9) * 0.04;
-    }
-    for (const g of gulls) {
-      const o = g.userData['orbit'] as Orbit;
-      const a = t * o.speed + o.phase;
-      // 拍幾下、滑翔一陣：翅膀繞著肩膀上下拍，身體跟著微微起伏
-      const glide = Math.max(0, Math.sin(t * 0.5 + o.phase));
-      const flap = Math.sin(t * 7 + o.phase) * (1 - glide);
-      g.position.set(
-        Math.cos(a) * o.r,
-        o.y + Math.sin(t * 0.8 + o.phase) * 0.6 - flap * 0.05,
-        Math.sin(a) * o.r * 0.8,
-      );
-      g.rotation.y = Math.atan2(Math.sin(a), -0.8 * Math.cos(a));
-      g.rotation.z = -0.25; // 繞圈時往內側傾
-      o.wings.forEach((w, i) => (w.rotation.z = (i ? 1 : -1) * (0.12 + flap * 0.6)));
     }
     if (this.ring) {
       const s = 1 + Math.sin(t * 3) * 0.04;
