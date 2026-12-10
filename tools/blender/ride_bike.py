@@ -16,6 +16,8 @@ WHEEL_R = 0.34
 WHEELBASE = 0.5          # 輪軸離車身中心多遠（前後各一）
 CRANK = (0.36, -0.04)    # 五通（曲柄中心）的 (高度 y, z)
 CRANK_ARM = 0.17
+PEDAL_X = 0.14           # 踏板中心離車身中線多遠（左右各一）：腳要踩在這裡，不是踩在車身正中間
+GRIP = (0.25, 0.4, 1.04)   # 握把（手握的地方）(x, z, y)；左右各一，騎士的手就放在這裡
 HIP = (0.11, 0.98, -0.14)  # 髖關節 (x, y, z)；左右各一
 THIGH, SHIN = 0.44, 0.46   # 大腿、小腿長（小腿含鞋）
 
@@ -29,6 +31,7 @@ def build_bike():
     cy, cz = CRANK
     seat = (0.0, 0.93, -0.2)
     head = (0.0, 0.88, 0.3)   # 車頭管頂端
+    gx, gz, gy = GRIP
     # 車身：後下叉、座管、上管、下管、前叉、龍頭、座墊、籃子、擋泥板
     p = [tube([(0, -WHEELBASE, wy, 0.025), (0, cz, cy, 0.03)], frame),
          tube([(0, cz, cy, 0.032), (0, seat[2] + 0.02, seat[1] - 0.06, 0.03)], frame),
@@ -36,11 +39,13 @@ def build_bike():
          tube([(0, seat[2] + 0.03, seat[1] - 0.16, 0.03), (0, head[2] - 0.03, head[1] - 0.06, 0.03)], frame),
          tube([(0, cz, cy, 0.034), (0, head[2] - 0.04, head[1] - 0.18, 0.032)], frame),
          tube([(0, head[2] - 0.02, head[1], 0.03), (0, WHEELBASE, wy, 0.022)], frame),
-         tube([(0, head[2] - 0.02, head[1], 0.022), (0, head[2] - 0.04, head[1] + 0.12, 0.022)], metal),
-         tube([(-0.26, head[2] - 0.12, head[1] + 0.14, 0.02), (-0.1, head[2] - 0.04, head[1] + 0.13, 0.02),
-               (0.1, head[2] - 0.04, head[1] + 0.13, 0.02), (0.26, head[2] - 0.12, head[1] + 0.14, 0.02)], dark),
+         tube([(0, head[2] - 0.02, head[1], 0.024), (0, gz + 0.03, gy - 0.02, 0.022)], metal),     # 龍頭：往前上方伸到把手
+         tube([(-gx, gz, gy, 0.02), (-0.1, gz + 0.03, gy - 0.02, 0.02),                              # 把手：兩端微微往後彎
+               (0.1, gz + 0.03, gy - 0.02, 0.02), (gx, gz, gy, 0.02)], metal),
          sphere(0, seat[2], seat[1], 0.09, mat("#3B2F2A"), scale=(0.75, 1.5, 0.45), seg=12),
          box(0, WHEELBASE + 0.02, head[1] - 0.12, 0.36, 0.26, 0.2, mat("#B98552"), bevel=0.03)]
+    for s in (-1, 1):  # 握把套：深色的橡膠，騎士的手握在這裡
+        p.append(tube([(s * (gx - 0.06), gz + 0.01, gy, 0.03), (s * (gx + 0.05), gz - 0.01, gy, 0.03)], dark))
     for wz in (-WHEELBASE, WHEELBASE):  # 擋泥板：沿著輪胎上緣的弧
         p.append(tube([(0, wz + 0.42 * math.cos(a), wy + 0.42 * math.sin(a), 0.03)
                        for a in (math.radians(d) for d in range(30, 151, 20))], metal, res=6))
@@ -64,7 +69,7 @@ def build_bike():
     for s in (-1, 1):  # 左右曲柄方向相反；踏板一直保持水平就不做了
         x = 0.1 * s
         c += [tube([(x, cz, cy, 0.018), (x, cz, cy - s * CRANK_ARM, 0.018)], dark),
-              box(x + 0.04 * s, cz, cy - s * CRANK_ARM - 0.015, 0.1, 0.07, 0.03, dark, bevel=0.01)]
+              box(PEDAL_X * s, cz, cy - s * CRANK_ARM - 0.015, 0.1, 0.07, 0.03, dark, bevel=0.01)]
     set_origin(join(c, "bike_crank"), 0, cz, cy)
 
 
@@ -79,13 +84,13 @@ def build_rider():
          sphere(0, 0.12, 1.74, 0.25, skin, seg=24),                                              # 頭
          sphere(0, 0.1, 1.79, 0.27, helmet, scale=(1.0, 1.08, 0.82), seg=24),                   # 安全帽
          box(0, 0.33, 1.81, 0.28, 0.12, 0.04, helmet, bevel=0.015, tilt=-0.25)]                  # 帽簷
-    for s in (-1, 1):  # 眼睛、手臂、手
+    for s in (-1, 1):  # 眼睛、手臂、手（手握在車頭的握把 GRIP 上）
         p.append(sphere(0.085 * s, 0.355, 1.72, 0.03, mat("#2B2F36"), scale=(0.8, 0.5, 1.2), seg=8))
-        grip = (0.24 * s, 0.5, 1.07)
-        p += [tube([(0.17 * s, shoulder[2], shoulder[1] - 0.03, 0.06), (0.22 * s, 0.26, 1.2, 0.05), (grip[0], grip[1] - 0.04,
-                                                                                                 grip[2] + 0.02, 0.045)], skin),
+        gx, gz, gy = GRIP[0] * s, GRIP[1], GRIP[2]
+        p += [tube([(0.17 * s, shoulder[2], shoulder[1] - 0.03, 0.06), (0.23 * s, 0.2, 1.22, 0.05),
+                    (gx, gz - 0.03, gy + 0.03, 0.045)], skin),
               sphere(0.17 * s, shoulder[2], shoulder[1] - 0.02, 0.075, shirt, seg=12),
-              sphere(grip[0], grip[1], grip[2] + 0.01, 0.05, skin, seg=10)]
+              sphere(gx, gz, gy + 0.03, 0.055, skin, scale=(1.0, 1.0, 0.85), seg=10)]   # 手：握在握把上
     join(p, "rider_body")
     for s, side in ((-1, "l"), (1, "r")):
         x = hx * s

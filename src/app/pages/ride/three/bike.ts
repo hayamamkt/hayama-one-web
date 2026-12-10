@@ -9,11 +9,13 @@ import type { Look } from '../../../shared/three/look';
  * 停下來的時候車身往右傾，右腳離開踏板踩在地上撐著。
  */
 
-// 下面這些尺寸跟 build_ride.py 一致
+// 下面這些尺寸跟 tools/blender/ride_bike.py 一致
 const WHEEL_R = 0.34;
 /** 五通（曲柄中心）的 [高度 y, z] */
 const CRANK: [number, number] = [0.36, -0.04];
 const CRANK_ARM = 0.17;
+/** 踏板中心離車身中線多遠：兩腳各踩自己那一側，不然腳會往中間夾成內八 */
+const PEDAL_X = 0.14;
 /** 鞋底在踏板面上多高 */
 const PEDAL_TOP = 0.03;
 const THIGH = 0.44;
@@ -115,7 +117,7 @@ export class Bike {
     const a = this.crankAngle;
     // 右腳的曲柄一開始朝下，左腳朝上
     const pedal = {
-      x: 0,
+      x: side * PEDAL_X,
       y: CRANK[0] - side * CRANK_ARM * Math.cos(a) + PEDAL_TOP,
       z: CRANK[1] - side * CRANK_ARM * Math.sin(a),
     };
