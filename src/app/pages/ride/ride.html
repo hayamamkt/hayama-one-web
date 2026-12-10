@@ -14,6 +14,7 @@
         (phase)="phase.set($event)"
         (fork)="fork.set($event)"
         (speed)="speed.set($event)"
+        (snap)="onSnap($event)"
         (ready)="state.set('ready')"
         (failed)="state.set('failed')"
       />
@@ -31,13 +32,16 @@
   </header>
 
   <div class="controls">
-    <div class="mood" role="group" [attr.aria-label]="t.island.mood">
-      <button type="button" [attr.aria-pressed]="!night()" (click)="night.set(false)">
-        {{ t.island.day }}
-      </button>
-      <button type="button" [attr.aria-pressed]="night()" (click)="night.set(true)">
-        {{ t.island.night }}
-      </button>
+    <div class="buttons">
+      <app-journal />
+      <div class="mood" role="group" [attr.aria-label]="t.island.mood">
+        <button type="button" [attr.aria-pressed]="!night()" (click)="night.set(false)">
+          {{ t.island.day }}
+        </button>
+        <button type="button" [attr.aria-pressed]="night()" (click)="night.set(true)">
+          {{ t.island.night }}
+        </button>
+      </div>
     </div>
     @if (state() === 'ready' && phase() !== 'sailing') {
       <p class="speed" aria-live="off">
@@ -138,6 +142,22 @@
         <a class="pill primary" [routerLink]="['/', lang]">← {{ r.back }}</a>
       </div>
     </section>
+  }
+
+  @for (n of [flash()]; track n) {
+    @if (n) {
+      <div class="flash" aria-hidden="true"></div>
+    }
+  }
+  @let got = snapped();
+  @if (got) {
+    <p class="snapped" role="status">
+      <img [src]="got.url" alt="" />
+      <span>
+        <b>{{ got.retake ? r.postcard.retake : r.postcard.got }}</b>
+        {{ r.spots[got.spot] }}
+      </span>
+    </p>
   }
 
   <p class="sr-only">{{ r.description }}</p>

@@ -97,7 +97,8 @@ blender -b --factory-startup --python tools/blender/build_ride.py -- cape   # �
   - 樹、花、石頭、羊、向日葵這種一模一樣的東西，用 `template()` 做一個樣板、`scatter()` 撒成共用同一份網格的分身（物件名 `inst_*`），另外匯出成 `<島>.plants.glb`，gltfpack 用 `-mi` 轉成 GPU instancing（網站讀成 `InstancedMesh`）。其餘物件要保留名字（`-kn`），但 `-kn` 會讓 `-mi` 失效，所以才分兩個檔
   - 路網 `<島>.json`：`nodes` 是路口（`dock` 是起點也是終點，碼頭一律在島的南邊），`edges` 是兩個路口之間的路，沿路每 0.5 一點 `[x, y, z]`
   - 名字是 `spin_<軸>_…` 的物件（風車葉片、燈塔的燈）網站會讓它繞自己原點的那個軸一直轉
-  - 新增一座島：寫一支 `ride_<島>.py`（照著現有的三支）、加進 `build_ride.py` 的 `BUILDS`；網站這邊把名稱加進 `src/app/core/site/ride.ts` 的 `RIDE_ISLANDS`、字典的 `ride.islands`（新的路名加進 `ride.roads` 和 `road.ts` 的 `RoadName`）、`scripts/lib/site.mjs` 的 `STATIC_PAGES`，還有 `road.spec.ts` 的島清單
+  - 打卡點（明信片）用 `Island.spot()` 加：給地標要入鏡的點和路上大概的位置，算出打卡點、鏡頭位置、看的方向，寫進 `<島>.json` 的 `spots`；預設會讓視線上不種樹（要在種樹之前呼叫），遠遠拍的可以給比較小的 `fov`
+  - 新增一座島：寫一支 `ride_<島>.py`（照著現有的三支）、加進 `build_ride.py` 的 `BUILDS`；網站這邊把名稱加進 `src/app/core/site/ride.ts` 的 `RIDE_ISLANDS`、字典的 `ride.islands`（新的路名加進 `ride.roads` 和 `road.ts` 的 `RoadName`）、`scripts/lib/site.mjs` 的 `STATIC_PAGES`，還有 `road.spec.ts` 的島清單；打卡點的 id 加進 `RIDE_SPOTS`、名稱加進字典的 `ride.spots`、郵票加進 `RIDE_STAMPS`
 - `src/app/pages/ride/three/road.ts`：路網的邏輯（在路上的哪裡、到路口能往哪去、左右怎麼排），有單元測試，用每座島真的路網資料測（碼頭只有一條路、沒有死路、至少一個岔路、坡度）
 - 路牌手指一碰到就選（`pointerdown`）：一根手指按住踩踏板時再點別的地方，手機瀏覽器會當成多點觸控手勢、不送 click
 - 停下來（還在船上、在碼頭、或騎到一半沒踩）時，車身往右微傾、右腳放到地上撐著
@@ -106,6 +107,13 @@ blender -b --factory-startup --python tools/blender/build_ride.py -- cape   # �
 - `src/app/pages/ride/three/bike.ts`：輪子轉、曲柄轉（滑行時曲柄停住），腿用兩節的反向運動學踩在踏板上
 - 操作：空白鍵／↑／按住畫面踩踏板，↓ 煞車，← → 選岔路；觸控螢幕右下角有踩踏板、煞車按鈕
 - `prefers-reduced-motion` 時跳過開場航行
+
+### 明信片與旅行手帳
+
+- 每座島有幾個打卡點（富士山 4 個、燈塔岬和向日葵島各 3 個）。騎到打卡點，`RideScene` 那一格改從打卡點的鏡頭畫，馬上把畫面裁成 3:2 的照片交給頁面；畫面白光一閃，左下角跳出小明信片
+- `src/app/pages/ride/postcard.ts`：照片合成明信片（米白卡片、郵票、郵戳、地點與島名、HAYAMA.ONE），存成 JPEG
+- `src/app/core/site/postcards.ts`：訪客自己的旅行手帳，存在瀏覽器的 IndexedDB（照片放 localStorage 太大），一個打卡點只留最新的一張；去過哪些島記在 localStorage。不會上傳到任何地方
+- `src/app/shared/journal/`：📔 按鈕和手帳對話框，首頁和騎車頁都有。每座島一頁，沒拍到的是問號，沒去過的島連名字都是問號。點明信片放大，「寄給朋友」用系統的分享選單（附上那座島的網址），不支援分享檔案的瀏覽器改成存檔
 
 ## 網址
 

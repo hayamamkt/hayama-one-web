@@ -1,0 +1,193 @@
+:host {
+  display: contents;
+}
+
+/* 跟首頁的音樂按鈕一樣大的圓鈕 */
+.open {
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 999px;
+  background: rgb(247 244 238 / 0.92);
+  font-size: 20px;
+  cursor: pointer;
+}
+.open:hover {
+  background: var(--paper);
+}
+
+.journal {
+  width: min(720px, calc(100% - 24px));
+  max-height: calc(100% - 24px);
+  padding: 22px 24px 26px;
+  border: 0;
+  border-radius: 22px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 20px 60px rgb(0 0 0 / 0.3);
+}
+.journal::backdrop {
+  background: rgb(27 39 51 / 0.45);
+  backdrop-filter: blur(2px);
+}
+
+header {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+}
+h2 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 900;
+}
+.count {
+  margin: 0;
+  color: rgb(27 39 51 / 0.65);
+  font-size: 14px;
+}
+.count b {
+  color: var(--siroll-500);
+  font-family: var(--font-latin);
+  font-size: 18px;
+}
+.close {
+  margin-left: auto;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink);
+  font-size: 24px;
+  line-height: 1;
+  cursor: pointer;
+}
+.close:hover {
+  background: rgb(27 39 51 / 0.08);
+}
+.desc {
+  margin: 6px 0 18px;
+  color: rgb(27 39 51 / 0.7);
+  font-size: 14px;
+}
+
+.page + .page {
+  margin-top: 18px;
+}
+h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 10px;
+  font-size: 16px;
+  font-weight: 800;
+}
+.stamp {
+  font-size: 22px;
+}
+/* 還沒去過的島：圖案變成剪影 */
+.unknown .stamp {
+  filter: brightness(0);
+  opacity: 0.25;
+}
+.unknown h3 {
+  color: rgb(27 39 51 / 0.45);
+}
+
+ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.card,
+.slot {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  text-align: left;
+}
+.card {
+  cursor: pointer;
+}
+.card img {
+  width: 100%;
+  aspect-ratio: 1280 / 990;
+  object-fit: cover;
+  border-radius: 6px;
+  box-shadow: 0 3px 10px rgb(0 0 0 / 0.18);
+  transition: transform 0.15s ease-out;
+}
+.card:hover img {
+  transform: rotate(-1.5deg) scale(1.03);
+}
+.slot {
+  color: rgb(27 39 51 / 0.45);
+}
+.slot .q {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 1280 / 990;
+  border: 2px dashed rgb(27 39 51 / 0.2);
+  border-radius: 6px;
+  font-family: var(--font-latin);
+  font-size: 34px;
+}
+
+.big {
+  margin: 0 0 16px;
+}
+.big img {
+  display: block;
+  width: 100%;
+  border-radius: 8px;
+  box-shadow: 0 6px 24px rgb(0 0 0 / 0.25);
+}
+.row {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.pill {
+  min-height: 42px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 999px;
+  background: rgb(27 39 51 / 0.08);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.pill.primary {
+  background: var(--siroll-500);
+  color: #fff;
+}
+.pill.primary:hover {
+  background: var(--siroll-600);
+}
+
+/* 手機：邊距縮小，明信片一排才放得下兩張 */
+@media (max-width: 480px) {
+  .journal {
+    padding: 18px 16px 20px;
+  }
+  ul {
+    gap: 10px;
+  }
+}

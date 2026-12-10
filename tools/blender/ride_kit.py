@@ -288,6 +288,7 @@ class Island:
                 self.buckets.setdefault((int(x // self.CELL), int(z // self.CELL)), []).append(
                     (x, y, z, ROAD_W[self.kind[eid]] / 2))
         self.blocked = []  # 種樹時要避開的圓 (x, z, 半徑)：房子、地標
+        self.spots = []    # 打卡點（明信片），見 spot()
 
     def _around(self, x, z, r=5.0):
         """路口的高度：取附近一圈的平均，路口剛好落在小土丘上時才不會突然一個陡坡"""
@@ -420,8 +421,29 @@ class Island:
             if worst < 2.5:
                 raise SystemExit(f"路 {eid} 太靠近海邊（離岸 {worst:.1f}）")
 
+    def spot(self, sid, focus, at, cam=None, back=7.0, side=2.5, up=2.4, aim=0.6, clear=True, fov=None):
+        """打卡點：騎到路上離 at 最近的那一點，網站就從明信片鏡頭拍一張。
+        focus 是地標要入鏡的那一點 (x, y, z)。鏡頭預設在打卡點離地標的另一邊：再往後 back、往旁邊 side；
+        也可以直接給 cam (x, z)。鏡頭比路面（或底下的地面）高 up，看著地標和腳踏車之間（aim 越大越靠地標）。
+        clear：鏡頭到腳踏車、腳踏車到地標的視線上不種樹（要在種樹之前呼叫）。
+        fov：上下視角（度），遠遠拍的時候縮小，像用望遠鏡頭；沒給就用網站預設的"""
+        _, x, y, z = min((math.hypot(px - at[0], pz - at[1]), px, py, pz)
+                         for pts in self.road.values() for px, py, pz in pts)
+        if cam is None:
+            d = math.hypot(x - focus[0], z - focus[2]) or 1.0
+            ux, uz = (x - focus[0]) / d, (z - focus[2]) / d
+            cam = (x + ux * back - uz * side, z + uz * back + ux * side)
+        cy = max(y, self.height(*cam)) + up
+        look = [f * aim + b * (1 - aim) for f, b in zip(focus, (x, y + 1.0, z))]
+        self.spots.append({"id": sid, "at": [x, y, z], "cam": [cam[0], cy, cam[1]], "look": look, **({"fov": fov} if fov else {})})
+        if clear:
+            for (ax, az), (bx, bz), until in (((cam[0], cam[1]), (x, z), 1.0), ((x, z), (focus[0], focus[2]), 0.85)):
+                n = max(1, int(math.hypot(bx - ax, bz - az) / 2.5))
+                self.blocked += [(ax + (bx - ax) * k / n, az + (bz - az) * k / n, 2.5)
+                                 for k in range(n + 1) if k / n <= until]
+
     def write_json(self, name, outline, boat, lamps):
-        """網站要用的資料：海岸線（畫海）、路網（騎車）、船停的位置、會亮的燈"""
+        """網站要用的資料：海岸線（畫海）、路網（騎車）、船停的位置、會亮的燈、打卡點"""
         r2 = lambda v: round(v, 2)
         data = {
             "outline": [[r2(x), r2(z)] for x, z in outline],
@@ -431,6 +453,7 @@ class Island:
                       for eid, a, b, kind, rname, _ in self.edges],
             "boat": [r2(boat[0]), r2(boat[1])],
             "lamps": [[r2(v) for v in lamp] for lamp in lamps],
+            "spots": [{k: [r2(c) for c in v] if isinstance(v, list) else v for k, v in sp.items()} for sp in self.spots],
         }
         (OUT_DIR / f"{name}.json").write_text(json.dumps(data, ensure_ascii=False))
         print("RIDE BUILT", name, {e["id"]: len(e["pts"]) for e in data["edges"]})

@@ -30,7 +30,7 @@ ISLAND_R = P(47.0, 43.0)
 HILL = P(0.0, -12.0)
 POND = (*P(-17.0, 3.0), 4.5 * S, 3.2 * S)   # 池塘：中心、半徑（x, z）
 WINDMILL = P(6.0, -15.0)
-BARN = P(20.0, 6.0)
+BARN = P(26.0, 5.0)
 # 花田：中心、半寬（x）、半深（z）、轉角
 FIELDS = [(*P(cx, cz), hw * S, hd * S, rot) for cx, cz, hw, hd, rot in
           [(-13.0, 15.0, 6.5, 3.6, 0.15), (12.0, 15.5, 6.0, 3.4, -0.1), (-17.0, -7.0, 6.0, 4.0, 0.35),
@@ -255,6 +255,12 @@ def build():
                          random.choice(["#FFF6EA", "#F7EBD3"]), random.choice(["#3E8E86", "#D9813A", "#4F86B8"]))
         isl.blocked.append((hx, hz, r + 0.8))
     join(village, "village")
+
+    # 打卡點（明信片）：風車；從南邊低低地看花田（向日葵都朝南）；紅色穀倉
+    isl.spot("windmill", (WINDMILL[0], wy + 6.0, WINDMILL[1]), WINDMILL, back=12.0, up=2.6, aim=0.5)
+    field = P(-13.0, 15.0)
+    isl.spot("field", (field[0], h(*field) + 1.0, field[1]), P(-12.0, 24.5), back=5.0, up=1.8, aim=0.7, clear=False)
+    isl.spot("barn", (BARN[0], by + 4.0, BARN[1]), P(33.0, 4.0), back=8.0, up=2.6, aim=0.55)
 
     def wet(x, z):
         return pond_e(x, z) < 1.4
