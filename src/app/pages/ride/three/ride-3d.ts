@@ -40,6 +40,8 @@ export class Ride3d {
   readonly phase = output<RidePhase>();
   readonly fork = output<Fork | null>();
   readonly speed = output<number>();
+  /** 這一圈騎了幾秒；done 是騎回碼頭了 */
+  readonly lap = output<{ seconds: number; done: boolean }>();
   /** 騎到打卡點拍到的照片 */
   readonly snap = output<{ spot: string; photo: HTMLCanvasElement }>();
   /** 模型載好、開始畫了 */
@@ -61,6 +63,7 @@ export class Ride3d {
           onPhase: (p) => this.phase.emit(p),
           onFork: (f) => this.fork.emit(f),
           onSpeed: (kmh) => this.speed.emit(kmh),
+          onLap: (seconds, done) => this.lap.emit({ seconds, done }),
           onSnap: (spot, photo) => this.snap.emit({ spot, photo }),
         }));
         scene.setNight(this.night());

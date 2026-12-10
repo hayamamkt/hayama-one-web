@@ -42,6 +42,9 @@ import {
  * - riding   沿路騎：按住踩踏板，上坡變慢、下坡變快；到了岔路選左或右
  * - docked   騎回碼頭停好，等騎的人決定回家還是再騎一圈
  *
+ * 計時：一圈從腳踏車開始動算起，騎回碼頭停好為止。用場景自己的時間（每格最多算 0.1 秒），
+ * 裝置卡卡的時候車子走得慢、時間也算得少，對誰都公平。
+ *
  * 騎到打卡點時，那一格改從打卡點的明信片鏡頭畫，畫完馬上把畫面裁成明信片的照片交出去（onSnap）。
  */
 
@@ -63,6 +66,8 @@ export interface RideSceneOptions {
   onFork: (fork: Fork | null) => void;
   /** 時速（整數，給畫面上的碼表） */
   onSpeed: (kmh: number) => void;
+  /** 這一圈騎了幾秒（每 0.1 秒送一次）；done 是騎回碼頭了，這就是這一圈的時間 */
+  onLap?: (seconds: number, done: boolean) => void;
   /** 騎到打卡點拍到的照片（PHOTO_W × PHOTO_H） */
   onSnap?: (spot: string, photo: HTMLCanvasElement) => void;
 }
@@ -143,6 +148,9 @@ export class RideScene {
   private braking = false;
   private fork: { node: string; edge: string; exits: Exit[]; selected: number } | null = null;
   private lastKmh = -1;
+  /** 這一圈的時間；還沒開始動就是 null */
+  private lap: number | null = null;
+  private lastTenths = -1;
   private hop: { from: Vector3; fromYaw: number } | null = null;
 
   private readonly camTarget = new Vector3();
@@ -320,6 +328,7 @@ export class RideScene {
   // ---------------------------------------------------------------- 流程
 
   private setPhase(phase: RidePhase): void {
+    if (phase === 'riding' && this.phase !== 'riding') this.resetLap();
     this.phase = phase;
     this.phaseTime = 0;
     this.opts.onPhase(phase);
@@ -459,10 +468,32 @@ export class RideScene {
       this.lastKmh = kmh;
       this.opts.onSpeed(kmh);
     }
+    this.tickLap(dt);
     if (deadEnd && net.remaining(this.place!) < 0.02) {
       this.speed = 0;
       this.opts.onSpeed((this.lastKmh = 0));
+      if (this.lap !== null) this.opts.onLap?.(this.lap, true);
       this.setPhase('docked');
+    }
+  }
+
+  private resetLap(): void {
+    this.lap = null;
+    this.lastTenths = -1;
+    this.opts.onLap?.(0, false);
+  }
+
+  /** 一動起來就開始計時 */
+  private tickLap(dt: number): void {
+    if (this.lap === null) {
+      if (this.speed <= 0) return;
+      this.lap = 0;
+    }
+    this.lap += dt;
+    const tenths = Math.floor(this.lap * 10);
+    if (tenths !== this.lastTenths) {
+      this.lastTenths = tenths;
+      this.opts.onLap?.(this.lap, false);
     }
   }
 

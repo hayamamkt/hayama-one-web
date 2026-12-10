@@ -57,3 +57,59 @@ export const lastIsland = {
     }
   },
 };
+
+// ---------------------------------------------------------------- 計時挑戰
+
+/** 挑戰連結的網址參數：/ride/<島>/?challenge=2225（以 0.1 秒為單位，2225 = 3:42.5） */
+export const CHALLENGE_PARAM = 'challenge';
+
+/** 一圈的時間（秒）寫成 3:42.5；不到一分鐘寫成 0:42.5 */
+export function formatLap(seconds: number): string {
+  const tenths = Math.max(0, Math.round(seconds * 10));
+  const m = Math.floor(tenths / 600);
+  const s = Math.floor((tenths % 600) / 10);
+  return `${m}:${String(s).padStart(2, '0')}.${tenths % 10}`;
+}
+
+/** 秒 → 網址參數 */
+export const challengeValue = (seconds: number): string => String(Math.round(seconds * 10));
+
+/** 網址參數 → 秒；不是合理的時間（亂打、負的、超過一小時）就當作沒有挑戰 */
+export function parseChallenge(value: string | null | undefined): number | null {
+  if (!value || !/^\d{1,5}$/.test(value)) return null;
+  const seconds = Number(value) / 10;
+  return seconds > 0 && seconds < 3600 ? seconds : null;
+}
+
+const BEST_KEY = 'hayama.ride.best';
+
+/** 每座島的最佳紀錄（秒），記在訪客自己的瀏覽器 */
+export const bestLaps = {
+  all(): Partial<Record<RideIsland, number>> {
+    try {
+      const data: unknown = JSON.parse(localStorage.getItem(BEST_KEY) ?? '{}');
+      if (!data || typeof data !== 'object') return {};
+      return Object.fromEntries(
+        Object.entries(data).filter(
+          ([island, t]) => isRideIsland(island) && typeof t === 'number' && t > 0,
+        ),
+      );
+    } catch {
+      return {};
+    }
+  },
+  get(island: RideIsland): number | null {
+    return this.all()[island] ?? null;
+  },
+  /** 比原本的快才記；回傳是不是新紀錄 */
+  offer(island: RideIsland, seconds: number): boolean {
+    const old = this.get(island);
+    if (old !== null && old <= seconds) return false;
+    try {
+      localStorage.setItem(BEST_KEY, JSON.stringify({ ...this.all(), [island]: seconds }));
+    } catch {
+      // 存不了也算新紀錄，只是下次就忘了
+    }
+    return true;
+  },
+};

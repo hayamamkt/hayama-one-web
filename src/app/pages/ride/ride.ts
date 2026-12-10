@@ -14,9 +14,15 @@ import { map } from 'rxjs';
 import { I18n } from '../../core/i18n/i18n';
 import { Seo } from '../../core/seo/seo';
 import { postcardKey, Postcards } from '../../core/site/postcards';
+import { ORIGIN } from '../../core/i18n/langs';
 import {
+  bestLaps,
+  CHALLENGE_PARAM,
+  challengeValue,
+  formatLap,
   isRideIsland,
   lastIsland,
+  parseChallenge,
   pickIsland,
   RIDE_SPOTS,
   RIDE_STAMPS,
@@ -36,6 +42,9 @@ import type { Fork, RidePhase } from './three/ride-scene';
  * 網址沒有指定島（/ride/，首頁的小帆船連到這裡）就是「出海」：瀏覽器抽一座跟上次不一樣的島，
  * 換成那座島的網址（不留在上一頁的紀錄裡）。抽的時候畫面跟載入中一樣，看起來就是船還在開。
  *
+ * 計時挑戰：右上角碼表，騎回碼頭時比最佳紀錄（記在瀏覽器）；可以把這一圈的時間做成挑戰連結丟給朋友，
+ * 朋友打開 /ride/<島>/?challenge=… 就開往同一座島，畫面上掛著要打敗的時間。
+ *
  * 騎到打卡點：畫面白光一閃，場景拍下來的照片合成明信片，收進旅行手帳（右上角 📔），左下角跳出一張小明信片。
  */
 @Component({
@@ -47,14 +56,20 @@ import type { Fork, RidePhase } from './three/ride-scene';
 })
 export class RidePage {
   protected readonly i18n = inject(I18n);
+  private readonly route = inject(ActivatedRoute);
   protected readonly island = toSignal(
-    inject(ActivatedRoute).paramMap.pipe(
+    this.route.paramMap.pipe(
       map((p) => p.get('island')),
       map((s) => (isRideIsland(s) ? s : null)),
     ),
     { requireSync: true },
   );
 
+  /** 朋友丟來的挑戰（秒）：網址的 ?challenge= */
+  protected readonly challenge = toSignal(
+    this.route.queryParamMap.pipe(map((q) => parseChallenge(q.get(CHALLENGE_PARAM)))),
+    { requireSync: true },
+  );
   /** 日夜跟著首頁的島（在這裡切換也會帶回去） */
   protected readonly night = signal(islandMemory.night);
   protected readonly state = signal<'loading' | 'ready' | 'failed'>('loading');
@@ -68,6 +83,17 @@ export class RidePage {
   protected readonly snapped = signal<{ url: string; spot: RideSpot; retake: boolean } | null>(
     null,
   );
+  /** 這一圈騎了幾秒 */
+  protected readonly lapTime = signal(0);
+  /** 騎回碼頭時的成績：這一圈、之前的最佳紀錄、是不是新紀錄 */
+  protected readonly result = signal<{
+    seconds: number;
+    best: number | null;
+    record: boolean;
+  } | null>(null);
+  /** 挑戰連結複製好了（不支援分享選單的瀏覽器） */
+  protected readonly copied = signal(false);
+  protected readonly formatLap = formatLap;
   /** 觸控螢幕：提示文字和按鈕不一樣 */
   protected readonly touch = signal(false);
 
@@ -132,6 +158,51 @@ export class RidePage {
     this.snapped.set({ url: card.url, spot: id, retake });
     clearTimeout(this.snapTimer);
     this.snapTimer = setTimeout(() => this.snapped.set(null), 3500);
+  }
+
+  /** 場景送來的計時：騎回碼頭時記成績 */
+  protected onLap({ seconds, done }: { seconds: number; done: boolean }): void {
+    if (done) seconds = Math.round(seconds * 10) / 10; // 成績只算到 0.1 秒，跟畫面上看到的一樣
+    this.lapTime.set(seconds);
+    const island = this.island();
+    if (!done) {
+      if (seconds === 0) this.result.set(null);
+      return;
+    }
+    if (!island) return;
+    const best = bestLaps.get(island);
+    this.result.set({ seconds, best, record: bestLaps.offer(island, seconds) });
+  }
+
+  /** 比挑戰快（正）或慢（負）幾秒，寫成一位小數 */
+  protected diff(seconds: number, target: number): string {
+    return Math.abs(target - seconds).toFixed(1);
+  }
+
+  /** 把這一圈的時間做成挑戰連結：手機叫出分享選單，電腦就複製連結 */
+  protected async sendChallenge(seconds: number): Promise<void> {
+    const island = this.island();
+    if (!island) return;
+    const r = this.i18n.t().ride;
+    const text = r.timer.share
+      .replace('{island}', r.islands[island])
+      .replace('{time}', formatLap(seconds));
+    const url = `${ORIGIN}/${this.i18n.lang()}/ride/${island}/?${CHALLENGE_PARAM}=${challengeValue(seconds)}`;
+    if (typeof navigator.share === 'function') {
+      try {
+        await navigator.share({ text, url });
+      } catch {
+        // 取消分享不算錯
+      }
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(`${text} ${url}`);
+      this.copied.set(true);
+      setTimeout(() => this.copied.set(false), 3000);
+    } catch (err) {
+      console.warn('挑戰連結複製不了', err);
+    }
   }
 
   protected pedal(on: boolean): void {
