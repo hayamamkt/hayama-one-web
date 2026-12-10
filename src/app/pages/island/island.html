@@ -91,26 +91,32 @@
     }
   </div>
 
-  @let c = copy();
-  @let link = selected().link;
+  @let b = selected();
   <section id="building-card" class="card" aria-live="polite">
     <div class="stepper">
       <button type="button" (click)="step(-1)" [attr.aria-label]="t.island.prev">‹</button>
       <button type="button" (click)="step(1)" [attr.aria-label]="t.island.next">›</button>
     </div>
-    <p class="status">{{ c.status }}</p>
-    <p class="label">{{ c.label }}</p>
-    <h2>{{ c.title }}</h2>
-    <p class="desc">{{ c.desc }}</p>
-    @switch (link.kind) {
-      @case ('route') {
-        <a class="enter" [routerLink]="['/', lang, ...link.path]">{{ c.cta }} →</a>
+    @if (b) {
+      @let c = t.island.buildings[b.id];
+      <p class="status">{{ c.status }}</p>
+      <p class="label">{{ c.label }}</p>
+      <h2>{{ c.title }}</h2>
+      <p class="desc">{{ c.desc }}</p>
+      @switch (b.link.kind) {
+        @case ('route') {
+          <a class="enter" [routerLink]="['/', lang, ...b.link.path]">{{ c.cta }} →</a>
+        }
+        @case ('external') {
+          <a class="enter" [href]="b.link.href" target="_blank" rel="noopener"
+            >{{ c.cta }} ↗<span class="sr-only">{{ t.nav.external }}</span></a
+          >
+        }
       }
-      @case ('external') {
-        <a class="enter" [href]="link.href" target="_blank" rel="noopener"
-          >{{ c.cta }} ↗<span class="sr-only">{{ t.nav.external }}</span></a
-        >
-      }
+    } @else {
+      <p class="status">{{ t.island.welcome.status }}</p>
+      <h2>{{ t.site.name }}</h2>
+      <p class="desc">{{ t.island.welcome.desc }}</p>
     }
   </section>
 

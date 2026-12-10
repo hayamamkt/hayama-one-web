@@ -36,5 +36,3 @@ export const BUILDINGS: Building[] = [
   },
   { id: 'news', ...at(620, 424), link: { kind: 'route', path: ['news'] } },
 ];
-
-export const DEFAULT_BUILDING: BuildingId = 'sigiroll';

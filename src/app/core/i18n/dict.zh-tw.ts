@@ -29,6 +29,11 @@ export const zhTW = {
     allPlaces: '島上的所有地方',
     prev: '上一個地方',
     next: '下一個地方',
+    /** 什麼都沒選的時候，左下卡片顯示這段 */
+    welcome: {
+      status: '歡迎上島',
+      desc: '點一棟建築看看裡面有什麼，或用右上角的箭頭一棟一棟逛。點空地就能取消選取。',
+    },
     buildings: {
       breakout: {
         label: 'Breakout Fever Forever',
