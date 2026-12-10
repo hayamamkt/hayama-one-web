@@ -6,6 +6,7 @@ export const en: Dict = {
     description:
       'The game island of indie developer Hayama: Breakout Fever Forever, Sigiroll Chronicles, and whatever is being built next.',
     copyright: '© 2026 Hayama',
+    music: 'Island music: ',
   },
   nav: {
     label: 'Main menu',
@@ -24,6 +25,7 @@ export const en: Dict = {
     mood: 'Time on the island',
     day: 'Day',
     night: 'Night',
+    music: 'Music: jazz by day, city pop by night',
     allPlaces: 'Every place on the island',
     prev: 'Previous place',
     next: 'Next place',
