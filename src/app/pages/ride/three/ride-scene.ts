@@ -21,6 +21,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { LIGHT, Look } from '../../../shared/three/look';
 import { PHOTO_H, PHOTO_W } from '../postcard';
+import type { Outfit } from '../../../core/site/outfit';
 import { Sea } from '../../../shared/three/sea';
 import { Bike } from './bike';
 import {
@@ -46,7 +47,12 @@ import {
  * 裝置卡卡的時候車子走得慢、時間也算得少，對誰都公平。
  *
  * 騎到打卡點時，那一格改從打卡點的明信片鏡頭畫，畫完馬上把畫面裁成明信片的照片交出去（onSnap）。
+ *
+ * 換裝（setShowcase）：車子煞停，鏡頭繞到騎士的斜前方，讓人看得到自己換了什麼；計時暫停。
  */
+
+/** 換裝時騎士在畫面的哪裡：side 是面板在左邊（騎士偏右），bottom 是面板在下面（騎士偏上） */
+export type Showcase = 'side' | 'bottom';
 
 export type RidePhase = 'sailing' | 'landing' | 'riding' | 'docked';
 
@@ -156,6 +162,8 @@ export class RideScene {
   private readonly camTarget = new Vector3();
   private night = false;
   private disposed = false;
+  private outfit: Outfit | null = null;
+  private showcase: Showcase | null = null;
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
@@ -226,6 +234,7 @@ export class RideScene {
     this.net = new RoadNet(data);
     this.spots = (data.spots ?? []).map((spot) => ({ data: spot, armed: true }));
     this.bike = bike;
+    if (this.outfit) bike.setOutfit(this.outfit);
     this.boat = root.getObjectByName('mob_boat') ?? null;
     if (this.boat) this.boatHome.copy(this.boat.position);
     root.traverse((obj) => {
@@ -258,6 +267,16 @@ export class RideScene {
   setNight(night: boolean): void {
     this.night = night;
     this.applyMood();
+  }
+
+  setOutfit(outfit: Outfit): void {
+    this.outfit = outfit;
+    this.bike?.setOutfit(outfit);
+  }
+
+  /** 換裝面板打開（null 是關上） */
+  setShowcase(mode: Showcase | null): void {
+    this.showcase = mode;
   }
 
   /** 畫面上的踩踏板按鈕 */
@@ -446,8 +465,8 @@ export class RideScene {
     // 上下坡、踩踏板、阻力、煞車
     const pedal = this.pedaling.key || this.pedaling.pointer || this.pedaling.button;
     let a = -DRAG * this.speed - GRAVITY * net.slope(place);
-    if (pedal) a += PUSH * Math.max(0, 1 - this.speed / V_PEDAL);
-    if (this.braking) a -= BRAKE;
+    if (pedal && !this.showcase) a += PUSH * Math.max(0, 1 - this.speed / V_PEDAL);
+    if (this.braking || this.showcase) a -= BRAKE;
     this.speed = MathUtils.clamp(this.speed + a * dt, 0, V_MAX);
 
     // 前面是死路（碼頭）：自動減速，剛好停在末端
@@ -468,7 +487,7 @@ export class RideScene {
       this.lastKmh = kmh;
       this.opts.onSpeed(kmh);
     }
-    this.tickLap(dt);
+    if (!this.showcase) this.tickLap(dt);
     if (deadEnd && net.remaining(this.place!) < 0.02) {
       this.speed = 0;
       this.opts.onSpeed((this.lastKmh = 0));
@@ -613,6 +632,7 @@ export class RideScene {
     const pedal = this.pedaling.key || this.pedaling.pointer || this.pedaling.button;
     const still =
       this.phase === 'sailing' ||
+      (this.phase === 'riding' && !!this.showcase && this.speed < 0.3) ||
       this.phase === 'docked' ||
       (this.phase === 'riding' && this.speed < 0.3 && !pedal);
     const k = still ? 1 : 0;
@@ -639,6 +659,7 @@ export class RideScene {
     const b = this.bike!.root.position;
     const fx = Math.sin(this.yaw);
     const fz = Math.cos(this.yaw);
+    if (this.showcase) return this.showcaseCamera(b, fx, fz, pos, look);
     // 畫面的右邊是車身的 -x
     pos.set(
       b.x - fx * CAM_BACK - fz * CAM_RIGHT,
@@ -646,6 +667,20 @@ export class RideScene {
       b.z - fz * CAM_BACK + fx * CAM_RIGHT,
     );
     look.set(b.x + fx * 5, b.y + 1.1, b.z + fz * 5);
+  }
+
+  /**
+   * 換裝：站在騎士的斜前方（車頭前 3.2、騎士右手邊 2.4）看著他。
+   * 看的點往旁邊（或往下）挪一點，騎士就不會被換裝面板擋住
+   */
+  private showcaseCamera(b: Vector3, fx: number, fz: number, pos: Vector3, look: Vector3): void {
+    // 車身的 +x 在世界座標是 (fz, -fx)；騎士的右手邊是 -x
+    pos.set(b.x + fx * 3.2 - fz * 2.4, b.y + 1.8, b.z + fz * 3.2 + fx * 2.4);
+    look.set(b.x, b.y + 1.0, b.z);
+    const forward = look.clone().sub(pos).normalize();
+    const left = new Vector3(0, 1, 0).cross(forward).normalize();
+    if (this.showcase === 'side') look.addScaledVector(left, 0.9);
+    else look.y -= 1.0;
   }
 
   private followCamera(dt: number): void {

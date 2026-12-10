@@ -9,7 +9,8 @@ import {
   input,
   output,
 } from '@angular/core';
-import { type Fork, type RidePhase, RideScene } from './ride-scene';
+import type { Outfit } from '../../../core/site/outfit';
+import { type Fork, type RidePhase, RideScene, type Showcase } from './ride-scene';
 
 /**
  * 出海騎車的 Angular 外殼：只在瀏覽器裡（@defer 之後）建立 canvas 和場景。
@@ -35,6 +36,9 @@ import { type Fork, type RidePhase, RideScene } from './ride-scene';
 export class Ride3d {
   readonly island = input.required<string>();
   readonly night = input(false);
+  readonly outfit = input.required<Outfit>();
+  /** 換裝面板打開時，騎士要讓出畫面的哪一邊 */
+  readonly showcase = input<Showcase | null>(null);
 
   readonly progress = output<number>();
   readonly phase = output<RidePhase>();
@@ -67,6 +71,7 @@ export class Ride3d {
           onSnap: (spot, photo) => this.snap.emit({ spot, photo }),
         }));
         scene.setNight(this.night());
+        scene.setOutfit(this.outfit());
         await scene.load();
         if (this.scene !== scene) return; // 載入途中已經離開這頁
         const observer = new ResizeObserver(() => scene.resize());
@@ -81,6 +86,14 @@ export class Ride3d {
     effect(() => {
       const night = this.night();
       this.scene?.setNight(night);
+    });
+    effect(() => {
+      const outfit = this.outfit();
+      this.scene?.setOutfit(outfit);
+    });
+    effect(() => {
+      const mode = this.showcase();
+      this.scene?.setShowcase(mode);
     });
     destroyRef.onDestroy(() => {
       this.scene?.dispose();

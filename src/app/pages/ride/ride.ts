@@ -33,9 +33,11 @@ import { Music } from '../../shared/music/music';
 import { MusicButton } from '../../shared/music/music-button';
 import { NowPlaying } from '../../shared/music/now-playing';
 import { islandMemory } from '../island/island-memory';
+import { type Outfit, outfitMemory } from '../../core/site/outfit';
 import { composePostcard } from './postcard';
 import { Ride3d } from './three/ride-3d';
-import type { Fork, RidePhase } from './three/ride-scene';
+import type { Fork, RidePhase, Showcase } from './three/ride-scene';
+import { Wardrobe } from './wardrobe/wardrobe';
 
 /**
  * 出海騎車：葉山的島上點小帆船來到這裡。整個畫面是 3D 場景，上面疊一層操作介面：
@@ -49,10 +51,12 @@ import type { Fork, RidePhase } from './three/ride-scene';
  * 朋友打開 /ride/<島>/?challenge=… 就開往同一座島，畫面上掛著要打敗的時間。
  *
  * 騎到打卡點：畫面白光一閃，場景拍下來的照片合成明信片，收進旅行手帳（右上角 📔），左下角跳出一張小明信片。
+ *
+ * 換裝（右上角 👕）：選人、換帽子衣服褲子鞋子和車子，記在瀏覽器，下次出海還是這一身。
  */
 @Component({
   selector: 'app-ride',
-  imports: [RouterLink, Ride3d, Journal, MusicButton, NowPlaying],
+  imports: [RouterLink, Ride3d, Journal, MusicButton, NowPlaying, Wardrobe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './ride.html',
   styleUrl: './ride.css',
@@ -97,6 +101,10 @@ export class RidePage {
   /** 挑戰連結複製好了（不支援分享選單的瀏覽器） */
   protected readonly copied = signal(false);
   protected readonly formatLap = formatLap;
+  /** 騎士的這一身（伺服器端讀不到瀏覽器的紀錄，就是預設的那一套） */
+  protected readonly outfit = signal<Outfit>(outfitMemory.get());
+  /** 換裝面板開著：騎士讓出畫面的哪一邊（窄螢幕面板在下面） */
+  protected readonly showcase = signal<Showcase | null>(null);
   /** 觸控螢幕：提示文字和按鈕不一樣 */
   protected readonly touch = signal(false);
 
@@ -136,6 +144,12 @@ export class RidePage {
     const music = inject(Music);
     effect(() => music.setNight(this.night()));
     if (typeof matchMedia !== 'undefined') this.touch.set(matchMedia('(pointer: coarse)').matches);
+    effect(() => outfitMemory.set(this.outfit()));
+  }
+
+  protected toggleWardrobe(): void {
+    if (this.showcase()) return this.showcase.set(null);
+    this.showcase.set(matchMedia('(max-width: 640px)').matches ? 'bottom' : 'side');
   }
 
   /** 騎到打卡點：一閃、合成明信片、收進手帳 */

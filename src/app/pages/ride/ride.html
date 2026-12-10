@@ -1,7 +1,7 @@
 @let t = i18n.t();
 @let r = t.ride;
 @let lang = i18n.lang();
-<main class="ride" [class.night]="night()">
+<main class="ride" [class.night]="night()" [class.dressing]="!!showcase()">
   @let current = island();
   @if (current && state() !== 'failed') {
     @defer (on idle) {
@@ -10,6 +10,8 @@
         [class.on]="state() === 'ready'"
         [island]="current"
         [night]="night()"
+        [outfit]="outfit()"
+        [showcase]="showcase()"
         (progress)="progress.set($event)"
         (phase)="phase.set($event)"
         (fork)="fork.set($event)"
@@ -23,7 +25,9 @@
   }
 
   <header class="top">
-    <a class="back" [routerLink]="['/', lang]">← {{ r.back }}</a>
+    <a class="back" [routerLink]="['/', lang]" [attr.aria-label]="r.back"
+      >← <span class="label">{{ r.back }}</span></a
+    >
     <div class="title">
       <p class="kicker">{{ r.title }}</p>
       @if (current) {
@@ -34,6 +38,18 @@
 
   <div class="controls">
     <div class="buttons">
+      @if (state() === 'ready') {
+        <button
+          type="button"
+          class="dress"
+          [attr.aria-label]="r.wardrobe.open"
+          [title]="r.wardrobe.open"
+          [attr.aria-pressed]="!!showcase()"
+          (click)="toggleWardrobe()"
+        >
+          👕
+        </button>
+      }
       <app-journal />
       <app-music-button />
       <div class="mood" role="group" [attr.aria-label]="t.island.mood">
@@ -63,7 +79,9 @@
     <app-now-playing />
   </div>
 
-  @if (state() === 'ready') {
+  @if (showcase()) {
+    <app-wardrobe [(outfit)]="outfit" (closed)="showcase.set(null)" />
+  } @else if (state() === 'ready') {
     @switch (phase()) {
       @case ('sailing') {
         <div class="bottom">

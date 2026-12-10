@@ -75,6 +75,30 @@
   font-weight: 900;
 }
 
+/* 換裝面板開著：左上的島名讓位給面板 */
+.dressing .title {
+  display: none;
+}
+
+/* 右上：換裝鈕（跟手帳、音樂一樣大的圓鈕） */
+.dress {
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 999px;
+  background: rgb(247 244 238 / 0.92);
+  font-size: 20px;
+  cursor: pointer;
+}
+.dress:hover {
+  background: var(--paper);
+}
+.dress[aria-pressed='true'] {
+  background: var(--siroll-500);
+}
+
 /* 右上：日夜、時速 */
 .controls {
   position: absolute;
@@ -323,6 +347,10 @@
     right: 12px;
   }
   .title {
+    display: none;
+  }
+  /* 右上的圓鈕多了換裝，回家鈕只留箭頭才排得下 */
+  .back .label {
     display: none;
   }
   /* 窄螢幕：上面有回家、日夜按鈕和時速表，路牌往下挪到它們底下 */
