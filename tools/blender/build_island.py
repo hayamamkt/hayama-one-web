@@ -449,8 +449,8 @@ def build_hangar(x, z):
     dy = ground(dx, dz)
     p += [box(dx, dz, dy - 0.05, 1.6, 1.3, 0.25, mat("#7D756C", rough=0.95), bevel=0.06),
           box(dx, dz, dy + 0.02, 1.1, 0.8, 0.2, mat("#120E0C"), bevel=0.02)]
-    for k in range(3):
-        p.append(box(dx, dz + 0.25 - k * 0.2, dy + 0.12 - k * 0.07, 1.0, 0.2, 0.1, mat("#5F584F", rough=0.95), bevel=0.02))
+    for k in range(3):  # 第一階頂面要比黑洞（頂面 +0.22）高一點，同高會 z-fighting 閃爍
+        p.append(box(dx, dz + 0.25 - k * 0.2, dy + 0.15 - k * 0.07, 1.0, 0.2, 0.1, mat("#5F584F", rough=0.95), bevel=0.02))
     return join(p, "bld_ninmei"), (x + 0.6, z, y + 3.4)
 
 
