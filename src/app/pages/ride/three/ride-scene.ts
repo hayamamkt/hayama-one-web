@@ -2,16 +2,19 @@ import {
   ACESFilmicToneMapping,
   Color,
   DirectionalLight,
+  ExtrudeGeometry,
   Fog,
   HemisphereLight,
   type Material,
   MathUtils,
   Mesh,
+  MeshStandardMaterial,
   type Object3D,
   PCFShadowMap,
   PerspectiveCamera,
   PointLight,
   Scene,
+  Shape,
   SRGBColorSpace,
   Timer,
   Vector3,
@@ -32,6 +35,8 @@ import {
   RoadNet,
   type RoadName,
   type SpotData,
+  type StarPlace,
+  starPlaces,
   wrap,
 } from './road';
 
@@ -43,9 +48,11 @@ import {
  * - landing  腳踏車從船上跳到碼頭
  * - riding   沿路騎：按住踩踏板，上坡變慢、下坡變快；到了岔路選左或右
  * - photo    停在打卡點拍照：鏡頭轉到明信片的角度，看清楚景色再按快門（或不拍了）
- * - docked   騎回碼頭停好，等騎的人決定回家還是再騎一圈
+ * - docked   騎回碼頭停好，等騎的人決定回家、繼續找星星，還是再騎一圈
  *
- * 計時：一圈從腳踏車開始動算起，騎回碼頭停好為止。用場景自己的時間（每格最多算 0.1 秒），
+ * 星星挑戰：路上擺了一顆顆星星（starPlaces），騎過去就吃掉。從腳踏車開始動算起，吃完最後一顆為止；
+ * 要繞哪幾條路、按什麼順序，就是騎的人自己的盤算。星星還沒吃完就回到碼頭，計時先停，
+ * 可以掉頭繼續找（星星還在）或重新開始。用場景自己的時間（每格最多算 0.1 秒），
  * 裝置卡卡的時候車子走得慢、時間也算得少，對誰都公平。
  *
  * 打卡點：還沒拍過的，騎近了會自己慢下來、剛好停在點上，進入 photo；拍過的不會硬停，
@@ -60,9 +67,9 @@ export type Showcase = 'side' | 'bottom';
 
 export type RidePhase = 'sailing' | 'landing' | 'riding' | 'photo' | 'docked';
 
-/** 前面有岔路：可以選的路由左排到右，selected 是目前選的那條 */
+/** 前面有岔路：可以選的路由左排到右，selected 是目前選的那條；stars 是那條路上還沒吃的星星 */
 export interface Fork {
-  options: { name: RoadName; turn: number }[];
+  options: { name: RoadName; turn: number; stars: number }[];
   selected: number;
 }
 
@@ -76,8 +83,10 @@ export interface RideSceneOptions {
   onFork: (fork: Fork | null) => void;
   /** 時速（整數，給畫面上的碼表） */
   onSpeed: (kmh: number) => void;
-  /** 這一圈騎了幾秒（每 0.1 秒送一次）；done 是騎回碼頭了，這就是這一圈的時間 */
+  /** 星星挑戰騎了幾秒（每 0.1 秒送一次）；done 是全部吃完了，這就是成績 */
   onLap?: (seconds: number, done: boolean) => void;
+  /** 吃了幾顆星星、一共幾顆 */
+  onStars?: (got: number, total: number) => void;
   /** 停在打卡點、鏡頭對著哪一個（null 是拍完或不拍了） */
   onPhoto?: (spot: string | null) => void;
   /** 前面不遠有拍過的打卡點，可以再停下來拍一張（null 是沒有） */
@@ -122,6 +131,10 @@ const SPOT_REARM = 20;
 /** 停到打卡點的減速度；拍過的打卡點在前面多遠以內，畫面上出現「再拍一張」 */
 const SPOT_BRAKE = 3;
 const SPOT_AHEAD = 30;
+/** 星星：浮在路面上多高、騎到多近就吃掉、吃掉時彈一下的時間 */
+const STAR_UP = 1.25;
+const STAR_HIT = 1.6;
+const STAR_POP = 0.35;
 /** 會轉的東西（風車葉片、燈塔的燈）每秒轉幾弧度 */
 const SPIN = 0.9;
 /** 船艙地板離船的原點多高（build_boat 的 FLOOR + RISE） */
@@ -171,9 +184,18 @@ export class RideScene {
   private braking = false;
   private fork: { node: string; edge: string; exits: Exit[]; selected: number } | null = null;
   private lastKmh = -1;
-  /** 這一圈的時間；還沒開始動就是 null */
+  /** 星星挑戰：這一趟的時間（還沒開始動就是 null）、吃完了沒 */
   private lap: number | null = null;
   private lastTenths = -1;
+  private stars: Star[] = [];
+  private starsGot = 0;
+  private done = false;
+  private readonly starLook = new MeshStandardMaterial({
+    color: '#FFD34D',
+    emissive: '#FFB300',
+    emissiveIntensity: 0.5,
+    roughness: 0.35,
+  });
   private hop: { from: Vector3; fromYaw: number } | null = null;
 
   private readonly camTarget = new Vector3();
@@ -255,6 +277,7 @@ export class RideScene {
     });
     this.bike = bike;
     if (this.outfit) bike.setOutfit(this.outfit);
+    this.placeStars();
     this.boat = root.getObjectByName('mob_boat') ?? null;
     if (this.boat) this.boatHome.copy(this.boat.position);
     root.traverse((obj) => {
@@ -345,9 +368,13 @@ export class RideScene {
     if (this.phase === 'sailing') this.phaseTime = VOYAGE_TIME;
   }
 
-  /** 停在碼頭之後，掉頭再騎一圈 */
-  rideAgain(): void {
+  /**
+   * 停在碼頭之後掉頭再騎。星星還沒吃完時，fresh 是重新開始（星星全部擺回去、計時歸零），
+   * 不然就是繼續找；已經吃完了一定是新的一趟
+   */
+  rideAgain(fresh = true): void {
     if (this.phase !== 'docked' || !this.place) return;
+    if (fresh || this.done) this.resetRun();
     this.place = { ...this.place, dir: this.place.dir > 0 ? -1 : 1 };
     this.yaw = this.net!.heading(this.place);
     this.setPhase('riding');
@@ -389,8 +416,9 @@ export class RideScene {
   // ---------------------------------------------------------------- 流程
 
   private setPhase(phase: RidePhase): void {
-    // 拍完照接著騎，還是同一圈
-    if (phase === 'riding' && this.phase !== 'riding' && this.phase !== 'photo') this.resetLap();
+    // 船靠岸、跳下碼頭才是新的一趟；拍完照、從碼頭繼續找星星都還是同一趟（重新開始由 rideAgain 決定）
+    if (phase === 'riding' && (this.phase === 'sailing' || this.phase === 'landing'))
+      this.resetRun();
     this.phase = phase;
     this.phaseTime = 0;
     this.opts.onPhase(phase);
@@ -453,6 +481,7 @@ export class RideScene {
       for (const s of this.spinners) s.obj.rotation[s.axis] = t * SPIN;
     }
     this.bobBoat(t, animate);
+    this.animateStars(t, dt, animate);
     this.followCamera(dt);
     if (this.snapping) this.snap(this.snapping);
     else this.renderer.render(this.scene, this.camera);
@@ -539,22 +568,33 @@ export class RideScene {
       this.opts.onSpeed(kmh);
     }
     if (!this.showcase) this.tickLap(dt);
+    this.eatStars();
     if (deadEnd && net.remaining(this.place!) < 0.02) {
       this.speed = 0;
       this.opts.onSpeed((this.lastKmh = 0));
-      if (this.lap !== null) this.opts.onLap?.(this.lap, true);
       this.setPhase('docked');
     }
   }
 
-  private resetLap(): void {
+  /** 新的一趟：星星全部擺回去，計時歸零 */
+  private resetRun(): void {
     this.lap = null;
     this.lastTenths = -1;
+    this.done = false;
+    this.starsGot = 0;
+    for (const star of this.stars) {
+      star.got = false;
+      star.pop = 0;
+      star.mesh.visible = true;
+      star.mesh.scale.setScalar(1);
+    }
     this.opts.onLap?.(0, false);
+    this.opts.onStars?.(0, this.stars.length);
   }
 
-  /** 一動起來就開始計時 */
+  /** 一動起來就開始計時，吃完全部星星就停 */
   private tickLap(dt: number): void {
+    if (this.done) return;
     if (this.lap === null) {
       if (this.speed <= 0) return;
       this.lap = 0;
@@ -564,6 +604,72 @@ export class RideScene {
     if (tenths !== this.lastTenths) {
       this.lastTenths = tenths;
       this.opts.onLap?.(this.lap, false);
+    }
+  }
+
+  /** 沿路擺星星：大家共用一個星形和一種材質 */
+  private placeStars(): void {
+    const shape = new Shape();
+    for (let i = 0; i < 10; i++) {
+      const r = i % 2 ? 0.22 : 0.5;
+      const a = Math.PI / 2 + (i * Math.PI) / 5;
+      if (i) shape.lineTo(r * Math.cos(a), r * Math.sin(a));
+      else shape.moveTo(r * Math.cos(a), r * Math.sin(a));
+    }
+    const geometry = new ExtrudeGeometry(shape, {
+      depth: 0.12,
+      bevelEnabled: true,
+      bevelThickness: 0.04,
+      bevelSize: 0.04,
+      bevelSegments: 1,
+    });
+    geometry.center();
+    this.stars = starPlaces(this.net!).map((place, i) => {
+      const mesh = new Mesh(geometry, this.starLook);
+      mesh.castShadow = true;
+      mesh.position.set(place.at[0], place.at[1] + STAR_UP, place.at[2]);
+      this.scene.add(mesh);
+      return { place, mesh, phase: i * 1.7, got: false, pop: 0 };
+    });
+  }
+
+  /** 星星一直轉、上下飄；吃掉的那顆往上彈、變大再消失 */
+  private animateStars(t: number, dt: number, animate: boolean): void {
+    for (const star of this.stars) {
+      const { mesh, place } = star;
+      if (!mesh.visible) continue;
+      const y = place.at[1] + STAR_UP;
+      if (star.got) {
+        star.pop += dt;
+        const k = Math.min(1, star.pop / STAR_POP);
+        mesh.position.y = y + k * 1.2;
+        mesh.scale.setScalar(1 + k * 0.8 - k * k * 1.8);
+        if (k >= 1) mesh.visible = false;
+        continue;
+      }
+      if (!animate) continue;
+      mesh.rotation.y = t * 2.2 + star.phase;
+      mesh.position.y = y + Math.sin(t * 2 + star.phase) * 0.12;
+    }
+  }
+
+  /** 騎過星星就吃掉；吃完最後一顆，成績出爐 */
+  private eatStars(): void {
+    if (this.done) return;
+    const b = this.bike!.root.position;
+    for (const star of this.stars) {
+      if (star.got) continue;
+      const [x, , z] = star.place.at;
+      if (Math.hypot(b.x - x, b.z - z) > STAR_HIT) continue;
+      star.got = true;
+      this.starsGot++;
+      this.opts.onStars?.(this.starsGot, this.stars.length);
+      if (this.starsGot === this.stars.length) {
+        this.done = true;
+        this.opts.onLap?.(this.lap ?? 0, true);
+      }
+      // 岔路的路牌上有星星數，吃了一顆要跟著更新
+      this.emitFork();
     }
   }
 
@@ -617,7 +723,11 @@ export class RideScene {
   private emitFork(): void {
     if (!this.fork) return;
     this.opts.onFork({
-      options: this.fork.exits.map((e) => ({ name: e.name, turn: e.turn })),
+      options: this.fork.exits.map((e) => ({
+        name: e.name,
+        turn: e.turn,
+        stars: this.stars.filter((st) => !st.got && st.place.edge === e.edge).length,
+      })),
       selected: this.fork.selected,
     });
   }
@@ -829,6 +939,7 @@ export class RideScene {
     this.look.apply(this.night, this.hemi, this.sun);
     const lamp = LIGHT[this.night ? 'night' : 'day'].lamp;
     this.lamps.forEach((p) => (p.intensity = lamp));
+    this.starLook.emissiveIntensity = this.night ? 1.4 : 0.5; // 晚上星星亮一點
     this.bike?.setNight(this.night);
     if (!this.sea) return;
     this.deep = this.sea.paint(this.night);
@@ -898,6 +1009,15 @@ export class RideScene {
     this.pedaling = { key: false, pointer: false, button: false };
     this.braking = false;
   };
+}
+
+/** 一顆星星：phase 讓每顆轉的角度錯開，pop 是吃掉之後過了多久 */
+interface Star {
+  place: StarPlace;
+  mesh: Mesh;
+  phase: number;
+  got: boolean;
+  pop: number;
 }
 
 /**

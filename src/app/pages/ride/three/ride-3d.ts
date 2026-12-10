@@ -46,8 +46,10 @@ export class Ride3d {
   readonly phase = output<RidePhase>();
   readonly fork = output<Fork | null>();
   readonly speed = output<number>();
-  /** 這一圈騎了幾秒；done 是騎回碼頭了 */
+  /** 星星挑戰騎了幾秒；done 是全部吃完了 */
   readonly lap = output<{ seconds: number; done: boolean }>();
+  /** 吃了幾顆星星、一共幾顆 */
+  readonly stars = output<{ got: number; total: number }>();
   /** 停在打卡點取景（null 是拍完或不拍了） */
   readonly photo = output<string | null>();
   /** 前面有拍過的打卡點，可以再拍一張（null 是沒有） */
@@ -74,6 +76,7 @@ export class Ride3d {
           onFork: (f) => this.fork.emit(f),
           onSpeed: (kmh) => this.speed.emit(kmh),
           onLap: (seconds, done) => this.lap.emit({ seconds, done }),
+          onStars: (got, total) => this.stars.emit({ got, total }),
           onPhoto: (spot) => this.photo.emit(spot),
           onSpotAhead: (spot) => this.spotAhead.emit(spot),
           onSnap: (spot, photo) => this.snap.emit({ spot, photo }),
@@ -142,7 +145,8 @@ export class Ride3d {
     this.scene?.wantPhoto(spot);
   }
 
-  rideAgain(): void {
-    this.scene?.rideAgain();
+  /** 從碼頭再出發：fresh 是重新開始（星星擺回去），不然是繼續找 */
+  rideAgain(fresh = true): void {
+    this.scene?.rideAgain(fresh);
   }
 }

@@ -209,6 +209,30 @@ export class RoadNet {
   }
 }
 
+/** 路上的一顆星星：在哪段路、離 a 端多遠、位置（路面上） */
+export interface StarPlace {
+  edge: Edge;
+  s: number;
+  at: [number, number, number];
+}
+
+/** 星星大約隔多遠一顆 */
+export const STAR_GAP = 55;
+
+/**
+ * 沿路擺星星（星星挑戰）：每段路平均分成幾段，每段的中間一顆，最短的路也至少一顆。
+ * 不靠亂數，同一座島每次都擺在一樣的地方，挑戰朋友的時間才比得起來
+ */
+export function starPlaces(net: RoadNet, gap = STAR_GAP): StarPlace[] {
+  return net.edges.flatMap((edge) => {
+    const n = Math.max(1, Math.round(edge.length / gap));
+    return Array.from({ length: n }, (_, k) => {
+      const s = ((k + 0.5) * edge.length) / n;
+      return { edge, s, at: edge.at(s) };
+    });
+  });
+}
+
 /** 角度收到 -π～π */
 export function wrap(a: number): number {
   return Math.atan2(Math.sin(a), Math.cos(a));

@@ -34,7 +34,7 @@
           @let lap = best()[island];
           @if (lap) {
             <small class="best"
-              >⏱ {{ r.timer.journalBest.replace('{time}', formatLap(lap)) }}</small
+              >⏱ {{ r.timer.journalBest.replace('{time}', formatTime(lap)) }}</small
             >
           }
         </h3>

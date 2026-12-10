@@ -515,7 +515,68 @@
   }
 }
 
-/* 計時：碼表、騎回碼頭的成績 */
+/* 星星挑戰：吃了幾顆（吃完變金色）、路牌上的星星數、吃完時上方的成績卡 */
+.star-count b {
+  min-width: auto;
+  font-size: 20px;
+}
+.star-count.all {
+  background: #ffe9a8;
+}
+.sign small {
+  margin-left: 6px;
+  font-size: 13px;
+  opacity: 0.9;
+}
+.docked .left {
+  font-weight: 800;
+}
+/* 上方是岔路的路牌，成績卡放左邊中間；手機放在踏板按鈕上面 */
+.finish {
+  position: absolute;
+  left: 20px;
+  top: 50%;
+  translate: 0 -50%;
+  width: min(380px, calc(100% - 40px));
+  padding: 18px 22px;
+  border-radius: 20px;
+  background: rgb(247 244 238 / 0.95);
+  box-shadow: 0 10px 30px rgb(16 35 58 / 0.28);
+  text-align: center;
+  animation: pop 0.3s ease-out;
+}
+.finish h2 {
+  margin: 0 0 4px;
+  font-size: 20px;
+  font-weight: 900;
+}
+.finish p {
+  margin: 2px 0;
+}
+.finish .lap b {
+  font-family: var(--font-latin);
+  font-size: 28px;
+}
+.finish .record,
+.finish .versus.win {
+  color: var(--siroll-500);
+  font-weight: 900;
+}
+.finish .actions {
+  margin-top: 12px;
+}
+@media (max-width: 640px) {
+  .finish {
+    left: 12px;
+    right: 12px;
+    top: auto;
+    bottom: 136px;
+    translate: none;
+    width: auto;
+  }
+}
+
+/* 計時：碼表、回到碼頭的成績 */
 .clock b {
   min-width: 5ch;
   font-size: 20px;
