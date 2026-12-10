@@ -318,6 +318,7 @@ export const zhTW = {
       keys: '空白鍵 按快門・Esc 不拍了',
       again: '在{spot}停下來再拍一張',
     },
+    sfx: '音效',
     wardrobe: {
       open: '換裝',
       title: '換裝',

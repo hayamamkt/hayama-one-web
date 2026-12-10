@@ -346,6 +346,7 @@ export const en: Dict = {
       keys: 'Space to snap · Esc to skip',
       again: 'Stop at {spot} for another shot',
     },
+    sfx: 'Sound effects',
     wardrobe: {
       open: 'Outfit',
       title: 'Change outfit',

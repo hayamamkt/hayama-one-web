@@ -82,8 +82,8 @@
 
 /* 右上：換裝鈕（跟手帳、音樂一樣大的圓鈕） */
 .dress {
-  width: 42px;
-  height: 42px;
+  width: var(--round-button, 42px);
+  height: var(--round-button, 42px);
   display: grid;
   place-items: center;
   border: 0;
@@ -352,6 +352,17 @@
   /* 右上的圓鈕多了換裝，回家鈕只留箭頭才排得下 */
   .back .label {
     display: none;
+  }
+  /* 又多了音效鈕：圓鈕縮小一號、間距收緊，360px 寬的手機也排得下一排 */
+  .controls {
+    --round-button: 36px;
+  }
+  .buttons {
+    gap: 6px;
+  }
+  .mood button {
+    min-height: 32px;
+    padding: 0 10px;
   }
   /* 窄螢幕：上面有回家、日夜按鈕和時速表，路牌往下挪到它們底下 */
   .fork {

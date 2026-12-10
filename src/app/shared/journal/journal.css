@@ -4,8 +4,8 @@
 
 /* 跟首頁的音樂按鈕一樣大的圓鈕 */
 .open {
-  width: 42px;
-  height: 42px;
+  width: var(--round-button, 42px);
+  height: var(--round-button, 42px);
   display: grid;
   place-items: center;
   border: 0;
