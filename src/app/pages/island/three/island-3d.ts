@@ -51,6 +51,8 @@ export class Island3d {
   readonly pick = output<BuildingId | null>();
   readonly anchors = output<Anchors>();
   readonly view = output<View>();
+  /** 島的模型下載進度（0～1），給載入畫面用 */
+  readonly progress = output<number>();
   /** 模型載好、第一格畫出來了；附上島的資料給小地圖 */
   readonly ready = output<IslandData>();
   readonly failed = output<void>();
@@ -90,6 +92,7 @@ export class Island3d {
       try {
         const scene = (this.scene = new IslandScene(canvas, {
           reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
+          onProgress: (ratio) => this.progress.emit(ratio),
           ...handlers,
         }));
         scene.setNight(this.night());

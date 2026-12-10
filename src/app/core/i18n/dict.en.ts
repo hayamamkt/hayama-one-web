@@ -28,6 +28,7 @@ export const en: Dict = {
     allPlaces: 'Every place on the island',
     prev: 'Previous place',
     next: 'Next place',
+    loading: 'The slime is hauling the island over…',
     welcome: {
       status: 'Welcome aboard',
       desc: 'Tap a building to see what is inside, or use the arrows to tour them one by one. Tap empty ground to deselect.',

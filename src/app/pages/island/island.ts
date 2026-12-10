@@ -15,6 +15,7 @@ import { MUSIC_CREDITS } from '../../core/site/music';
 import { LangSwitch } from '../../shared/lang-switch';
 import { IslandArt } from './island-art';
 import { IslandEnter } from './island-enter';
+import { IslandLoading } from './island-loading';
 import { islandMemory } from './island-memory';
 import { IslandMinimap } from './island-minimap';
 import { Island3d } from './three/island-3d';
@@ -28,7 +29,7 @@ import type { Anchors, IslandData, View } from './three/island-scene';
  */
 @Component({
   selector: 'app-island',
-  imports: [RouterLink, IslandArt, Island3d, IslandMinimap, IslandEnter, LangSwitch],
+  imports: [RouterLink, IslandArt, Island3d, IslandMinimap, IslandEnter, IslandLoading, LangSwitch],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './island.html',
   styleUrl: './island.css',
@@ -52,6 +53,8 @@ export class IslandPage {
   /** 3D 版準備好之後，標籤改用 3D 投影出來的位置（相對整個畫面）；在那之前跟著 SVG 插畫 */
   protected readonly mode = signal<'svg' | '3d' | 'failed'>(this.warm ? '3d' : 'svg');
   protected readonly anchors = signal<Anchors | null>(islandMemory.anchors);
+  /** 島的模型下載進度（0～1）；不知道檔案大小時是 null，載入畫面就不顯示百分比 */
+  protected readonly progress = signal<number | null>(null);
   /** 小地圖要的：島的形狀（3D 載好才有）、鏡頭正看著哪裡 */
   protected readonly map = signal<IslandData | null>(islandMemory.data);
   protected readonly view = signal<View | null>(islandMemory.view);
