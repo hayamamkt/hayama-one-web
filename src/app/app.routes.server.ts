@@ -31,6 +31,7 @@ export const serverRoutes: ServerRoute[] = [
   prerender(':lang/games/not-in-the-job-description'),
   prerender(':lang/news'),
   prerender(':lang/news/:slug', perNewsPost),
+  prerender(':lang/ride'),
   prerender(':lang/ride/:island', perRideIsland),
   { path: '404', renderMode: RenderMode.Prerender },
   { path: '**', renderMode: RenderMode.Client },

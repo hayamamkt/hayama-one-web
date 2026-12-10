@@ -7,6 +7,7 @@ import { IslandPage } from './pages/island/island';
 
 /**
  * 網址結構：/<lang>/、/<lang>/games/<slug>/、/<lang>/news/、/<lang>/news/<slug>/、/<lang>/ride/<島>/
+ * （/<lang>/ride/ 是出海：瀏覽器在這裡抽一座島再換到那座島的網址）
  * 首頁直接載入，其餘頁面都是延遲載入。
  */
 export const routes: Routes = [
@@ -38,6 +39,11 @@ export const routes: Routes = [
         path: 'news',
         loadComponent: () => import('./pages/news/news-list').then((m) => m.NewsListPage),
         resolve: { news: newsIndexResolver },
+      },
+      {
+        // 出海：還沒決定去哪座島，RidePage 會抽一座
+        path: 'ride',
+        loadComponent: () => import('./pages/ride/ride').then((m) => m.RidePage),
       },
       {
         // 出海騎車：只認得 RIDE_ISLANDS 裡的島，其他的掉到 404
