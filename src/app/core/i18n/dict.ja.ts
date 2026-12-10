@@ -24,6 +24,7 @@ export const ja: Dict = {
     mood: '島の時間',
     day: '昼',
     night: '夜',
+    music: '音楽：昼はジャズ、夜はシティポップ',
     allPlaces: '島のすべての場所',
     prev: '前の場所',
     next: '次の場所',

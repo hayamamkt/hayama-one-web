@@ -44,6 +44,18 @@
   </header>
 
   <div class="controls">
+    <button
+      type="button"
+      class="music"
+      [class.playing]="music()"
+      [attr.aria-pressed]="music()"
+      [attr.aria-label]="t.island.music"
+      [title]="t.island.music"
+      (click)="toggleMusic()"
+    >
+      <span class="note" aria-hidden="true">♪</span>
+      <span class="eq" aria-hidden="true"><i></i><i></i><i></i></span>
+    </button>
     <div class="mood" role="group" [attr.aria-label]="t.island.mood">
       <button type="button" [attr.aria-pressed]="!night()" (click)="night.set(false)">
         {{ t.island.day }}

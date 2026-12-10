@@ -25,6 +25,7 @@ export const zhTW = {
     mood: '島上的時間',
     day: '白天',
     night: '夜晚',
+    music: '音樂：白天爵士、晚上 city pop',
     allPlaces: '島上的所有地方',
     prev: '上一個地方',
     next: '下一個地方',
