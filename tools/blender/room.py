@@ -156,7 +156,8 @@ def build_room(x, z, y):
     sgx, sgz = x + W / 2 + 0.38, fz - 0.35
     p += [box(x + W / 2 + 0.2, sgz, y + 3.38, 0.42, 0.05, 0.05, mat(TRIM), bevel=0.01),
           box(sgx, sgz - 0.01, y + 1.94, 0.46, 0.06, 1.42, mat(CREAM), bevel=0.03),
-          box(sgx, sgz, y + 2.0, 0.38, 0.08, 1.3, mat(GREEN), bevel=0.03),
+          # 綠板只往前凸，背面縮進米色底板裡；兩塊背面若在同一平面會 z-fighting 一直閃
+          box(sgx, sgz + 0.01, y + 2.0, 0.38, 0.06, 1.3, mat(GREEN), bevel=0.03),
           text("hayama's room", sgx, sgz + 0.05, y + 2.65, 0.17, mat(CREAM), roll=-math.pi / 2)]
     for s in (-1, 1):
         p.append(cyl(sgx + s * 0.15, sgz, y + 3.36, 0.012, 0.04, mat(TRIM), verts=6))
