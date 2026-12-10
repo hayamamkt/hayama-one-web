@@ -14,6 +14,7 @@
         [selected]="selectedId()"
         (pick)="select($event)"
         (anchors)="anchors.set($event)"
+        (progress)="progress.set($event)"
         (view)="view.set($event)"
         (ready)="onReady($event)"
         (failed)="mode.set('failed')"
@@ -139,4 +140,7 @@
       }
     </ul>
   </nav>
+
+  <!-- 3D 島載好之前先擋著；回到首頁時島已經在了（mode 一開始就是 3d），就不會出現 -->
+  <app-island-loading [class.done]="mode() !== 'svg'" [progress]="progress()" />
 </main>

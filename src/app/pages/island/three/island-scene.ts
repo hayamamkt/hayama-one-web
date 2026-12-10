@@ -82,6 +82,8 @@ export interface IslandSceneHandlers {
 
 export interface IslandSceneOptions extends IslandSceneHandlers {
   reducedMotion: boolean;
+  /** 島的模型下載了多少（0～1）；伺服器沒給檔案大小就不會呼叫 */
+  onProgress?: (ratio: number) => void;
 }
 
 const MODEL_URL = '/models/island';
@@ -246,7 +248,9 @@ export class IslandScene {
       p.catch((err: unknown) => (console.warn(`${what}沒來`, err), null));
     const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder); // 模型用 gltfpack 壓縮過
     const [gltf, data, slime, scarecrow] = await Promise.all([
-      loader.loadAsync(`${MODEL_URL}.glb`),
+      loader.loadAsync(`${MODEL_URL}.glb`, (e) => {
+        if (e.lengthComputable && e.total) this.opts.onProgress?.(e.loaded / e.total);
+      }),
       dataPromise,
       optional(
         '史萊姆',
