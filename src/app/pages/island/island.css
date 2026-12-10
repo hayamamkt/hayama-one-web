@@ -309,22 +309,6 @@
   font-size: 15px;
   line-height: 1.7;
 }
-.enter {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  margin-top: 14px;
-  padding: 0 18px;
-  border-radius: 999px;
-  background: var(--siroll-500);
-  color: #fff;
-  font-weight: 800;
-  text-decoration: none;
-}
-.enter:hover {
-  background: var(--siroll-600);
-}
-
 /* 手機直向：島放在上半部，卡片固定在下方 */
 @media (max-aspect-ratio: 1 / 1) {
   .stage,

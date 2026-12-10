@@ -14,6 +14,7 @@ import { BUILDINGS, Building, BuildingId } from '../../core/site/island';
 import { MUSIC_CREDITS } from '../../core/site/music';
 import { LangSwitch } from '../../shared/lang-switch';
 import { IslandArt } from './island-art';
+import { IslandEnter } from './island-enter';
 import { islandMemory } from './island-memory';
 import { IslandMinimap } from './island-minimap';
 import { Island3d } from './three/island-3d';
@@ -27,7 +28,7 @@ import type { Anchors, IslandData, View } from './three/island-scene';
  */
 @Component({
   selector: 'app-island',
-  imports: [RouterLink, IslandArt, Island3d, IslandMinimap, LangSwitch],
+  imports: [RouterLink, IslandArt, Island3d, IslandMinimap, IslandEnter, LangSwitch],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './island.html',
   styleUrl: './island.css',
