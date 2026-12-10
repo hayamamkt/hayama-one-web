@@ -113,7 +113,7 @@ h1 {
 
 .rss {
   position: sticky;
-  top: 24px;
+  top: 95px; /* 頂端列（約 71px）底下再留 24px */
   padding: 20px;
   border-radius: 16px;
   background: var(--siroll-100);

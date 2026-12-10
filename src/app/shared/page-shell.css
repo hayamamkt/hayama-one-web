@@ -33,13 +33,20 @@
   background: var(--ink);
   color: var(--paper);
   border-radius: 8px;
-  z-index: 10;
+  z-index: 30; /* 要蓋在黏住的頂端列上面 */
 }
 .skip:focus {
   top: 12px;
 }
 
+/* 頂端列：捲動時黏在最上面，半透明加毛玻璃，底下的內容會隱約透出來 */
 .bar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: color-mix(in srgb, var(--shell-bg) 72%, transparent);
+  backdrop-filter: blur(14px) saturate(1.4);
+  -webkit-backdrop-filter: blur(14px) saturate(1.4);
   display: flex;
   align-items: center;
   gap: 16px;
@@ -118,11 +125,20 @@ main {
 }
 
 @media (max-width: 640px) {
+  /* 頂端列會黏住，手機上收緊一點，別佔掉太多畫面 */
+  .bar {
+    gap: 4px 16px;
+    padding-block: 8px;
+  }
   .domain {
     display: none;
   }
   .nav {
     order: 3;
     width: 100%;
+    margin-inline: -12px;
+  }
+  .nav a {
+    padding: 6px 12px;
   }
 }
