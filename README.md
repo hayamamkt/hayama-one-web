@@ -13,13 +13,14 @@ Angular 22，全站預渲染成靜態檔，部署在 Firebase Hosting。
 | `npm run sync-blog` | 從 blog.hayama.one 的 RSS 產生「有新文章」預告 |
 | `npm run translate` | 用 Claude 產生英文、日文翻譯草稿（需要 `ANTHROPIC_API_KEY`） |
 | `npm run art` | 重新產生島嶼插畫（需要 Python 3） |
+| `python3 tools/art/favicon.py` | 重新產生網站圖示 h y / m:o（需要 fonttools、Pillow 和 JetBrains Mono 字體） |
 
 ## 資料夾
 
 ```
 content/news/<slug>/index.zh-tw.md   新聞原文（必備），index.en.md / index.ja.md 是翻譯
 scripts/                             內容管線：同步部落格、翻譯、建置 JSON / RSS / sitemap
-tools/art/                           低多邊形插畫產生器
+tools/art/                           低多邊形插畫產生器、網站圖示（favicon.py）
 src/app/core/                        語言、字典、SEO、內容讀取、網站資料
 src/app/pages/                       島嶼首頁、遊戲頁、新聞、404
 src/app/shared/                      頁面外框、語言切換、遊戲試玩框
