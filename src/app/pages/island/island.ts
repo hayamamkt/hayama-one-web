@@ -1,18 +1,19 @@
 import {
   ChangeDetectionStrategy,
   Component,
-  DestroyRef,
   computed,
   effect,
   inject,
   signal,
 } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { I18n } from '../../core/i18n/i18n';
 import { Seo } from '../../core/seo/seo';
 import { BUILDINGS, Building, BuildingId } from '../../core/site/island';
-import { MUSIC_CREDITS } from '../../core/site/music';
 import { Journal } from '../../shared/journal/journal';
+import { Music } from '../../shared/music/music';
+import { MusicButton } from '../../shared/music/music-button';
+import { NowPlaying } from '../../shared/music/now-playing';
 import { LangSwitch } from '../../shared/lang-switch';
 import { IslandArt } from './island-art';
 import { IslandEnter } from './island-enter';
@@ -20,7 +21,6 @@ import { IslandLoading } from './island-loading';
 import { islandMemory } from './island-memory';
 import { IslandMinimap } from './island-minimap';
 import { Island3d } from './three/island-3d';
-import type { IslandMusic, Track } from './music/player';
 import type { Anchors, IslandData, View } from './three/island-scene';
 
 /**
@@ -39,6 +39,8 @@ import type { Anchors, IslandData, View } from './three/island-scene';
     IslandLoading,
     LangSwitch,
     Journal,
+    MusicButton,
+    NowPlaying,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './island.html',
@@ -47,16 +49,14 @@ import type { Anchors, IslandData, View } from './three/island-scene';
 export class IslandPage {
   protected readonly i18n = inject(I18n);
   protected readonly buildings = BUILDINGS;
-  protected readonly credits = MUSIC_CREDITS;
 
   /** 選了哪棟；null 是什麼都沒選，卡片顯示歡迎文字 */
   protected readonly selectedId = signal<BuildingId | null>(islandMemory.selected);
   protected readonly night = signal(islandMemory.night);
-  /** 背景音樂：要使用者按了才會響（瀏覽器規定），合成器模組也等到那時才載入 */
-  protected readonly music = signal(false);
-  /** 正在播的歌：顯示歌名，也是免費方案要求的「Made with …」標註 */
-  protected readonly track = signal<Track | null>(null);
-  private player: IslandMusic | null = null;
+
+  /** 出海中：小帆船正在開走，畫面上的東西先收起來 */
+  protected readonly sailing = signal(false);
+  private readonly router = inject(Router);
 
   /** 3D 島之前已經載好了：直接用 3D，@defer 也馬上載入，不用等瀏覽器閒下來 */
   protected readonly warm = !!islandMemory.data;
@@ -83,28 +83,23 @@ export class IslandPage {
       islandMemory.anchors = this.anchors();
       islandMemory.view = this.view();
     });
-    effect(() => {
-      // 先讀 night()：player 還沒建立時也要訂閱到日夜變化
-      const night = this.night();
-      this.player?.setMood(night);
-    });
-    inject(DestroyRef).onDestroy(() => this.player?.dispose());
+    // 背景音樂跟著日夜換（音樂是全站共用的，離開首頁也繼續播）
+    const music = inject(Music);
+    effect(() => music.setNight(this.night()));
   }
 
-  protected async toggleMusic(): Promise<void> {
-    if (this.music()) {
-      this.music.set(false);
-      this.player?.stop();
-      return;
-    }
-    this.music.set(true);
-    if (!this.player) {
-      // AudioContext 要在點擊的當下建立，之後才去載入合成器
-      const ctx = new AudioContext();
-      const { IslandMusic } = await import('./music/player');
-      this.player = new IslandMusic(ctx, (track) => this.track.set(track));
-    }
-    if (this.music()) await this.player.start(this.night());
+  /**
+   * 點了小帆船的「出海」：3D 島收到 depart 讓船開走，開遠了送出 departed 才換到騎車頁
+   * （騎車頁的開場是船從外海開進新的島）。沒有 3D 就直接換頁
+   */
+  protected sail(): void {
+    if (this.sailing()) return;
+    this.sailing.set(true);
+    if (this.mode() !== '3d') void this.setOff();
+  }
+
+  protected async setOff(): Promise<void> {
+    await this.router.navigate(['/', this.i18n.lang(), 'ride']);
   }
 
   protected pinPosition(b: Building): { x: number; y: number } {

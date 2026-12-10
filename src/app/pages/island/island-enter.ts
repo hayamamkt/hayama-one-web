@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { I18n } from '../../core/i18n/i18n';
 import type { Building } from '../../core/site/island';
@@ -7,6 +7,7 @@ import type { Building } from '../../core/site/island';
  * 建築的入口按鈕：左下卡片和 3D 標籤底下共用同一顆。
  * 站內頁面用 routerLink，外部網站另開新視窗；沒有連結的（施工中）什麼都不畫。
  * variant 是 pin-go 時，按鈕釘在 --x、--y 這一點（由外面設定），浮在建築標籤底下。
+ * 小帆船的「出海」不直接換頁：送出 sail，首頁先讓 3D 的船開走再換（按住 Ctrl、中鍵開新分頁照常）。
  */
 @Component({
   selector: 'app-island-enter',
@@ -63,7 +64,17 @@ import type { Building } from '../../core/site/island';
     @let t = i18n.t();
     @switch (b.link.kind) {
       @case ('route') {
-        <a [class]="cls()" [routerLink]="['/', i18n.lang(), ...b.link.path]">{{ cta() }} →</a>
+        @if (b.id === 'boat') {
+          <!-- 一般的連結（開新分頁照常），點下去由首頁先讓船開走再換頁 -->
+          <a
+            [class]="cls()"
+            [href]="'/' + i18n.lang() + '/' + b.link.path.join('/')"
+            (click)="onSail($event)"
+            >{{ cta() }} →</a
+          >
+        } @else {
+          <a [class]="cls()" [routerLink]="['/', i18n.lang(), ...b.link.path]">{{ cta() }} →</a>
+        }
       }
       @case ('external') {
         <a [class]="cls()" [href]="b.link.href" target="_blank" rel="noopener"
@@ -78,7 +89,15 @@ export class IslandEnter {
   readonly building = input.required<Building>();
   /** 額外的 class，例如標籤底下那顆用 pin-go */
   readonly variant = input('');
+  /** 點了小帆船的「出海」 */
+  readonly sail = output<void>();
 
   protected readonly cls = computed(() => `enter ${this.variant()}`.trim());
   protected readonly cta = computed(() => this.i18n.t().island.buildings[this.building().id].cta);
+
+  protected onSail(e: MouseEvent): void {
+    if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    this.sail.emit();
+  }
 }
