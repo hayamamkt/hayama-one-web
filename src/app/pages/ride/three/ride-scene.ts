@@ -20,9 +20,18 @@ import {
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { LIGHT, Look } from '../../../shared/three/look';
+import { PHOTO_H, PHOTO_W } from '../postcard';
 import { Sea } from '../../../shared/three/sea';
 import { Bike } from './bike';
-import { type Exit, type Place, type RideData, RoadNet, type RoadName, wrap } from './road';
+import {
+  type Exit,
+  type Place,
+  type RideData,
+  RoadNet,
+  type RoadName,
+  type SpotData,
+  wrap,
+} from './road';
 
 /**
  * 出海騎車的 3D 場景。純 Three.js，不依賴 Angular。
@@ -32,6 +41,8 @@ import { type Exit, type Place, type RideData, RoadNet, type RoadName, wrap } fr
  * - landing  腳踏車從船上跳到碼頭
  * - riding   沿路騎：按住踩踏板，上坡變慢、下坡變快；到了岔路選左或右
  * - docked   騎回碼頭停好，等騎的人決定回家還是再騎一圈
+ *
+ * 騎到打卡點時，那一格改從打卡點的明信片鏡頭畫，畫完馬上把畫面裁成明信片的照片交出去（onSnap）。
  */
 
 export type RidePhase = 'sailing' | 'landing' | 'riding' | 'docked';
@@ -52,6 +63,8 @@ export interface RideSceneOptions {
   onFork: (fork: Fork | null) => void;
   /** 時速（整數，給畫面上的碼表） */
   onSpeed: (kmh: number) => void;
+  /** 騎到打卡點拍到的照片（PHOTO_W × PHOTO_H） */
+  onSnap?: (spot: string, photo: HTMLCanvasElement) => void;
 }
 
 // ---------------------------------------------------------------- 手感
@@ -84,6 +97,10 @@ const VOYAGE_TIME = 7.5;
 /** 船從多遠的海上開過來 */
 const VOYAGE_FROM = 58;
 const HOP_TIME = 0.9;
+/** 明信片鏡頭的上下視角；騎到離打卡點多近就拍、離開多遠之後再經過會再拍一次 */
+const POSTCARD_FOV = 42;
+const SPOT_HIT = 2;
+const SPOT_REARM = 20;
 /** 會轉的東西（風車葉片、燈塔的燈）每秒轉幾弧度 */
 const SPIN = 0.9;
 /** 船艙地板離船的原點多高（build_boat 的 FLOOR + RISE） */
@@ -109,6 +126,10 @@ export class RideScene {
   private boatHome = new Vector3();
   /** 名字是 spin_<軸>_… 的物件：繞自己原點的那個軸一直轉 */
   private spinners: { obj: Object3D; axis: 'x' | 'y' | 'z' }[] = [];
+  /** 打卡點：armed 是「離開夠遠了，下次經過可以再拍」 */
+  private spots: { data: SpotData; armed: boolean }[] = [];
+  private snapping: SpotData | null = null;
+  private readonly postcardCam = new PerspectiveCamera(POSTCARD_FOV, 1, 0.3, 900);
 
   private phase: RidePhase = 'sailing';
   private phaseTime = 0;
@@ -195,6 +216,7 @@ export class RideScene {
     this.look.adopt(plants.scene);
     this.scene.add(root, plants.scene);
     this.net = new RoadNet(data);
+    this.spots = (data.spots ?? []).map((spot) => ({ data: spot, armed: true }));
     this.bike = bike;
     this.boat = root.getObjectByName('mob_boat') ?? null;
     if (this.boat) this.boatHome.copy(this.boat.position);
@@ -361,7 +383,8 @@ export class RideScene {
     }
     this.bobBoat(t, animate);
     this.followCamera(dt);
-    this.renderer.render(this.scene, this.camera);
+    if (this.snapping) this.snap(this.snapping);
+    else this.renderer.render(this.scene, this.camera);
   };
 
   private sail(): void {
@@ -429,6 +452,7 @@ export class RideScene {
     bike.roll(ds, pedal && this.speed < V_PEDAL);
     this.placeBike(dt);
     this.watchFork();
+    this.watchSpots();
 
     const kmh = Math.round(this.speed * KMH);
     if (kmh !== this.lastKmh) {
@@ -495,6 +519,46 @@ export class RideScene {
       options: this.fork.exits.map((e) => ({ name: e.name, turn: e.turn })),
       selected: this.fork.selected,
     });
+  }
+
+  /** 騎到打卡點：這一格改用明信片鏡頭畫 */
+  private watchSpots(): void {
+    const b = this.bike!.root.position;
+    for (const spot of this.spots) {
+      const [x, , z] = spot.data.at;
+      const d = Math.hypot(b.x - x, b.z - z);
+      if (spot.armed && d < SPOT_HIT) {
+        spot.armed = false;
+        this.snapping = spot.data;
+      } else if (!spot.armed && d > SPOT_REARM) spot.armed = true;
+    }
+  }
+
+  /**
+   * 從打卡點的鏡頭畫一格，馬上裁成明信片的照片（同一格裡讀 canvas，不用 preserveDrawingBuffer）。
+   * 畫面比明信片寬就裁左右；比較窄（手機直向）就裁上下，視角放大到裁完剛好是打卡點的視角
+   */
+  private snap(spot: SpotData): void {
+    this.snapping = null;
+    const gl = this.renderer.domElement;
+    const { width: w, height: h } = gl;
+    const cropW = Math.min(w, (h * PHOTO_W) / PHOTO_H);
+    const cropH = (cropW * PHOTO_H) / PHOTO_W;
+    const cam = this.postcardCam;
+    cam.aspect = w / h;
+    const half = Math.tan(MathUtils.degToRad((spot.fov ?? POSTCARD_FOV) / 2)) * (h / cropH);
+    cam.fov = MathUtils.radToDeg(2 * Math.atan(half));
+    cam.updateProjectionMatrix();
+    cam.position.set(...spot.cam);
+    cam.lookAt(...spot.look);
+    this.renderer.render(this.scene, cam);
+    const photo = document.createElement('canvas');
+    photo.width = PHOTO_W;
+    photo.height = PHOTO_H;
+    photo
+      .getContext('2d')!
+      .drawImage(gl, (w - cropW) / 2, (h - cropH) / 2, cropW, cropH, 0, 0, PHOTO_W, PHOTO_H);
+    this.opts.onSnap?.(spot.id, photo);
   }
 
   /** 腳踏車擺到路上：方向跟著路轉，上下坡抬頭低頭，轉彎時往內傾 */

@@ -13,8 +13,18 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { I18n } from '../../core/i18n/i18n';
 import { Seo } from '../../core/seo/seo';
-import { isRideIsland, lastIsland, pickIsland } from '../../core/site/ride';
+import { postcardKey, Postcards } from '../../core/site/postcards';
+import {
+  isRideIsland,
+  lastIsland,
+  pickIsland,
+  RIDE_SPOTS,
+  RIDE_STAMPS,
+  type RideSpot,
+} from '../../core/site/ride';
+import { Journal } from '../../shared/journal/journal';
 import { islandMemory } from '../island/island-memory';
+import { composePostcard } from './postcard';
 import { Ride3d } from './three/ride-3d';
 import type { Fork, RidePhase } from './three/ride-scene';
 
@@ -25,10 +35,12 @@ import type { Fork, RidePhase } from './three/ride-scene';
  *
  * 網址沒有指定島（/ride/，首頁的小帆船連到這裡）就是「出海」：瀏覽器抽一座跟上次不一樣的島，
  * 換成那座島的網址（不留在上一頁的紀錄裡）。抽的時候畫面跟載入中一樣，看起來就是船還在開。
+ *
+ * 騎到打卡點：畫面白光一閃，場景拍下來的照片合成明信片，收進旅行手帳（右上角 📔），左下角跳出一張小明信片。
  */
 @Component({
   selector: 'app-ride',
-  imports: [RouterLink, Ride3d],
+  imports: [RouterLink, Ride3d, Journal],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './ride.html',
   styleUrl: './ride.css',
@@ -50,6 +62,12 @@ export class RidePage {
   protected readonly phase = signal<RidePhase>('sailing');
   protected readonly fork = signal<Fork | null>(null);
   protected readonly speed = signal(0);
+  /** 每拍一張加一，畫面用它重播白光一閃 */
+  protected readonly flash = signal(0);
+  /** 剛拍到的明信片（左下角秀幾秒） */
+  protected readonly snapped = signal<{ url: string; spot: RideSpot; retake: boolean } | null>(
+    null,
+  );
   /** 觸控螢幕：提示文字和按鈕不一樣 */
   protected readonly touch = signal(false);
 
@@ -58,6 +76,8 @@ export class RidePage {
     return island ? this.i18n.t().ride.islands[island] : '';
   });
   private readonly ride = viewChild(Ride3d);
+  private readonly postcards = inject(Postcards);
+  private snapTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor() {
     const seo = inject(Seo);
@@ -75,6 +95,8 @@ export class RidePage {
       const island = this.island();
       if (island) {
         lastIsland.set(island);
+        this.postcards.markVisited(island);
+        void this.postcards.load();
         return;
       }
       const next = pickIsland(lastIsland.get());
@@ -82,6 +104,34 @@ export class RidePage {
     });
     effect(() => (islandMemory.night = this.night()));
     if (typeof matchMedia !== 'undefined') this.touch.set(matchMedia('(pointer: coarse)').matches);
+  }
+
+  /** 騎到打卡點：一閃、合成明信片、收進手帳 */
+  protected async onSnap({ spot, photo }: { spot: string; photo: HTMLCanvasElement }) {
+    const island = this.island();
+    if (!island || !(RIDE_SPOTS[island] as readonly string[]).includes(spot)) return;
+    const id = spot as RideSpot;
+    const r = this.i18n.t().ride;
+    const retake = this.postcards.cards().has(postcardKey(island, id));
+    this.flash.update((n) => n + 1);
+    try {
+      const image = await composePostcard(photo, {
+        place: r.spots[id],
+        island: r.islands[island],
+        stamp: RIDE_STAMPS[island].icon,
+        tint: RIDE_STAMPS[island].tint,
+        date: new Date(),
+      });
+      await this.postcards.save(island, id, image);
+    } catch (err) {
+      console.warn('明信片做不出來', err);
+      return;
+    }
+    const card = this.postcards.cards().get(postcardKey(island, id));
+    if (!card) return;
+    this.snapped.set({ url: card.url, spot: id, retake });
+    clearTimeout(this.snapTimer);
+    this.snapTimer = setTimeout(() => this.snapped.set(null), 3500);
   }
 
   protected pedal(on: boolean): void {

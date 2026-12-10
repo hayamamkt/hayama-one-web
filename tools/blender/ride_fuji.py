@@ -7,7 +7,7 @@
 """
 import math, random
 from mathutils import Vector, noise
-from kit import box, cyl, join, mat, pine_tree, round_tree, sphere, tube
+from kit import box, cyl, join, mat, pine_tree, round_tree, set_origin, sphere, tube
 from harbor import build_boat, build_dock
 from ride_kit import (COLORS, GRASS_FROM, LEVEL_GRASS, Island, Spacing, clear_scene, dock_for, ellipse, export,
                       flat_water, flower_templates, house, inland, mix, polar_coast, rock_templates, scatter, shore,
@@ -123,8 +123,8 @@ def terrain_color(isl):
 
 # ---------------------------------------------------------------- 地標
 
-def build_torii(x, z, y, name="torii", span=4.6, h=4.6, base=0.45):
-    """紅色鳥居：兩根柱子、上面微微翹起的笠木、底下的貫"""
+def build_torii(x, z, y, name="torii", span=4.6, h=4.6, base=0.45, turn=0.0):
+    """紅色鳥居：兩根柱子、上面微微翹起的笠木、底下的貫。正面朝南北；turn 是繞自己中心轉幾弧度"""
     red, black = mat("#E0452F", rough=0.6), mat("#2B2B2B", rough=0.6)
     p = []
     for s in (-1, 1):
@@ -134,7 +134,11 @@ def build_torii(x, z, y, name="torii", span=4.6, h=4.6, base=0.45):
     p.append(box(x, z, y + h - 0.95 + 0.28, 0.3, 0.26, 0.6, red, bevel=0.03))    # 中間的額束
     top = [(x + t * (span / 2 + 1.0), z, y + h + 0.1 + 0.18 * abs(t) ** 3, 0.17) for t in (-1, -0.6, -0.2, 0.2, 0.6, 1)]
     p += [tube(top, red, res=6), tube([(px, pz, py + 0.2, 0.15) for px, pz, py, _ in top], black, res=6)]
-    return join(p, name)
+    o = join(p, name)
+    if turn:
+        set_origin(o, x, z, y)
+        o.rotation_euler[2] = turn
+    return o
 
 
 def build_pagoda(x, z, y):
@@ -187,7 +191,7 @@ def build():
     torii = (DOCK[0] - 0.3, DOCK[1] - 16.0)
     build_torii(*torii, h(*torii))
     lake_torii = (LAKE[0] + LAKE[2] * 0.55, LAKE[1] + 6.0)  # 湖裡站著的鳥居，跟箱根一樣
-    build_torii(*lake_torii, LAKE_Y - 0.3, name="lake_torii", base=0.6)
+    build_torii(*lake_torii, LAKE_Y - 0.3, name="lake_torii", base=0.6, turn=math.pi / 2)  # 正面朝湖岸的公路
     pagoda = ring_pt(D(30), RING_R + 14)
     build_pagoda(*pagoda, h(*pagoda))
     hut = ring_pt(D(104), 40.0 * K)
@@ -213,6 +217,15 @@ def build():
         isl.blocked.append((hx, hz, math.hypot(w, d) / 2 + 0.8))
     join(village, "village")
     isl.blocked += [(*pagoda, 4.5), (*hut, 2.4), (*torii, 3.4), (*boat, 2.0)]
+
+    # 打卡點（明信片）：鳥居後面就是富士山；沿著環山公路看五重塔；湖裡的鳥居；從五合目往下看樹海和海
+    isl.spot("torii", (torii[0], h(*torii) + 3.5, torii[1]), (torii[0], torii[1] + 11.0))
+    isl.spot("pagoda", (pagoda[0], h(*pagoda) + 5.0, pagoda[1]), ring_pt(D(30)), cam=ring_pt(D(26.5), RING_R - 5),
+             up=2.6, aim=0.55)
+    isl.spot("lake_torii", (lake_torii[0], LAKE_Y + 3.0, lake_torii[1]), lake_torii, up=3.2, aim=0.6)
+    at5 = ring_pt(D(104), 47 * K)
+    below = ring_pt(D(104), 125 * K)  # 五合目往下看：山腳的樹海和海
+    isl.spot("station", (below[0], 2.0, below[1]), at5, back=7.0, side=2.5, up=2.4, aim=0.15)
 
     def free(x, z, r):
         return isl.free(x, z, r, wet=lambda x, z: lake_e(x, z) < 1.3)

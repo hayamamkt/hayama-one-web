@@ -1,0 +1,56 @@
+@let r = i18n.t().ride;
+@let j = r.journal;
+<button type="button" class="open" [attr.aria-label]="j.title" [title]="j.title" (click)="open()">
+  <span aria-hidden="true">📔</span>
+</button>
+
+<dialog #dialog class="journal" [attr.aria-label]="j.title" (click)="backdrop($event)">
+  @let v = viewing();
+  @if (v) {
+    <figure class="big">
+      <img [src]="v.url" [alt]="r.spots[v.spot] + '・' + r.islands[v.island]" />
+    </figure>
+    <div class="row">
+      <button type="button" class="pill" (click)="viewing.set(null)">← {{ j.back }}</button>
+      <button type="button" class="pill primary" (click)="send(v)">
+        {{ canShare() ? j.send : j.save }} 📮
+      </button>
+    </div>
+  } @else {
+    <header>
+      <h2>{{ j.title }}</h2>
+      <p class="count">
+        {{ j.count }} <b>{{ count() }}</b> / {{ total }}
+      </p>
+      <button type="button" class="close" [attr.aria-label]="j.close" (click)="close()">×</button>
+    </header>
+    <p class="desc">{{ j.desc }}</p>
+    @for (island of islands; track island) {
+      @let seen = known(island);
+      <section class="page" [class.unknown]="!seen">
+        <h3>
+          <span class="stamp" aria-hidden="true">{{ stamps[island].icon }}</span>
+          {{ seen ? r.islands[island] : j.unknown }}
+        </h3>
+        <ul>
+          @for (spot of spots[island]; track spot) {
+            @let c = card(island, spot);
+            <li>
+              @if (c) {
+                <button type="button" class="card" (click)="viewing.set(c)">
+                  <img [src]="c.url" alt="" />
+                  <span>{{ r.spots[spot] }}</span>
+                </button>
+              } @else {
+                <div class="slot">
+                  <span class="q" aria-hidden="true">?</span>
+                  <span>{{ seen ? j.missing : '？？？' }}</span>
+                </div>
+              }
+            </li>
+          }
+        </ul>
+      </section>
+    }
+  }
+</dialog>

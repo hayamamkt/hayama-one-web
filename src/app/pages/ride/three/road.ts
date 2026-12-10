@@ -30,6 +30,16 @@ export interface EdgeData {
   pts: [number, number, number][];
 }
 
+/** 打卡點：騎到 at 就從 cam 看向 look 拍一張明信片 */
+export interface SpotData {
+  id: string;
+  at: [number, number, number];
+  cam: [number, number, number];
+  look: [number, number, number];
+  /** 上下視角（度）；沒給就用預設的 */
+  fov?: number;
+}
+
 export interface RideData {
   outline: XZ[];
   /** 路口位置 [x, y, z]；dock 是碼頭末端，騎車從這裡出發、回到這裡結束 */
@@ -39,6 +49,8 @@ export interface RideData {
   boat: XZ;
   /** 會亮的燈 [x, y, z] */
   lamps: [number, number, number][];
+  /** 打卡點（明信片） */
+  spots: SpotData[];
 }
 
 export const START_NODE = 'dock';

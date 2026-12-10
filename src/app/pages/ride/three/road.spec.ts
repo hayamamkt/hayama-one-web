@@ -1,7 +1,7 @@
 import cape from '../../../../../public/models/ride/cape.json';
 import fuji from '../../../../../public/models/ride/fuji.json';
 import sunflower from '../../../../../public/models/ride/sunflower.json';
-import { RIDE_ISLANDS } from '../../../core/site/ride';
+import { RIDE_ISLANDS, RIDE_SPOTS } from '../../../core/site/ride';
 import { RideData, RoadNet, START_NODE } from './road';
 
 /** 用真的島資料測：Blender 那邊改了路網，這裡也會知道 */
@@ -34,6 +34,16 @@ describe('每座島的路網', () => {
             expect(Math.hypot(x - nx, z - nz)).toBeLessThan(0.05);
             expect(Math.abs(y - ny)).toBeLessThan(0.05);
           }
+        }
+      });
+
+      it('打卡點跟網站的清單一樣，而且都在路上', () => {
+        expect(data.spots.map((s) => s.id)).toEqual([...RIDE_SPOTS[island]]);
+        for (const { at } of data.spots) {
+          const onRoad = data.edges.some((e) =>
+            e.pts.some(([x, , z]) => Math.hypot(x - at[0], z - at[2]) < 0.01),
+          );
+          expect(onRoad).toBe(true);
         }
       });
 

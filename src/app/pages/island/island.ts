@@ -12,6 +12,7 @@ import { I18n } from '../../core/i18n/i18n';
 import { Seo } from '../../core/seo/seo';
 import { BUILDINGS, Building, BuildingId } from '../../core/site/island';
 import { MUSIC_CREDITS } from '../../core/site/music';
+import { Journal } from '../../shared/journal/journal';
 import { LangSwitch } from '../../shared/lang-switch';
 import { IslandArt } from './island-art';
 import { IslandEnter } from './island-enter';
@@ -29,7 +30,16 @@ import type { Anchors, IslandData, View } from './three/island-scene';
  */
 @Component({
   selector: 'app-island',
-  imports: [RouterLink, IslandArt, Island3d, IslandMinimap, IslandEnter, IslandLoading, LangSwitch],
+  imports: [
+    RouterLink,
+    IslandArt,
+    Island3d,
+    IslandMinimap,
+    IslandEnter,
+    IslandLoading,
+    LangSwitch,
+    Journal,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './island.html',
   styleUrl: './island.css',

@@ -83,7 +83,7 @@ EDGES = [
     ("cape_e", "east", "ne", "road", "lighthouse",
      [NODES["east"], P(54.0, 5.5), P(58.5, -1.0), P(56.0, -8.0), NODES["ne"]]),
     ("cliff_e", "north", "ne", "trail", "cliff",
-     [NODES["north"], P(10.0, -24.5), P(16.0, -23.0), P(22.0, -23.5), P(28.0, -21.0), P(34.0, -19.0), NODES["ne"]]),
+     [NODES["north"], P(10.0, -25.0), P(16.0, -27.0), P(22.0, -24.0), P(28.0, -21.0), P(34.0, -19.0), NODES["ne"]]),
     ("cliff_w", "north", "nw", "trail", "cliff",
      [NODES["north"], P(-12.0, -24.5), P(-18.0, -23.0), P(-24.0, -23.5), P(-30.0, -21.0), P(-36.0, -18.5),
       NODES["nw"]]),
@@ -222,6 +222,14 @@ def build():
         isl.blocked.append((hx, hz, r + 0.8))
     village += house(*keeper, h(*keeper), 2.6, 2.0, 1.7, 0.5, "#F7F4EE", "#D9473A")
     join(village, "village")
+
+    # 打卡點（明信片）：燈塔；斷崖步道；漁村裡的路
+    isl.spot("lighthouse", (LIGHTHOUSE[0], ly + 6.0, LIGHTHOUSE[1]), LIGHTHOUSE, back=12.0, up=2.6, aim=0.5)
+    # 台地很寬，從步道上看不到崖下：步道在這裡彎到崖邊，從海上用望遠鏡頭拍騎在崖頂的腳踏車，底下是白色的崖壁
+    base = P(16.0, -29.0)
+    isl.spot("cliff", (base[0], 0.0, base[1]), P(16.0, -27.0), cam=P(27.0, -36.0), up=3.0, aim=0.25, fov=28)
+    lane = P(-6.0, 19.0)  # 漁村西半邊
+    isl.spot("village", (lane[0], h(*lane) + 2.0, lane[1]), P(9.0, 20.5), aim=0.4)
 
     room = Spacing()
     plants = []

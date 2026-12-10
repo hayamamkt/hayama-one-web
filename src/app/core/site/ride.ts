@@ -6,6 +6,25 @@ export const RIDE_ISLANDS = ['fuji', 'cape', 'sunflower'] as const;
 
 export type RideIsland = (typeof RIDE_ISLANDS)[number];
 
+/**
+ * 每座島的打卡點（明信片），照網站上手帳排的順序。位置和鏡頭在 <島>.json 的 spots，
+ * 名稱在字典的 ride.spots；兩邊的 id 要一樣（road.spec.ts 會檢查）
+ */
+export const RIDE_SPOTS = {
+  fuji: ['torii', 'pagoda', 'lake_torii', 'station'],
+  cape: ['lighthouse', 'cliff', 'village'],
+  sunflower: ['windmill', 'field', 'barn'],
+} as const satisfies Record<RideIsland, readonly string[]>;
+
+/** 明信片郵票的圖案和底色 */
+export const RIDE_STAMPS: Record<RideIsland, { icon: string; tint: string }> = {
+  fuji: { icon: '🗻', tint: '#E0452F' },
+  cape: { icon: '🗼', tint: '#3F6FA8' },
+  sunflower: { icon: '🌻', tint: '#E8A93A' },
+};
+
+export type RideSpot = (typeof RIDE_SPOTS)[RideIsland][number];
+
 export const isRideIsland = (s: string | undefined | null): s is RideIsland =>
   (RIDE_ISLANDS as readonly string[]).includes(s ?? '');
 
