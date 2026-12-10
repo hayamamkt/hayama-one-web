@@ -449,8 +449,8 @@ def build_hangar(x, z):
     dy = ground(dx, dz)
     p += [box(dx, dz, dy - 0.05, 1.6, 1.3, 0.25, mat("#7D756C", rough=0.95), bevel=0.06),
           box(dx, dz, dy + 0.02, 1.1, 0.8, 0.2, mat("#120E0C"), bevel=0.02)]
-    for k in range(3):
-        p.append(box(dx, dz + 0.25 - k * 0.2, dy + 0.12 - k * 0.07, 1.0, 0.2, 0.1, mat("#5F584F", rough=0.95), bevel=0.02))
+    for k in range(3):  # 第一階頂面要比黑洞（頂面 +0.22）高一點，同高會 z-fighting 閃爍
+        p.append(box(dx, dz + 0.25 - k * 0.2, dy + 0.15 - k * 0.07, 1.0, 0.2, 0.1, mat("#5F584F", rough=0.95), bevel=0.02))
     return join(p, "bld_ninmei"), (x + 0.6, z, y + 3.4)
 
 
@@ -564,6 +564,8 @@ def build_dock(x, z0, z1):
 def build_boat(x, z):
     """碼頭邊的小帆船（暫定造型）：木頭船身、白色腰線、一根桅杆和三角帆。原點在水線中央，網站讓它上下晃、左右搖"""
     L, W, H = 3.0, 1.15, 0.62  # 長、寬、船舷高
+    RISE = 0.15   # 整艘船往上浮的高度：船舷離水面夠高，海浪加上船身晃動才不會淹進船艙
+    FLOOR = 0.12  # 船艙底板的高度（抬高前），把船艙裡穿進來的海面蓋掉
     secs, ring = 16, 12
     verts, faces = [], []
     for i in range(secs + 1):
@@ -580,11 +582,22 @@ def build_boat(x, z):
     stern = [j for j in range(ring + 1)]          # 船尾封板
     faces.append(tuple(reversed(stern)))
     p = [mesh_obj(verts, faces, mat("#B5683F"), solidify=0.05, angle=60)]
+    # 船艙底板：每個斷面找出船殼在 FLOOR 高度的左右兩點，連成一塊平的木板（往內縮一點，不要穿出船殼）
+    fv = []
+    for i in range(secs + 1):
+        t = i / secs * 2 - 1
+        half = W / 2 * (1 - max(0.0, t) ** 2.2) ** 0.6 * (0.9 if t < -0.85 else 1)
+        depth = H * (0.4 + 0.6 * half / (W / 2))
+        a = math.asin(min(1.0, (0.25 + 0.18 * max(0.0, t) ** 3 - FLOOR) / depth))
+        w = max(0.0, math.cos(a) * half - 0.06)
+        fv += [(x - w, z + t * L / 2, FLOOR), (x + w, z + t * L / 2, FLOOR)]
+    p.append(mesh_obj(fv, [(2 * i, 2 * i + 2, 2 * i + 3, 2 * i + 1) for i in range(secs)], mat("#C9A27A", rough=0.9),
+                      solidify=0.03))
     p += [tube([(x - s * (W / 2 * (1 - max(0.0, t) ** 2.2) ** 0.6 * (0.9 if t < -0.85 else 1) + 0.01), z + t * L / 2,
                  0.2 + 0.18 * max(0.0, t) ** 3, 0.045) for t in (k / 10 * 2 - 1 for k in range(11))], mat("#F7F4EE"))
           for s in (-1, 1)]                       # 白色腰線
-    p += [box(x, z - 0.4, 0.02, W * 0.85, 0.32, 0.06, mat("#D9B07A"), bevel=0.02),  # 座板
-          box(x, z + 0.5, 0.02, W * 0.8, 0.3, 0.06, mat("#D9B07A"), bevel=0.02)]
+    p += [box(x, z - 0.4, 0.17, W * 0.85, 0.32, 0.06, mat("#D9B07A"), bevel=0.02),  # 座板
+          box(x, z + 0.5, 0.17, W * 0.8, 0.3, 0.06, mat("#D9B07A"), bevel=0.02)]
     # 桅杆、帆桁、三角帆、旗：主帆往右後方張開（不要甩到碼頭上）（吃風的樣子），從鏡頭看得到整面帆
     mx, mz = x, z + 0.25
     wood = mat("#8A5A3B")
@@ -599,7 +612,9 @@ def build_boat(x, z):
                       [(0, 1, 2)], mat("#9FD3C7", rough=0.7), solidify=0.03))
     p.append(mesh_obj([(mx, mz, 3.0), (mx, mz, 2.74), (mx + 0.35, mz - 0.35, 2.87)], [(0, 1, 2)],
                       mat("#7B4DFF", rough=0.5), solidify=0.03))
-    return set_origin(join(p, "mob_boat"), x, z, 0.0)
+    boat = join(p, "mob_boat")
+    boat.location.z += RISE                       # Blender 的上方是 z
+    return set_origin(boat, x, z, 0.0)
 
 
 def build_field(x, z):
