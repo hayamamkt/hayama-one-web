@@ -22,7 +22,6 @@ export const zhTW = {
     external: '（另開新視窗）',
   },
   island: {
-    hint: '點一棟建築，走進去看看',
     mood: '島上的時間',
     day: '白天',
     night: '夜晚',

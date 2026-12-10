@@ -21,7 +21,6 @@ export const en: Dict = {
     external: '(opens in a new tab)',
   },
   island: {
-    hint: 'Pick a building and step inside',
     mood: 'Time on the island',
     day: 'Day',
     night: 'Night',

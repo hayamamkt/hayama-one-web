@@ -3,15 +3,22 @@ import {
   Component,
   DestroyRef,
   ElementRef,
+  ViewEncapsulation,
   afterNextRender,
   effect,
   inject,
   input,
   output,
-  viewChild,
 } from '@angular/core';
 import type { BuildingId } from '../../../core/site/island';
-import { Anchors, IslandData, IslandScene, View } from './island-scene';
+import { islandMemory } from '../island-memory';
+import { Anchors, IslandData, IslandScene, IslandSceneHandlers, View } from './island-scene';
+
+/**
+ * 載好的 3D 島（含它的 canvas）。換頁離開首頁時只暫停，回來時把 canvas 接回去繼續畫，
+ * 不用重新載入模型，也不會先閃一下插畫版
+ */
+let warm: { scene: IslandScene; canvas: HTMLCanvasElement; data: IslandData } | null = null;
 
 /**
  * 3D 島的 Angular 外殼。只在瀏覽器裡（@defer 之後）建立；
@@ -20,12 +27,14 @@ import { Anchors, IslandData, IslandScene, View } from './island-scene';
 @Component({
   selector: 'app-island-3d',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  template: '<canvas #canvas aria-hidden="true"></canvas>',
+  // canvas 是程式建立、會跨頁面重複使用的，樣式不能靠元件封裝的屬性
+  encapsulation: ViewEncapsulation.None,
+  template: '',
   styles: `
-    :host {
+    app-island-3d {
       display: block;
     }
-    canvas {
+    app-island-3d canvas {
       display: block;
       width: 100%;
       height: 100%;
@@ -45,28 +54,50 @@ export class Island3d {
   readonly ready = output<IslandData>();
   readonly failed = output<void>();
 
-  private readonly canvas = viewChild.required<ElementRef<HTMLCanvasElement>>('canvas');
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private scene: IslandScene | null = null;
 
   constructor() {
     const destroyRef = inject(DestroyRef);
+    const handlers: IslandSceneHandlers = {
+      onPick: (id) => this.pick.emit(id),
+      onAnchors: (a) => this.anchors.emit(a),
+      onView: (v) => this.view.emit(v),
+    };
+    const watchSize = (scene: IslandScene, canvas: HTMLCanvasElement) => {
+      const observer = new ResizeObserver(() => scene.resize());
+      observer.observe(canvas);
+      destroyRef.onDestroy(() => observer.disconnect());
+    };
 
     afterNextRender(async () => {
-      const canvas = this.canvas().nativeElement;
+      if (warm) {
+        const { scene, canvas, data } = warm;
+        this.host.append(canvas);
+        this.scene = scene;
+        scene.setNight(this.night());
+        scene.setSelected(this.selected());
+        scene.resume(handlers);
+        watchSize(scene, canvas);
+        this.ready.emit(data);
+        return;
+      }
+
+      const canvas = document.createElement('canvas');
+      canvas.setAttribute('aria-hidden', 'true');
+      this.host.append(canvas);
       try {
         const scene = (this.scene = new IslandScene(canvas, {
           reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
-          onPick: (id) => this.pick.emit(id),
-          onAnchors: (a) => this.anchors.emit(a),
-          onView: (v) => this.view.emit(v),
+          ...handlers,
         }));
         scene.setNight(this.night());
         scene.setSelected(this.selected());
         const data = await scene.load();
         if (this.scene !== scene) return; // 載入途中元件已經被拆掉
-        const observer = new ResizeObserver(() => scene.resize());
-        observer.observe(canvas);
-        destroyRef.onDestroy(() => observer.disconnect());
+        warm = { scene, canvas, data };
+        islandMemory.data = data;
+        watchSize(scene, canvas);
         this.ready.emit(data);
       } catch (err) {
         console.warn('3D 島建立失敗，改用插畫版', err);
@@ -84,7 +115,8 @@ export class Island3d {
       this.scene?.setSelected(id);
     });
     destroyRef.onDestroy(() => {
-      this.scene?.dispose();
+      if (this.scene && this.scene === warm?.scene) this.scene.pause();
+      else this.scene?.dispose();
       this.scene = null;
     });
   }
