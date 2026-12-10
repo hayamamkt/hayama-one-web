@@ -1,0 +1,59 @@
+import fuji from '../../../../../public/models/ride/fuji.json';
+import { RideData, RoadNet, START_NODE } from './road';
+
+/** 用真的富士山島資料測：Blender 那邊改了路網，這裡也會知道 */
+const net = new RoadNet(fuji as unknown as RideData);
+
+describe('RoadNet', () => {
+  it('從碼頭出發，只有一條路，往北（-z）騎', () => {
+    const p = net.start(START_NODE);
+    expect(net.exits(START_NODE).length).toBe(1);
+    expect(net.nodeAhead(p)).toBe('south');
+    expect(Math.cos(net.heading(p))).toBeLessThan(-0.9); // 朝 -z
+  });
+
+  it('到了南邊路口，左邊是湖畔（西）、右邊是海岸（東）', () => {
+    const p = net.start(START_NODE);
+    const exits = net.exits(net.nodeAhead(p), { ...p, s: p.edge.length });
+    expect(exits.map((e) => e.name)).toEqual(['lake', 'coast']);
+    expect(exits[0].turn).toBeGreaterThan(0.5); // 左轉
+    expect(exits[1].turn).toBeLessThan(-0.5); // 右轉
+  });
+
+  it('往東繞，到了五合目的岔路：山路在左邊（靠山）', () => {
+    const east = net.edges.find((e) => e.data.id === 'east')!;
+    const exits = net.exits('e1', { edge: east, s: east.length, dir: 1 });
+    expect(exits.map((e) => e.name)).toEqual(['mountain', 'coast']);
+  });
+
+  it('每個路口都接得起來：路的兩端就在路口上', () => {
+    for (const e of net.edges) {
+      for (const [node, s] of [
+        [e.data.a, 0],
+        [e.data.b, e.length],
+      ] as const) {
+        const [x, y, z] = e.at(s);
+        const [nx, ny, nz] = fuji.nodes[node as keyof typeof fuji.nodes];
+        expect(Math.hypot(x - nx, z - nz)).toBeLessThan(0.05);
+        expect(Math.abs(y - ny)).toBeLessThan(0.05);
+      }
+    }
+  });
+
+  it('沿路的坡度不會陡到騎不上去', () => {
+    for (const e of net.edges) {
+      for (let s = 0; s < e.length; s += 1) {
+        expect(Math.abs(e.slope(s))).toBeLessThan(0.32); // 建模時限制在 0.28（build_ride.py 的 MAX_GRADE）
+      }
+    }
+  });
+
+  it('過了路口會接到下一段路，多走的距離不會不見', () => {
+    const p = net.start(START_NODE);
+    const [, coast] = net.exits('south', { ...p, s: p.edge.length });
+    const next = net.enter(coast, 0.8);
+    expect(next.edge.data.id).toBe('east');
+    expect(next.s).toBeCloseTo(0.8);
+    expect(net.remaining(next)).toBeCloseTo(next.edge.length - 0.8);
+  });
+});

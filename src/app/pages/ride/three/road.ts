@@ -1,0 +1,168 @@
+import type { XZ } from '../../../shared/three/geometry';
+
+/**
+ * 出海騎車的路網（資料由 tools/blender/build_ride.py 產生，放在 /models/ride/<島>.json）。
+ * 路口（node）之間是一段段的路（edge），每段路是沿路每 0.5 取一點的折線。
+ * 這裡只管「在路上的哪裡、往哪走、到路口可以往哪去」，不碰 Three.js 的畫面。
+ */
+
+/** 路的名字：岔路按鈕上顯示的字（文案在字典的 ride.roads） */
+export type RoadName = 'harbor' | 'coast' | 'mountain' | 'lake';
+
+export interface EdgeData {
+  id: string;
+  a: string;
+  b: string;
+  /** road 是柏油公路、trail 是山路 */
+  kind: 'road' | 'trail';
+  name: RoadName;
+  pts: [number, number, number][];
+}
+
+export interface RideData {
+  outline: XZ[];
+  /** 路口位置 [x, y, z]；dock 是碼頭末端，騎車從這裡出發、回到這裡結束 */
+  nodes: Record<string, [number, number, number]>;
+  edges: EdgeData[];
+  /** 小帆船停的位置 */
+  boat: XZ;
+  /** 會亮的燈 [x, y, z] */
+  lamps: [number, number, number][];
+  /** 富士山山頂 [x, y, z] */
+  fuji: [number, number, number];
+}
+
+export const START_NODE = 'dock';
+
+/** 一段路：累計長度先算好，用「離起點多遠」就能查到位置 */
+export class Edge {
+  readonly length: number;
+  private readonly cum: number[];
+
+  constructor(readonly data: EdgeData) {
+    this.cum = [0];
+    const p = data.pts;
+    for (let i = 1; i < p.length; i++) {
+      this.cum.push(this.cum[i - 1] + Math.hypot(p[i][0] - p[i - 1][0], p[i][2] - p[i - 1][2]));
+    }
+    this.length = this.cum[this.cum.length - 1];
+  }
+
+  /** 離 a 端 s 的位置 [x, y, z]（超出兩端就停在端點） */
+  at(s: number): [number, number, number] {
+    const p = this.data.pts;
+    const d = Math.min(this.length, Math.max(0, s));
+    let lo = 0;
+    let hi = this.cum.length - 1;
+    while (hi - lo > 1) {
+      const mid = (lo + hi) >> 1;
+      if (this.cum[mid] <= d) lo = mid;
+      else hi = mid;
+    }
+    const span = this.cum[hi] - this.cum[lo] || 1;
+    const t = (d - this.cum[lo]) / span;
+    const [ax, ay, az] = p[lo];
+    const [bx, by, bz] = p[hi];
+    return [ax + (bx - ax) * t, ay + (by - ay) * t, az + (bz - az) * t];
+  }
+
+  /** 從 a 往 b 方向、在 s 附近的行進方向角（atan2(dx, dz)，跟 Three.js 的 rotation.y 一樣） */
+  heading(s: number, span = 1.5): number {
+    const [x0, , z0] = this.at(s - span / 2);
+    const [x1, , z1] = this.at(s + span / 2);
+    return Math.atan2(x1 - x0, z1 - z0);
+  }
+
+  /** 坡度（往 b 走每前進 1 爬升多少） */
+  slope(s: number, span = 2): number {
+    const a = Math.max(0, Math.min(this.length - span, s - span / 2));
+    return (this.at(a + span)[1] - this.at(a)[1]) / span;
+  }
+}
+
+/** 在路上的位置：哪段路、離 a 端多遠、往哪個方向走（1 是 a→b） */
+export interface Place {
+  edge: Edge;
+  s: number;
+  dir: 1 | -1;
+}
+
+/** 路口的一個去處 */
+export interface Exit {
+  edge: Edge;
+  dir: 1 | -1;
+  name: RoadName;
+  /** 轉多少（弧度）：正的往左、負的往右 */
+  turn: number;
+}
+
+export class RoadNet {
+  readonly edges: Edge[];
+
+  constructor(readonly data: RideData) {
+    this.edges = data.edges.map((e) => new Edge(e));
+  }
+
+  /** 從某個路口出發的位置（只有一條路時用，例如碼頭） */
+  start(node = START_NODE): Place {
+    const [exit] = this.exits(node);
+    return { edge: exit.edge, s: exit.dir > 0 ? 0 : exit.edge.length, dir: exit.dir };
+  }
+
+  /** 正在往哪個路口走 */
+  nodeAhead(p: Place): string {
+    return p.dir > 0 ? p.edge.data.b : p.edge.data.a;
+  }
+
+  /** 離前面的路口還有多遠 */
+  remaining(p: Place): number {
+    return p.dir > 0 ? p.edge.length - p.s : p.s;
+  }
+
+  /** 行進方向角（已經考慮往哪個方向走） */
+  heading(p: Place): number {
+    const h = p.edge.heading(p.s);
+    return p.dir > 0 ? h : h + Math.PI;
+  }
+
+  /** 行進方向的坡度：上坡為正 */
+  slope(p: Place): number {
+    return p.edge.slope(p.s) * p.dir;
+  }
+
+  /**
+   * 到了某個路口可以往哪去（不含來的那條路），由左排到右。
+   * from 是來的那段路，沒給就列出所有的路（出發時用）
+   */
+  exits(node: string, from?: Place): Exit[] {
+    const arrive = from
+      ? this.heading({ ...from, s: from.dir > 0 ? from.edge.length - 1.5 : 1.5 })
+      : 0;
+    const out: Exit[] = [];
+    for (const edge of this.edges) {
+      if (from && edge === from.edge) continue;
+      for (const dir of [1, -1] as const) {
+        if ((dir > 0 ? edge.data.a : edge.data.b) !== node) continue;
+        const leave = edge.heading(dir > 0 ? 1.5 : edge.length - 1.5) + (dir > 0 ? 0 : Math.PI);
+        out.push({ edge, dir, name: edge.data.name, turn: wrap(leave - arrive) });
+      }
+    }
+    return out.sort((a, b) => b.turn - a.turn);
+  }
+
+  /** 沒有選的時候走哪條：最直的那條 */
+  straightest(exits: Exit[]): Exit {
+    return exits.reduce((best, e) => (Math.abs(e.turn) < Math.abs(best.turn) ? e : best));
+  }
+
+  /** 選了某個去處之後的位置；overflow 是超過路口多走的距離 */
+  enter(exit: Exit, overflow: number): Place {
+    const s = exit.dir > 0 ? overflow : exit.edge.length - overflow;
+    return { edge: exit.edge, s, dir: exit.dir };
+  }
+}
+
+/** 角度收到 -π～π */
+export function wrap(a: number): number {
+  return Math.atan2(Math.sin(a), Math.cos(a));
+}

@@ -1,0 +1,107 @@
+import {
+  Color,
+  type DirectionalLight,
+  type HemisphereLight,
+  type Material,
+  Mesh,
+  MeshStandardMaterial,
+  type Object3D,
+} from 'three';
+import { Neon } from './neon';
+
+/** 白天、晚上的天光與陽光（晚上是月光）；lamp 是路燈的亮度 */
+export const LIGHT = {
+  day: { sky: '#fff4e0', ground: '#7fb0b0', hemi: 1.7, sun: '#ffe1b8', sunI: 2.6, lamp: 0 },
+  night: { sky: '#6f84c4', ground: '#1a2444', hemi: 0.75, sun: '#9db8ff', sunI: 0.55, lamp: 14 },
+};
+
+/**
+ * 會發光的材質（依 Blender 裡的材質名稱）：[名稱, 夜晚改用的顏色, 白天強度, 夜晚強度]。
+ * 霓虹（neon_<色碼>）另外由 Neon 處理：白天不亮、晚上閃爍
+ */
+const GLOW: [RegExp, string | null, number, number][] = [
+  [/^window$/, '#ffd77a', 0, 1.1],
+  [/^window_warm$/, '#ffd77a', 0.08, 1.2],
+  [/^window_sigil$/, null, 0.35, 1.6],
+  [/^lamp_glow$/, '#ffe2a0', 0, 2.2],
+  [/^robot_eye/, null, 0.6, 1.6],
+  [/^dice$/, null, 0.15, 0.9],
+  [/^sign_yellow$/, null, 0, 0.35],
+];
+
+interface Glow {
+  material: MeshStandardMaterial;
+  day: number;
+  night: number;
+  base: Color;
+  nightColor: Color | null;
+}
+
+/**
+ * 島的「樣子」：把 glTF 的材質換成乾淨的版本，並依白天晚上調整燈光、窗戶、霓虹。
+ * 葉山的島和出海騎車的島共用
+ */
+export class Look {
+  readonly neon = new Neon();
+  private readonly glows: Glow[] = [];
+  private readonly converted = new Map<Material, MeshStandardMaterial>();
+
+  /**
+   * 整個模型的材質換一遍，順便開陰影。
+   * @param castShadow 哪些網格要投影（預設全部）
+   */
+  adopt(root: Object3D, castShadow: (mesh: Mesh) => boolean = () => true): void {
+    root.traverse((obj) => {
+      if (!(obj instanceof Mesh)) return;
+      obj.castShadow = castShadow(obj);
+      obj.receiveShadow = true;
+      obj.material = this.convert(obj.material, !!obj.geometry.attributes['color']);
+    });
+  }
+
+  /** 白天晚上：天光、陽光、發光材質、霓虹 */
+  apply(night: boolean, hemi: HemisphereLight, sun: DirectionalLight): void {
+    const l = LIGHT[night ? 'night' : 'day'];
+    hemi.color.set(l.sky);
+    hemi.groundColor.set(l.ground);
+    hemi.intensity = l.hemi;
+    sun.color.set(l.sun);
+    sun.intensity = l.sunI;
+    for (const g of this.glows) {
+      g.material.emissive.copy(night && g.nightColor ? g.nightColor : g.base);
+      g.material.emissiveIntensity = night ? g.night : g.day;
+    }
+    this.neon.setNight(night);
+  }
+
+  /**
+   * glTF 給的 PBR 材質重建一份乾淨的：保留顏色與粗糙度、不要金屬感；
+   * 自發光交給 apply 依白天晚上調整（見 GLOW）
+   */
+  private convert(src: Material | Material[], vertexColors: boolean): MeshStandardMaterial {
+    const s = (Array.isArray(src) ? src[0] : src) as MeshStandardMaterial;
+    const hit = this.converted.get(s);
+    if (hit) return hit;
+    const m = new MeshStandardMaterial({
+      color: s.color,
+      vertexColors,
+      roughness: s.roughness,
+      metalness: 0,
+    });
+    m.name = s.name;
+    const rule = this.neon.adopt(m) ? undefined : GLOW.find(([re]) => re.test(s.name));
+    if (rule) {
+      const [, nightColor, day, night] = rule;
+      this.glows.push({
+        material: m,
+        day,
+        night,
+        base: s.color.clone(),
+        nightColor: nightColor ? new Color(nightColor) : null,
+      });
+    }
+    s.dispose();
+    this.converted.set(s, m);
+    return m;
+  }
+}

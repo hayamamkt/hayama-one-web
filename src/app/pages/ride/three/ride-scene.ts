@@ -1,0 +1,607 @@
+import {
+  ACESFilmicToneMapping,
+  Color,
+  DirectionalLight,
+  Fog,
+  HemisphereLight,
+  type Material,
+  MathUtils,
+  Mesh,
+  type Object3D,
+  PCFShadowMap,
+  PerspectiveCamera,
+  PointLight,
+  Scene,
+  SRGBColorSpace,
+  Timer,
+  Vector3,
+  WebGLRenderer,
+} from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { LIGHT, Look } from '../../../shared/three/look';
+import { Sea } from '../../../shared/three/sea';
+import { Bike } from './bike';
+import { type Exit, type Place, type RideData, RoadNet, type RoadName, wrap } from './road';
+
+/**
+ * 出海騎車的 3D 場景。純 Three.js，不依賴 Angular。
+ *
+ * 一趟的流程（phase）：
+ * - sailing  小帆船載著腳踏車從外海開進碼頭，霧慢慢散開（點一下或按鍵可以跳過）
+ * - landing  腳踏車從船上跳到碼頭
+ * - riding   沿路騎：按住踩踏板，上坡變慢、下坡變快；到了岔路選左或右
+ * - docked   騎回碼頭停好，等騎的人決定回家還是再騎一圈
+ */
+
+export type RidePhase = 'sailing' | 'landing' | 'riding' | 'docked';
+
+/** 前面有岔路：可以選的路由左排到右，selected 是目前選的那條 */
+export interface Fork {
+  options: { name: RoadName; turn: number }[];
+  selected: number;
+}
+
+export interface RideSceneOptions {
+  /** 哪座島（/models/ride/<island>.glb、.json） */
+  island: string;
+  reducedMotion: boolean;
+  onProgress?: (ratio: number) => void;
+  onPhase: (phase: RidePhase) => void;
+  /** 前面有岔路時送出選項；過了路口送出 null */
+  onFork: (fork: Fork | null) => void;
+  /** 時速（整數，給畫面上的碼表） */
+  onSpeed: (kmh: number) => void;
+}
+
+// ---------------------------------------------------------------- 手感
+
+/** 踩踏板的推力、踩得到的最高速、空氣與路面的阻力、重力（上下坡）、煞車 */
+const PUSH = 6;
+const V_PEDAL = 9;
+const DRAG = 0.16;
+const GRAVITY = 5;
+const BRAKE = 7;
+const V_MAX = 15;
+/** 一單位大約 1.2 公尺 */
+const KMH = 3.6 * 1.2;
+/** 離岔路多遠開始問要走哪邊 */
+const FORK_AHEAD = 22;
+/** 回到碼頭時，最後這段距離自動煞車停好 */
+const DOCK_BRAKE = 2.2;
+
+// ---------------------------------------------------------------- 鏡頭
+
+const FOV = 50;
+/** 斜後方跟拍：在車後多遠、多高、往右偏多少 */
+const CAM_BACK = 6.4;
+const CAM_UP = 2.9;
+const CAM_RIGHT = 1.6;
+const VOYAGE_TIME = 7.5;
+/** 船從多遠的海上開過來 */
+const VOYAGE_FROM = 58;
+const HOP_TIME = 0.9;
+/** 船艙地板離船的原點多高（build_boat 的 FLOOR + RISE） */
+const BOAT_DECK = 0.3;
+/** 腳踏車的原點在輪子底下；路面帶子比路點高一點點 */
+const ROAD_LIFT = 0.1;
+
+export class RideScene {
+  private readonly renderer: WebGLRenderer;
+  private readonly scene = new Scene();
+  private readonly camera = new PerspectiveCamera(FOV, 1, 0.3, 700);
+  private readonly timer = new Timer();
+  private readonly hemi = new HemisphereLight();
+  private readonly sun = new DirectionalLight();
+  private readonly look = new Look();
+  private readonly lamps: PointLight[] = [];
+  private sea: Sea | null = null;
+  private deep = new Color('#2f97c2');
+
+  private net: RoadNet | null = null;
+  private bike: Bike | null = null;
+  private boat: Object3D | null = null;
+  private boatHome = new Vector3();
+
+  private phase: RidePhase = 'sailing';
+  private phaseTime = 0;
+  private place: Place | null = null;
+  private speed = 0;
+  private yaw = 0;
+  private lean = 0;
+  private pedaling = { key: false, pointer: false, button: false };
+  private braking = false;
+  private fork: { node: string; edge: string; exits: Exit[]; selected: number } | null = null;
+  private lastKmh = -1;
+  private hop: { from: Vector3; fromYaw: number } | null = null;
+
+  private readonly camTarget = new Vector3();
+  private night = false;
+  private disposed = false;
+
+  constructor(
+    private readonly canvas: HTMLCanvasElement,
+    private readonly opts: RideSceneOptions,
+  ) {
+    this.renderer = new WebGLRenderer({
+      canvas,
+      antialias: true,
+      powerPreference: 'high-performance',
+    });
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    this.renderer.outputColorSpace = SRGBColorSpace;
+    this.renderer.toneMapping = ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.05;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = PCFShadowMap;
+
+    // 陽光的陰影只照腳踏車附近一塊，跟著車走（整座島太大，一張陰影貼圖會糊掉）
+    this.sun.castShadow = true;
+    this.sun.shadow.mapSize.set(2048, 2048);
+    this.sun.shadow.bias = -0.0006;
+    Object.assign(this.sun.shadow.camera, {
+      left: -24,
+      right: 24,
+      top: 24,
+      bottom: -24,
+      near: 5,
+      far: 90,
+    });
+    this.scene.add(this.hemi, this.sun, this.sun.target);
+
+    canvas.addEventListener('pointerdown', this.onPointerDown);
+    window.addEventListener('pointerup', this.onPointerUp);
+    window.addEventListener('pointercancel', this.onPointerUp);
+    window.addEventListener('keydown', this.onKey);
+    window.addEventListener('keyup', this.onKey);
+    window.addEventListener('blur', this.onBlur);
+  }
+
+  async load(): Promise<void> {
+    const url = `/models/ride/${this.opts.island}`;
+    const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+    const [gltf, data, bike] = await Promise.all([
+      loader.loadAsync(`${url}.glb`, (e) => {
+        if (e.lengthComputable && e.total) this.opts.onProgress?.(e.loaded / e.total);
+      }),
+      fetch(`${url}.json`).then((r) => {
+        if (!r.ok) throw new Error(`${url}.json ${r.status}`);
+        return r.json() as Promise<RideData>;
+      }),
+      Bike.load(this.look),
+    ]);
+    if (this.disposed) return;
+
+    const root = gltf.scene;
+    this.look.adopt(root, (mesh) => mesh.name !== 'terrain' && mesh.name !== 'lake');
+    this.scene.add(root);
+    this.net = new RoadNet(data);
+    this.bike = bike;
+    this.boat = root.getObjectByName('mob_boat') ?? null;
+    if (this.boat) this.boatHome.copy(this.boat.position);
+
+    for (const [x, y, z] of data.lamps) {
+      const light = new PointLight('#ffc76e', 0, 7.5, 2);
+      light.position.set(x, y - 0.2, z);
+      this.lamps.push(light);
+      this.scene.add(light);
+    }
+    this.sea = new Sea(data.outline, 170, 240);
+    this.scene.add(this.sea.surface, this.sea.floor);
+
+    this.place = this.net.start();
+    if (this.opts.reducedMotion || !this.boat) this.startRiding();
+    else this.startSailing();
+
+    this.applyMood();
+    this.resize();
+    this.timer.connect(document);
+    this.renderer.setAnimationLoop(this.tick);
+  }
+
+  setNight(night: boolean): void {
+    this.night = night;
+    this.applyMood();
+  }
+
+  /** 畫面上的踩踏板按鈕 */
+  setPedal(on: boolean): void {
+    this.pedaling.button = on;
+  }
+
+  setBrake(on: boolean): void {
+    this.braking = on;
+  }
+
+  /** 選岔路：直接指定第幾條，或往左（-1）、往右（1）挪一格 */
+  choose(index: number): void {
+    if (!this.fork) return;
+    this.fork.selected = MathUtils.clamp(index, 0, this.fork.exits.length - 1);
+    this.emitFork();
+  }
+
+  steer(delta: -1 | 1): void {
+    if (this.fork) this.choose(this.fork.selected + delta);
+  }
+
+  /** 開場的航行太長了：直接靠岸 */
+  skipIntro(): void {
+    if (this.phase === 'sailing') this.phaseTime = VOYAGE_TIME;
+  }
+
+  /** 停在碼頭之後，掉頭再騎一圈 */
+  rideAgain(): void {
+    if (this.phase !== 'docked' || !this.place) return;
+    this.place = { ...this.place, dir: this.place.dir > 0 ? -1 : 1 };
+    this.yaw = this.net!.heading(this.place);
+    this.setPhase('riding');
+  }
+
+  resize(): void {
+    const { clientWidth: w, clientHeight: h } = this.canvas;
+    if (!w || !h) return;
+    this.renderer.setSize(w, h, false);
+    this.camera.aspect = w / h;
+    // 直向畫面左右比較窄：視角放寬一點，才看得到路
+    this.camera.fov = w < h ? FOV + 12 : FOV;
+    this.camera.updateProjectionMatrix();
+  }
+
+  dispose(): void {
+    this.disposed = true;
+    this.renderer.setAnimationLoop(null);
+    this.canvas.removeEventListener('pointerdown', this.onPointerDown);
+    window.removeEventListener('pointerup', this.onPointerUp);
+    window.removeEventListener('pointercancel', this.onPointerUp);
+    window.removeEventListener('keydown', this.onKey);
+    window.removeEventListener('keyup', this.onKey);
+    window.removeEventListener('blur', this.onBlur);
+    const materials = new Set<Material>();
+    this.scene.traverse((obj) => {
+      if (!(obj instanceof Mesh)) return;
+      obj.geometry.dispose();
+      (Array.isArray(obj.material) ? obj.material : [obj.material]).forEach((m) =>
+        materials.add(m),
+      );
+    });
+    materials.forEach((m) => m.dispose());
+    this.timer.dispose();
+    this.renderer.dispose();
+  }
+
+  // ---------------------------------------------------------------- 流程
+
+  private setPhase(phase: RidePhase): void {
+    this.phase = phase;
+    this.phaseTime = 0;
+    this.opts.onPhase(phase);
+  }
+
+  /** 腳踏車放上船，船停到外海 */
+  private startSailing(): void {
+    const { bike, boat } = this;
+    if (!bike || !boat) return;
+    boat.rotation.y = Math.PI; // 船頭朝島（-z）
+    boat.add(bike.root);
+    bike.root.position.set(0, BOAT_DECK, 0.15);
+    this.setPhase('sailing');
+    this.placeBoat(0);
+    this.camera.position.copy(boat.position).add(new Vector3(-4, 7, 16));
+    this.camTarget.copy(boat.position).add(new Vector3(0, 3, -20));
+  }
+
+  /** 從碼頭出發（跳過開場、或船靠岸、腳踏車跳下來之後） */
+  private startRiding(): void {
+    const { bike, place, net } = this;
+    if (!bike || !place || !net) return;
+    if (this.boat) this.placeBoat(1);
+    this.scene.add(bike.root);
+    this.yaw = net.heading(place);
+    this.speed = 0;
+    this.placeBike(0);
+    this.setPhase('riding');
+    this.snapCamera();
+  }
+
+  /** 開場的航行進度 k（0～1）：船從外海開到碼頭邊 */
+  private placeBoat(k: number): void {
+    if (!this.boat) return;
+    const e = 1 - (1 - k) ** 3;
+    this.boat.position.set(
+      this.boatHome.x,
+      this.boatHome.y,
+      this.boatHome.z + VOYAGE_FROM * (1 - e),
+    );
+  }
+
+  // ---------------------------------------------------------------- 每一格
+
+  private readonly tick = (time: number): void => {
+    this.timer.update(time);
+    const dt = Math.min(this.timer.getDelta(), 0.1);
+    const t = this.timer.getElapsed();
+    this.phaseTime += dt;
+    const animate = !this.opts.reducedMotion;
+
+    if (this.phase === 'sailing') this.sail();
+    else if (this.phase === 'landing') this.land();
+    else if (this.phase === 'riding') this.ride(dt);
+
+    if (animate) {
+      this.sea?.update(t);
+      this.look.neon.update(t);
+    }
+    this.bobBoat(t, animate);
+    this.followCamera(dt);
+    this.renderer.render(this.scene, this.camera);
+  };
+
+  private sail(): void {
+    const k = Math.min(1, this.phaseTime / VOYAGE_TIME);
+    this.placeBoat(k);
+    // 一開始霧很濃，開近了才散開，看到整座山
+    const fog = this.scene.fog as Fog;
+    const clear = MathUtils.smoothstep(k, 0.05, 0.75);
+    fog.near = MathUtils.lerp(4, 70, clear);
+    fog.far = MathUtils.lerp(30, 260, clear);
+    fog.color.copy(MIST).lerp(this.deep, clear);
+    if (k >= 1) {
+      this.resetFog();
+      // 腳踏車從船上跳下來：記下它現在在世界上的位置
+      const { bike, boat } = this;
+      if (!bike || !boat) return this.startRiding();
+      const from = bike.root.getWorldPosition(new Vector3());
+      this.hop = { from, fromYaw: boat.rotation.y };
+      boat.remove(bike.root);
+      this.scene.add(bike.root);
+      this.setPhase('landing');
+      this.land();
+    }
+  }
+
+  private land(): void {
+    const { hop, bike, place, net } = this;
+    if (!hop || !bike || !place || !net) return;
+    const k = Math.min(1, this.phaseTime / HOP_TIME);
+    const e = MathUtils.smoothstep(k, 0, 1);
+    const [x, y, z] = place.edge.at(place.s);
+    bike.root.position.set(
+      MathUtils.lerp(hop.from.x, x, e),
+      MathUtils.lerp(hop.from.y, y + ROAD_LIFT, e) + Math.sin(k * Math.PI) * 0.9,
+      MathUtils.lerp(hop.from.z, z, e),
+    );
+    this.yaw = hop.fromYaw + wrap(net.heading(place) - hop.fromYaw) * e;
+    bike.root.rotation.set(0, this.yaw, 0, 'YXZ');
+    if (k >= 1) {
+      this.hop = null;
+      this.speed = 0;
+      this.setPhase('riding');
+    }
+  }
+
+  private ride(dt: number): void {
+    const { net, place, bike } = this;
+    if (!net || !place || !bike) return;
+
+    // 上下坡、踩踏板、阻力、煞車
+    const pedal = this.pedaling.key || this.pedaling.pointer || this.pedaling.button;
+    let a = -DRAG * this.speed - GRAVITY * net.slope(place);
+    if (pedal) a += PUSH * Math.max(0, 1 - this.speed / V_PEDAL);
+    if (this.braking) a -= BRAKE;
+    this.speed = MathUtils.clamp(this.speed + a * dt, 0, V_MAX);
+
+    // 前面是死路（碼頭）：自動減速，剛好停在末端
+    const ahead = net.nodeAhead(place);
+    const remaining = net.remaining(place);
+    const deadEnd = net.exits(ahead, place).length === 0;
+    if (deadEnd) this.speed = Math.min(this.speed, Math.sqrt(2 * DOCK_BRAKE * remaining) + 0.05);
+
+    const ds = this.speed * dt;
+    this.advance(ds);
+    bike.roll(ds, pedal && this.speed < V_PEDAL);
+    this.placeBike(dt);
+    this.watchFork();
+
+    const kmh = Math.round(this.speed * KMH);
+    if (kmh !== this.lastKmh) {
+      this.lastKmh = kmh;
+      this.opts.onSpeed(kmh);
+    }
+    if (deadEnd && net.remaining(this.place!) < 0.02) {
+      this.speed = 0;
+      this.opts.onSpeed((this.lastKmh = 0));
+      this.setPhase('docked');
+    }
+  }
+
+  /** 沿路往前 ds；過了路口就照選好的（沒選就走最直的）接到下一段路 */
+  private advance(ds: number): void {
+    const net = this.net!;
+    let p = this.place!;
+    let left = ds;
+    while (left > 0) {
+      const room = net.remaining(p);
+      if (left <= room) {
+        p = { ...p, s: p.s + p.dir * left };
+        break;
+      }
+      const node = net.nodeAhead(p);
+      const exits = net.exits(node, p);
+      if (exits.length === 0) {
+        p = { ...p, s: p.dir > 0 ? p.edge.length : 0 };
+        break;
+      }
+      const pick =
+        this.fork?.node === node ? this.fork.exits[this.fork.selected] : net.straightest(exits);
+      p = net.enter(pick, 0);
+      left -= room;
+    }
+    this.place = p;
+  }
+
+  /** 快到岔路時告訴畫面有哪些路可以選；過了路口就收起來 */
+  private watchFork(): void {
+    const net = this.net!;
+    const p = this.place!;
+    const node = net.nodeAhead(p);
+    const near = net.remaining(p) < FORK_AHEAD;
+    const exits = near ? net.exits(node, p) : [];
+    if (exits.length > 1) {
+      if (this.fork?.node === node && this.fork.edge === p.edge.data.id) return;
+      this.fork = {
+        node,
+        edge: p.edge.data.id,
+        exits,
+        selected: exits.indexOf(net.straightest(exits)),
+      };
+      this.emitFork();
+    } else if (this.fork) {
+      this.fork = null;
+      this.opts.onFork(null);
+    }
+  }
+
+  private emitFork(): void {
+    if (!this.fork) return;
+    this.opts.onFork({
+      options: this.fork.exits.map((e) => ({ name: e.name, turn: e.turn })),
+      selected: this.fork.selected,
+    });
+  }
+
+  /** 腳踏車擺到路上：方向跟著路轉，上下坡抬頭低頭，轉彎時往內傾 */
+  private placeBike(dt: number): void {
+    const { net, place, bike } = this;
+    if (!net || !place || !bike) return;
+    const [x, y, z] = place.edge.at(place.s);
+    const heading = net.heading(place);
+    const dyaw = dt ? wrap(heading - this.yaw) * (1 - Math.exp(-dt * 10)) : 0;
+    this.yaw = dt ? this.yaw + dyaw : heading;
+    // 轉彎的向心加速度 = 速度 × 轉向的角速度。往左轉（yaw 變大）時車身往左（+x）傾，rotation.z 是負的
+    const yawRate = dt ? dyaw / dt : 0;
+    const targetLean = MathUtils.clamp(-Math.atan((this.speed * yawRate) / 9.8), -0.35, 0.35);
+    this.lean += (targetLean - this.lean) * (1 - Math.exp(-dt * 5));
+    bike.root.position.set(x, y + ROAD_LIFT, z);
+    bike.root.rotation.set(-Math.atan(net.slope(place)), this.yaw, this.lean, 'YXZ');
+  }
+
+  private bobBoat(t: number, animate: boolean): void {
+    if (!this.boat || !animate) return;
+    this.boat.position.y = this.boatHome.y + Math.sin(t * 1.3) * 0.08;
+    this.boat.rotation.z = Math.sin(t * 0.9) * 0.04;
+  }
+
+  // ---------------------------------------------------------------- 鏡頭
+
+  /** 斜後方跟拍；航行時跟在船後面，看著前面的島 */
+  private desiredCamera(pos: Vector3, look: Vector3): void {
+    if (this.phase === 'sailing' && this.boat) {
+      pos.copy(this.boat.position).add(new Vector3(-4, 7, 16));
+      look.copy(this.boat.position).add(new Vector3(0, 3, -20));
+      return;
+    }
+    const b = this.bike!.root.position;
+    const fx = Math.sin(this.yaw);
+    const fz = Math.cos(this.yaw);
+    // 畫面的右邊是車身的 -x
+    pos.set(
+      b.x - fx * CAM_BACK - fz * CAM_RIGHT,
+      b.y + CAM_UP,
+      b.z - fz * CAM_BACK + fx * CAM_RIGHT,
+    );
+    look.set(b.x + fx * 5, b.y + 1.1, b.z + fz * 5);
+  }
+
+  private followCamera(dt: number): void {
+    if (!this.bike) return;
+    const pos = new Vector3();
+    const look = new Vector3();
+    this.desiredCamera(pos, look);
+    const k = 1 - Math.exp(-dt * (this.phase === 'sailing' ? 6 : 3.2));
+    this.camera.position.lerp(pos, k);
+    this.camTarget.lerp(look, 1 - Math.exp(-dt * 6));
+    this.camera.lookAt(this.camTarget);
+    // 陰影跟著車走
+    const c =
+      this.phase === 'sailing' && this.boat
+        ? this.boat.position
+        : this.bike.root.getWorldPosition(new Vector3());
+    this.sun.target.position.copy(c);
+    this.sun.position.copy(c).add(SUN_OFFSET);
+  }
+
+  private snapCamera(): void {
+    const pos = new Vector3();
+    this.desiredCamera(pos, this.camTarget);
+    this.camera.position.copy(pos);
+    this.camera.lookAt(this.camTarget);
+  }
+
+  // ---------------------------------------------------------------- 日夜
+
+  private applyMood(): void {
+    this.look.apply(this.night, this.hemi, this.sun);
+    const lamp = LIGHT[this.night ? 'night' : 'day'].lamp;
+    this.lamps.forEach((p) => (p.intensity = lamp));
+    this.bike?.setNight(this.night);
+    if (!this.sea) return;
+    this.deep = this.sea.paint(this.night);
+    this.scene.background = this.deep.clone();
+    if (this.phase === 'sailing' && this.scene.fog) return; // 航行中的霧由 sail() 管
+    this.resetFog();
+  }
+
+  private resetFog(): void {
+    this.scene.fog = new Fog(this.deep.clone(), 70, 260);
+  }
+
+  // ---------------------------------------------------------------- 操作
+
+  private readonly onPointerDown = (e: PointerEvent): void => {
+    if (this.phase === 'sailing') return this.skipIntro();
+    if (e.button === 0) this.pedaling.pointer = true;
+  };
+
+  private readonly onPointerUp = (): void => {
+    this.pedaling.pointer = false;
+  };
+
+  private readonly onKey = (e: KeyboardEvent): void => {
+    const down = e.type === 'keydown';
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('input, textarea, select')) return;
+    switch (e.code) {
+      case 'Space':
+      case 'ArrowUp':
+      case 'KeyW':
+        if (down && this.phase === 'sailing') this.skipIntro();
+        this.pedaling.key = down;
+        break;
+      case 'ArrowDown':
+      case 'KeyS':
+        this.braking = down;
+        break;
+      case 'ArrowLeft':
+      case 'KeyA':
+        if (down) this.steer(-1);
+        break;
+      case 'ArrowRight':
+      case 'KeyD':
+        if (down) this.steer(1);
+        break;
+      default:
+        return;
+    }
+    // 空白鍵、方向鍵不要捲動頁面（焦點在按鈕上時，空白鍵照常按按鈕）
+    if (!target?.closest('button, a')) e.preventDefault();
+  };
+
+  /** 切到別的視窗：放開所有按鍵，免得腳一直踩著 */
+  private readonly onBlur = (): void => {
+    this.pedaling = { key: false, pointer: false, button: false };
+    this.braking = false;
+  };
+}
+
+const MIST = new Color('#dfe9ef');
+const SUN_OFFSET = new Vector3(-16, 30, 14);

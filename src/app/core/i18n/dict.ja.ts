@@ -34,6 +34,13 @@ export const ja: Dict = {
       desc: '建物をタップして中をのぞいてみよう。右上の矢印で順番に回ることもできます。何もない場所をタップすると選択が外れます。',
     },
     buildings: {
+      boat: {
+        label: '小さなヨット',
+        title: '海に出てサイクリング',
+        status: '自転車を貸します',
+        desc: '葉山の自転車を貸します。ちゃんと返してね。ヨットで向こうの島に渡って、ぐるっと一周しよう。',
+        cta: '出航',
+      },
       breakout: {
         label: 'Breakout Fever Forever',
         title: 'Breakout Fever Forever',
@@ -239,6 +246,29 @@ export const ja: Dict = {
         '壁の向こうに小さな汽車が隠れているらしい',
       ],
     },
+  },
+  ride: {
+    title: '海に出てサイクリング',
+    islands: { fuji: '富士山の島' },
+    description: '葉山のヨットで海に出て、自転車を借りて富士山のまわりを一周。',
+    loading: 'ヨットが出航中…',
+    sailing: '霧が晴れたらもうすぐ',
+    skip: 'すぐに着岸',
+    back: '葉山の島に戻る',
+    speed: '時速',
+    pedal: 'こぐ',
+    brake: 'ブレーキ',
+    hintKeys: 'スペースか ↑ を押し続けてこぐ・↓ でブレーキ・← → で分かれ道を選ぶ',
+    hintTouch: '画面を押し続けてこぐ・標識をタップして分かれ道を選ぶ',
+    fork: 'この先、分かれ道',
+    roads: { harbor: '桟橋に戻る', coast: '海岸道路', mountain: '五合目の山道', lake: '湖畔道路' },
+    docked: {
+      title: '桟橋に戻ってきた',
+      desc: 'ヨットで葉山の島に帰る？ それとももう一周？',
+      home: 'ヨットで帰る',
+      again: 'もう一周',
+    },
+    failed: 'この端末では 3D の島を動かせないので、ヨットが出航できません…',
   },
   news: {
     title: 'お知らせ',

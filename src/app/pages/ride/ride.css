@@ -1,0 +1,341 @@
+.ride {
+  position: relative;
+  height: 100dvh;
+  min-height: 480px;
+  overflow: hidden;
+  background: #2f97c2;
+  color: var(--ink);
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.ride.night {
+  background: #132f4c;
+}
+
+.three {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 0.8s;
+}
+.three.on {
+  opacity: 1;
+}
+
+/* 半透明的紙卡：浮在 3D 畫面上的東西共用 */
+.back,
+.title,
+.mood,
+.speed,
+.note,
+.hint,
+.docked {
+  background: rgb(247 244 238 / 0.92);
+  box-shadow: 0 6px 20px rgb(16 35 58 / 0.2);
+}
+
+/* 左上：回家、島名 */
+.top {
+  position: absolute;
+  left: 20px;
+  top: 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+.back {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 16px;
+  border-radius: 999px;
+  color: var(--ink);
+  font-weight: 800;
+  text-decoration: none;
+}
+.back:hover {
+  background: #fff;
+}
+.title {
+  padding: 10px 16px;
+  border-radius: 16px;
+}
+.kicker {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--siroll-600);
+}
+.title h1 {
+  margin: 0;
+  font-size: clamp(18px, 2vw, 24px);
+  font-weight: 900;
+}
+
+/* 右上：日夜、時速 */
+.controls {
+  position: absolute;
+  right: 20px;
+  top: 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+}
+.mood {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+}
+.mood button {
+  min-height: 36px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink);
+  font-weight: 700;
+  font-size: 14px;
+}
+.mood button[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--paper);
+}
+.speed {
+  margin: 0;
+  padding: 6px 14px;
+  border-radius: 14px;
+  font-family: var(--font-latin);
+  font-size: 13px;
+}
+.speed b {
+  display: inline-block;
+  min-width: 2ch;
+  font-size: 26px;
+  text-align: right;
+}
+
+/* 下方正中間：航行中的跳過、岔路路牌 */
+.bottom,
+.fork {
+  position: absolute;
+  left: 50%;
+  bottom: max(28px, env(safe-area-inset-bottom));
+  translate: -50% 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+/* 岔路的路牌掛在上方，像真的路牌，也不會擋到腳踏車 */
+.fork {
+  top: 24px;
+  bottom: auto;
+}
+.note {
+  margin: 0;
+  padding: 5px 14px;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 700;
+}
+.signs {
+  display: flex;
+  gap: 12px;
+}
+.sign {
+  min-height: 48px;
+  padding: 0 18px;
+  border: 3px solid #fff;
+  border-radius: 12px;
+  background: #2f7d5b;
+  color: #fff;
+  font-size: 16px;
+  font-weight: 800;
+  white-space: nowrap;
+  box-shadow: 0 6px 16px rgb(16 35 58 / 0.3);
+  transition:
+    transform 0.15s,
+    background 0.15s;
+}
+.sign[aria-pressed='true'] {
+  background: var(--siroll-500);
+  transform: translateY(-4px) scale(1.06);
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 800;
+  text-decoration: none;
+  box-shadow: 0 6px 18px rgb(16 35 58 / 0.25);
+}
+.pill.primary {
+  background: var(--siroll-500);
+  color: #fff;
+}
+.pill.primary:hover {
+  background: var(--siroll-600);
+}
+
+.hint {
+  position: absolute;
+  left: 20px;
+  bottom: 20px;
+  max-width: calc(100% - 200px);
+  margin: 0;
+  padding: 6px 14px;
+  border-radius: 12px;
+  font-size: 13px;
+}
+
+/* 觸控：右下角的踩踏板、煞車 */
+.pads {
+  position: absolute;
+  right: 20px;
+  bottom: max(20px, env(safe-area-inset-bottom));
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+}
+.pad {
+  width: 96px;
+  height: 96px;
+  border: 4px solid #fff;
+  border-radius: 999px;
+  background: var(--siroll-500);
+  color: #fff;
+  font-size: 16px;
+  font-weight: 900;
+  box-shadow: 0 8px 20px rgb(59 29 140 / 0.4);
+  touch-action: none;
+}
+.pad:active {
+  transform: scale(0.94);
+  background: var(--siroll-600);
+}
+.pad.brake {
+  width: 64px;
+  height: 64px;
+  background: #3a3f4a;
+  font-size: 13px;
+}
+@media (pointer: coarse) {
+  .hint {
+    bottom: 132px;
+    max-width: calc(100% - 40px);
+  }
+}
+
+/* 回到碼頭：正中間一張卡 */
+.docked {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+  width: min(380px, calc(100% - 40px));
+  padding: 22px 24px;
+  border-radius: 20px;
+  text-align: center;
+  animation: pop 0.3s ease-out;
+}
+.docked h2 {
+  margin: 0 0 6px;
+  font-size: 22px;
+  font-weight: 900;
+}
+.docked p {
+  margin: 0 0 16px;
+}
+.actions {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+}
+
+/* 載入：小帆船在霧裡搖 */
+.loading {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 6px;
+  background: linear-gradient(#dfe9ef, #b9d9e6 55%, #6fb6d3);
+  color: var(--ink);
+  font-weight: 800;
+}
+.loading p {
+  margin: 0;
+}
+.loading .percent {
+  font-family: var(--font-latin);
+  font-size: 13px;
+  color: var(--siroll-600);
+}
+.boat {
+  width: 140px;
+  animation: rock 2.4s ease-in-out infinite;
+  transform-origin: 50% 80%;
+}
+@keyframes rock {
+  0%,
+  100% {
+    transform: rotate(-4deg) translateY(0);
+  }
+  50% {
+    transform: rotate(4deg) translateY(-6px);
+  }
+}
+
+@media (max-width: 640px) {
+  .top,
+  .controls {
+    top: 12px;
+  }
+  .top {
+    left: 12px;
+  }
+  .controls {
+    right: 12px;
+  }
+  .title {
+    display: none;
+  }
+  /* 窄螢幕：上面有回家、日夜按鈕和時速表，路牌往下挪到它們底下 */
+  .fork {
+    top: 124px;
+  }
+  .sign {
+    padding: 0 12px;
+    font-size: 14px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .boat,
+  .docked {
+    animation: none;
+  }
+  .sign {
+    transition: none;
+  }
+}
