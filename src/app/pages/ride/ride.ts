@@ -50,7 +50,8 @@ import { Wardrobe } from './wardrobe/wardrobe';
  * 計時挑戰：右上角碼表，騎回碼頭時比最佳紀錄（記在瀏覽器）；可以把這一圈的時間做成挑戰連結丟給朋友，
  * 朋友打開 /ride/<島>/?challenge=… 就開往同一座島，畫面上掛著要打敗的時間。
  *
- * 騎到打卡點：畫面白光一閃，場景拍下來的照片合成明信片，收進旅行手帳（右上角 📔），左下角跳出一張小明信片。
+ * 騎到打卡點：車子停下來，畫面變成取景框，看清楚景色再按快門。白光一閃，照片合成明信片，
+ * 收進旅行手帳（右上角 📔），左下角跳出一張小明信片。拍過的打卡點不會硬停，快到時問要不要再拍一張。
  *
  * 換裝（右上角 👕）：選人、換帽子衣服褲子鞋子和車子，記在瀏覽器，下次出海還是這一身。
  */
@@ -84,6 +85,16 @@ export class RidePage {
   protected readonly phase = signal<RidePhase>('sailing');
   protected readonly fork = signal<Fork | null>(null);
   protected readonly speed = signal(0);
+  /** 停在哪個打卡點取景、前面有哪個拍過的打卡點可以再拍 */
+  protected readonly framing = signal<RideSpot | null>(null);
+  protected readonly spotAhead = signal<RideSpot | null>(null);
+  /** 手帳裡已經有明信片的打卡點 */
+  protected readonly taken = computed(() => {
+    const island = this.island();
+    if (!island) return [];
+    const cards = this.postcards.cards();
+    return RIDE_SPOTS[island].filter((spot) => cards.has(postcardKey(island, spot)));
+  });
   /** 每拍一張加一，畫面用它重播白光一閃 */
   protected readonly flash = signal(0);
   /** 剛拍到的明信片（左下角秀幾秒） */
@@ -114,6 +125,10 @@ export class RidePage {
   });
   private readonly ride = viewChild(Ride3d);
   private readonly postcards = inject(Postcards);
+  private readonly spotIds = computed(() => {
+    const island = this.island();
+    return island ? (RIDE_SPOTS[island] as readonly string[]) : [];
+  });
   private snapTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor() {
@@ -178,6 +193,24 @@ export class RidePage {
     this.snapped.set({ url: card.url, spot: id, retake });
     clearTimeout(this.snapTimer);
     this.snapTimer = setTimeout(() => this.snapped.set(null), 3500);
+  }
+
+  /** 場景送來的打卡點 id：這座島的才收 */
+  protected asSpot(id: string | null): RideSpot | null {
+    return id && this.spotIds().includes(id) ? (id as RideSpot) : null;
+  }
+
+  protected shutter(): void {
+    this.ride()?.shutter();
+  }
+
+  protected skipPhoto(): void {
+    this.ride()?.skipPhoto();
+  }
+
+  protected wantPhoto(spot: RideSpot): void {
+    this.spotAhead.set(null);
+    this.ride()?.wantPhoto(spot);
   }
 
   /** 場景送來的計時：騎回碼頭時記成績 */

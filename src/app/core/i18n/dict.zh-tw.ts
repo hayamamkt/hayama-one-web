@@ -305,6 +305,13 @@ export const zhTW = {
       again: '再騎一圈',
       another: '換一座島',
     },
+    photo: {
+      title: '拍照',
+      shutter: '按快門',
+      skip: '不拍了',
+      keys: '空白鍵 按快門・Esc 不拍了',
+      again: '在{spot}停下來再拍一張',
+    },
     wardrobe: {
       open: '換裝',
       title: '換裝',

@@ -12,10 +12,13 @@
         [night]="night()"
         [outfit]="outfit()"
         [showcase]="showcase()"
+        [taken]="taken()"
         (progress)="progress.set($event)"
         (phase)="phase.set($event)"
         (fork)="fork.set($event)"
         (speed)="speed.set($event)"
+        (photo)="framing.set(asSpot($event))"
+        (spotAhead)="spotAhead.set(asSpot($event))"
         (snap)="onSnap($event)"
         (lap)="onLap($event)"
         (ready)="state.set('ready')"
@@ -95,6 +98,29 @@
           <button type="button" class="pill" (click)="skip()">{{ r.skip }} ⚓</button>
         </div>
       }
+      @case ('photo') {
+        @let spot = framing();
+        <div class="viewfinder" aria-hidden="true"></div>
+        <div class="camera" role="group" [attr.aria-label]="r.photo.title">
+          @if (spot) {
+            <p class="note">📷 {{ r.spots[spot] }}</p>
+          }
+          <div class="shots">
+            <button type="button" class="pill" (click)="skipPhoto()">{{ r.photo.skip }}</button>
+            <button
+              type="button"
+              class="shutter"
+              [attr.aria-label]="r.photo.shutter"
+              (click)="shutter()"
+            >
+              <span aria-hidden="true"></span>
+            </button>
+          </div>
+          @if (!touch()) {
+            <p class="hint">{{ r.photo.keys }}</p>
+          }
+        </div>
+      }
       @case ('docked') {
         <section class="docked" aria-live="polite">
           <h2>{{ r.docked.title }}</h2>
@@ -157,6 +183,17 @@
               }
             </div>
           </div>
+        }
+        @let again = spotAhead();
+        @if (again) {
+          <button
+            type="button"
+            class="pill again"
+            (pointerdown)="wantPhoto(again)"
+            (click)="wantPhoto(again)"
+          >
+            📷 {{ r.photo.again.replace('{spot}', r.spots[again]) }}
+          </button>
         }
         <p class="hint">{{ touch() ? r.hintTouch : r.hintKeys }}</p>
         @if (touch()) {

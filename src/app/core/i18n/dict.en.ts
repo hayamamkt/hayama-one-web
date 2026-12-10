@@ -333,6 +333,13 @@ export const en: Dict = {
       again: 'Another lap',
       another: 'Another island',
     },
+    photo: {
+      title: 'Take a photo',
+      shutter: 'Shutter',
+      skip: 'Skip',
+      keys: 'Space to snap · Esc to skip',
+      again: 'Stop at {spot} for another shot',
+    },
     wardrobe: {
       open: 'Outfit',
       title: 'Change outfit',

@@ -87,6 +87,22 @@ export class Edge {
     return [ax + (bx - ax) * t, ay + (by - ay) * t, az + (bz - az) * t];
   }
 
+  /** 路上離 (x, z) 最近的那一點：離 a 端多遠（s）、離路多遠（d） */
+  nearest(x: number, z: number): { s: number; d: number } {
+    const p = this.data.pts;
+    let best = { s: 0, d: Infinity };
+    for (let i = 1; i < p.length; i++) {
+      const [ax, , az] = p[i - 1];
+      const dx = p[i][0] - ax;
+      const dz = p[i][2] - az;
+      const len2 = dx * dx + dz * dz || 1;
+      const t = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / len2));
+      const d = Math.hypot(x - ax - dx * t, z - az - dz * t);
+      if (d < best.d) best = { s: this.cum[i - 1] + (this.cum[i] - this.cum[i - 1]) * t, d };
+    }
+    return best;
+  }
+
   /** 從 a 往 b 方向、在 s 附近的行進方向角（atan2(dx, dz)，跟 Three.js 的 rotation.y 一樣） */
   heading(s: number, span = 1.5): number {
     const [x0, , z0] = this.at(s - span / 2);
@@ -169,6 +185,16 @@ export class RoadNet {
       }
     }
     return out.sort((a, b) => b.turn - a.turn);
+  }
+
+  /** 路網上離 (x, z) 最近的那一點：哪段路、離 a 端多遠、離路多遠 */
+  locate(x: number, z: number): { edge: Edge; s: number; d: number } {
+    let best: { edge: Edge; s: number; d: number } | null = null;
+    for (const edge of this.edges) {
+      const hit = edge.nearest(x, z);
+      if (!best || hit.d < best.d) best = { edge, ...hit };
+    }
+    return best!;
   }
 
   /** 沒有選的時候走哪條：最直的那條 */

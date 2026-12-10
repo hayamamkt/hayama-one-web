@@ -39,6 +39,8 @@ export class Ride3d {
   readonly outfit = input.required<Outfit>();
   /** 換裝面板打開時，騎士要讓出畫面的哪一邊 */
   readonly showcase = input<Showcase | null>(null);
+  /** 拍過的打卡點：騎到不會硬停，改問要不要再拍一張 */
+  readonly taken = input<readonly string[]>([]);
 
   readonly progress = output<number>();
   readonly phase = output<RidePhase>();
@@ -46,7 +48,11 @@ export class Ride3d {
   readonly speed = output<number>();
   /** 這一圈騎了幾秒；done 是騎回碼頭了 */
   readonly lap = output<{ seconds: number; done: boolean }>();
-  /** 騎到打卡點拍到的照片 */
+  /** 停在打卡點取景（null 是拍完或不拍了） */
+  readonly photo = output<string | null>();
+  /** 前面有拍過的打卡點，可以再拍一張（null 是沒有） */
+  readonly spotAhead = output<string | null>();
+  /** 按快門拍到的照片 */
   readonly snap = output<{ spot: string; photo: HTMLCanvasElement }>();
   /** 模型載好、開始畫了 */
   readonly ready = output<void>();
@@ -68,10 +74,13 @@ export class Ride3d {
           onFork: (f) => this.fork.emit(f),
           onSpeed: (kmh) => this.speed.emit(kmh),
           onLap: (seconds, done) => this.lap.emit({ seconds, done }),
+          onPhoto: (spot) => this.photo.emit(spot),
+          onSpotAhead: (spot) => this.spotAhead.emit(spot),
           onSnap: (spot, photo) => this.snap.emit({ spot, photo }),
         }));
         scene.setNight(this.night());
         scene.setOutfit(this.outfit());
+        scene.setTaken(this.taken());
         await scene.load();
         if (this.scene !== scene) return; // 載入途中已經離開這頁
         const observer = new ResizeObserver(() => scene.resize());
@@ -90,6 +99,10 @@ export class Ride3d {
     effect(() => {
       const outfit = this.outfit();
       this.scene?.setOutfit(outfit);
+    });
+    effect(() => {
+      const taken = this.taken();
+      this.scene?.setTaken(taken);
     });
     effect(() => {
       const mode = this.showcase();
@@ -115,6 +128,18 @@ export class Ride3d {
 
   skipIntro(): void {
     this.scene?.skipIntro();
+  }
+
+  shutter(): void {
+    this.scene?.shutter();
+  }
+
+  skipPhoto(): void {
+    this.scene?.skipPhoto();
+  }
+
+  wantPhoto(spot: string): void {
+    this.scene?.wantPhoto(spot);
   }
 
   rideAgain(): void {

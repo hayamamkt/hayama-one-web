@@ -47,6 +47,10 @@ describe('每座島的路網', () => {
         }
       });
 
+      it('打卡點找得到它在哪段路上（騎到那裡才會停下來拍）', () => {
+        for (const { at } of data.spots) expect(n.locate(at[0], at[2]).d).toBeLessThan(0.05);
+      });
+
       it('坡度不會陡到騎不上去', () => {
         for (const e of n.edges) {
           for (let s = 0; s < e.length; s += 1) {

@@ -321,6 +321,13 @@ export const ja: Dict = {
       again: 'もう一周',
       another: '別の島へ',
     },
+    photo: {
+      title: '写真を撮る',
+      shutter: 'シャッター',
+      skip: '撮らない',
+      keys: 'スペースでシャッター・Esc で撮らない',
+      again: '{spot}で止まってもう一枚',
+    },
     wardrobe: {
       open: '着替え',
       title: '着替え',
