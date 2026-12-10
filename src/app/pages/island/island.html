@@ -6,7 +6,7 @@
   </div>
 
   @if (mode() !== 'failed') {
-    @defer (on idle) {
+    @defer (on idle; when warm) {
       <app-island-3d
         class="three"
         [class.on]="mode() === '3d'"
@@ -43,28 +43,31 @@
     <p class="domain">HAYAMA.ONE</p>
   </header>
 
+  <!-- 右上角：按鈕一排，下面是正在播的歌、小地圖 -->
   <div class="controls">
-    <button
-      type="button"
-      class="music"
-      [class.playing]="music()"
-      [attr.aria-pressed]="music()"
-      [attr.aria-label]="t.island.music"
-      [title]="t.island.music"
-      (click)="toggleMusic()"
-    >
-      <span class="note" aria-hidden="true">♪</span>
-      <span class="eq" aria-hidden="true"><i></i><i></i><i></i></span>
-    </button>
-    <div class="mood" role="group" [attr.aria-label]="t.island.mood">
-      <button type="button" [attr.aria-pressed]="!night()" (click)="night.set(false)">
-        {{ t.island.day }}
+    <div class="buttons">
+      <button
+        type="button"
+        class="music"
+        [class.playing]="music()"
+        [attr.aria-pressed]="music()"
+        [attr.aria-label]="t.island.music"
+        [title]="t.island.music"
+        (click)="toggleMusic()"
+      >
+        <span class="note" aria-hidden="true">♪</span>
+        <span class="eq" aria-hidden="true"><i></i><i></i><i></i></span>
       </button>
-      <button type="button" [attr.aria-pressed]="night()" (click)="night.set(true)">
-        {{ t.island.night }}
-      </button>
+      <div class="mood" role="group" [attr.aria-label]="t.island.mood">
+        <button type="button" [attr.aria-pressed]="!night()" (click)="night.set(false)">
+          {{ t.island.day }}
+        </button>
+        <button type="button" [attr.aria-pressed]="night()" (click)="night.set(true)">
+          {{ t.island.night }}
+        </button>
+      </div>
+      <app-lang-switch />
     </div>
-    <app-lang-switch />
     @let song = track();
     @if (music() && song) {
       <p class="now-playing">
@@ -76,20 +79,17 @@
         >
       </p>
     }
+    @let m = map();
+    @if (m && mode() === '3d') {
+      <app-island-minimap
+        class="minimap"
+        [data]="m"
+        [view]="view()"
+        [selected]="selectedId()"
+        (pick)="select($event)"
+      />
+    }
   </div>
-
-  @let m = map();
-  @if (m && mode() === '3d') {
-    <app-island-minimap
-      class="minimap"
-      [data]="m"
-      [view]="view()"
-      [selected]="selectedId()"
-      (pick)="select($event)"
-    />
-  }
-
-  <p class="hint">{{ t.island.hint }}</p>
 
   @let c = copy();
   @let link = selected().link;

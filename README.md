@@ -41,13 +41,15 @@ npm run island   # 需要 PATH 裡有 blender（4.x），以及 npm ci 裝好的
   - 產出的檔案要一起提交（CI 裡沒有 Blender）
 - `tools/blender/kit.py`：建模工具（圓角方塊、圓柱、球、凹凸葉團、葉片、圓管、立體字）和幾種植物（盆栽、灌木、花叢、垂藤）
 - `tools/blender/room.py`：葉山的部屋（招牌 hayama's room）。兩層樓的綠色小店：條紋遮陽棚、窗台花箱、屋頂和牆角的長春藤、門口一圈盆栽；後面的大樹 `bigtree` 會跟著風輕晃
+  - 外面一圈向日葵圍著（`build_island.py` 的 `SUNFLOWER_RING`），碰到小路自動空出來，所以門口的走道是開的
+  - 門口的走道直通前面的木棧碼頭（`build_dock`），旁邊停著一艘小帆船 `mob_boat`（`build_boat`，暫定造型，原點在水線中央，網站讓它上下晃、左右搖）
 - `tools/blender/arcade.py`：Breakout Fever Forever 電玩館。兩層的賽博龐克小樓，重點是誇張招牌：直立的 FEVER、FOREVER 細條、打磚塊遊戲畫面、BREAKOUT 橫招牌和 24H；旁邊站著雙足機器人「蛋蛋」（腳在 `bld_breakout` 裡，蛋形身體是 `bld_breakout_walker`，原點在髖部）
   - 霓虹燈管用 `kit.neon(色碼)`：模型裡是淡淡的玻璃管顏色，材質名稱 `neon_<色碼>` 告訴網站晚上要點成什麼顏色
 - `tools/blender/common.py`：顏色與座標換算
 - `tools/blender/build_mobs.py`（`npm run mobs`）：島民。美術做好的原始模型放在 `tools/blender/assets/`，整理後輸出到 `public/models/mobs/`
   - 約定：原點在腳底、臉朝 +Z；`Face<表情>` 節點是表情（`FaceNormal` 平常、`FaceHurt` 被戳，可省略）；`*Line`（描邊外殼）和 `*Back`（半透明外皮的內壁）法線朝內
   - `*Outline` 同 `*Line`；描邊面數太多時在 `MOBS` 裡用 `decimate` 減面、`texture` 縮貼圖
-  - 史萊姆（`three/slime.ts`）在廣場附近散步，戳牠一下會彈起來
+  - 史萊姆（`three/slime.ts`）繞著廣場外圍一大圈散步，戳牠一下會彈起來。路線是 `build_island.py` 的 `SLIME_LOOP`（控制點連成平滑曲線，存進 `island.json` 的 `slimeWalk`），沿途不種樹、不放路燈；建模時會檢查路線離建築、田、階梯至少 `SLIME_ROOM`
   - 稻草人站在田邊，高度由 `island-scene.ts` 的 `SCARECROW_HEIGHT` 決定（共用的載入與縮放在 `three/mob-loader.ts`）
 - 霓虹（`three/neon.ts`）：白天不亮；晚上用 shader 點燈，每根燈管各自嗡嗡閃、偶爾暗一下或抖兩下，旁邊的粉紅點光源跟著一起閃。蛋蛋會原地晃頭、張望
 - 背景音樂（`island/music/player.ts`）：白天輪播三首搖擺爵士，晚上播 city pop。右上角 ♪ 按了才響（瀏覽器規定），音檔也等那時才下載
@@ -56,13 +58,16 @@ npm run island   # 需要 PATH 裡有 blender（4.x），以及 npm ci 裝好的
   - 授權：目前的歌是 Suno／AIVA 免費方案做的，只能非商業使用，而且要標註。首頁播放時跟著歌名顯示「Made with …」，其他頁面在頁尾標註（連結在 `src/app/core/site/music.ts`）；換成付費方案做的歌時，`PLAYLISTS` 的 `madeWith` 一起改
   - 加新歌：`ffmpeg -i 原檔 -map 0:a -af loudnorm=I=-18:TP=-1.5:LRA=11 -ar 44100 -c:a aac -b:a 96k -map_metadata -1 -movflags +faststart public/music/<名稱>.m4a`，再加進 `PLAYLISTS`
 - 風（`three/wind.ts`）：向日葵（`sunflower_<n>`，花頭是子物件）隨陣風搖擺、點頭，稻草人和大樹跟著輕晃
-- `src/app/pages/island/three/island-scene.ts`：純 Three.js。透視鏡頭、暖色日光與陰影、會起伏的漸層海（法線跟著浪算，陽光會在浪上閃）、夜晚路燈；點建築後鏡頭會靠過去
-- `island-3d.ts`：Angular 外殼，用 `@defer (on idle)` 延遲載入，只在瀏覽器執行
-- `island-minimap.ts`：左下角的小地圖，畫出島形與鏡頭正看著的方向，點圓點等於點建築
+- `src/app/pages/island/three/island-scene.ts`：純 Three.js。透視鏡頭、暖色日光與陰影、海、夜晚路燈；點建築後鏡頭把它移到畫面正中間
+  - 海：四道不同方向的浪疊在一起、離岸越遠浪越大（法線跟著浪算，陽光會在浪上閃）；靠岸有一條條往沙灘推的白浪，岸邊白邊跟著潮水進退，外海零星閃著陽光
+  - 海鷗 `mob_gull`：翅膀 `mob_gull_wing_l/r` 是子物件、原點在肩膀，拍幾下、滑翔一陣
+- `island-3d.ts`：Angular 外殼，用 `@defer (on idle)` 延遲載入，只在瀏覽器執行。載好的場景換頁時只暫停不拆掉，回首頁直接接回去（狀態記在 `island-memory.ts`），不會先閃一下插畫
+- `island-minimap.ts`：右上角按鈕下面的小地圖，畫出島形與鏡頭正看著的方向，點圓點等於點建築
+- 換頁過場（`src/app/core/page-transition.ts`，樣式在 `styles.css`）：用 View Transitions API，新頁面從剛剛點的地方畫圓展開；只換語言、或 `prefers-reduced-motion` 時跳過
 - 預渲染與 3D 載入前顯示 SVG 插畫（`tools/art/`）；不支援 WebGL 或模型載入失敗時一直使用 SVG
 - `prefers-reduced-motion` 時關閉海浪、島民動畫、霓虹閃爍與鏡頭飛行
 - 改建築位置：`build_island.py` 的 `SPOTS`（佔地大小在 `FOOTPRINTS`），以及 SVG 版的 `src/app/core/site/island.ts`、`tools/art/hub.py`
-  - 田、稻草人、向日葵花田在 `GARDENS`，一樣會檢查，樹和路燈也會避開
+  - 田、稻草人在 `GARDENS`，一樣會檢查，樹和路燈也會避開
   - 建模時會檢查每棟建築是否完整坐在同一層地上、離崖邊和沙灘至少 1.2；太靠邊會直接報錯
 
 ## 網址

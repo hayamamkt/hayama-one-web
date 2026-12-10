@@ -14,13 +14,15 @@ import { BUILDINGS, Building, BuildingId, DEFAULT_BUILDING } from '../../core/si
 import { MUSIC_CREDITS } from '../../core/site/music';
 import { LangSwitch } from '../../shared/lang-switch';
 import { IslandArt } from './island-art';
+import { islandMemory } from './island-memory';
 import { IslandMinimap } from './island-minimap';
 import { Island3d } from './three/island-3d';
 import type { IslandMusic, Track } from './music/player';
 import type { Anchors, IslandData, View } from './three/island-scene';
 
 /**
- * 首頁：整個畫面只有「葉山的遊戲島」。點建築 → 右下角卡片介紹 → 走進去。
+ * 首頁：整個畫面只有「葉山的遊戲島」。點建築 → 左下角卡片介紹 → 走進去。
+ * 3D 島載好之後，換頁再回來會直接接回原本的場景（見 island-memory.ts），不會先閃一下插畫。
  * 給螢幕閱讀器與搜尋引擎的完整連結清單放在 .sr-only 的 nav 裡。
  */
 @Component({
@@ -35,20 +37,22 @@ export class IslandPage {
   protected readonly buildings = BUILDINGS;
   protected readonly credits = MUSIC_CREDITS;
 
-  protected readonly selectedId = signal<BuildingId>(DEFAULT_BUILDING);
-  protected readonly night = signal(false);
+  protected readonly selectedId = signal<BuildingId>(islandMemory.selected ?? DEFAULT_BUILDING);
+  protected readonly night = signal(islandMemory.night);
   /** 背景音樂：要使用者按了才會響（瀏覽器規定），合成器模組也等到那時才載入 */
   protected readonly music = signal(false);
   /** 正在播的歌：顯示歌名，也是免費方案要求的「Made with …」標註 */
   protected readonly track = signal<Track | null>(null);
   private player: IslandMusic | null = null;
 
+  /** 3D 島之前已經載好了：直接用 3D，@defer 也馬上載入，不用等瀏覽器閒下來 */
+  protected readonly warm = !!islandMemory.data;
   /** 3D 版準備好之後，標籤改用 3D 投影出來的位置（相對整個畫面）；在那之前跟著 SVG 插畫 */
-  protected readonly mode = signal<'svg' | '3d' | 'failed'>('svg');
-  protected readonly anchors = signal<Anchors | null>(null);
+  protected readonly mode = signal<'svg' | '3d' | 'failed'>(this.warm ? '3d' : 'svg');
+  protected readonly anchors = signal<Anchors | null>(islandMemory.anchors);
   /** 小地圖要的：島的形狀（3D 載好才有）、鏡頭正看著哪裡 */
-  protected readonly map = signal<IslandData | null>(null);
-  protected readonly view = signal<View | null>(null);
+  protected readonly map = signal<IslandData | null>(islandMemory.data);
+  protected readonly view = signal<View | null>(islandMemory.view);
 
   protected readonly selected = computed<Building>(() =>
     BUILDINGS.find((b) => b.id === this.selectedId())!,
@@ -58,6 +62,13 @@ export class IslandPage {
   constructor() {
     const seo = inject(Seo);
     effect(() => seo.set({ path: '' }));
+    // 記下來，換頁回來時還是同一個樣子
+    effect(() => {
+      islandMemory.selected = this.selectedId();
+      islandMemory.night = this.night();
+      islandMemory.anchors = this.anchors();
+      islandMemory.view = this.view();
+    });
     effect(() => {
       // 先讀 night()：player 還沒建立時也要訂閱到日夜變化
       const night = this.night();

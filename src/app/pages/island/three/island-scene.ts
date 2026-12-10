@@ -50,8 +50,10 @@ export interface IslandData {
   buildings: Record<BuildingId, { x: number; z: number; y: number; r: number }>;
   anchors: Record<BuildingId, [number, number, number]>;
   lamps: [number, number, number][];
+  /** 碼頭末端 */
   dock: XZ;
-  slimeHome: XZ;
+  /** 史萊姆散步的路線（閉合曲線上的點） */
+  slimeWalk: XZ[];
   /** 稻草人站的位置 [x, y, z] */
   scarecrow: [number, number, number];
   /** 電玩館大招牌打在地上的燈 [x, y, z] */
@@ -69,17 +71,21 @@ export interface View {
   heading: number;
 }
 
-export interface IslandSceneOptions {
-  reducedMotion: boolean;
+/** 場景往外通知的事；換頁回來重新接上時可以換一組 */
+export interface IslandSceneHandlers {
   onPick: (id: BuildingId) => void;
   onAnchors: (anchors: Anchors) => void;
   onView: (view: View) => void;
 }
 
+export interface IslandSceneOptions extends IslandSceneHandlers {
+  reducedMotion: boolean;
+}
+
 const MODEL_URL = '/models/island';
 const FOV = 30;
 const HOME = new Vector3(0, 1.4, 0.4);
-const PAN_LIMIT = 11;
+const PAN_LIMIT = 13;
 const SCARECROW_HEIGHT = 2.4;
 
 /**
@@ -137,6 +143,8 @@ interface Orbit {
   y: number;
   speed: number;
   phase: number;
+  /** 左右翅膀（原點在肩膀） */
+  wings: Object3D[];
 }
 
 export class IslandScene {
@@ -152,6 +160,10 @@ export class IslandScene {
   private readonly lampLights: PointLight[] = [];
   private readonly glows: Glow[] = [];
   private readonly seaTime = { value: 0 };
+  /** 浪花的顏色（晚上暗一點） */
+  private readonly seaFoam = { value: new Color('#ffffff') };
+  /** 海面閃光的強度（晚上是月光，弱一點） */
+  private readonly seaGlint = { value: 0.8 };
   private sea: Mesh | null = null;
   private seaFloor: Mesh<PlaneGeometry, MeshBasicMaterial> | null = null;
   private seaDist: Float32Array | null = null;
@@ -181,7 +193,7 @@ export class IslandScene {
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
-    private readonly opts: IslandSceneOptions,
+    private opts: IslandSceneOptions,
   ) {
     // WebGL 建不起來會在這裡丟例外，外殼接到就改用插畫版
     this.renderer = new WebGLRenderer({
@@ -245,7 +257,7 @@ export class IslandScene {
       dataPromise,
       optional(
         '史萊姆',
-        dataPromise.then((d) => Slime.load(d.slimeHome)),
+        dataPromise.then((d) => Slime.load(d.slimeWalk)),
       ),
       optional('稻草人', loadMob('scarecrow')),
     ]);
@@ -261,7 +273,11 @@ export class IslandScene {
       if (!(obj instanceof Mesh)) return;
       obj.castShadow = obj.name !== 'terrain';
       obj.receiveShadow = true;
-      obj.material = this.convertMaterial(obj.material, !!obj.geometry.attributes['color'], converted);
+      obj.material = this.convertMaterial(
+        obj.material,
+        !!obj.geometry.attributes['color'],
+        converted,
+      );
     });
     this.scene.add(root);
     this.pickables = [];
@@ -295,6 +311,7 @@ export class IslandScene {
           y: 9 + i * 0.8,
           speed: 0.22 - i * 0.04,
           phase: i * 2.1,
+          wings: ['l', 'r'].map((s) => g.getObjectByName(`mob_gull_wing_${s}`)).filter((w) => !!w),
         } satisfies Orbit;
         this.scene.add(g);
       });
@@ -327,12 +344,27 @@ export class IslandScene {
     return data;
   }
 
+  /** 換頁離開首頁：停下來但不拆掉，回來時接回去就好，不用重新載入 */
+  pause(): void {
+    this.renderer.setAnimationLoop(null);
+  }
+
+  /** 回到首頁：換上新的一組通知對象，重新開始畫，並馬上送出標籤位置 */
+  resume(handlers: IslandSceneHandlers): void {
+    this.opts = { ...this.opts, ...handlers };
+    this.lastView = '';
+    this.dirty = true;
+    this.resize();
+    this.emitView();
+    if (this.data) this.renderer.setAnimationLoop(this.tick);
+  }
+
   setNight(night: boolean): void {
     this.night = night;
     this.applyMood();
   }
 
-  /** 選了某棟：圈起來，鏡頭往那邊靠過去（第一次不飛，保持全景） */
+  /** 選了某棟：圈起來，鏡頭把它移到畫面正中間（第一次不飛，保持全景） */
   setSelected(id: BuildingId): void {
     if (id === this.selected) return;
     const first = this.selected === null;
@@ -341,7 +373,8 @@ export class IslandScene {
     this.placeRing(id);
     if (first) return;
     const b = this.data.buildings[id];
-    const to = HOME.clone().lerp(new Vector3(b.x, b.y, b.z), 0.55);
+    // 看著建築的半腰（地面和標籤的中間），整棟才會在正中間
+    const to = new Vector3(b.x, (b.y + this.data.anchors[id][1]) / 2, b.z);
     if (this.opts.reducedMotion) {
       this.moveTarget(to.sub(this.controls.target));
     } else {
@@ -440,13 +473,17 @@ export class IslandScene {
     for (const g of gulls) {
       const o = g.userData['orbit'] as Orbit;
       const a = t * o.speed + o.phase;
+      // 拍幾下、滑翔一陣：翅膀繞著肩膀上下拍，身體跟著微微起伏
+      const glide = Math.max(0, Math.sin(t * 0.5 + o.phase));
+      const flap = Math.sin(t * 7 + o.phase) * (1 - glide);
       g.position.set(
         Math.cos(a) * o.r,
-        o.y + Math.sin(t * 0.8 + o.phase) * 0.6,
+        o.y + Math.sin(t * 0.8 + o.phase) * 0.6 - flap * 0.05,
         Math.sin(a) * o.r * 0.8,
       );
       g.rotation.y = Math.atan2(Math.sin(a), -0.8 * Math.cos(a));
-      g.scale.y = 1 + Math.sin(t * 6 + o.phase) * 0.9;
+      g.rotation.z = -0.25; // 繞圈時往內側傾
+      o.wings.forEach((w, i) => (w.rotation.z = (i ? 1 : -1) * (0.12 + flap * 0.6)));
     }
     if (this.ring) {
       const s = 1 + Math.sin(t * 3) * 0.04;
@@ -468,7 +505,12 @@ export class IslandScene {
     const s = (Array.isArray(src) ? src[0] : src) as MeshStandardMaterial;
     const hit = cache.get(s);
     if (hit) return hit;
-    const m = new MeshStandardMaterial({ color: s.color, vertexColors, roughness: s.roughness, metalness: 0 });
+    const m = new MeshStandardMaterial({
+      color: s.color,
+      vertexColors,
+      roughness: s.roughness,
+      metalness: 0,
+    });
     m.name = s.name;
     const rule = this.neon.adopt(m) ? undefined : GLOW.find(([re]) => re.test(s.name));
     if (rule) {
@@ -486,7 +528,11 @@ export class IslandScene {
     return m;
   }
 
-  /** 海：島附近一張細的網格，頂點跟著時間起伏；更遠的地方交給背景色和霧 */
+  /**
+   * 海：島附近一張細的網格，頂點跟著時間起伏；更遠的地方交給背景色和霧。
+   * 四道不同方向、不同長短的浪疊在一起，離岸越遠浪越大；靠岸的地方有一條條白浪往沙灘推，
+   * 岸邊的白邊跟著潮水一進一退
+   */
   private buildSea(data: IslandData): void {
     const geo = new PlaneGeometry(70, 70, 175, 175).rotateX(-Math.PI / 2);
     const pos = geo.attributes['position'];
@@ -495,32 +541,84 @@ export class IslandScene {
       this.seaDist[i] = -signedDistance(pos.getX(i), pos.getZ(i), data.outline);
     }
     geo.setAttribute('color', new BufferAttribute(new Float32Array(pos.count * 4), 4));
+    geo.setAttribute('aDist', new BufferAttribute(this.seaDist, 1));
     const material = new MeshStandardMaterial({
       vertexColors: true,
       transparent: true,
       roughness: 0.3,
       metalness: 0,
     });
-    // 波浪：頂點上下起伏，法線跟著波的斜率算，陽光才會在浪上閃
     material.onBeforeCompile = (shader) => {
       shader.uniforms['uTime'] = this.seaTime;
+      shader.uniforms['uFoam'] = this.seaFoam;
+      shader.uniforms['uGlint'] = this.seaGlint;
       shader.vertexShader = shader.vertexShader
         .replace(
           '#include <common>',
           `#include <common>
           uniform float uTime;
-          float waveX(vec3 p) { return p.x * 0.55 + uTime * 1.1; }
-          float waveZ(vec3 p) { return p.z * 0.45 + uTime * 0.8; }`,
+          attribute float aDist;
+          varying float vDist;
+          varying vec2 vXZ;
+          // 一道浪：方向 d、波數 k、速度 w、高度 a。回傳 (高度, 對 x 的斜率, 對 z 的斜率)
+          vec3 wave(vec2 p, vec2 d, float k, float w, float a) {
+            float ph = dot(p, normalize(d)) * k + uTime * w;
+            return vec3(sin(ph) * a, normalize(d) * cos(ph) * a * k);
+          }
+          vec3 sea(vec2 p, float dist) {
+            vec3 h = wave(p, vec2(1.0, 0.2), 0.55, 1.1, 0.075)
+                   + wave(p, vec2(0.3, 1.0), 0.45, 0.8, 0.065)
+                   + wave(p, vec2(-0.7, 0.7), 1.1, 1.7, 0.035)
+                   + wave(p, vec2(0.8, -0.6), 1.7, 2.4, 0.018);
+            // 淺水浪小、外海浪大
+            return h * mix(0.55, 1.5, smoothstep(0.5, 9.0, dist));
+          }`,
         )
         .replace(
           '#include <beginnormal_vertex>',
-          `vec3 objectNormal = normalize(vec3(
-            -cos(waveX(position)) * 0.55 * 0.07, 1.0, sin(waveZ(position)) * 0.45 * 0.06));`,
+          `vec3 sw = sea(position.xz, aDist);
+          vec3 objectNormal = normalize(vec3(-sw.y, 1.0, -sw.z));`,
         )
         .replace(
           '#include <begin_vertex>',
           `#include <begin_vertex>
-          transformed.y += sin(waveX(position)) * 0.07 + cos(waveZ(position)) * 0.06;`,
+          transformed.y += sw.x;
+          vDist = aDist;
+          vXZ = position.xz;`,
+        );
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          '#include <common>',
+          `#include <common>
+          uniform float uTime;
+          uniform vec3 uFoam;
+          uniform float uGlint;
+          varying float vDist;
+          varying vec2 vXZ;`,
+        )
+        .replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>
+          // 一條條往岸邊推的白浪，斷斷續續的，離岸越遠越淡
+          float lines = smoothstep(0.7, 1.0, sin(vDist * 2.6 + uTime * 1.6));
+          float breakup = smoothstep(-0.2, 0.6, sin(vXZ.x * 0.9 + vXZ.y * 0.6 + uTime * 0.4)
+                                              * sin(vXZ.x * -0.5 + vXZ.y * 1.1 - uTime * 0.3));
+          float foam = lines * breakup * (1.0 - smoothstep(1.0, 5.0, vDist)) * 0.9;
+          // 岸邊的白邊：跟著潮水一進一退，每一段的節奏不太一樣
+          float tide = 0.55 + 0.4 * sin(uTime * 0.9 + vXZ.x * 0.25 + vXZ.y * 0.2);
+          foam = max(foam, (1.0 - smoothstep(tide - 0.25, tide, vDist)) * 0.85);
+          diffuseColor.rgb = mix(diffuseColor.rgb, uFoam, foam);
+          diffuseColor.a = max(diffuseColor.a, foam);`,
+        )
+        .replace(
+          '#include <emissivemap_fragment>',
+          `#include <emissivemap_fragment>
+          // 外海零星閃一下的陽光：兩組斜斜交錯的波紋重疊到最高點才亮，再用一層慢慢飄的大斑塊決定哪裡會閃
+          float glint = pow(max(0.0, sin(vXZ.x * 2.3 + vXZ.y * 0.9 + uTime * 1.9)
+                                   * sin(vXZ.x * -0.8 + vXZ.y * 2.1 - uTime * 1.4)), 60.0);
+          float patches = smoothstep(0.55, 1.0, sin(vXZ.x * 0.31 + vXZ.y * 0.23 + uTime * 0.25)
+                                              * sin(vXZ.x * -0.19 + vXZ.y * 0.37 - uTime * 0.2));
+          totalEmissiveRadiance += uFoam * glint * patches * smoothstep(3.0, 7.0, vDist) * uGlint;`,
         );
     };
     this.sea = new Mesh(geo, material);
@@ -555,6 +653,8 @@ export class IslandScene {
     }
     colors.needsUpdate = true;
 
+    this.seaFoam.value.set(this.night ? '#a9c4e4' : '#ffffff');
+    this.seaGlint.value = this.night ? 0.35 : 0.8;
     const deep = ramp[ramp.length - 1][1];
     this.scene.background = deep.clone();
     this.scene.fog = new Fog(deep.clone(), 90, 200);

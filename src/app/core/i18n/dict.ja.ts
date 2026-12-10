@@ -21,7 +21,6 @@ export const ja: Dict = {
     external: '（新しいタブで開きます）',
   },
   island: {
-    hint: '建物をクリックして、中をのぞいてみよう',
     mood: '島の時間',
     day: '昼',
     night: '夜',

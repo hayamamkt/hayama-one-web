@@ -24,7 +24,7 @@ from mathutils import Vector, noise
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from common import B, hex_rgba  # noqa: E402
-from kit import blob, box, bush, cyl, empty, finish, join, leaf, mat, mesh_obj, sphere, text, tube  # noqa: E402
+from kit import blob, box, bush, cyl, empty, finish, join, leaf, mat, mesh_obj, set_origin, sphere, text, tube  # noqa: E402
 import arcade  # noqa: E402
 import room  # noqa: E402
 
@@ -67,16 +67,19 @@ PLAZA = (0.0, 2.0)
 PLAZA_R = 3.6
 
 # 小路（折線），之後也拿來放路燈
+ROOM_FRONT = (-9.4, 6.4)  # 葉山的部屋門口；往前直走就是碼頭
+DOCK_FROM, DOCK_TO = 10.4, 15.6  # 碼頭從沙灘（z）一直伸到海上
+
 PATHS = [
-    [PLAZA, (-4.5, 2.6), (-6.6, 4.4), (-7.6, 6.0)],  # 葉山的部屋（走到店門口）
     [PLAZA, (3.8, 3.6), (6.6, 7.2)],            # 機庫門口
-    [(3.8, 3.6), (6.8, 8.0), (9.6, 9.6)],       # 碼頭
     [PLAZA, (-1.6, 6.5), (-1.0, 11.5)],         # 往前面的沙灘
+    [(-1.46, 7.7), (-5.2, 8.5), (ROOM_FRONT[0], 8.6)],  # 從沙灘的路岔出去，繞到葉山的部屋前面
+    [ROOM_FRONT, (ROOM_FRONT[0], DOCK_FROM + 0.6)],     # 店門口的走道，直通碼頭
     [PLAZA, (0.0, -2.9)],                       # 階梯下
     [(0.0, -4.8), (-2.4, -5.8), (-4.6, -6.3)],  # 電玩館
     [(0.0, -4.8), (2.4, -5.9), (4.6, -6.5)],    # 希戟羅之塔
     [PLAZA, (4.6, 0.2), (7.6, -0.6)],           # 施工中
-    [(-4.5, 2.6), (-5.8, 0.4)],                 # 稻草人的田
+    [PLAZA, (-4.5, 2.6), (-5.8, 0.4)],          # 稻草人的田
 ]
 
 
@@ -500,7 +503,7 @@ def build_board(x, z):
 
 
 def build_plaza():
-    """廣場中央的骰子雕像、長椅；階梯；碼頭和小船"""
+    """廣場中央的骰子雕像、長椅；往上層的階梯"""
     y = ground(*PLAZA)
     px0, pz0 = PLAZA
     p = [cyl(px0, pz0, y - 0.05, 1.3, 0.4, mat("#E7DCCB"), verts=48, bevel=0.06),
@@ -524,28 +527,79 @@ def build_plaza():
     for s in (-1, 1):
         p.append(box(s * 1.0, (z0 + z1) / 2 - 0.1, LEVEL_GRASS - 0.15, 0.2, abs(z1 - z0) + 0.3,
                      LEVEL_TERRACE - LEVEL_GRASS + 0.3, mat("#CFC6B4"), bevel=0.04))
-    # 碼頭
-    a = 0.62
-    px, pz = outline_point(a)
-    L = math.hypot(px, pz - ISLAND_CZ)
-    ux, uz = px / L, (pz - ISLAND_CZ) / L
-    rot = -math.atan2(uz, ux)
-    for k in range(10):
-        cx, cz = px - ux * 1.2 + ux * k * 0.6, pz - uz * 1.2 + uz * k * 0.6
-        p.append(box(cx, cz, 0.25, 0.52, 1.6, 0.12, mat(random.choice(["#C49A6C", "#B98E5E"])), rot=rot, bevel=0.03))
-    for k in (2, 5, 9):
-        for side in (-0.75, 0.75):
-            cx = px - ux * 1.2 + ux * k * 0.6 - uz * side
-            cz = pz - uz * 1.2 + uz * k * 0.6 + ux * side
-            p.append(cyl(cx, cz, -1.0, 0.1, 1.55, mat("#8A5A3B"), verts=14, bevel=0.03))
-    dock = join(p, "plaza")
-    # 小船（另外一個物件，網站讓它上下晃）
-    bxx, bzz = px + ux * 5.0 + uz * 1.6, pz + uz * 5.0 - ux * 1.6
-    hull = box(bxx, bzz, -0.15, 1.0, 2.2, 0.5, mat("#F7F4EE", rough=0.5), rot=rot, bevel=0.22)
-    rim = box(bxx, bzz, 0.3, 1.08, 2.28, 0.09, mat("#7B4DFF", rough=0.45), rot=rot, bevel=0.04)
-    seat = box(bxx, bzz, 0.2, 0.9, 0.25, 0.06, mat("#B98E5E"), rot=rot, bevel=0.02)
-    boat = join([hull, rim, seat], "mob_boat")
-    return dock, boat, (px, pz)
+    return join(p, "plaza")
+
+
+def build_dock(x, z0, z1):
+    """葉山的部屋前面的木棧碼頭：從沙灘筆直伸進海裡，末端加寬成平台，掛兩個救生圈、一盞燈。回傳末端位置"""
+    planks = [mat(c) for c in ("#C49A6C", "#B98E5E", "#CFA676")]
+    post = mat("#8A5A3B")
+    p = []
+    n = round((z1 - z0) / 0.34)
+    for k in range(n + 1):
+        cz = z0 + k * (z1 - z0) / n
+        wide = cz > z1 - 1.4  # 末端的平台寬一點
+        p.append(box(x + random.uniform(-0.03, 0.03), cz, 0.42, 2.6 if wide else 1.5, 0.3, 0.1, random.choice(planks),
+                     rot=random.uniform(-0.02, 0.02), bevel=0.025))
+    for s in (-1, 1):  # 兩側的梁
+        p.append(box(x + s * 0.62, (z0 + z1) / 2, 0.3, 0.12, z1 - z0, 0.12, post, bevel=0.03))
+    for cz in (z0 + 1.2, z0 + 2.8, z1 - 1.3, z1):  # 樁：頭露出板子一截
+        half = 1.2 if cz > z1 - 1.4 else 0.7
+        for s in (-1, 1):
+            p.append(cyl(x + s * half, cz, -1.6, 0.11, 2.3, post, verts=14, bevel=0.03))
+            p.append(cyl(x + s * half, cz, 0.68, 0.13, 0.05, mat("#6F4630"), verts=14, bevel=0.02))
+    # 救生圈掛在末端兩根樁上
+    for s in (-1, 1):
+        ring = tube([(x + s * 1.31, z1 - 0.28 * math.cos(a), 0.26 + 0.28 * math.sin(a), 0.06)
+                     for a in (2 * math.pi * k / 20 for k in range(21))], mat("#F25C4A" if s < 0 else "#F7F4EE"), res=8)
+        p.append(ring)
+    # 小燈柱
+    pole = mat("#3A3F4A", rough=0.45)
+    p += [cyl(x - 1.15, z1 - 1.3, 0.47, 0.04, 1.35, pole, verts=10),
+          sphere(x - 1.15, z1 - 1.3, 1.92, 0.13, mat("#FFE9A8", "lamp_glow", rough=0.3, emission=0.2), seg=14),
+          cyl(x - 1.15, z1 - 1.3, 2.02, 0.16, 0.08, pole, r2=0.04, verts=14)]
+    return join(p, "dock"), (x - 1.15, 1.92, z1 - 1.3)
+
+
+def build_boat(x, z):
+    """碼頭邊的小帆船（暫定造型）：木頭船身、白色腰線、一根桅杆和三角帆。原點在水線中央，網站讓它上下晃、左右搖"""
+    L, W, H = 3.0, 1.15, 0.62  # 長、寬、船舷高
+    secs, ring = 16, 12
+    verts, faces = [], []
+    for i in range(secs + 1):
+        t = i / secs * 2 - 1                      # -1 船尾、+1 船頭（朝 +z）
+        half = W / 2 * (1 - max(0.0, t) ** 2.2) ** 0.6 * (0.9 if t < -0.85 else 1)
+        lift = 0.18 * max(0.0, t) ** 3            # 船頭翹起來
+        for j in range(ring + 1):
+            a = math.pi * j / ring                # 斷面：半圓從左舷繞過船底到右舷
+            verts.append((x - math.cos(a) * max(half, 0.01), z + t * L / 2, 0.25 + lift - math.sin(a) * H * (0.4 + 0.6 * half / (W / 2))))
+    for i in range(secs):
+        for j in range(ring):
+            a, b = i * (ring + 1) + j, (i + 1) * (ring + 1) + j
+            faces.append((a, b, b + 1, a + 1))
+    stern = [j for j in range(ring + 1)]          # 船尾封板
+    faces.append(tuple(reversed(stern)))
+    p = [mesh_obj(verts, faces, mat("#B5683F"), solidify=0.05, angle=60)]
+    p += [tube([(x - s * (W / 2 * (1 - max(0.0, t) ** 2.2) ** 0.6 * (0.9 if t < -0.85 else 1) + 0.01), z + t * L / 2,
+                 0.2 + 0.18 * max(0.0, t) ** 3, 0.045) for t in (k / 10 * 2 - 1 for k in range(11))], mat("#F7F4EE"))
+          for s in (-1, 1)]                       # 白色腰線
+    p += [box(x, z - 0.4, 0.02, W * 0.85, 0.32, 0.06, mat("#D9B07A"), bevel=0.02),  # 座板
+          box(x, z + 0.5, 0.02, W * 0.8, 0.3, 0.06, mat("#D9B07A"), bevel=0.02)]
+    # 桅杆、帆桁、三角帆、旗：主帆往右後方張開（不要甩到碼頭上）（吃風的樣子），從鏡頭看得到整面帆
+    mx, mz = x, z + 0.25
+    wood = mat("#8A5A3B")
+    swing = 0.75                                  # 帆桁往外甩的角度
+    bx, bz = mx + 1.35 * math.sin(swing), mz - 1.35 * math.cos(swing)
+    p += [cyl(mx, mz, -0.1, 0.045, 3.0, wood, verts=12),
+          tube([(mx, mz, 0.8, 0.035), (bx, bz, 0.8, 0.03)], wood)]
+    belly = (mx + bx) / 2 + 0.12, (mz + bz) / 2 + 0.1  # 帆中間鼓起來一點
+    p.append(mesh_obj([(mx, mz, 2.8), (mx, mz, 0.86), (bx, bz, 0.84), (belly[0], belly[1], 1.5)],
+                      [(0, 1, 3), (1, 2, 3)], mat("#FFF8EC", rough=0.7), solidify=0.03, angle=80))
+    p.append(mesh_obj([(mx, mz + 0.06, 2.6), (mx, mz + 0.06, 0.95), (x - 0.4, z + 1.25, 0.62)],
+                      [(0, 1, 2)], mat("#9FD3C7", rough=0.7), solidify=0.03))
+    p.append(mesh_obj([(mx, mz, 3.0), (mx, mz, 2.74), (mx + 0.35, mz - 0.35, 2.87)], [(0, 1, 2)],
+                      mat("#7B4DFF", rough=0.5), solidify=0.03))
+    return set_origin(join(p, "mob_boat"), x, z, 0.0)
 
 
 def build_field(x, z):
@@ -565,80 +619,102 @@ def build_field(x, z):
 
 
 FIELD = (-6.4, -1.2)  # 稻草人的田
-SUNFLOWER_PATCH = (-5.6, 6.9, 1.8, 1.2)  # 葉山的部屋右邊：中心 x, z、寬、深（花朝前，從鏡頭看得到；不擋店面）
+# 向日葵圍住葉山的部屋：沿著房子外圍一圈（x0, z0, x1, z1），門口的走道（小路）自動空出來
+SUNFLOWER_RING = (-12.9, 2.0, -5.8, 7.3)
+SUNFLOWER_GAP = 0.8  # 每株之間的距離：花盤連花瓣寬約 0.7，不要擠在一起
 
 
-def build_sunflowers(cx, cz, w, d):
-    """一片向日葵。每一株是一個物件（原點在莖的底部），花盤是它的子物件，網站讓莖擺、花盤點頭"""
+def sunflower_spots():
+    """沿著圍籬一圈取點；碰到小路、大樹樹幹、太靠沙灘就跳過。回傳 [(x, z, 高度)]"""
+    x0, z0, x1, z1 = SUNFLOWER_RING
+    corners = [(x0, z1), (x0, z0), (x1, z0), (x1, z1)]  # 從左前角繞到右前角，前面那一邊最後補
+    corners.append(corners[0])
+    spots = []
+    for (ax, az), (bx, bz) in zip(corners, corners[1:]):
+        L = math.hypot(bx - ax, bz - az)
+        for k in range(round(L / SUNFLOWER_GAP)):
+            t = k / round(L / SUNFLOWER_GAP)
+            x = ax + (bx - ax) * t + random.uniform(-0.08, 0.08)
+            z = az + (bz - az) * t + random.uniform(-0.08, 0.08)
+            if path_dist((x, z)) < 0.9 or math.hypot(x - BIG_TREE[0], z - BIG_TREE[1]) < 1.1 \
+                    or signed_dist((x, z), OUTLINE) - GRASS_FROM < 0.7:  # 小路、大樹樹幹、沙灘邊都跳過
+                continue
+            front = z > z1 - 0.5
+            h = random.uniform(1.0, 1.3) if front else random.uniform(1.4, 1.9)  # 前排矮，才看得到店面
+            spots.append((x, z, h))
+    return spots
+
+
+def build_sunflower(i, x, z, h):
+    """一株向日葵（原點在莖的底部），花盤是它的子物件，網站讓莖擺、花盤點頭"""
     stem_m, leaf_m = mat("#4F9447"), mat("#63AA55")
     petal_m, seed_m = mat("#FFC93C", "sunflower_petal", rough=0.6), mat("#6B3F1F", rough=0.95)
-    y0 = ground(cx, cz)
-    flowers = []
-    cols, rows = max(1, round(w / 0.62)), max(1, round(d / 0.48))  # 花盤直徑約 0.6，不要擠在一起
-    for r in range(rows):
-        for c in range(cols):
-            x = cx - w / 2 + (c + 0.5) * w / cols + random.uniform(-0.18, 0.18)
-            z = cz - d / 2 + (r + 0.5) * d / rows + random.uniform(-0.15, 0.15)
-            h = random.uniform(1.4, 2.0) - r * 0.12  # 後排高、前排矮，從前面看才不會擋住
-            i = len(flowers)
-            stem = [tube([(x, z, y0 - 0.05, 0.05), (x + 0.03, z, y0 + h * 0.5, 0.042), (x, z + 0.03, y0 + h, 0.035)], stem_m)]
-            stem += [leaf(x, z, y0 + h * (0.35 + k * 0.2), 0.42, leaf_m, yaw=math.pi / 2 + sx * math.pi / 2, pitch=0.35)
-                     for k, sx in enumerate((-1, 1))]
-            stem = join(stem, f"sunflower_{i}")
-            bpy.context.scene.cursor.location = B(x, z, y0)
-            bpy.ops.object.origin_set(type="ORIGIN_CURSOR")
-            # 花盤：朝前（+z），褐色圓盤＋兩圈黃色花瓣
-            hy = y0 + h + 0.05
-            disc = cyl(x, z, hy, 0.2, 0.08, seed_m, verts=28, rot=(math.pi / 2, 0, 0), bevel=0.03)
-            disc.location = B(x, z, hy)
-            petals = []
-            for ring, (n, rr, off) in enumerate(((14, 0.3, 0.0), (14, 0.27, math.pi / 14))):
-                for k in range(n):
-                    a = 2 * math.pi * k / n + off
-                    petals.append(sphere(x + math.cos(a) * rr, z - 0.01 - ring * 0.02, hy + math.sin(a) * rr, 0.5, petal_m,
-                                         scale=(0.09, 0.025, 0.24), rot=(0, -a + math.pi / 2, 0), seg=10))
-            head = join([disc] + petals, f"sunflower_{i}_head")
-            head.rotation_euler = (math.radians(random.uniform(-25, -10)), 0, math.radians(random.uniform(-15, 15)))
-            head.parent = stem
-            head.matrix_parent_inverse = stem.matrix_world.inverted()
-            flowers.append(stem)
-    return flowers
+    y0 = ground(x, z)
+    stem = [tube([(x, z, y0 - 0.05, 0.05), (x + 0.03, z, y0 + h * 0.5, 0.042), (x, z + 0.03, y0 + h, 0.035)], stem_m)]
+    stem += [leaf(x, z, y0 + h * (0.35 + k * 0.2), 0.34, leaf_m, yaw=math.pi / 2 + sx * math.pi / 2, pitch=0.35)
+             for k, sx in enumerate((-1, 1))]
+    stem = set_origin(join(stem, f"sunflower_{i}"), x, z, y0)
+    # 花盤：朝前（+z），褐色圓盤＋兩圈黃色花瓣
+    hy = y0 + h + 0.05
+    disc = cyl(x, z, hy, 0.2, 0.08, seed_m, verts=24, rot=(math.pi / 2, 0, 0), bevel=0.03)
+    disc.location = B(x, z, hy)
+    petals = []
+    for ring, (n, rr, off) in enumerate(((12, 0.3, 0.0), (12, 0.27, math.pi / 12))):
+        for k in range(n):
+            a = 2 * math.pi * k / n + off
+            petals.append(sphere(x + math.cos(a) * rr, z - 0.01 - ring * 0.02, hy + math.sin(a) * rr, 0.5, petal_m,
+                                 scale=(0.1, 0.025, 0.24), rot=(0, -a + math.pi / 2, 0), seg=7))
+    head = join([disc] + petals, f"sunflower_{i}_head")
+    head.rotation_euler = (math.radians(random.uniform(-25, -10)), 0, math.radians(random.uniform(-15, 15)))
+    head.parent = stem
+    head.matrix_parent_inverse = stem.matrix_world.inverted()
+    return stem
 
 
 def build_gull():
-    """海鷗：身體＋往上揚的翅膀（網站上下壓扁它當作拍翅膀）"""
-    white = mat("#FFFFFF", rough=0.6)
-    p = [sphere(0, 0, 0, 0.5, white, scale=(0.22, 0.6, 0.2), seg=16),
-         sphere(0, -0.33, 0.05, 0.1, white, seg=12),
-         cyl(0, -0.48, 0.0, 0.035, 0.12, mat("#FFB347", rough=0.5), r2=0.0, verts=10, rot=(-math.pi / 2, 0, 0))]
-    for s in (-1, 1):
-        p.append(sphere(s * 0.48, 0.02, 0.1, 0.5, white, scale=(0.9, 0.32, 0.04), rot=(0, s * 0.25, 0), seg=16))
-    return join(p, "mob_gull")
+    """海鷗：身體一個物件，兩片翅膀是它的子物件（原點在肩膀），網站讓翅膀繞著肩膀上下拍"""
+    white, grey = mat("#FFFFFF", rough=0.6), mat("#DDE3EA", rough=0.6)
+    body = join([sphere(0, 0, 0, 0.5, white, scale=(0.22, 0.6, 0.2), seg=16),
+                 sphere(0, -0.33, 0.05, 0.1, white, seg=12),
+                 cyl(0, -0.48, 0.0, 0.035, 0.12, mat("#FFB347", rough=0.5), r2=0.0, verts=10, rot=(-math.pi / 2, 0, 0)),
+                 sphere(0, 0.3, 0.02, 0.5, white, scale=(0.16, 0.22, 0.05), seg=12)], "mob_gull")  # 尾巴
+    for s, side in ((-1, "l"), (1, "r")):
+        # 翅膀從身體裡面長出來（內側埋進身體），翅尖灰一點
+        wing = join([sphere(s * 0.45, 0.02, 0.06, 0.5, white, scale=(0.85, 0.28, 0.035), seg=16),
+                     sphere(s * 0.74, 0.04, 0.063, 0.5, grey, scale=(0.18, 0.15, 0.03), seg=12)], f"mob_gull_wing_{side}")
+        set_origin(wing, s * 0.08, 0.0, 0.06)
+        wing.parent = body
+        wing.matrix_parent_inverse = body.matrix_world.inverted()
+    return body
 
 
 def build_lamps(blocked):
-    """沿著小路每隔一段放路燈，回傳位置給網站夜晚點燈用"""
+    """沿著小路每隔一段放路燈（路的一邊被擋住就放另一邊），回傳位置給網站夜晚點燈用"""
     lamps, positions = [], []
     pole, glow = mat("#3A3F4A", rough=0.45), mat("#FFE9A8", "lamp_glow", rough=0.3, emission=0.2)
+
+    def ok(x, z):
+        return all(math.hypot(x - px, z - pz) > 2.2 for px, pz in positions) and \
+            all(math.hypot(x - bx, z - bz) > br for bx, bz, br in blocked) and \
+            math.hypot(x - PLAZA[0], z - PLAZA[1]) > PLAZA_R - 0.3
+
     for path in PATHS:
         for a, b in zip(path, path[1:]):
             L = math.hypot(b[0] - a[0], b[1] - a[1])
             nx, nz = -(b[1] - a[1]) / L, (b[0] - a[0]) / L
-            k = 1
-            while k * 3.4 < L:
+            for k in range(1, math.ceil(L / 3.4)):
                 t = k * 3.4 / L
-                x = a[0] + (b[0] - a[0]) * t + nx * 1.0
-                z = a[1] + (b[1] - a[1]) * t + nz * 1.0
-                if all(math.hypot(x - px, z - pz) > 2.2 for px, pz in positions) and \
-                        all(math.hypot(x - bx, z - bz) > br for bx, bz, br in blocked) and \
-                        math.hypot(x - PLAZA[0], z - PLAZA[1]) > PLAZA_R - 0.3:
-                    y = ground(x, z)
-                    lamps += [cyl(x, z, y - 0.05, 0.12, 0.2, pole, r2=0.08, verts=16),
-                              cyl(x, z, y, 0.05, 1.85, pole, verts=12),
-                              sphere(x, z, y + 2.0, 0.17, glow, seg=16),
-                              cyl(x, z, y + 2.13, 0.2, 0.1, pole, r2=0.05, verts=16)]
-                    positions.append((x, z))
-                k += 1
+                cx, cz = a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t
+                spot = next(((cx + nx * s, cz + nz * s) for s in (1, -1) if ok(cx + nx * s, cz + nz * s)), None)
+                if not spot:
+                    continue
+                x, z = spot
+                y = ground(x, z)
+                lamps += [cyl(x, z, y - 0.05, 0.12, 0.2, pole, r2=0.08, verts=16),
+                          cyl(x, z, y, 0.05, 1.85, pole, verts=12),
+                          sphere(x, z, y + 2.0, 0.17, glow, seg=16),
+                          cyl(x, z, y + 2.13, 0.2, 0.1, pole, r2=0.05, verts=16)]
+                positions.append((x, z))
     return join(lamps, "lamps"), [(round(x, 2), round(ground(x, z) + 2.0, 2), round(z, 2)) for x, z in positions]
 
 
@@ -670,14 +746,31 @@ ON_TERRACE = {"breakout", "sigiroll"}
 GARDENS = {
     "field": (*FIELD, 3.4, 2.4),
     "scarecrow": (FIELD[0] + 0.2, FIELD[1] - 1.6, 1.8, 0.8),
-    "sunflowers": SUNFLOWER_PATCH,
 }
 EDGE_MARGIN = 1.2  # 離崖邊、沙灘至少這麼遠
 BIG_TREE = (-11.2, 1.5, 3.4)  # 葉山的部屋後面的大樹：x, z, 樹冠半徑（樹冠底下不種別的樹）
 
+# 史萊姆散步的路線：繞著廣場外圍一大圈（閉合曲線的控制點），沿途不種樹、不放路燈
+SLIME_LOOP = [(-3.6, -1.6), (-3.0, -2.9), (-1.7, -1.9), (1.7, -1.9), (3.2, -2.9), (4.9, -1.6), (4.1, 1.2), (3.8, 4.4),
+              (3.2, 7.6), (1.2, 9.6), (-0.8, 9.6), (-1.4, 7.6), (-1.4, 5.2), (-3.4, 4.4), (-3.7, 1.4)]
+SLIME_ROOM = 0.8  # 史萊姆有一個身體寬：路線兩邊要留這麼多空間
+
+
+def slime_walk(step=0.4):
+    """把控制點連成平滑的閉合曲線（Catmull-Rom），每隔約 step 取一點"""
+    pts, n = [], len(SLIME_LOOP)
+    for i in range(n):
+        p0, p1, p2, p3 = (SLIME_LOOP[(i + k) % n] for k in (-1, 0, 1, 2))
+        seg = max(2, round(math.hypot(p2[0] - p1[0], p2[1] - p1[1]) / step))
+        for k in range(seg):
+            t = k / seg
+            pts.append(tuple(0.5 * (2 * p1[c] + (p2[c] - p0[c]) * t + (2 * p0[c] - 5 * p1[c] + 4 * p2[c] - p3[c]) * t * t
+                                    + (3 * p1[c] - p0[c] - 3 * p2[c] + p3[c]) * t ** 3) for c in (0, 1)))
+    return pts
+
 
 def check_footprints():
-    """建築要完整坐在同一層地上，離邊緣有餘裕，看起來才不會像要掉下去"""
+    """建築要完整坐在同一層地上、離邊緣有餘裕，看起來才不會像要掉下去；向日葵、史萊姆的路也一併檢查"""
     problems = []
     items = [(bid, SPOTS[bid], parts) for bid, parts in FOOTPRINTS.items()]
     items += [(gid, (gx, gz), [(0, 0, w, d)]) for gid, (gx, gz, w, d) in GARDENS.items()]
@@ -694,10 +787,23 @@ def check_footprints():
                         ok = t <= -EDGE_MARGIN and coast >= EDGE_MARGIN
                     if not ok:
                         problems.append(f"{bid} 角落 {tuple(round(v, 2) for v in c)}：離高台 {t:.2f}、離沙灘 {coast:.2f}")
+    for i, (x, z, _) in enumerate(SUNFLOWERS):
+        if signed_dist((x, z), OUTLINE) - GRASS_FROM < 0.6 or signed_dist((x, z), TERRACE) > -1.0:
+            problems.append(f"向日葵 {i} ({x:.2f}, {z:.2f}) 太靠邊")
+    for x, z in SLIME_PATH:
+        if signed_dist((x, z), OUTLINE) - GRASS_FROM < 0.5 or signed_dist((x, z), TERRACE) > -0.9:
+            problems.append(f"史萊姆的路 ({x:.2f}, {z:.2f}) 太靠邊")
+        boxes = [(bid, SPOTS[bid][0] + ox, SPOTS[bid][1] + oz, w, d) for bid, parts in FOOTPRINTS.items()
+                 for ox, oz, w, d in parts] + [(gid, *g) for gid, g in GARDENS.items()] + [("stairs", 0, -3.9, 2.2, 2.0)]
+        for what, bx, bz, w, d in boxes:
+            if abs(x - bx) < w / 2 + SLIME_ROOM and abs(z - bz) < d / 2 + SLIME_ROOM:
+                problems.append(f"史萊姆的路 ({x:.2f}, {z:.2f}) 撞到 {what}")
     if problems:
-        raise SystemExit("建築太靠近邊緣：\n" + "\n".join(problems))
+        raise SystemExit("擺放有問題：\n" + "\n".join(problems))
 
 
+SUNFLOWERS = sunflower_spots()
+SLIME_PATH = slime_walk()
 check_footprints()
 anchors = {}
 RING = {"breakout": 3.2, "sigiroll": 2.3, "lot": 3.0, "blog": 3.0, "ninmei": 3.0, "news": 1.6}  # 選取圈半徑
@@ -708,17 +814,22 @@ _, anchors["blog"] = room.build_room(*SPOTS["blog"], ground(*SPOTS["blog"]))
 room.build_big_tree(BIG_TREE[0], BIG_TREE[1], ground(*BIG_TREE[:2]))
 _, anchors["ninmei"] = build_hangar(*SPOTS["ninmei"])
 _, anchors["news"] = build_board(*SPOTS["news"])
-_, boat, dock_at = build_plaza()
+build_plaza()
+_, dock_lamp = build_dock(ROOM_FRONT[0], DOCK_FROM, DOCK_TO)
+build_boat(ROOM_FRONT[0] + 2.3, DOCK_TO - 1.6)
 _, scarecrow_at = build_field(*FIELD)
-build_sunflowers(*SUNFLOWER_PATCH)
+for i, (x, z, h) in enumerate(SUNFLOWERS):
+    build_sunflower(i, x, z, h)
 build_gull()
 
-# 不能種樹、放路燈的地方：每棟建築佔的地（外接圓再加一點）、稻草人的田、階梯、大樹
+# 不能種樹、放路燈的地方：每棟建築佔的地（外接圓再加一點）、稻草人的田、向日葵、史萊姆的路、階梯、大樹
 blocked = [(SPOTS[bid][0] + ox, SPOTS[bid][1] + oz, math.hypot(w, d) / 2 + 0.6)
            for bid, parts in FOOTPRINTS.items() for ox, oz, w, d in parts] + [
-    (gx, gz, math.hypot(w, d) / 2 + 0.4) for gx, gz, w, d in GARDENS.values()] + [(0, -4, 1.6), BIG_TREE]
-_, lamp_positions = build_lamps(blocked)
-build_nature(blocked + [(x, z, 0.8) for x, _, z in lamp_positions])
+    (gx, gz, math.hypot(w, d) / 2 + 0.4) for gx, gz, w, d in GARDENS.values()] + [
+    (x, z, 0.5) for x, z, _ in SUNFLOWERS] + [(0, -4, 1.6), BIG_TREE]
+_, lamp_positions = build_lamps(blocked + [(x, z, SLIME_ROOM) for x, z in SLIME_PATH])
+lamp_positions.append(tuple(round(v, 2) for v in dock_lamp))
+build_nature(blocked + [(x, z, SLIME_ROOM + 0.3) for x, z in SLIME_PATH] + [(x, z, 0.8) for x, _, z in lamp_positions])
 for bid, (x, z, y) in anchors.items():
     empty(f"anchor_{bid}", x, z, y)
 
@@ -747,8 +858,8 @@ data = {
     "buildings": {k: {"x": r2(x), "z": r2(z), "y": r2(ground(x, z)), "r": RING[k]} for k, (x, z) in SPOTS.items()},
     "anchors": {k: [r2(x), r2(y), r2(z)] for k, (x, z, y) in anchors.items()},
     "lamps": lamp_positions,
-    "dock": [r2(dock_at[0]), r2(dock_at[1])],
-    "slimeHome": [PLAZA[0], PLAZA[1]],
+    "dock": [ROOM_FRONT[0], DOCK_TO],
+    "slimeWalk": [[r2(x), r2(z)] for x, z in SLIME_PATH],
     "scarecrow": [r2(scarecrow_at[0]), r2(scarecrow_at[2]), r2(scarecrow_at[1])],
     "neonLight": [r2(neon_light[0]), r2(neon_light[1]), r2(neon_light[2])],
 }

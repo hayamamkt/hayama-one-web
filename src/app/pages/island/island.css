@@ -131,10 +131,17 @@
   color: var(--siroll-600);
 }
 
+/* 右上角：一排按鈕，下面依序是正在播的歌、小地圖 */
 .controls {
   position: absolute;
   right: 20px;
   top: 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+}
+.buttons {
   display: flex;
   gap: 10px;
   flex-wrap: wrap;
@@ -199,9 +206,6 @@
 
 /* 正在播的歌與「Made with …」標註，排在按鈕下面一行 */
 .now-playing {
-  flex-basis: 100%;
-  display: flex;
-  justify-content: flex-end;
   margin: 0;
 }
 .now-playing > span {
@@ -239,9 +243,6 @@
 }
 
 .minimap {
-  position: absolute;
-  left: 20px;
-  bottom: 72px;
   width: 190px;
   padding: 10px;
   border-radius: 18px;
@@ -250,22 +251,9 @@
   box-shadow: inset 0 0 0 2px rgb(255 255 255 / 0.45);
 }
 
-.hint {
-  position: absolute;
-  left: 20px;
-  bottom: 20px;
-  margin: 0;
-  padding: 10px 16px;
-  border-radius: 999px;
-  background: rgb(27 39 51 / 0.78);
-  color: var(--paper);
-  font-size: 14px;
-  font-weight: 700;
-}
-
 .card {
   position: absolute;
-  right: 20px;
+  left: 20px;
   bottom: 20px;
   width: min(360px, calc(100% - 40px));
   padding: 20px 22px;
@@ -361,14 +349,10 @@
   .pin:not([aria-pressed='true'])::after {
     display: none;
   }
-  .hint {
-    display: none;
-  }
+  /* 手機：按鈕直排在最右邊，小地圖放在它左邊，才不會蓋住塔頂的標籤 */
   .minimap {
-    left: 12px;
-    top: 84px;
-    bottom: auto;
-    width: 112px;
+    grid-area: 1 / 1;
+    width: 84px;
     padding: 6px;
     border-radius: 14px;
   }
@@ -390,7 +374,16 @@
   .controls {
     right: 12px;
     top: 12px;
+    display: grid;
+    justify-items: end;
+    align-items: start;
+  }
+  .buttons {
+    grid-area: 1 / 2;
     flex-direction: column;
     align-items: flex-end;
+  }
+  .now-playing {
+    grid-column: 1 / -1;
   }
 }
