@@ -36,5 +36,5 @@ export const BUILDINGS: Building[] = [
   },
   { id: 'news', ...at(620, 424), link: { kind: 'route', path: ['news'] } },
   // 碼頭末端（插畫裡沒有畫船，標籤就掛在碼頭上）
-  { id: 'boat', ...at(446, 500), link: { kind: 'route', path: ['ride', 'fuji'] } },
+  { id: 'boat', ...at(446, 500), link: { kind: 'route', path: ['ride'] } },
 ];

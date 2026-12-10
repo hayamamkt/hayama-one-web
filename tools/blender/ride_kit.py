@@ -1,0 +1,410 @@
+"""出海騎車的島共用的工具：海岸線、路網、地面高度、地形網格、路面、湖、小房子、匯出。
+
+每座島（ride_fuji.py、ride_cape.py、ride_sunflower.py）只要寫出自己的「長相」：
+- 海岸線：polar_coast() 給半徑和起伏
+- 原始地形：natural(x, z) → 高度（還沒鋪路）
+- 路網：路口位置 nodes 和路段 edges（控制點）
+- 地形顏色、地標、植物
+
+Island 把路網算成沿路的點（含高度、坡度限制），再用路去削平、填平地形。
+座標規則同 build_island.py：本檔的 2D 位置寫成 (x, z)，z 向前（南邊，碼頭那一側），高度 y。
+碼頭一律在島的南邊、沿著 z 伸進海裡：網站的小帆船從南方的外海開進來。
+"""
+import bpy, bmesh, json, math, pathlib, subprocess
+from common import B, hex_rgba
+from kit import box, forget_materials, join, mat, mesh_obj
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+OUT_DIR = ROOT / "public" / "models" / "ride"
+
+LEVEL_BEACH = 0.35   # 沙灘的高度
+LEVEL_GRASS = 1.1    # 草地從這個高度開始
+GRASS_FROM = 2.4     # 離海岸多遠開始長草
+DOCK_Y = 0.52        # 碼頭木板的高度
+ROAD_W = {"road": 2.6, "trail": 2.0}  # 公路（柏油）、小路（碎石、泥土）的寬度
+MAX_GRADE = 0.28     # 最陡的坡：每前進 1 最多爬升這麼多（網站的測試也看這個）
+
+# 地形的頂點顏色（每座島可以再加自己的）
+COLORS = {k: hex_rgba(v) for k, v in {
+    "deep": "#C9B07C", "sand": "#EEDCAB", "sand2": "#E5CF98", "grass": "#8CC56F", "grass2": "#7BB862",
+    "forest": "#5E9A5A", "forest2": "#4E8A55", "rock": "#8A7C98", "rock2": "#6F6388", "snow": "#F4F6FA",
+    "snow2": "#DCE4F0", "shoulder": "#C9B48E", "lakebed": "#9FC6B4"}.items()}
+
+
+def smoothstep(t):
+    t = max(0.0, min(1.0, t))
+    return t * t * (3 - 2 * t)
+
+
+def mix(a, b, t):
+    return tuple(a[i] + (b[i] - a[i]) * t for i in range(len(a)))
+
+
+def clear_scene():
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    forget_materials()
+
+
+def export(name):
+    """匯出目前場景：帶法線，用 gltfpack 量化＋meshopt 壓縮（網站用 MeshoptDecoder 解開）。
+    -kn 保留有名字的物件（網站要找 mob_boat、spin_* 等），-km 保留材質名稱（window、lake 等）"""
+    OUT_DIR.mkdir(parents=True, exist_ok=True)
+    raw = OUT_DIR / f"{name}.raw.glb"
+    bpy.ops.export_scene.gltf(filepath=str(raw), export_format="GLB", export_normals=True, export_texcoords=False,
+                              export_apply=True, export_yup=True, export_extras=False)
+    subprocess.run(["npx", "--no-install", "gltfpack", "-i", str(raw), "-o", str(OUT_DIR / f"{name}.glb"), "-cc", "-kn",
+                    "-km"], cwd=ROOT, check=True)
+    raw.unlink()
+    print("BUILT", name, {o.name: len(o.data.polygons) for o in bpy.context.scene.objects if o.type == "MESH"})
+
+
+# ---------------------------------------------------------------- 海岸與地面
+
+def polar_coast(radii, waves):
+    """海岸線：橢圓（radii 是 x、z 方向的半徑）乘上幾道起伏 waves = [(振幅, 頻率, 相位)]。
+    回傳 (coast_r, coast_dist, outline)：coast_r(a) 是角度 a（atan2(z, x)）方向的海岸半徑，
+    coast_dist(x, z) 是離海岸多遠（島內為正；近似值，島夠圓就夠準），outline 是 120 點的海岸線"""
+    rx, rz = radii
+
+    def coast_r(a):
+        w = 1
+        for amp, f, ph in waves:
+            w += amp * math.sin(f * a + ph)
+        c, s = math.cos(a), math.sin(a)
+        return w / math.sqrt((c / rx) ** 2 + (s / rz) ** 2)
+
+    def coast_dist(x, z):
+        return coast_r(math.atan2(z, x)) - math.hypot(x, z)
+
+    outline = [(coast_r(a) * math.cos(a), coast_r(a) * math.sin(a)) for a in (2 * math.pi * k / 120 for k in range(120))]
+    return coast_r, coast_dist, outline
+
+
+def shore(s):
+    """海邊的地面：s 是離海岸多遠。海裡往下斜、一段沙灘、再往上接到草地的高度"""
+    if s < 0:
+        return max(-2.6, LEVEL_BEACH + 0.5 * s)
+    beach = LEVEL_BEACH + 0.12 * min(s, GRASS_FROM)
+    if s < GRASS_FROM:
+        return beach
+    return beach + (LEVEL_GRASS - beach) * smoothstep((s - GRASS_FROM) / 0.4)
+
+
+def inland(s, width):
+    """離開沙灘之後，往內陸 width 的距離內從 0 漸漸變成 1：山、丘陵從這裡長出來"""
+    return smoothstep((s - GRASS_FROM) / width)
+
+
+# ---------------------------------------------------------------- 曲線
+
+def catmull(ctrl, step=0.5):
+    """控制點連成平滑曲線（端點固定），每隔約 step 取一點"""
+    pts = []
+    n = len(ctrl)
+    for i in range(n - 1):
+        p0, p1, p2, p3 = ctrl[max(i - 1, 0)], ctrl[i], ctrl[i + 1], ctrl[min(i + 2, n - 1)]
+        seg = max(2, round(math.hypot(p2[0] - p1[0], p2[1] - p1[1]) / step))
+        for k in range(seg):
+            t = k / seg
+            pts.append(tuple(0.5 * (2 * p1[c] + (p2[c] - p0[c]) * t + (2 * p0[c] - 5 * p1[c] + 4 * p2[c] - p3[c]) * t * t
+                                    + (3 * p1[c] - p0[c] - 3 * p2[c] + p3[c]) * t ** 3) for c in (0, 1)))
+    pts.append(ctrl[-1])
+    return resample(pts, step)
+
+
+def resample(pts, step):
+    out, acc = [pts[0]], 0.0
+    for a, b in zip(pts, pts[1:]):
+        L = math.hypot(b[0] - a[0], b[1] - a[1])
+        while acc + L >= step:
+            t = (step - acc) / L
+            a = (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)
+            L = math.hypot(b[0] - a[0], b[1] - a[1])
+            out.append(a)
+            acc = 0.0
+        acc += L
+    if math.hypot(out[-1][0] - pts[-1][0], out[-1][1] - pts[-1][1]) > step * 0.3:
+        out.append(pts[-1])
+    else:
+        out[-1] = pts[-1]
+    return out
+
+
+def smooth_heights(ys, window):
+    """沿路把高度做移動平均，騎起來才不會一顛一顛；兩端固定（路口要接得起來）"""
+    n = len(ys)
+    out = []
+    for i in range(n):
+        k = min(window, i, n - 1 - i)
+        out.append(sum(ys[i - k:i + k + 1]) / (2 * k + 1))
+    return out
+
+
+def limit_grade(ys, step=0.5):
+    """坡度限制：從頭往後、再從尾往前各掃一遍，每一步的高低差壓在 MAX_GRADE 以內（兩端的路口高度不動）"""
+    g = MAX_GRADE * step
+    out = list(ys)
+    for i in range(1, len(out) - 1):
+        out[i] = min(max(out[i], out[i - 1] - g), out[i - 1] + g)
+    for i in range(len(out) - 2, 0, -1):
+        out[i] = min(max(out[i], out[i + 1] - g), out[i + 1] + g)
+    return out
+
+
+def face_up(o):
+    """平平的一片（路面、湖面）：法線朝上"""
+    o.data.update()
+    if o.data.polygons and o.data.polygons[0].normal.z < 0:
+        bpy.ops.object.mode_set(mode="EDIT")
+        bpy.ops.mesh.select_all(action="SELECT")
+        bpy.ops.mesh.flip_normals()
+        bpy.ops.object.mode_set(mode="OBJECT")
+    return o
+
+
+def ribbon(pts, half, y_off, material, name=None):
+    """沿著路點鋪一條帶子（路面、標線）"""
+    verts, faces = [], []
+    n = len(pts)
+    for i, (x, y, z) in enumerate(pts):
+        ax, _, az = pts[max(i - 1, 0)]
+        bx, _, bz = pts[min(i + 1, n - 1)]
+        tx, tz = bx - ax, bz - az
+        L = math.hypot(tx, tz) or 1
+        nx, nz = -tz / L * half, tx / L * half
+        verts += [(x - nx, z - nz, y + y_off), (x + nx, z + nz, y + y_off)]
+    for i in range(n - 1):
+        faces.append((2 * i, 2 * i + 2, 2 * i + 3, 2 * i + 1))
+    o = face_up(mesh_obj(verts, faces, material, angle=60))
+    if name:
+        o.name = name
+    return o
+
+
+# ---------------------------------------------------------------- 一座島
+
+class Island:
+    """一座島的路網與地面。
+
+    natural(x, z)     還沒鋪路的地面高度
+    coast_dist(x, z)  離海岸多遠（島內為正）
+    dock              碼頭 (x, 岸上那一端的 z, 海上那一端的 z)
+    nodes             路口 {id: (x, z)}；dock 會自動加上（碼頭末端，騎車的起點和終點）
+    edges             路段 [(id, 路口 a, 路口 b, 種類 road/trail, 名稱, 控制點)]，控制點的頭尾會換成路口的位置
+    road_floor        路面最低多高（不要騎進湖裡、沙灘裡）
+    """
+
+    CELL = 4.0  # 找最近的路：路點放進這麼大的格子裡
+
+    def __init__(self, natural, coast_dist, dock, nodes, edges, road_floor=LEVEL_GRASS - 0.2):
+        self.natural, self.coast_dist = natural, coast_dist
+        self.dock_x, self.dock_from, self.dock_to = dock
+        self.nodes = {"dock": (self.dock_x, self.dock_to - 1.0), **nodes}
+        self.edges = edges
+        self.kind = {eid: kind for eid, _, _, kind, _, _ in edges}
+        self.node_y = {nid: (DOCK_Y if nid == "dock" else natural(*p) + 0.1) for nid, p in self.nodes.items()}
+        self.road = {}  # eid -> [(x, y, z)]
+        for eid, a, b, kind, _, ctrl in edges:
+            ctrl = list(ctrl)
+            ctrl[0], ctrl[-1] = self.nodes[a], self.nodes[b]
+            xz = catmull(ctrl)
+            ys = [DOCK_Y if self.on_dock(x, z) else max(natural(x, z), road_floor) for x, z in xz]
+            ys = smooth_heights(ys, 10)
+            n = len(ys)
+            for i in range(n):  # 兩端漸漸接到路口的高度
+                f = smoothstep(1 - min(i, n - 1 - i) / 12)
+                end = self.node_y[a] if i < n / 2 else self.node_y[b]
+                ys[i] = ys[i] + (end - ys[i]) * f
+                if self.on_dock(*xz[i]):
+                    ys[i] = DOCK_Y
+            ys = limit_grade(ys)
+            self.road[eid] = [(x, y, z) for (x, z), y in zip(xz, ys)]
+        self.buckets = {}
+        for eid, pts in self.road.items():
+            for x, y, z in pts:
+                self.buckets.setdefault((int(x // self.CELL), int(z // self.CELL)), []).append(
+                    (x, y, z, ROAD_W[self.kind[eid]] / 2))
+        self.blocked = []  # 種樹時要避開的圓 (x, z, 半徑)：房子、地標
+
+    def on_dock(self, x, z):
+        return abs(x - self.dock_x) < 1.0 and z > self.dock_from + 0.8
+
+    def nearest_road(self, x, z, reach=1):
+        """最近的路點：(距離扣掉半個路寬, 路面高度)；附近沒有路回傳 (inf, 0)"""
+        best = (math.inf, 0.0)
+        cx, cz = int(x // self.CELL), int(z // self.CELL)
+        for i in range(cx - reach, cx + reach + 1):
+            for j in range(cz - reach, cz + reach + 1):
+                for px, py, pz, half in self.buckets.get((i, j), ()):
+                    d = math.hypot(x - px, z - pz) - half
+                    if d < best[0]:
+                        best = (d, py)
+        return best
+
+    def height(self, x, z):
+        """地面高度：路兩邊削平（填平）成路面高度，往外慢慢接回原本的地形"""
+        h = self.natural(x, z)
+        d, ry = self.nearest_road(x, z)
+        if d < 6 and not self.on_dock(x, z) and self.coast_dist(x, z) > 0.5:  # 邊坡放寬一點，才不會削出一道硬邊
+            h = h + (ry - 0.03 - h) * (1 - smoothstep((d - 0.2) / 5.5))
+        return h
+
+    def free(self, x, z, r, wet=lambda x, z: False, shore_gap=3.0):
+        """這裡空著嗎（種樹、擺石頭）：不在海邊、水裡、路上，也不碰到房子"""
+        if self.coast_dist(x, z) < shore_gap or wet(x, z):
+            return False
+        if self.nearest_road(x, z, 2)[0] < 1.3 + r:
+            return False
+        return all(math.hypot(x - bx, z - bz) > br + r for bx, bz, br in self.blocked)
+
+    def shoulder(self, x, z, color, shoulder_color):
+        """路肩：路邊一圈土色"""
+        d, _ = self.nearest_road(x, z)
+        if d < 0.6:
+            return mix(shoulder_color, color, smoothstep((d + 0.1) / 0.7))
+        return color
+
+    def near_junction(self, x, z, r=4.2):
+        """路口（不含碼頭）附近：路面交疊的地方不畫標線"""
+        return any(math.hypot(x - nx, z - nz) < r for nid, (nx, nz) in self.nodes.items() if nid != "dock")
+
+    # ------------------------------------------------------------ 建模
+
+    def build_terrain(self, color, hx, hz, step=0.6):
+        """地形網格：x 在 ±hx、z 在 ±hz 之內，每 step 一格；color(x, z, y) 給頂點顏色。海底太深的格子不要"""
+        nx, nz = int(2 * hx / step) + 1, int(2 * hz / step) + 1
+        xs = [-hx + c * step for c in range(nx)]
+        zs = [-hz + r * step for r in range(nz)]
+        hs = [[self.height(x, z) for x in xs] for z in zs]
+        mesh = bpy.data.meshes.new("terrain")
+        bm = bmesh.new()
+        grid = [[bm.verts.new(B(xs[c], zs[r], hs[r][c])) for c in range(nx)] for r in range(nz)]
+        for r in range(nz - 1):
+            for c in range(nx - 1):
+                quad = (grid[r][c], grid[r][c + 1], grid[r + 1][c + 1], grid[r + 1][c])
+                if max(v.co.z for v in quad) >= -2.5:
+                    bm.faces.new(quad)
+        bmesh.ops.triangulate(bm, faces=bm.faces[:])
+        bm.normal_update()
+        for f in bm.faces:
+            if f.normal.z < 0:
+                f.normal_flip()
+            f.smooth = True
+        loose = [v for v in bm.verts if not v.link_faces]
+        bmesh.ops.delete(bm, geom=loose, context="VERTS")
+        bm.to_mesh(mesh)
+        bm.free()
+        attr = mesh.color_attributes.new("Col", "FLOAT_COLOR", "POINT")
+        for v in mesh.vertices:
+            attr.data[v.index].color = color(v.co.x, -v.co.y, v.co.z)
+        obj = bpy.data.objects.new("terrain", mesh)
+        bpy.context.scene.collection.objects.link(obj)
+        m = bpy.data.materials.new("terrain")
+        m.use_nodes = True
+        nodes = m.node_tree.nodes
+        vc = nodes.new("ShaderNodeVertexColor")
+        vc.layer_name = "Col"
+        m.node_tree.links.new(vc.outputs["Color"], nodes["Principled BSDF"].inputs["Base Color"])
+        nodes["Principled BSDF"].inputs["Roughness"].default_value = 0.95
+        obj.data.materials.append(m)
+        return obj
+
+    def build_roads(self, trail="#B9A27E"):
+        """路面：公路是柏油加白色標線，小路是一條碎石（trail 是它的顏色）。
+        每條路高度錯開一點點，路口交疊才不會閃"""
+        asphalt, gravel = mat("#5E6270", rough=0.9), mat(trail, rough=1.0)
+        paint = mat("#F7F4EE", rough=0.7)
+        p = []
+        for k, (eid, _, _, kind, _, _) in enumerate(self.edges):
+            pts = [pt for pt in self.road[eid] if not self.on_dock(pt[0], pt[2])]
+            if len(pts) < 2:
+                continue
+            y0 = 0.06 + 0.012 * k
+            half = ROAD_W[kind] / 2
+            if kind == "trail":
+                p.append(ribbon(pts, half, y0, gravel))
+                continue
+            p.append(ribbon(pts, half, y0, asphalt))
+            for s in (-1, 1):  # 路邊白線：往內縮一點；路口附近斷開，才不會畫過別條路
+                run = []
+                n = len(pts)
+                for i, (x, y, z) in enumerate(pts):
+                    ax, _, az = pts[max(i - 1, 0)]
+                    bx, _, bz = pts[min(i + 1, n - 1)]
+                    L = math.hypot(bx - ax, bz - az) or 1
+                    if self.near_junction(x, z):
+                        if len(run) > 1:
+                            p.append(ribbon(run, 0.05, y0 + 0.006, paint))
+                        run = []
+                        continue
+                    run.append((x - s * (bz - az) / L * (half - 0.2), y, z + s * (bx - ax) / L * (half - 0.2)))
+                if len(run) > 1:
+                    p.append(ribbon(run, 0.05, y0 + 0.006, paint))
+            for i in range(4, len(pts) - 4, 6):  # 中線：虛線
+                if not self.near_junction(pts[i][0], pts[i][2]):
+                    p.append(ribbon(pts[i:i + 3], 0.06, y0 + 0.006, paint))
+        return join(p, "roads")
+
+    def check(self):
+        """建模前先檢查路網：路要在島上，不要太靠近海邊（碼頭那段除外）"""
+        for eid, pts in self.road.items():
+            worst = min(self.coast_dist(x, z) for x, _, z in pts if not self.on_dock(x, z) and z < self.dock_from - 6)
+            if worst < 2.5:
+                raise SystemExit(f"路 {eid} 太靠近海邊（離岸 {worst:.1f}）")
+
+    def write_json(self, name, outline, boat, lamps):
+        """網站要用的資料：海岸線（畫海）、路網（騎車）、船停的位置、會亮的燈"""
+        r2 = lambda v: round(v, 2)
+        data = {
+            "outline": [[r2(x), r2(z)] for x, z in outline],
+            "nodes": {nid: [r2(x), r2(self.node_y[nid]), r2(z)] for nid, (x, z) in self.nodes.items()},
+            "edges": [{"id": eid, "a": a, "b": b, "kind": kind, "name": rname,
+                       "pts": [[r2(x), r2(y), r2(z)] for x, y, z in self.road[eid]]}
+                      for eid, a, b, kind, rname, _ in self.edges],
+            "boat": [r2(boat[0]), r2(boat[1])],
+            "lamps": [[r2(v) for v in lamp] for lamp in lamps],
+        }
+        (OUT_DIR / f"{name}.json").write_text(json.dumps(data, ensure_ascii=False))
+        print("RIDE BUILT", name, {e["id"]: len(e["pts"]) for e in data["edges"]})
+
+
+# ---------------------------------------------------------------- 共用的小東西
+
+def flat_water(ring, y, name="lake"):
+    """湖面、池塘：平平的一片，網站另外讓它反光（材質 lake）"""
+    n = len(ring)
+    o = face_up(mesh_obj([(x, z, y) for x, z in ring], [tuple(range(n))], mat("#5CC0D8", "lake", rough=0.15), angle=80))
+    o.name = name
+    return o
+
+
+def ellipse(cx, cz, rx, rz, n=48):
+    return [(cx + rx * math.cos(a), cz + rz * math.sin(a)) for a in (2 * math.pi * k / n for k in range(n))]
+
+
+def house(x, z, y, w, d, h, rot, wall, roof):
+    """小房子：牆、人字屋頂、亮燈的窗。y 是地面高度；回傳零件（給呼叫的人 join）"""
+    c, s = math.cos(rot), math.sin(rot)
+
+    def at(dx, dz):
+        return x + dx * c + dz * s, z - dx * s + dz * c
+
+    p = [box(x, z, y - 0.1, w, d, h + 0.1, mat(wall), rot=rot, bevel=0.04)]
+    # 屋頂：沿著 w 方向的三角柱，兩邊多伸出去一點
+    ov, rh = 0.25, 0.75 * min(w, d)
+    v = []
+    for dx in (-w / 2 - ov, w / 2 + ov):
+        for dz, dy in ((-d / 2 - ov, -0.15), (0, rh), (d / 2 + ov, -0.15)):
+            px, pz = at(dx, dz)
+            v.append((px, pz, y + h + dy))
+    p.append(mesh_obj(v, [(0, 1, 4, 3), (1, 2, 5, 4), (0, 2, 1), (3, 4, 5)], mat(roof), solidify=0.1, angle=30))
+    for k in (-1, 1):  # 前面兩扇窗
+        px, pz = at(k * w * 0.25, d / 2 + 0.03)
+        p.append(box(px, pz, y + h * 0.4, 0.45, 0.06, 0.45, mat("#BFE3F2", "window", rough=0.2), rot=rot, bevel=0.02))
+    return p
+
+
+def dock_for(coast_r):
+    """碼頭的位置 (x, 岸上那一端, 海上那一端)：在正南方，從海岸往內 2.1 開始，伸出海 4.9"""
+    c = coast_r(math.pi / 2)
+    return 0.0, round(c - 2.1, 1), round(c + 4.9, 1)

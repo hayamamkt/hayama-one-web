@@ -75,17 +75,28 @@ npm run island   # 需要 PATH 裡有 blender（4.x），以及 npm ci 裝好的
 
 ## 出海騎車
 
-首頁點碼頭邊的小帆船 → `/<lang>/ride/fuji/`：船載著腳踏車從外海開進來、霧散開，腳踏車跳上碼頭，沿路騎一圈富士山，騎回碼頭可以搭船回家或再騎一圈。
+首頁點碼頭邊的小帆船 → `/<lang>/ride/`：瀏覽器抽一座島（不會跟上次同一座，記在 localStorage），換成 `/<lang>/ride/<島>/`。
+船載著腳踏車從外海開進來、霧散開，腳踏車跳上碼頭，沿路騎一圈，騎回碼頭可以搭船回家、再騎一圈，或換一座島。
+
+| 島 | 網址 | 特色 |
+| --- | --- | --- |
+| 富士山島 | `ride/fuji` | 山頂有火口和積雪的富士山、環山公路、五合目山路、湖、鳥居、五重塔 |
+| 燈塔岬 | `ride/cape` | 東西長長的島，北邊是白色斷崖、斷崖上的步道；東邊岬角上的燈塔（燈會轉）、台地上的羊 |
+| 向日葵島 | `ride/sunflower` | 丘陵和一排排朝南的向日葵花田、紅色穀倉、乾草捆、丘頂會轉的風車、池塘 |
 
 ```bash
-npm run ride   # 需要 Blender，產出 public/models/ride/（要一起提交）
+npm run ride                                                                # 全部重建（需要 Blender），產出 public/models/ride/（要一起提交）
+blender -b --factory-startup --python tools/blender/build_ride.py -- cape   # 只重建某幾個（bike、fuji、cape、sunflower）
 ```
 
-- `tools/blender/build_ride.py`：腳踏車和騎士 `bike.glb`（輪子、曲柄、大腿小腿分開，網站讓它踩起來），以及富士山島 `fuji.glb`、`fuji.json`
-  - 島：中間的富士山（山頂火口、順著山溝往下流的積雪）、環山公路、往五合目的山路、湖、碼頭、鳥居、村子、五重塔
-  - 路網 `fuji.json`：`nodes` 是路口（`dock` 是起點也是終點），`edges` 是兩個路口之間的路，沿路每 0.5 一點 `[x, y, z]`。路的高度沿路平滑、坡度限制在 `MAX_GRADE`，地形再削平或填到路面高度
-  - 新增一座島：腳本裡加一份地形和路網，名稱加進 `src/app/core/site/ride.ts` 的 `RIDE_ISLANDS`、字典的 `ride.islands`、`scripts/lib/site.mjs` 的 `STATIC_PAGES`
-- `src/app/pages/ride/three/road.ts`：路網的邏輯（在路上的哪裡、到路口能往哪去、左右怎麼排），有單元測試，用真的 `fuji.json` 測
+- `tools/blender/build_ride.py`：入口，依參數建腳踏車或某幾座島
+  - `ride_kit.py`：每座島共用的工具（海岸線、路網、地形網格、路面、湖、小房子、匯出）。路的高度沿路平滑、坡度限制在 `MAX_GRADE`，地形再削平或填到路面高度
+  - `ride_bike.py`：腳踏車和騎士 `bike.glb`（輪子、曲柄、大腿小腿分開，網站讓它踩起來）
+  - `ride_fuji.py`、`ride_cape.py`、`ride_sunflower.py`：每座島的地形、路網、地標、植物，產出 `<島>.glb` 和 `<島>.json`
+  - 路網 `<島>.json`：`nodes` 是路口（`dock` 是起點也是終點，碼頭一律在島的南邊），`edges` 是兩個路口之間的路，沿路每 0.5 一點 `[x, y, z]`
+  - 名字是 `spin_<軸>_…` 的物件（風車葉片、燈塔的燈）網站會讓它繞自己原點的那個軸一直轉
+  - 新增一座島：寫一支 `ride_<島>.py`（照著現有的三支）、加進 `build_ride.py` 的 `BUILDS`；網站這邊把名稱加進 `src/app/core/site/ride.ts` 的 `RIDE_ISLANDS`、字典的 `ride.islands`（新的路名加進 `ride.roads` 和 `road.ts` 的 `RoadName`）、`scripts/lib/site.mjs` 的 `STATIC_PAGES`，還有 `road.spec.ts` 的島清單
+- `src/app/pages/ride/three/road.ts`：路網的邏輯（在路上的哪裡、到路口能往哪去、左右怎麼排），有單元測試，用每座島真的路網資料測（碼頭只有一條路、沒有死路、至少一個岔路、坡度）
 - `src/app/pages/ride/three/ride-scene.ts`：純 Three.js。開場航行（霧散開）→ 跳上碼頭 → 騎車：按住踩踏板，上坡變慢、下坡變快、轉彎車身內傾；快到岔路時問要走哪邊（沒選就走最直的那條），騎到碼頭自動減速停好
   - 斜後方跟拍；陽光的陰影只照車子附近一塊，跟著車走；晚上車頭燈會亮
 - `src/app/pages/ride/three/bike.ts`：輪子轉、曲柄轉（滑行時曲柄停住），腿用兩節的反向運動學踩在踏板上
@@ -94,7 +105,7 @@ npm run ride   # 需要 Blender，產出 public/models/ride/（要一起提交�
 
 ## 網址
 
-`/zh-tw/`（首頁）、`/zh-tw/games/<slug>/`、`/zh-tw/news/`、`/zh-tw/news/<slug>/`、`/zh-tw/ride/<島>/`，英文日文把 `zh-tw` 換成 `en`、`ja`。
+`/zh-tw/`（首頁）、`/zh-tw/games/<slug>/`、`/zh-tw/news/`、`/zh-tw/news/<slug>/`、`/zh-tw/ride/`（出海：抽一座島）、`/zh-tw/ride/<島>/`，英文日文把 `zh-tw` 換成 `en`、`ja`。
 RSS 在 `/<lang>/index.xml`。
 
 ## 內容規則

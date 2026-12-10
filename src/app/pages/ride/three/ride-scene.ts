@@ -81,6 +81,8 @@ const VOYAGE_TIME = 7.5;
 /** 船從多遠的海上開過來 */
 const VOYAGE_FROM = 58;
 const HOP_TIME = 0.9;
+/** 會轉的東西（風車葉片、燈塔的燈）每秒轉幾弧度 */
+const SPIN = 0.9;
 /** 船艙地板離船的原點多高（build_boat 的 FLOOR + RISE） */
 const BOAT_DECK = 0.3;
 /** 腳踏車的原點在輪子底下；路面帶子比路點高一點點 */
@@ -102,6 +104,8 @@ export class RideScene {
   private bike: Bike | null = null;
   private boat: Object3D | null = null;
   private boatHome = new Vector3();
+  /** 名字是 spin_<軸>_… 的物件：繞自己原點的那個軸一直轉 */
+  private spinners: { obj: Object3D; axis: 'x' | 'y' | 'z' }[] = [];
 
   private phase: RidePhase = 'sailing';
   private phaseTime = 0;
@@ -179,6 +183,10 @@ export class RideScene {
     this.bike = bike;
     this.boat = root.getObjectByName('mob_boat') ?? null;
     if (this.boat) this.boatHome.copy(this.boat.position);
+    root.traverse((obj) => {
+      const m = /^spin_([xyz])_/.exec(obj.name);
+      if (m) this.spinners.push({ obj, axis: m[1] as 'x' | 'y' | 'z' });
+    });
 
     for (const [x, y, z] of data.lamps) {
       const light = new PointLight('#ffc76e', 0, 7.5, 2);
@@ -186,7 +194,10 @@ export class RideScene {
       this.lamps.push(light);
       this.scene.add(light);
     }
-    this.sea = new Sea(data.outline, 170, 240);
+    // 會動的海面蓋住整座島再多一圈（約 0.7 一格）
+    const reach = Math.max(...data.outline.map(([x, z]) => Math.max(Math.abs(x), Math.abs(z))));
+    const size = Math.max(170, Math.ceil(2 * (reach + 20)));
+    this.sea = new Sea(data.outline, size, Math.round(size / 0.7));
     this.scene.add(this.sea.surface, this.sea.floor);
 
     this.place = this.net.start();
@@ -330,6 +341,7 @@ export class RideScene {
     if (animate) {
       this.sea?.update(t);
       this.look.neon.update(t);
+      for (const s of this.spinners) s.obj.rotation[s.axis] = t * SPIN;
     }
     this.bobBoat(t, animate);
     this.followCamera(dt);

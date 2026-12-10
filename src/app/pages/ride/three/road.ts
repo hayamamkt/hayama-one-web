@@ -7,13 +7,23 @@ import type { XZ } from '../../../shared/three/geometry';
  */
 
 /** 路的名字：岔路按鈕上顯示的字（文案在字典的 ride.roads） */
-export type RoadName = 'harbor' | 'coast' | 'mountain' | 'lake';
+export type RoadName =
+  | 'harbor'
+  | 'coast'
+  | 'mountain'
+  | 'lake'
+  | 'lighthouse'
+  | 'meadow'
+  | 'cliff'
+  | 'field'
+  | 'windmill'
+  | 'farm';
 
 export interface EdgeData {
   id: string;
   a: string;
   b: string;
-  /** road 是柏油公路、trail 是山路 */
+  /** road 是柏油公路、trail 是碎石或泥土小路 */
   kind: 'road' | 'trail';
   name: RoadName;
   pts: [number, number, number][];
@@ -28,8 +38,6 @@ export interface RideData {
   boat: XZ;
   /** 會亮的燈 [x, y, z] */
   lamps: [number, number, number][];
-  /** 富士山山頂 [x, y, z] */
-  fuji: [number, number, number];
 }
 
 export const START_NODE = 'dock';

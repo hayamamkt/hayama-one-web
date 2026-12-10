@@ -2,12 +2,13 @@
 @let r = t.ride;
 @let lang = i18n.lang();
 <main class="ride" [class.night]="night()">
-  @if (state() !== 'failed') {
+  @let current = island();
+  @if (current && state() !== 'failed') {
     @defer (on idle) {
       <app-ride-3d
         class="three"
         [class.on]="state() === 'ready'"
-        [island]="island()"
+        [island]="current"
         [night]="night()"
         (progress)="progress.set($event)"
         (phase)="phase.set($event)"
@@ -23,7 +24,9 @@
     <a class="back" [routerLink]="['/', lang]">← {{ r.back }}</a>
     <div class="title">
       <p class="kicker">{{ r.title }}</p>
-      <h1>{{ name() }}</h1>
+      @if (current) {
+        <h1>{{ name() }}</h1>
+      }
     </div>
   </header>
 
@@ -58,6 +61,7 @@
           <div class="actions">
             <a class="pill primary" [routerLink]="['/', lang]">{{ r.docked.home }} ⛵</a>
             <button type="button" class="pill" (click)="again()">{{ r.docked.again }} 🚲</button>
+            <a class="pill" [routerLink]="['/', lang, 'ride']">{{ r.docked.another }} 🏝️</a>
           </div>
         </section>
       }
