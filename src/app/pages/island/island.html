@@ -35,6 +35,15 @@
       >
         {{ t.island.buildings[b.id].label }}
       </button>
+      <!-- 選到的建築：名稱底下直接出現入口按鈕，不用跑去左下角 -->
+      @if (selectedId() === b.id) {
+        <app-island-enter
+          variant="pin-go"
+          [building]="b"
+          [style.--x.%]="pos.x"
+          [style.--y.%]="pos.y"
+        />
+      }
     }
   </div>
 
@@ -103,16 +112,7 @@
       <p class="label">{{ c.label }}</p>
       <h2>{{ c.title }}</h2>
       <p class="desc">{{ c.desc }}</p>
-      @switch (b.link.kind) {
-        @case ('route') {
-          <a class="enter" [routerLink]="['/', lang, ...b.link.path]">{{ c.cta }} →</a>
-        }
-        @case ('external') {
-          <a class="enter" [href]="b.link.href" target="_blank" rel="noopener"
-            >{{ c.cta }} ↗<span class="sr-only">{{ t.nav.external }}</span></a
-          >
-        }
-      }
+      <app-island-enter [building]="b" />
     } @else {
       <p class="status">{{ t.island.welcome.status }}</p>
       <h2>{{ t.site.name }}</h2>
