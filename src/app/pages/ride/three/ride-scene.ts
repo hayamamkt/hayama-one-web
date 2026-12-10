@@ -113,6 +113,8 @@ export class RideScene {
   private speed = 0;
   private yaw = 0;
   private lean = 0;
+  /** 停車一腳著地的程度（0～1），慢慢跟上目標 */
+  private stand = 1;
   private pedaling = { key: false, pointer: false, button: false };
   private braking = false;
   private fork: { node: string; edge: string; exits: Exit[]; selected: number } | null = null;
@@ -337,6 +339,7 @@ export class RideScene {
     if (this.phase === 'sailing') this.sail();
     else if (this.phase === 'landing') this.land();
     else if (this.phase === 'riding') this.ride(dt);
+    this.standStill(dt);
 
     if (animate) {
       this.sea?.update(t);
@@ -495,6 +498,19 @@ export class RideScene {
     this.lean += (targetLean - this.lean) * (1 - Math.exp(-dt * 5));
     bike.root.position.set(x, y + ROAD_LIFT, z);
     bike.root.rotation.set(-Math.atan(net.slope(place)), this.yaw, this.lean, 'YXZ');
+  }
+
+  /** 停下來（在船上、停在碼頭、騎到一半停住）時一隻腳踩地撐著；一踩踏板就收腳 */
+  private standStill(dt: number): void {
+    const pedal = this.pedaling.key || this.pedaling.pointer || this.pedaling.button;
+    const still =
+      this.phase === 'sailing' ||
+      this.phase === 'docked' ||
+      (this.phase === 'riding' && this.speed < 0.3 && !pedal);
+    const k = still ? 1 : 0;
+    this.stand += (k - this.stand) * (1 - Math.exp(-dt * (still ? 5 : 9)));
+    if (Math.abs(this.stand - k) < 0.002) this.stand = k;
+    this.bike?.setStand(this.stand);
   }
 
   private bobBoat(t: number, animate: boolean): void {

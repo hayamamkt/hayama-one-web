@@ -76,6 +76,7 @@
                   type="button"
                   class="sign"
                   [attr.aria-pressed]="$index === f.selected"
+                  (pointerdown)="choose($index)"
                   (click)="choose($index)"
                 >
                   {{ arrow(o.turn) }} {{ r.roads[o.name] }}

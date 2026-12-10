@@ -92,6 +92,10 @@ export class RidePage {
     this.ride()?.setBrake(on);
   }
 
+  /**
+   * 選岔路。路牌同時接 pointerdown 和 click：手機上另一根手指按著「踩踏板」時，
+   * 瀏覽器不會送出 click（多點觸控），所以手指一碰到路牌就要選；click 留給鍵盤
+   */
   protected choose(index: number): void {
     this.ride()?.choose(index);
   }

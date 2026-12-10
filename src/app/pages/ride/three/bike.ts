@@ -4,8 +4,9 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import type { Look } from '../../../shared/three/look';
 
 /**
- * 借你騎的腳踏車和騎士（模型由 tools/blender/build_ride.py 產生：/models/ride/bike.glb）。
- * 車頭朝 +z，原點在兩輪中間的地面。這裡讓輪子轉、曲柄踩，腿依踏板位置擺好角度。
+ * 借你騎的腳踏車和騎士（模型由 tools/blender/ride_bike.py 產生：/models/ride/bike.glb）。
+ * 車頭朝 +z，原點在兩輪中間的地面。這裡讓輪子轉、曲柄踩，腿依踏板位置擺好角度；
+ * 停下來的時候車身往右傾，右腳離開踏板踩在地上撐著。
  */
 
 // 下面這些尺寸跟 build_ride.py 一致
@@ -17,17 +18,28 @@ const CRANK_ARM = 0.17;
 const PEDAL_TOP = 0.03;
 const THIGH = 0.44;
 const SHIN = 0.46;
+/** 停車時車身往右傾多少（弧度），右腳踩在地上的哪裡（車身座標，傾斜之前） */
+const STAND_LEAN = 0.22;
+const STAND_FOOT = { x: -0.3, y: 0.03, z: -0.1 };
 
 interface Leg {
   thigh: Object3D;
   shin: Object3D;
-  /** 1 是右腳、-1 是左腳：兩邊的曲柄方向相反 */
+  /** 1 是模型裡的 r、-1 是 l：兩邊的曲柄方向相反 */
   side: 1 | -1;
+}
+
+interface Point {
+  x: number;
+  y: number;
+  z: number;
 }
 
 export class Bike {
   /** 整台車（含騎士）：場景設定它的位置與方向 */
   readonly root = new Group();
+  /** 停車時往旁邊傾的那一層（繞著輪子著地的線轉） */
+  private readonly tilt = new Group();
   /** 車頭燈：晚上才亮 */
   readonly lamp = new SpotLight('#fff1c9', 0, 26, 0.55, 0.6, 1.4);
   private wheels: Object3D[] = [];
@@ -35,6 +47,8 @@ export class Bike {
   private legs: Leg[] = [];
   private wheelAngle = 0;
   private crankAngle = 0;
+  /** 停車的程度：0 是在騎、1 是停好一腳著地 */
+  private stand = 0;
 
   static async load(look: Look): Promise<Bike> {
     const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
@@ -44,7 +58,8 @@ export class Bike {
 
   private constructor(model: Object3D, look: Look) {
     look.adopt(model);
-    this.root.add(model);
+    this.tilt.add(model);
+    this.root.add(this.tilt);
     const part = (name: string) => model.getObjectByName(name) ?? null;
     this.wheels = ['bike_wheel_f', 'bike_wheel_r'].map(part).filter((w): w is Object3D => !!w);
     this.crank = part('bike_crank');
@@ -54,12 +69,16 @@ export class Bike {
     ] as const) {
       const thigh = part(`rider_thigh_${side}`);
       const shin = part(`rider_shin_${side}`);
-      if (thigh && shin) this.legs.push({ thigh, shin, side: s });
+      if (thigh && shin) {
+        // 先在腿自己的平面上彎（x），再往外張開（z）
+        thigh.rotation.order = shin.rotation.order = 'ZXY';
+        this.legs.push({ thigh, shin, side: s });
+      }
     }
     // 車頭燈：往前下方照
     this.lamp.position.set(0, 0.85, 0.45);
     this.lamp.target.position.set(0, 0, 8);
-    this.root.add(this.lamp, this.lamp.target);
+    this.tilt.add(this.lamp, this.lamp.target);
     this.pose();
   }
 
@@ -73,6 +92,14 @@ export class Bike {
     this.pose();
   }
 
+  /** 停車的程度（0～1）：車身往右傾、右腳慢慢伸到地上 */
+  setStand(k: number): void {
+    if (k === this.stand) return;
+    this.stand = k;
+    this.tilt.rotation.z = STAND_LEAN * k; // 往 -x（騎士的右邊）倒
+    this.pose();
+  }
+
   setNight(night: boolean): void {
     this.lamp.intensity = night ? 18 : 0;
   }
@@ -83,28 +110,60 @@ export class Bike {
     for (const leg of this.legs) this.poseLeg(leg);
   }
 
-  /**
-   * 兩節的反向運動學：髖關節固定，腳踩在踏板上，膝蓋往前彎。
-   * 全部在車身的 y-z 平面上算；繞 x 轉 α 時，朝下的腿會往 -z 擺（rotation.x 的方向）
-   */
-  private poseLeg({ thigh, shin, side }: Leg): void {
+  /** 腳要踩在哪：踏板上，或是停車時（右腳）踩在地上 */
+  private foot({ side }: Leg): Point {
     const a = this.crankAngle;
     // 右腳的曲柄一開始朝下，左腳朝上
-    const py = CRANK[0] - side * CRANK_ARM * Math.cos(a) + PEDAL_TOP;
-    const pz = CRANK[1] - side * CRANK_ARM * Math.sin(a);
-    const hy = thigh.position.y;
-    const hz = thigh.position.z;
-    const dy = py - hy;
-    const dz = pz - hz;
-    const d = clamp(Math.hypot(dy, dz), Math.abs(THIGH - SHIN) + 0.01, THIGH + SHIN - 0.001);
-    const toFoot = Math.atan2(-dz, -dy);
+    const pedal = {
+      x: 0,
+      y: CRANK[0] - side * CRANK_ARM * Math.cos(a) + PEDAL_TOP,
+      z: CRANK[1] - side * CRANK_ARM * Math.sin(a),
+    };
+    const k = side < 0 ? this.stand : 0;
+    if (!k) return pedal;
+    // 地上的那一點換到傾斜之後的車身座標：車身往右（-x）倒，地面相對地就往上抬
+    const lean = STAND_LEAN * k;
+    const ground = {
+      x: STAND_FOOT.x * Math.cos(lean) + STAND_FOOT.y * Math.sin(lean),
+      y: -STAND_FOOT.x * Math.sin(lean) + STAND_FOOT.y * Math.cos(lean),
+      z: STAND_FOOT.z,
+    };
+    const e = k * k * (3 - 2 * k);
+    return {
+      x: pedal.x + (ground.x - pedal.x) * e,
+      y: pedal.y + (ground.y - pedal.y) * e,
+      z: pedal.z + (ground.z - pedal.z) * e,
+    };
+  }
+
+  /**
+   * 兩節的反向運動學：髖關節固定，腳踩在目標上，膝蓋往前彎。
+   * 先算腿往外張開多少（繞 z，腳往旁邊伸的時候才有），再在張開後的平面上算膝蓋怎麼彎（繞 x）；
+   * 繞 x 轉 α 時，朝下的腿會往 -z 擺（rotation.x 的方向）
+   */
+  private poseLeg(leg: Leg): void {
+    const { thigh, shin } = leg;
+    const p = this.foot(leg);
+    const hip = thigh.position;
+    const dx = p.x - hip.x;
+    const spread = Math.atan2(dx, hip.y - p.y); // 往外張開的角度
+    const down = Math.hypot(dx, hip.y - p.y); // 張開後的平面上，往下多遠
+    const dz = p.z - hip.z;
+    const d = clamp(Math.hypot(down, dz), Math.abs(THIGH - SHIN) + 0.01, THIGH + SHIN - 0.001);
+    const toFoot = Math.atan2(-dz, down);
     const bend = Math.acos(clamp((THIGH * THIGH + d * d - SHIN * SHIN) / (2 * THIGH * d), -1, 1));
     const thighAngle = toFoot - bend; // 膝蓋往前（+z）
-    thigh.rotation.x = thighAngle;
-    const ky = hy - THIGH * Math.cos(thighAngle);
-    const kz = hz - THIGH * Math.sin(thighAngle);
-    shin.position.set(shin.position.x, ky, kz);
-    shin.rotation.x = Math.atan2(-(pz - kz), -(py - ky));
+    thigh.rotation.set(thighAngle, 0, spread);
+    // 膝蓋的位置：沿著張開後的「下方」走 THIGH·cos，往後走 THIGH·sin
+    const kd = THIGH * Math.cos(thighAngle);
+    const knee = {
+      x: hip.x + kd * Math.sin(spread),
+      y: hip.y - kd * Math.cos(spread),
+      z: hip.z - THIGH * Math.sin(thighAngle),
+    };
+    shin.position.set(knee.x, knee.y, knee.z);
+    const sd = Math.hypot(p.x - knee.x, knee.y - p.y);
+    shin.rotation.set(Math.atan2(-(p.z - knee.z), sd), 0, spread);
   }
 }
 
