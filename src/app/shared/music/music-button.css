@@ -1,7 +1,7 @@
 /* 跟旅行手帳的 📔 一樣大的圓鈕 */
 .music {
-  width: 42px;
-  height: 42px;
+  width: var(--round-button, 42px);
+  height: var(--round-button, 42px);
   display: grid;
   place-items: center;
   border: 0;

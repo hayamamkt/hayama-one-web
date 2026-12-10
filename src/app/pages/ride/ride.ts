@@ -32,6 +32,8 @@ import { Journal } from '../../shared/journal/journal';
 import { Music } from '../../shared/music/music';
 import { MusicButton } from '../../shared/music/music-button';
 import { NowPlaying } from '../../shared/music/now-playing';
+import { Sfx } from '../../shared/sfx/sfx';
+import { SfxButton } from '../../shared/sfx/sfx-button';
 import { islandMemory } from '../island/island-memory';
 import { type Outfit, outfitMemory } from '../../core/site/outfit';
 import { composePostcard } from './postcard';
@@ -55,10 +57,12 @@ import { Wardrobe } from './wardrobe/wardrobe';
  * 收進旅行手帳（右上角 📔），左下角跳出一張小明信片。拍過的打卡點不會硬停，快到時問要不要再拍一張。
  *
  * 換裝（右上角 👕）：選人、換帽子衣服褲子鞋子和車子，記在瀏覽器，下次出海還是這一身。
+ *
+ * 音效（右上角 🔊）：跳上岸的車鈴、吃星星（一顆比一顆高）、選岔路、快門、明信片收進手帳、吃完全部星星的號角。
  */
 @Component({
   selector: 'app-ride',
-  imports: [RouterLink, Ride3d, Journal, MusicButton, NowPlaying, Wardrobe],
+  imports: [RouterLink, Ride3d, Journal, MusicButton, NowPlaying, SfxButton, Wardrobe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './ride.html',
   styleUrl: './ride.css',
@@ -129,6 +133,7 @@ export class RidePage {
   });
   private readonly ride = viewChild(Ride3d);
   private readonly postcards = inject(Postcards);
+  private readonly sfx = inject(Sfx);
   private readonly spotIds = computed(() => {
     const island = this.island();
     return island ? (RIDE_SPOTS[island] as readonly string[]) : [];
@@ -180,6 +185,7 @@ export class RidePage {
     const r = this.i18n.t().ride;
     const retake = this.postcards.cards().has(postcardKey(island, id));
     this.flash.update((n) => n + 1);
+    this.sfx.play('shutter');
     try {
       const image = await composePostcard(photo, {
         place: r.spots[id],
@@ -196,6 +202,7 @@ export class RidePage {
     const card = this.postcards.cards().get(postcardKey(island, id));
     if (!card) return;
     this.snapped.set({ url: card.url, spot: id, retake });
+    this.sfx.play('card');
     clearTimeout(this.snapTimer);
     this.snapTimer = setTimeout(() => this.snapped.set(null), 3500);
   }
@@ -229,7 +236,10 @@ export class RidePage {
     }
     if (!island) return;
     const best = bestRuns.get(island);
-    this.result.set({ seconds, best, record: bestRuns.offer(island, seconds) });
+    const record = bestRuns.offer(island, seconds);
+    this.result.set({ seconds, best, record });
+    this.sfx.play('allStars');
+    if (record) this.sfx.play('record');
     this.finished.set(true);
     clearTimeout(this.finishTimer);
     this.finishTimer = setTimeout(() => this.finished.set(false), 10000);
@@ -280,6 +290,30 @@ export class RidePage {
    */
   protected choose(index: number): void {
     this.ride()?.choose(index);
+  }
+
+  /** 路牌換了選擇（點的、方向鍵的都算）就「嗒」一聲 */
+  protected onFork(fork: Fork | null): void {
+    const before = this.fork();
+    const same = (f: Fork) => f.options.map((o) => o.name).join();
+    // 同一個路口才算（短的路段可能一個路口直接接下一個，那不是換選擇）
+    if (fork && before && same(fork) === same(before) && fork.selected !== before.selected) {
+      this.sfx.play('choose');
+    }
+    this.fork.set(fork);
+  }
+
+  /** 從船上、碼頭跳上路（或跳過開場）時按一下車鈴 */
+  protected onPhase(phase: RidePhase): void {
+    const from = this.phase();
+    if (phase === 'riding' && from !== 'photo') this.sfx.play('bell'); // 拍完照繼續騎不算
+    this.phase.set(phase);
+  }
+
+  /** 多吃一顆就「叮」一聲；歸零（重新開始）不出聲 */
+  protected onStars(stars: { got: number; total: number }): void {
+    if (stars.got > this.stars().got) this.sfx.play('star', stars.got - 1);
+    this.stars.set(stars);
   }
 
   protected skip(): void {

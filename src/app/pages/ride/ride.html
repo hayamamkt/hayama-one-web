@@ -14,14 +14,14 @@
         [showcase]="showcase()"
         [taken]="taken()"
         (progress)="progress.set($event)"
-        (phase)="phase.set($event)"
-        (fork)="fork.set($event)"
+        (phase)="onPhase($event)"
+        (fork)="onFork($event)"
         (speed)="speed.set($event)"
         (photo)="framing.set(asSpot($event))"
         (spotAhead)="spotAhead.set(asSpot($event))"
         (snap)="onSnap($event)"
         (lap)="onLap($event)"
-        (stars)="stars.set($event)"
+        (stars)="onStars($event)"
         (ready)="state.set('ready')"
         (failed)="state.set('failed')"
       />
@@ -55,6 +55,7 @@
         </button>
       }
       <app-journal />
+      <app-sfx-button />
       <app-music-button />
       <div class="mood" role="group" [attr.aria-label]="t.island.mood">
         <button type="button" [attr.aria-pressed]="!night()" (click)="night.set(false)">

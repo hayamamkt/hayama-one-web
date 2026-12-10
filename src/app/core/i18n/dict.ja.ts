@@ -334,6 +334,7 @@ export const ja: Dict = {
       keys: 'スペースでシャッター・Esc で撮らない',
       again: '{spot}で止まってもう一枚',
     },
+    sfx: '効果音',
     wardrobe: {
       open: '着替え',
       title: '着替え',

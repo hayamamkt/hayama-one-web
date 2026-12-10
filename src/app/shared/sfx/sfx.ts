@@ -1,0 +1,185 @@
+import { Injectable, signal } from '@angular/core';
+
+/** 會發出的聲音 */
+export type Sound = 'star' | 'allStars' | 'record' | 'shutter' | 'choose' | 'bell' | 'card';
+
+const KEY = 'hayama.sfx';
+const VOLUME = 0.35;
+/** 吃星星的音一顆比一顆高，走五聲音階（Do Re Mi Sol La），一輪後回到低音 */
+const PENTATONIC = [0, 2, 4, 7, 9, 12, 14, 16];
+
+/**
+ * 全站共用的音效：全部用 Web Audio 當場合成，不用下載音檔。
+ * 預設開著，可以關（記在瀏覽器）。瀏覽器規定要使用者先點過、按過鍵才能出聲，
+ * 所以第一次點擊或按鍵時才建立 AudioContext；在那之前的聲音就靜靜跳過。
+ */
+@Injectable({ providedIn: 'root' })
+export class Sfx {
+  readonly on = signal(readOn());
+
+  private ctx: AudioContext | null = null;
+  private master: GainNode | null = null;
+  private noise: AudioBuffer | null = null;
+  /** 正在叫醒 AudioContext：這時要出的聲音等它醒了再響 */
+  private waking: Promise<void> | null = null;
+
+  constructor() {
+    if (typeof document === 'undefined') return; // 預渲染時沒有瀏覽器
+    // 手機上手指按下去（pointerdown）還不算「使用者操作過」，放開才算，所以聽 pointerup；
+    // 叫醒成功才拆掉，沒成功下一次點擊再試
+    const events = ['pointerup', 'keydown', 'click'] as const;
+    const unlock = async () => {
+      if (!this.on()) return;
+      await this.wake();
+      if (this.ctx?.state !== 'running') return;
+      for (const e of events) document.removeEventListener(e, unlock, true);
+    };
+    for (const e of events) document.addEventListener(e, unlock, true);
+  }
+
+  toggle(): void {
+    const on = !this.on();
+    this.on.set(on);
+    try {
+      localStorage.setItem(KEY, on ? 'on' : 'off');
+    } catch {
+      // 存不了就算了，下次還是預設開著
+    }
+    if (on) {
+      // 打開時「嗒」一聲，讓人知道有聲音了（要等 AudioContext 醒過來才響得出來）
+      void this.wake().then(() => this.play('choose'));
+    } else {
+      void this.ctx?.suspend();
+    }
+  }
+
+  /** n：第幾顆星星（吃星星的音一顆比一顆高） */
+  play(sound: Sound, n = 0): void {
+    const ctx = this.ctx;
+    if (!this.on() || !ctx || document.hidden) return;
+    if (ctx.state !== 'running') {
+      // 剛點下去的那一刻 AudioContext 還在醒，等一下下就好；
+      // 醒不來、或拖太久才醒（例如等到下一次點擊），就不補播，免得一堆舊的聲音一起響
+      const asked = performance.now();
+      void this.waking?.then(() => {
+        if (ctx.state === 'running' && performance.now() - asked < 500) this.play(sound, n);
+      });
+      return;
+    }
+    const t = ctx.currentTime + 0.01;
+    switch (sound) {
+      case 'star': {
+        const base = 880 * semis(PENTATONIC[n % PENTATONIC.length]);
+        this.tone(base, t, 0.09, 'triangle', 0.5);
+        this.tone(base * 1.5, t + 0.06, 0.22, 'triangle', 0.45);
+        this.tone(base * 3, t + 0.06, 0.18, 'sine', 0.12);
+        break;
+      }
+      case 'allStars':
+        // Do Mi Sol 高音 Do，最後一個拉長
+        [523.25, 659.25, 783.99].forEach((f, i) =>
+          this.tone(f, t + i * 0.11, 0.16, 'square', 0.16),
+        );
+        this.tone(1046.5, t + 0.33, 0.7, 'square', 0.16);
+        this.tone(1318.5, t + 0.33, 0.7, 'triangle', 0.2);
+        break;
+      case 'record':
+        // 新紀錄：在號角後面再撒一把亮晶晶
+        for (let i = 0; i < 7; i++) {
+          this.tone(1568 * semis(PENTATONIC[i]), t + 0.75 + i * 0.05, 0.25, 'sine', 0.18);
+        }
+        break;
+      case 'shutter':
+        // 喀、嚓：兩下短促的雜音，第二下低一點
+        this.burst(t, 0.025, 3200, 0.9);
+        this.burst(t + 0.07, 0.05, 1800, 0.7);
+        break;
+      case 'choose':
+        this.tone(1320, t, 0.06, 'sine', 0.35);
+        break;
+      case 'bell':
+        // 腳踏車鈴「叮鈴」：兩下，帶一點不和諧的泛音才像金屬
+        for (const at of [t, t + 0.14]) {
+          this.tone(2093, at, 0.5, 'sine', 0.3);
+          this.tone(2093 * 2.76, at, 0.25, 'sine', 0.08);
+        }
+        break;
+      case 'card':
+        // 明信片收進手帳：紙「咻」一下
+        this.burst(t, 0.22, 900, 0.35, 4000);
+        break;
+    }
+  }
+
+  /** 建立或叫醒 AudioContext（一定要在使用者點擊、按鍵的當下呼叫） */
+  private async wake(): Promise<void> {
+    if (!this.ctx) {
+      const Ctx =
+        window.AudioContext ??
+        (window as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (!Ctx) return;
+      this.ctx = new Ctx();
+      this.master = this.ctx.createGain();
+      this.master.gain.value = VOLUME;
+      this.master.connect(this.ctx.destination);
+    }
+    this.waking = this.ctx.resume();
+    await this.waking;
+    this.waking = null;
+  }
+
+  /** 一個音：很快起音、指數衰減 */
+  private tone(freq: number, at: number, length: number, type: OscillatorType, peak: number): void {
+    const ctx = this.ctx!;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = type;
+    osc.frequency.value = freq;
+    gain.gain.setValueAtTime(0.0001, at);
+    gain.gain.exponentialRampToValueAtTime(peak, at + 0.005);
+    gain.gain.exponentialRampToValueAtTime(0.0001, at + length);
+    osc.connect(gain).connect(this.master!);
+    osc.start(at);
+    osc.stop(at + length + 0.02);
+  }
+
+  /** 一段濾過的雜音：快門、紙張。sweepTo 有給的話，濾波頻率會滑過去（咻） */
+  private burst(at: number, length: number, freq: number, peak: number, sweepTo?: number): void {
+    const ctx = this.ctx!;
+    this.noise ??= whiteNoise(ctx);
+    const src = ctx.createBufferSource();
+    src.buffer = this.noise;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.Q.value = 1.2;
+    filter.frequency.setValueAtTime(freq, at);
+    if (sweepTo) filter.frequency.exponentialRampToValueAtTime(sweepTo, at + length);
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, at);
+    gain.gain.exponentialRampToValueAtTime(peak, at + Math.min(0.004, length / 4));
+    gain.gain.exponentialRampToValueAtTime(0.0001, at + length);
+    src.connect(filter).connect(gain).connect(this.master!);
+    src.start(at);
+    src.stop(at + length + 0.02);
+  }
+}
+
+function readOn(): boolean {
+  try {
+    return localStorage.getItem(KEY) !== 'off';
+  } catch {
+    return true;
+  }
+}
+
+/** 升幾個半音的頻率倍數 */
+function semis(n: number): number {
+  return 2 ** (n / 12);
+}
+
+function whiteNoise(ctx: AudioContext): AudioBuffer {
+  const buffer = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 0.3), ctx.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+  return buffer;
+}
