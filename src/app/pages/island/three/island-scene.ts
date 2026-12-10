@@ -1,18 +1,14 @@
 import {
   ACESFilmicToneMapping,
-  BufferAttribute,
-  Color,
   DirectionalLight,
   Fog,
   HemisphereLight,
   Material,
   Mesh,
   MeshBasicMaterial,
-  MeshStandardMaterial,
   Object3D,
   PCFShadowMap,
   PerspectiveCamera,
-  PlaneGeometry,
   PointLight,
   Raycaster,
   RingGeometry,
@@ -27,9 +23,11 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { BUILDINGS, type BuildingId } from '../../../core/site/island';
+import type { XZ } from '../../../shared/three/geometry';
 import { Gulls } from './gulls';
-import { fitHeight, loadMob } from './mob-loader';
-import { Neon } from './neon';
+import { LIGHT, Look } from '../../../shared/three/look';
+import { fitHeight, loadMob } from '../../../shared/three/mob-loader';
+import { Sea } from '../../../shared/three/sea';
 import { Slime } from './slime';
 import { Wind } from './wind';
 
@@ -39,9 +37,8 @@ import { Wind } from './wind';
  * - /models/island.json  海岸線、小路、建築與路燈位置（海的顏色與小地圖都靠它）
  *
  * 這裡只負責：打光、海、鏡頭、點選、夜晚、讓小東西動起來。純 Three.js，不依賴 Angular。
+ * 海（sea.ts）、材質與日夜（look.ts）跟出海騎車的島共用。
  */
-
-type XZ = [number, number];
 
 export interface IslandData {
   outline: XZ[];
@@ -92,56 +89,6 @@ const HOME = new Vector3(0, 1.4, 0.4);
 const PAN_LIMIT = 13;
 const SCARECROW_HEIGHT = 2.4;
 
-/**
- * 海的顏色：[離海岸線多遠, 顏色, 不透明度]。淺的地方半透明，看得到水底的沙；
- * 最外圈淡出，接上沒打光的背景色，才不會看到一條交界線
- */
-const SEA_RAMP = {
-  day: [
-    [0.6, '#ffffff', 0.9],
-    [1.3, '#9be8dc', 0.55],
-    [4, '#5cc9d3', 0.78],
-    [9, '#3aa9cc', 1],
-    [13, '#2f97c2', 1],
-    [17, '#2f97c2', 0],
-  ],
-  night: [
-    [0.6, '#9fb8d8', 0.75],
-    [1.3, '#2f6f8c', 0.6],
-    [4, '#20506f', 0.85],
-    [9, '#183c5c', 1],
-    [13, '#132f4c', 1],
-    [17, '#132f4c', 0],
-  ],
-} as const;
-
-const LIGHT = {
-  day: { sky: '#fff4e0', ground: '#7fb0b0', hemi: 1.7, sun: '#ffe1b8', sunI: 2.6, lamp: 0 },
-  night: { sky: '#6f84c4', ground: '#1a2444', hemi: 0.75, sun: '#9db8ff', sunI: 0.55, lamp: 14 },
-};
-
-/**
- * 會發光的材質（依 Blender 裡的材質名稱）：[名稱, 夜晚改用的顏色, 白天強度, 夜晚強度]。
- * 霓虹（neon_<色碼>）另外由 Neon 處理：白天不亮、晚上閃爍
- */
-const GLOW: [RegExp, string | null, number, number][] = [
-  [/^window$/, '#ffd77a', 0, 1.1],
-  [/^window_warm$/, '#ffd77a', 0.08, 1.2],
-  [/^window_sigil$/, null, 0.35, 1.6],
-  [/^lamp_glow$/, '#ffe2a0', 0, 2.2],
-  [/^robot_eye/, null, 0.6, 1.6],
-  [/^dice$/, null, 0.15, 0.9],
-  [/^sign_yellow$/, null, 0, 0.35],
-];
-
-interface Glow {
-  material: MeshStandardMaterial;
-  day: number;
-  night: number;
-  base: Color;
-  nightColor: Color | null;
-}
-
 export class IslandScene {
   private readonly renderer: WebGLRenderer;
   private readonly scene = new Scene();
@@ -153,15 +100,8 @@ export class IslandScene {
   private readonly hemi = new HemisphereLight();
   private readonly sun = new DirectionalLight();
   private readonly lampLights: PointLight[] = [];
-  private readonly glows: Glow[] = [];
-  private readonly seaTime = { value: 0 };
-  /** 浪花的顏色（晚上暗一點） */
-  private readonly seaFoam = { value: new Color('#ffffff') };
-  /** 海面閃光的強度（晚上是月光，弱一點） */
-  private readonly seaGlint = { value: 0.8 };
-  private sea: Mesh | null = null;
-  private seaFloor: Mesh<PlaneGeometry, MeshBasicMaterial> | null = null;
-  private seaDist: Float32Array | null = null;
+  private readonly look = new Look();
+  private sea: Sea | null = null;
   private ring: Mesh | null = null;
 
   private data: IslandData | null = null;
@@ -172,7 +112,6 @@ export class IslandScene {
     walker?: Object3D;
   } = {};
   private walkerBase: { y: number; ry: number } | null = null;
-  private readonly neon = new Neon();
   private boatY = 0;
   private slime: Slime | null = null;
   private gulls: Gulls | null = null;
@@ -263,19 +202,11 @@ export class IslandScene {
 
     const root = gltf.scene;
     const ids = new Set<string>(BUILDINGS.map((b) => b.id));
-    const converted = new Map<Material, MeshStandardMaterial>();
     root.traverse((obj) => {
       const id = /^bld_([a-z]+)/.exec(obj.name)?.[1];
       if (id && ids.has(id)) obj.userData['building'] = id;
-      if (!(obj instanceof Mesh)) return;
-      obj.castShadow = obj.name !== 'terrain';
-      obj.receiveShadow = true;
-      obj.material = this.convertMaterial(
-        obj.material,
-        !!obj.geometry.attributes['color'],
-        converted,
-      );
     });
+    this.look.adopt(root, (mesh) => mesh.name !== 'terrain');
     this.scene.add(root);
     this.pickables = [];
     root.traverse((obj) => {
@@ -300,13 +231,13 @@ export class IslandScene {
     });
     const bigTree = root.getObjectByName('bigtree');
     if (bigTree) this.wind.addTree(bigTree);
-    this.mobs.boat = root.getObjectByName('mob_boat');
+    this.mobs.boat = root.getObjectByName('bld_boat');
     this.boatY = this.mobs.boat?.position.y ?? 0;
     const gull = root.getObjectByName('mob_gull');
     if (gull) {
-      // 海鷗要閃開的：房子（含頂上的骰子）和大樹
+      // 海鷗要閃開的：房子（含頂上的骰子）和大樹。小帆船不算，海鷗晚上就停在它旁邊的木樁上
       root.updateWorldMatrix(false, true);
-      const blockers = root.children.filter((o) => /^bld_|^bigtree$/.test(o.name));
+      const blockers = root.children.filter((o) => /^bld_(?!boat)|^bigtree$/.test(o.name));
       this.gulls = new Gulls(gull, data.dock, blockers);
       this.gulls.setNight(this.night, true);
       this.scene.add(...this.gulls.roots);
@@ -320,7 +251,7 @@ export class IslandScene {
     }
     const neonLight = new PointLight('#ff3fa4', 0, 10, 2);
     neonLight.position.set(...data.neonLight);
-    this.neon.addLight(neonLight, 'ff3fa4', 16);
+    this.look.neon.addLight(neonLight, 'ff3fa4', 16);
     this.scene.add(neonLight);
 
     const walker = root.getObjectByName('bld_breakout_walker');
@@ -329,7 +260,8 @@ export class IslandScene {
       this.walkerBase = { y: walker.position.y, ry: walker.rotation.y };
     }
 
-    this.buildSea(data);
+    this.sea = new Sea(data.outline, 70, 175);
+    this.scene.add(this.sea.surface, this.sea.floor);
     this.buildRing();
     this.applyMood();
     this.placeRing(this.selected);
@@ -448,9 +380,9 @@ export class IslandScene {
   };
 
   private animate(t: number, dt: number): void {
-    this.seaTime.value = t;
+    this.sea?.update(t);
     this.wind.update(t);
-    this.neon.update(t);
+    this.look.neon.update(t);
     const { dice, boat, walker } = this.mobs;
     if (walker && this.walkerBase) {
       // 機器人在充電：像呼吸一樣上下、慢慢左右張望
@@ -474,174 +406,6 @@ export class IslandScene {
   }
 
   // ---------------------------------------------------------------- 建立
-
-  /**
-   * glTF 給的 PBR 材質重建一份乾淨的：保留顏色與粗糙度、不要金屬感；
-   * 自發光交給 applyMood 依白天晚上調整（見 GLOW）
-   */
-  private convertMaterial(
-    src: Material | Material[],
-    vertexColors: boolean,
-    cache: Map<Material, MeshStandardMaterial>,
-  ): MeshStandardMaterial {
-    const s = (Array.isArray(src) ? src[0] : src) as MeshStandardMaterial;
-    const hit = cache.get(s);
-    if (hit) return hit;
-    const m = new MeshStandardMaterial({
-      color: s.color,
-      vertexColors,
-      roughness: s.roughness,
-      metalness: 0,
-    });
-    m.name = s.name;
-    const rule = this.neon.adopt(m) ? undefined : GLOW.find(([re]) => re.test(s.name));
-    if (rule) {
-      const [, nightColor, day, night] = rule;
-      this.glows.push({
-        material: m,
-        day,
-        night,
-        base: s.color.clone(),
-        nightColor: nightColor ? new Color(nightColor) : null,
-      });
-    }
-    s.dispose();
-    cache.set(s, m);
-    return m;
-  }
-
-  /**
-   * 海：島附近一張細的網格，頂點跟著時間起伏；更遠的地方交給背景色和霧。
-   * 四道不同方向、不同長短的浪疊在一起，離岸越遠浪越大；靠岸的地方有一條條白浪往沙灘推，
-   * 岸邊的白邊跟著潮水一進一退
-   */
-  private buildSea(data: IslandData): void {
-    const geo = new PlaneGeometry(70, 70, 175, 175).rotateX(-Math.PI / 2);
-    const pos = geo.attributes['position'];
-    this.seaDist = new Float32Array(pos.count);
-    for (let i = 0; i < pos.count; i++) {
-      this.seaDist[i] = -signedDistance(pos.getX(i), pos.getZ(i), data.outline);
-    }
-    geo.setAttribute('color', new BufferAttribute(new Float32Array(pos.count * 4), 4));
-    geo.setAttribute('aDist', new BufferAttribute(this.seaDist, 1));
-    const material = new MeshStandardMaterial({
-      vertexColors: true,
-      transparent: true,
-      roughness: 0.3,
-      metalness: 0,
-    });
-    material.onBeforeCompile = (shader) => {
-      shader.uniforms['uTime'] = this.seaTime;
-      shader.uniforms['uFoam'] = this.seaFoam;
-      shader.uniforms['uGlint'] = this.seaGlint;
-      shader.vertexShader = shader.vertexShader
-        .replace(
-          '#include <common>',
-          `#include <common>
-          uniform float uTime;
-          attribute float aDist;
-          varying float vDist;
-          varying vec2 vXZ;
-          // 一道浪：方向 d、波數 k、速度 w、高度 a。回傳 (高度, 對 x 的斜率, 對 z 的斜率)
-          vec3 wave(vec2 p, vec2 d, float k, float w, float a) {
-            float ph = dot(p, normalize(d)) * k + uTime * w;
-            return vec3(sin(ph) * a, normalize(d) * cos(ph) * a * k);
-          }
-          vec3 sea(vec2 p, float dist) {
-            vec3 h = wave(p, vec2(1.0, 0.2), 0.55, 1.1, 0.075)
-                   + wave(p, vec2(0.3, 1.0), 0.45, 0.8, 0.065)
-                   + wave(p, vec2(-0.7, 0.7), 1.1, 1.7, 0.035)
-                   + wave(p, vec2(0.8, -0.6), 1.7, 2.4, 0.018);
-            // 淺水浪小、外海浪大
-            return h * mix(0.55, 1.5, smoothstep(0.5, 9.0, dist));
-          }`,
-        )
-        .replace(
-          '#include <beginnormal_vertex>',
-          `vec3 sw = sea(position.xz, aDist);
-          vec3 objectNormal = normalize(vec3(-sw.y, 1.0, -sw.z));`,
-        )
-        .replace(
-          '#include <begin_vertex>',
-          `#include <begin_vertex>
-          transformed.y += sw.x;
-          vDist = aDist;
-          vXZ = position.xz;`,
-        );
-      shader.fragmentShader = shader.fragmentShader
-        .replace(
-          '#include <common>',
-          `#include <common>
-          uniform float uTime;
-          uniform vec3 uFoam;
-          uniform float uGlint;
-          varying float vDist;
-          varying vec2 vXZ;`,
-        )
-        .replace(
-          '#include <color_fragment>',
-          `#include <color_fragment>
-          // 一條條往岸邊推的白浪，斷斷續續的，離岸越遠越淡
-          float lines = smoothstep(0.7, 1.0, sin(vDist * 2.6 + uTime * 1.6));
-          float breakup = smoothstep(-0.2, 0.6, sin(vXZ.x * 0.9 + vXZ.y * 0.6 + uTime * 0.4)
-                                              * sin(vXZ.x * -0.5 + vXZ.y * 1.1 - uTime * 0.3));
-          float foam = lines * breakup * (1.0 - smoothstep(1.0, 5.0, vDist)) * 0.9;
-          // 岸邊的白邊：跟著潮水一進一退，每一段的節奏不太一樣
-          float tide = 0.55 + 0.4 * sin(uTime * 0.9 + vXZ.x * 0.25 + vXZ.y * 0.2);
-          foam = max(foam, (1.0 - smoothstep(tide - 0.25, tide, vDist)) * 0.85);
-          diffuseColor.rgb = mix(diffuseColor.rgb, uFoam, foam);
-          diffuseColor.a = max(diffuseColor.a, foam);`,
-        )
-        .replace(
-          '#include <emissivemap_fragment>',
-          `#include <emissivemap_fragment>
-          // 外海零星閃一下的陽光：兩組斜斜交錯的波紋重疊到最高點才亮，再用一層慢慢飄的大斑塊決定哪裡會閃
-          float glint = pow(max(0.0, sin(vXZ.x * 2.3 + vXZ.y * 0.9 + uTime * 1.9)
-                                   * sin(vXZ.x * -0.8 + vXZ.y * 2.1 - uTime * 1.4)), 60.0);
-          float patches = smoothstep(0.55, 1.0, sin(vXZ.x * 0.31 + vXZ.y * 0.23 + uTime * 0.25)
-                                              * sin(vXZ.x * -0.19 + vXZ.y * 0.37 - uTime * 0.2));
-          totalEmissiveRadiance += uFoam * glint * patches * smoothstep(3.0, 7.0, vDist) * uGlint;`,
-        );
-    };
-    this.sea = new Mesh(geo, material);
-    this.sea.receiveShadow = true;
-    this.scene.add(this.sea);
-
-    // 比地形最低處還低，才不會擋住淺水區底下的沙
-    this.seaFloor = new Mesh(
-      new PlaneGeometry(600, 600).rotateX(-Math.PI / 2),
-      new MeshBasicMaterial(),
-    );
-    this.seaFloor.position.y = -3;
-    this.scene.add(this.seaFloor);
-  }
-
-  private paintSea(): void {
-    if (!this.sea || !this.seaDist || !this.seaFloor) return;
-    const ramp = SEA_RAMP[this.night ? 'night' : 'day'].map(
-      ([d, c, a]) => [d, new Color(c), a] as const,
-    );
-    const colors = this.sea.geometry.attributes['color'] as BufferAttribute;
-    const c = new Color();
-    for (let i = 0; i < this.seaDist.length; i++) {
-      const d = this.seaDist[i];
-      let k = ramp.findIndex(([rd]) => rd >= d);
-      if (k === -1) k = ramp.length - 1;
-      const [d1, c1, a1] = ramp[Math.max(0, k - 1)];
-      const [d2, c2, a2] = ramp[k];
-      const f = d2 === d1 ? 1 : Math.min(1, Math.max(0, (d - d1) / (d2 - d1)));
-      c.copy(c1).lerp(c2, f);
-      colors.setXYZW(i, c.r, c.g, c.b, a1 + (a2 - a1) * f);
-    }
-    colors.needsUpdate = true;
-
-    this.seaFoam.value.set(this.night ? '#a9c4e4' : '#ffffff');
-    this.seaGlint.value = this.night ? 0.35 : 0.8;
-    const deep = ramp[ramp.length - 1][1];
-    this.scene.background = deep.clone();
-    this.scene.fog = new Fog(deep.clone(), 90, 200);
-    this.seaFloor.material.color.copy(deep);
-  }
 
   private buildRing(): void {
     this.ring = new Mesh(
@@ -669,19 +433,14 @@ export class IslandScene {
   }
 
   private applyMood(): void {
-    const l = LIGHT[this.night ? 'night' : 'day'];
-    this.hemi.color.set(l.sky);
-    this.hemi.groundColor.set(l.ground);
-    this.hemi.intensity = l.hemi;
-    this.sun.color.set(l.sun);
-    this.sun.intensity = l.sunI;
-    this.lampLights.forEach((p) => (p.intensity = l.lamp));
-    for (const g of this.glows) {
-      g.material.emissive.copy(this.night && g.nightColor ? g.nightColor : g.base);
-      g.material.emissiveIntensity = this.night ? g.night : g.day;
+    this.look.apply(this.night, this.hemi, this.sun);
+    const lamp = LIGHT[this.night ? 'night' : 'day'].lamp;
+    this.lampLights.forEach((p) => (p.intensity = lamp));
+    if (this.sea) {
+      const deep = this.sea.paint(this.night);
+      this.scene.background = deep;
+      this.scene.fog = new Fog(deep.clone(), 90, 200);
     }
-    this.neon.setNight(this.night);
-    this.paintSea();
     this.dirty = true;
   }
 
@@ -761,28 +520,4 @@ export class IslandScene {
     }
     return null;
   }
-}
-
-// ---------------------------------------------------------------- 幾何小工具
-
-function segmentDistance(px: number, pz: number, [ax, az]: XZ, [bx, bz]: XZ): number {
-  const dx = bx - ax;
-  const dz = bz - az;
-  const t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / (dx * dx + dz * dz || 1)));
-  return Math.hypot(px - ax - t * dx, pz - az - t * dz);
-}
-
-/** 點到多邊形的距離：裡面為正、外面為負（跟 Blender 腳本的 signed_dist 一樣） */
-export function signedDistance(x: number, z: number, poly: XZ[]): number {
-  let d = Infinity;
-  let inside = false;
-  for (let i = 0; i < poly.length; i++) {
-    const a = poly[i];
-    const b = poly[(i + 1) % poly.length];
-    d = Math.min(d, segmentDistance(x, z, a, b));
-    if (a[1] > z !== b[1] > z && x < ((b[0] - a[0]) * (z - a[1])) / (b[1] - a[1]) + a[0]) {
-      inside = !inside;
-    }
-  }
-  return inside ? d : -d;
 }

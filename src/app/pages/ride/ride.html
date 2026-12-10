@@ -1,0 +1,139 @@
+@let t = i18n.t();
+@let r = t.ride;
+@let lang = i18n.lang();
+<main class="ride" [class.night]="night()">
+  @if (state() !== 'failed') {
+    @defer (on idle) {
+      <app-ride-3d
+        class="three"
+        [class.on]="state() === 'ready'"
+        [island]="island()"
+        [night]="night()"
+        (progress)="progress.set($event)"
+        (phase)="phase.set($event)"
+        (fork)="fork.set($event)"
+        (speed)="speed.set($event)"
+        (ready)="state.set('ready')"
+        (failed)="state.set('failed')"
+      />
+    }
+  }
+
+  <header class="top">
+    <a class="back" [routerLink]="['/', lang]">← {{ r.back }}</a>
+    <div class="title">
+      <p class="kicker">{{ r.title }}</p>
+      <h1>{{ name() }}</h1>
+    </div>
+  </header>
+
+  <div class="controls">
+    <div class="mood" role="group" [attr.aria-label]="t.island.mood">
+      <button type="button" [attr.aria-pressed]="!night()" (click)="night.set(false)">
+        {{ t.island.day }}
+      </button>
+      <button type="button" [attr.aria-pressed]="night()" (click)="night.set(true)">
+        {{ t.island.night }}
+      </button>
+    </div>
+    @if (state() === 'ready' && phase() !== 'sailing') {
+      <p class="speed" aria-live="off">
+        <span class="sr-only">{{ r.speed }}</span><b>{{ speed() }}</b> km/h
+      </p>
+    }
+  </div>
+
+  @if (state() === 'ready') {
+    @switch (phase()) {
+      @case ('sailing') {
+        <div class="bottom">
+          <p class="note">{{ r.sailing }}</p>
+          <button type="button" class="pill" (click)="skip()">{{ r.skip }} ⚓</button>
+        </div>
+      }
+      @case ('docked') {
+        <section class="docked" aria-live="polite">
+          <h2>{{ r.docked.title }}</h2>
+          <p>{{ r.docked.desc }}</p>
+          <div class="actions">
+            <a class="pill primary" [routerLink]="['/', lang]">{{ r.docked.home }} ⛵</a>
+            <button type="button" class="pill" (click)="again()">{{ r.docked.again }} 🚲</button>
+          </div>
+        </section>
+      }
+      @default {
+        @let f = fork();
+        @if (f) {
+          <div class="fork" role="group" [attr.aria-label]="r.fork">
+            <p class="note">{{ r.fork }}</p>
+            <div class="signs">
+              @for (o of f.options; track $index) {
+                <button
+                  type="button"
+                  class="sign"
+                  [attr.aria-pressed]="$index === f.selected"
+                  (click)="choose($index)"
+                >
+                  {{ arrow(o.turn) }} {{ r.roads[o.name] }}
+                </button>
+              }
+            </div>
+          </div>
+        }
+        <p class="hint">{{ touch() ? r.hintTouch : r.hintKeys }}</p>
+        @if (touch()) {
+          <div class="pads">
+            <button
+              type="button"
+              class="pad brake"
+              (pointerdown)="brake(true)"
+              (pointerup)="brake(false)"
+              (pointerleave)="brake(false)"
+              (pointercancel)="brake(false)"
+            >
+              {{ r.brake }}
+            </button>
+            <button
+              type="button"
+              class="pad"
+              (pointerdown)="pedal(true)"
+              (pointerup)="pedal(false)"
+              (pointerleave)="pedal(false)"
+              (pointercancel)="pedal(false)"
+            >
+              {{ r.pedal }}
+            </button>
+          </div>
+        }
+      }
+    }
+  }
+
+  @if (state() === 'loading') {
+    <div class="loading" role="status">
+      <svg class="boat" viewBox="0 0 120 90" aria-hidden="true">
+        <path d="M58 8 L58 62 L98 62 Z" fill="#fff8ec" />
+        <path d="M54 14 L54 60 L26 60 Z" fill="#9fd3c7" />
+        <path d="M58 4 L58 12 L68 8 Z" fill="#7b4dff" />
+        <path d="M14 64 L106 64 L94 80 L26 80 Z" fill="#b5683f" />
+        <path d="M16 67 L104 67" stroke="#f7f4ee" stroke-width="3" />
+      </svg>
+      <p>{{ r.loading }}</p>
+      @if (progress() !== null) {
+        <p class="percent">{{ (progress()! * 100).toFixed(0) }}%</p>
+      }
+    </div>
+  }
+
+  @if (state() === 'failed') {
+    <section class="docked">
+      <h2>{{ name() }}</h2>
+      <p>{{ r.failed }}</p>
+      <div class="actions">
+        <a class="pill primary" [routerLink]="['/', lang]">← {{ r.back }}</a>
+      </div>
+    </section>
+  }
+
+  <p class="sr-only">{{ r.description }}</p>
+</main>

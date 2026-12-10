@@ -1,9 +1,9 @@
 import { MathUtils, Mesh, Vector3, type Object3D } from 'three';
 import { lerpAngle } from './angle';
-import { loadMob } from './mob-loader';
+import { loadMob } from '../../../shared/three/mob-loader';
 
 /**
- * 繞著廣場外圍散步的史萊姆（模型的約定見 mob-loader.ts）。Face* 節點是表情。
+ * 繞著廣場外圍散步的史萊姆（模型的約定見 shared/three/mob-loader.ts）。Face* 節點是表情。
  * 路線是 island.json 的 slimeWalk（Blender 腳本算好的閉合曲線，沿途不種樹、不放路燈）。
  * 戳牠一下會彈起來（模型有 FaceHurt 的話，也會露出受傷的臉）。
  * 晚上沿著路走到離稻草人最近的地方，攤平閉上眼睛睡覺，讓稻草人守夜；天亮再出發。

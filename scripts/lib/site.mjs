@@ -31,6 +31,7 @@ export const STATIC_PAGES = [
   'games/sigiroll-chronicles',
   'games/not-in-the-job-description',
   'news',
+  'ride/fuji', // 出海騎車（島的清單在 src/app/core/site/ride.ts）
 ];
 
 export const pageUrl = (lang, path) => `${ORIGIN}/${lang}/${path ? `${path}/` : ''}`;

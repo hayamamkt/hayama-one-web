@@ -34,6 +34,13 @@ export const en: Dict = {
       desc: 'Tap a building to see what is inside, or use the arrows to tour them one by one. Tap empty ground to deselect.',
     },
     buildings: {
+      boat: {
+        label: 'Sailboat',
+        title: 'Sail out and ride',
+        status: 'Borrow my bike',
+        desc: 'You can borrow my bike, just bring it back. Take the sailboat across and ride a lap around the island over there.',
+        cta: 'Set sail',
+      },
       breakout: {
         label: 'Breakout Fever Forever',
         title: 'Breakout Fever Forever',
@@ -250,6 +257,35 @@ export const en: Dict = {
         "Rumour has it there's a little train behind one of the walls",
       ],
     },
+  },
+  ride: {
+    title: 'Sail out and ride',
+    islands: { fuji: 'Mt. Fuji Island' },
+    description:
+      "Take Hayama's sailboat out to sea, borrow the bike, and ride a lap around Mt. Fuji.",
+    loading: 'The sailboat is heading out…',
+    sailing: 'Almost there once the fog lifts',
+    skip: 'Dock now',
+    back: "Back to Hayama's island",
+    speed: 'Speed',
+    pedal: 'Pedal',
+    brake: 'Brake',
+    hintKeys: 'Hold Space or ↑ to pedal · ↓ to brake · ← → to pick a road',
+    hintTouch: 'Hold the screen to pedal · tap a sign to pick a road',
+    fork: 'Fork ahead',
+    roads: {
+      harbor: 'Back to the pier',
+      coast: 'Coast road',
+      mountain: '5th Station trail',
+      lake: 'Lakeside road',
+    },
+    docked: {
+      title: 'Back at the pier',
+      desc: "Sail home to Hayama's island, or ride another lap?",
+      home: 'Sail home',
+      again: 'Another lap',
+    },
+    failed: "This device can't run the 3D island, so the sailboat can't leave port…",
   },
   news: {
     title: 'News',

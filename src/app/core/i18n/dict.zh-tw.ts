@@ -37,6 +37,13 @@ export const zhTW = {
       desc: '點一棟建築看看裡面有什麼，或用右上角的箭頭一棟一棟逛。點空地就能取消選取。',
     },
     buildings: {
+      boat: {
+        label: '小帆船',
+        title: '出海騎車',
+        status: '腳踏車借你騎',
+        desc: '葉山的腳踏車借你騎，記得還。搭小帆船出海，到對面的島上繞一圈。',
+        cta: '出海',
+      },
       breakout: {
         label: 'Breakout Fever Forever',
         title: 'Breakout Fever Forever',
@@ -223,6 +230,29 @@ export const zhTW = {
         '聽說牆壁後面藏著一台小火車',
       ],
     },
+  },
+  ride: {
+    title: '出海騎車',
+    islands: { fuji: '富士山島' },
+    description: '搭葉山的小帆船出海，借他的腳踏車，繞著富士山騎一圈。',
+    loading: '小帆船出海中…',
+    sailing: '霧散了就快到了',
+    skip: '直接靠岸',
+    back: '回葉山的島',
+    speed: '時速',
+    pedal: '踩踏板',
+    brake: '煞車',
+    hintKeys: '按住 空白鍵 或 ↑ 踩踏板・↓ 煞車・← → 選岔路',
+    hintTouch: '按住畫面踩踏板・點路牌選岔路',
+    fork: '前面有岔路',
+    roads: { harbor: '回碼頭', coast: '海岸公路', mountain: '五合目山路', lake: '湖畔公路' },
+    docked: {
+      title: '回到碼頭了',
+      desc: '要搭船回葉山的島，還是再騎一圈？',
+      home: '搭船回家',
+      again: '再騎一圈',
+    },
+    failed: '這台裝置跑不動 3D 的島，小帆船出不了海……',
   },
   news: {
     title: '最新消息',

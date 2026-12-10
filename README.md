@@ -12,6 +12,7 @@ Angular 22，全站預渲染成靜態檔，部署在 Firebase Hosting。
 | `npm test` | 單元測試 |
 | `npm run sync-blog` | 從 blog.hayama.one 的 RSS 產生「有新文章」預告 |
 | `npm run translate` | 用 Claude 產生英文、日文翻譯草稿（需要 `ANTHROPIC_API_KEY`） |
+| `npm run island` / `npm run ride` | 重新產生首頁的島／出海騎車的島與腳踏車（需要 Blender，見下面） |
 | `npm run art` | 重新產生島嶼插畫（需要 Python 3） |
 | `python3 tools/art/favicon.py` | 重新產生網站圖示 h y / m:o（需要 fonttools、Pillow 和 JetBrains Mono 字體） |
 
@@ -22,8 +23,8 @@ content/news/<slug>/index.zh-tw.md   新聞原文（必備），index.en.md / in
 scripts/                             內容管線：同步部落格、翻譯、建置 JSON / RSS / sitemap
 tools/art/                           低多邊形插畫產生器、網站圖示（favicon.py）
 src/app/core/                        語言、字典、SEO、內容讀取、網站資料
-src/app/pages/                       島嶼首頁、遊戲頁、新聞、404
-src/app/shared/                      頁面外框、語言切換、遊戲試玩框
+src/app/pages/                       島嶼首頁、遊戲頁、新聞、出海騎車、404
+src/app/shared/                      頁面外框、語言切換、遊戲試玩框；three/ 是兩座島共用的 3D 工具
 ```
 
 ## 首頁的 3D 島
@@ -42,7 +43,8 @@ npm run island   # 需要 PATH 裡有 blender（4.x），以及 npm ci 裝好的
 - `tools/blender/kit.py`：建模工具（圓角方塊、圓柱、球、凹凸葉團、葉片、圓管、立體字）和幾種植物（盆栽、灌木、花叢、垂藤）
 - `tools/blender/room.py`：葉山的部屋（招牌 hayama's room）。兩層樓的綠色小店：條紋遮陽棚、窗台花箱、屋頂和牆角的長春藤、門口一圈盆栽；後面的大樹 `bigtree` 會跟著風輕晃
   - 外面一圈向日葵圍著（`build_island.py` 的 `SUNFLOWER_RING`），碰到小路自動空出來，所以門口的走道是開的
-  - 門口的走道直通前面的木棧碼頭（`build_dock`），旁邊停著一艘小帆船 `mob_boat`（`build_boat`，暫定造型，原點在水線中央，網站讓它上下晃、左右搖）
+  - 門口的走道直通前面的木棧碼頭（`build_dock`），旁邊停著一艘小帆船 `bld_boat`（`build_boat`，暫定造型，原點在水線中央，網站讓它上下晃、左右搖）。小帆船可以點，入口按鈕「出海」通往出海騎車（見下面）
+- `tools/blender/harbor.py`：碼頭與小帆船，兩座島共用；圓樹、松樹在 `kit.py`
 - `tools/blender/arcade.py`：Breakout Fever Forever 電玩館。兩層的賽博龐克小樓，重點是誇張招牌：直立的 FEVER、FOREVER 細條、打磚塊遊戲畫面、BREAKOUT 橫招牌和 24H；旁邊站著雙足機器人「蛋蛋」（腳在 `bld_breakout` 裡，蛋形身體是 `bld_breakout_walker`，原點在髖部）
   - 霓虹燈管用 `kit.neon(色碼)`：模型裡是淡淡的玻璃管顏色，材質名稱 `neon_<色碼>` 告訴網站晚上要點成什麼顏色
 - `tools/blender/common.py`：顏色與座標換算
@@ -57,6 +59,7 @@ npm run island   # 需要 PATH 裡有 blender（4.x），以及 npm ci 裝好的
   - 用 `<audio>` 串流，接進 Web Audio 淡入淡出；換歌、換日夜時交叉淡入淡出 4 秒，分頁切到背景時暫停
   - 授權：目前的歌是 Suno／AIVA 免費方案做的，只能非商業使用，而且要標註。首頁播放時跟著歌名顯示「Made with …」，其他頁面在頁尾標註（連結在 `src/app/core/site/music.ts`）；換成付費方案做的歌時，`PLAYLISTS` 的 `madeWith` 一起改
   - 加新歌：`ffmpeg -i 原檔 -map 0:a -af loudnorm=I=-18:TP=-1.5:LRA=11 -ar 44100 -c:a aac -b:a 96k -map_metadata -1 -movflags +faststart public/music/<名稱>.m4a`，再加進 `PLAYLISTS`
+- 海（`shared/three/sea.ts`）、材質與日夜（`shared/three/look.ts`）、霓虹、島民載入都在 `src/app/shared/three/`，出海騎車也用同一套
 - 風（`three/wind.ts`）：向日葵（`sunflower_<n>`，花頭是子物件）隨陣風搖擺、點頭，稻草人和大樹跟著輕晃
 - `src/app/pages/island/three/island-scene.ts`：純 Three.js。透視鏡頭、暖色日光與陰影、海、夜晚路燈；點建築後鏡頭把它移到畫面正中間
   - 海：四道不同方向的浪疊在一起、離岸越遠浪越大（法線跟著浪算，陽光會在浪上閃）；靠岸有一條條往沙灘推的白浪，岸邊白邊跟著潮水進退，外海零星閃著陽光
@@ -70,9 +73,28 @@ npm run island   # 需要 PATH 裡有 blender（4.x），以及 npm ci 裝好的
   - 田、稻草人在 `GARDENS`，一樣會檢查，樹和路燈也會避開
   - 建模時會檢查每棟建築是否完整坐在同一層地上、離崖邊和沙灘至少 1.2；太靠邊會直接報錯
 
+## 出海騎車
+
+首頁點碼頭邊的小帆船 → `/<lang>/ride/fuji/`：船載著腳踏車從外海開進來、霧散開，腳踏車跳上碼頭，沿路騎一圈富士山，騎回碼頭可以搭船回家或再騎一圈。
+
+```bash
+npm run ride   # 需要 Blender，產出 public/models/ride/（要一起提交）
+```
+
+- `tools/blender/build_ride.py`：腳踏車和騎士 `bike.glb`（輪子、曲柄、大腿小腿分開，網站讓它踩起來），以及富士山島 `fuji.glb`、`fuji.json`
+  - 島：中間的富士山（山頂火口、順著山溝往下流的積雪）、環山公路、往五合目的山路、湖、碼頭、鳥居、村子、五重塔
+  - 路網 `fuji.json`：`nodes` 是路口（`dock` 是起點也是終點），`edges` 是兩個路口之間的路，沿路每 0.5 一點 `[x, y, z]`。路的高度沿路平滑、坡度限制在 `MAX_GRADE`，地形再削平或填到路面高度
+  - 新增一座島：腳本裡加一份地形和路網，名稱加進 `src/app/core/site/ride.ts` 的 `RIDE_ISLANDS`、字典的 `ride.islands`、`scripts/lib/site.mjs` 的 `STATIC_PAGES`
+- `src/app/pages/ride/three/road.ts`：路網的邏輯（在路上的哪裡、到路口能往哪去、左右怎麼排），有單元測試，用真的 `fuji.json` 測
+- `src/app/pages/ride/three/ride-scene.ts`：純 Three.js。開場航行（霧散開）→ 跳上碼頭 → 騎車：按住踩踏板，上坡變慢、下坡變快、轉彎車身內傾；快到岔路時問要走哪邊（沒選就走最直的那條），騎到碼頭自動減速停好
+  - 斜後方跟拍；陽光的陰影只照車子附近一塊，跟著車走；晚上車頭燈會亮
+- `src/app/pages/ride/three/bike.ts`：輪子轉、曲柄轉（滑行時曲柄停住），腿用兩節的反向運動學踩在踏板上
+- 操作：空白鍵／↑／按住畫面踩踏板，↓ 煞車，← → 選岔路；觸控螢幕右下角有踩踏板、煞車按鈕
+- `prefers-reduced-motion` 時跳過開場航行
+
 ## 網址
 
-`/zh-tw/`（首頁）、`/zh-tw/games/<slug>/`、`/zh-tw/news/`、`/zh-tw/news/<slug>/`，英文日文把 `zh-tw` 換成 `en`、`ja`。
+`/zh-tw/`（首頁）、`/zh-tw/games/<slug>/`、`/zh-tw/news/`、`/zh-tw/news/<slug>/`、`/zh-tw/ride/<島>/`，英文日文把 `zh-tw` 換成 `en`、`ja`。
 RSS 在 `/<lang>/index.xml`。
 
 ## 內容規則

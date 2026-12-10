@@ -2,6 +2,7 @@ import { RenderMode, ServerRoute } from '@angular/ssr';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { LANGS } from './core/i18n/langs';
+import { RIDE_ISLANDS } from './core/site/ride';
 
 /** 每個語言都產生一份 */
 const perLang = async () => LANGS.map((lang) => ({ lang }));
@@ -12,6 +13,10 @@ const perNewsPost = async () => {
   const { newsSlugs } = JSON.parse(await readFile(file, 'utf8')) as { newsSlugs: string[] };
   return LANGS.flatMap((lang) => newsSlugs.map((slug) => ({ lang, slug })));
 };
+
+/** 出海騎車：語言 × 每座島 */
+const perRideIsland = async () =>
+  LANGS.flatMap((lang) => RIDE_ISLANDS.map((island) => ({ lang, island })));
 
 const prerender = (path: string, getPrerenderParams = perLang): ServerRoute => ({
   path,
@@ -26,6 +31,7 @@ export const serverRoutes: ServerRoute[] = [
   prerender(':lang/games/not-in-the-job-description'),
   prerender(':lang/news'),
   prerender(':lang/news/:slug', perNewsPost),
+  prerender(':lang/ride/:island', perRideIsland),
   { path: '404', renderMode: RenderMode.Prerender },
   { path: '**', renderMode: RenderMode.Client },
 ];

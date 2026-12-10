@@ -2,10 +2,11 @@ import { Routes } from '@angular/router';
 import { newsIndexResolver, newsPostResolver } from './core/content/news.resolvers';
 import { DEFAULT_LANG } from './core/i18n/langs';
 import { langMatch, langResolver } from './core/i18n/lang.routing';
+import { isRideIsland } from './core/site/ride';
 import { IslandPage } from './pages/island/island';
 
 /**
- * 網址結構：/<lang>/、/<lang>/games/<slug>/、/<lang>/news/、/<lang>/news/<slug>/
+ * 網址結構：/<lang>/、/<lang>/games/<slug>/、/<lang>/news/、/<lang>/news/<slug>/、/<lang>/ride/<島>/
  * 首頁直接載入，其餘頁面都是延遲載入。
  */
 export const routes: Routes = [
@@ -37,6 +38,14 @@ export const routes: Routes = [
         path: 'news',
         loadComponent: () => import('./pages/news/news-list').then((m) => m.NewsListPage),
         resolve: { news: newsIndexResolver },
+      },
+      {
+        // 出海騎車：只認得 RIDE_ISLANDS 裡的島，其他的掉到 404
+        path: 'ride/:island',
+        canMatch: [
+          (_route: unknown, segments: { path: string }[]) => isRideIsland(segments[1]?.path),
+        ],
+        loadComponent: () => import('./pages/ride/ride').then((m) => m.RidePage),
       },
       {
         path: 'news/:slug',

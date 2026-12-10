@@ -18,6 +18,11 @@ POT, SOIL = "#C4744C", "#5A3E2B"
 _mats = {}
 
 
+def forget_materials():
+    """清空場景（read_factory_settings）之後呼叫：快取裡的材質已經跟著被刪掉了"""
+    _mats.clear()
+
+
 def mat(color, name=None, rough=0.85, emission=0.0):
     """同色共用材質。有名字的（window 等）跟低多邊形那邊共用同一個，網站才認得"""
     key = name or f"{color}/{rough}"
@@ -242,3 +247,34 @@ def strand(x, z, y, length, step=0.11):
     return p
 
 
+
+
+# ---------------------------------------------------------------- 樹（y 是樹根所在的地面高度）
+
+TRUNK = "#8A5A3B"
+PINE = ["#3F8F5A", "#4C9E63", "#357F4E"]
+
+
+def round_tree(x, z, y, s, colors):
+    """圓樹：微彎的樹幹頂著三、四團葉子"""
+    lean = random.uniform(-0.12, 0.12)
+    parts = [tube([(x, z, y - 0.1, 0.17 * s), (x + lean * s, z, y + 0.8 * s, 0.13 * s), (x + lean * 1.5 * s, z, y + 1.5 * s, 0.09 * s)],
+                  mat(TRUNK))]
+    c = random.choice(colors)
+    for k in range(random.randint(3, 4)):
+        a = random.uniform(0, 2 * math.pi)
+        rr = random.uniform(0.15, 0.5) * s
+        parts.append(blob(x + lean * s + rr * math.cos(a), z + rr * math.sin(a), y + (1.5 + random.uniform(0, 0.55)) * s,
+                          random.uniform(0.55, 0.78) * s, mat(random.choice([c, c, random.choice(colors)])), bump=0.16))
+    return parts
+
+
+def pine_tree(x, z, y, s=1.0):
+    """松樹：三層裙擺微微下垂的圓錐"""
+    parts = [cyl(x, z, y - 0.1, 0.12 * s, 0.7 * s, mat(TRUNK), r2=0.09 * s, verts=12)]
+    for k, (r, h) in enumerate([(0.95, 1.2), (0.75, 1.0), (0.5, 0.9)]):
+        o = cyl(x, z, y + (0.45 + k * 0.62) * s, r * s, h * s, mat(PINE[k % 3]), r2=0.0, verts=24)
+        for v in o.data.vertices:  # 頂點座標是相對物件中心的
+            v.co.z -= 0.1 * s * (math.hypot(v.co.x, v.co.y) / (r * s)) ** 2
+        parts.append(o)
+    return parts
