@@ -1,6 +1,6 @@
 @let t = i18n.t();
 @let lang = i18n.lang();
-<main class="island" [class.night]="night()">
+<main class="island" [class.night]="night()" [class.sailing]="sailing()">
   <div class="stage" [class.hidden]="mode() === '3d'">
     <app-island-art class="art" aria-hidden="true" />
   </div>
@@ -12,6 +12,8 @@
         [class.on]="mode() === '3d'"
         [night]="night()"
         [selected]="selectedId()"
+        [depart]="sailing()"
+        (departed)="setOff()"
         (pick)="select($event)"
         (anchors)="anchors.set($event)"
         (progress)="progress.set($event)"
@@ -43,6 +45,7 @@
           [building]="b"
           [style.--x.%]="pos.x"
           [style.--y.%]="pos.y"
+          (sail)="sail()"
         />
       }
     }
@@ -57,18 +60,7 @@
   <div class="controls">
     <div class="buttons">
       <app-journal />
-      <button
-        type="button"
-        class="music"
-        [class.playing]="music()"
-        [attr.aria-pressed]="music()"
-        [attr.aria-label]="t.island.music"
-        [title]="t.island.music"
-        (click)="toggleMusic()"
-      >
-        <span class="note" aria-hidden="true">♪</span>
-        <span class="eq" aria-hidden="true"><i></i><i></i><i></i></span>
-      </button>
+      <app-music-button />
       <div class="mood" role="group" [attr.aria-label]="t.island.mood">
         <button type="button" [attr.aria-pressed]="!night()" (click)="night.set(false)">
           {{ t.island.day }}
@@ -79,17 +71,7 @@
       </div>
       <app-lang-switch />
     </div>
-    @let song = track();
-    @if (music() && song) {
-      <p class="now-playing">
-        <span
-          >♪ {{ song.title }} ·
-          <a [href]="credits[song.madeWith]" target="_blank" rel="noopener"
-            >Made with {{ song.madeWith }}<span class="sr-only">{{ t.nav.external }}</span></a
-          ></span
-        >
-      </p>
-    }
+    <app-now-playing />
     @let m = map();
     @if (m && mode() === '3d') {
       <app-island-minimap
@@ -114,7 +96,7 @@
       <p class="label">{{ c.label }}</p>
       <h2>{{ c.title }}</h2>
       <p class="desc">{{ c.desc }}</p>
-      <app-island-enter [building]="b" />
+      <app-island-enter [building]="b" (sail)="sail()" />
     } @else {
       <p class="status">{{ t.island.welcome.status }}</p>
       <h2>{{ t.site.name }}</h2>

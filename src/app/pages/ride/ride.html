@@ -35,6 +35,7 @@
   <div class="controls">
     <div class="buttons">
       <app-journal />
+      <app-music-button />
       <div class="mood" role="group" [attr.aria-label]="t.island.mood">
         <button type="button" [attr.aria-pressed]="!night()" (click)="night.set(false)">
           {{ t.island.day }}
@@ -59,6 +60,7 @@
         }
       </p>
     }
+    <app-now-playing />
   </div>
 
   @if (state() === 'ready') {

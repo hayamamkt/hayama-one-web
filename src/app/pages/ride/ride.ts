@@ -29,6 +29,9 @@ import {
   type RideSpot,
 } from '../../core/site/ride';
 import { Journal } from '../../shared/journal/journal';
+import { Music } from '../../shared/music/music';
+import { MusicButton } from '../../shared/music/music-button';
+import { NowPlaying } from '../../shared/music/now-playing';
 import { islandMemory } from '../island/island-memory';
 import { composePostcard } from './postcard';
 import { Ride3d } from './three/ride-3d';
@@ -49,7 +52,7 @@ import type { Fork, RidePhase } from './three/ride-scene';
  */
 @Component({
   selector: 'app-ride',
-  imports: [RouterLink, Ride3d, Journal],
+  imports: [RouterLink, Ride3d, Journal, MusicButton, NowPlaying],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './ride.html',
   styleUrl: './ride.css',
@@ -129,6 +132,9 @@ export class RidePage {
       void router.navigate(['/', this.i18n.lang(), 'ride', next], { replaceUrl: true });
     });
     effect(() => (islandMemory.night = this.night()));
+    // 背景音樂跟首頁同一套：從首頁開著音樂出海，換頁也不會斷
+    const music = inject(Music);
+    effect(() => music.setNight(this.night()));
     if (typeof matchMedia !== 'undefined') this.touch.set(matchMedia('(pointer: coarse)').matches);
   }
 

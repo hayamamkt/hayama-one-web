@@ -46,6 +46,8 @@ let warm: { scene: IslandScene; canvas: HTMLCanvasElement; data: IslandData } | 
 export class Island3d {
   readonly night = input(false);
   readonly selected = input<BuildingId | null>(null);
+  /** 出海：變成 true 時小帆船開走，開遠了送出 departed */
+  readonly depart = input(false);
 
   /** 點到建築送出它的 id；點到空地送出 null（取消選取） */
   readonly pick = output<BuildingId | null>();
@@ -56,6 +58,7 @@ export class Island3d {
   /** 模型載好、第一格畫出來了；附上島的資料給小地圖 */
   readonly ready = output<IslandData>();
   readonly failed = output<void>();
+  readonly departed = output<void>();
 
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private scene: IslandScene | null = null;
@@ -117,6 +120,12 @@ export class Island3d {
     effect(() => {
       const id = this.selected();
       this.scene?.setSelected(id);
+    });
+    effect(() => {
+      if (!this.depart()) return;
+      const scene = this.scene;
+      if (!scene) return this.departed.emit();
+      void scene.depart().then(() => this.departed.emit());
     });
     destroyRef.onDestroy(() => {
       if (this.scene && this.scene === warm?.scene) this.scene.pause();

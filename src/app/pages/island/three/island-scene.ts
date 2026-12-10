@@ -24,6 +24,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { BUILDINGS, type BuildingId } from '../../../core/site/island';
 import type { XZ } from '../../../shared/three/geometry';
+import { lerpAngle } from './angle';
 import { Gulls } from './gulls';
 import { LIGHT, Look } from '../../../shared/three/look';
 import { fitHeight, loadMob } from '../../../shared/three/mob-loader';
@@ -88,6 +89,10 @@ const FOV = 30;
 const HOME = new Vector3(0, 1.4, 0.4);
 const PAN_LIMIT = 13;
 const SCARECROW_HEIGHT = 2.4;
+/** 出海：掉頭要幾秒、加速度、整段幾秒（開到大約 30 遠） */
+const DEPART_TURN = 0.9;
+const DEPART_ACCEL = 9;
+const DEPART_TIME = 3.0;
 
 export class IslandScene {
   private readonly renderer: WebGLRenderer;
@@ -113,6 +118,10 @@ export class IslandScene {
   } = {};
   private walkerBase: { y: number; ry: number } | null = null;
   private boatY = 0;
+  /** 小帆船停在碼頭的位置和方向（出海開走之後，回到首頁要放回來） */
+  private boatHome: { x: number; z: number; yaw: number } | null = null;
+  /** 出海：小帆船開離碼頭；開遠了 done 告訴首頁可以換頁 */
+  private departure: { t: number; yaw: number; dir: Vector3; done: () => void } | null = null;
   private slime: Slime | null = null;
   private gulls: Gulls | null = null;
   private readonly wind = new Wind();
@@ -233,6 +242,10 @@ export class IslandScene {
     if (bigTree) this.wind.addTree(bigTree);
     this.mobs.boat = root.getObjectByName('bld_boat');
     this.boatY = this.mobs.boat?.position.y ?? 0;
+    if (this.mobs.boat) {
+      const { position: p, rotation: r } = this.mobs.boat;
+      this.boatHome = { x: p.x, z: p.z, yaw: r.y };
+    }
     const gull = root.getObjectByName('mob_gull');
     if (gull) {
       // 海鷗要閃開的：房子（含頂上的骰子）和大樹。小帆船不算，海鷗晚上就停在它旁邊的木樁上
@@ -279,11 +292,29 @@ export class IslandScene {
   /** 回到首頁：換上新的一組通知對象，重新開始畫，並馬上送出標籤位置 */
   resume(handlers: IslandSceneHandlers): void {
     this.opts = { ...this.opts, ...handlers };
+    this.dockBoat();
     this.lastView = '';
     this.dirty = true;
     this.resize();
     this.emitView();
     if (this.data) this.renderer.setAnimationLoop(this.tick);
+  }
+
+  /**
+   * 出海：小帆船掉頭朝外海、慢慢加速開走，鏡頭跟著往海上看；開遠了才 resolve，首頁再換到騎車頁
+   * （騎車頁的開場是同一艘船從外海開進新的島）。減少動態效果時直接 resolve
+   */
+  depart(): Promise<void> {
+    const boat = this.mobs.boat;
+    if (!boat || !this.boatHome || this.opts.reducedMotion) return Promise.resolve();
+    this.placeRing(null);
+    this.flight = null;
+    this.controls.enabled = false;
+    // 從島的中心往船的方向就是外海
+    const dir = new Vector3(this.boatHome.x, 0, this.boatHome.z).normalize();
+    return new Promise((done) => {
+      this.departure = { t: 0, yaw: boat.rotation.y, dir, done };
+    });
   }
 
   setNight(night: boolean): void {
@@ -366,6 +397,7 @@ export class IslandScene {
       this.moveTarget(f.from.clone().lerp(f.to, k).sub(this.controls.target));
       if (f.t === 1) this.flight = null;
     }
+    if (this.departure) this.sailAway(dt);
     const moved = this.controls.update();
 
     const t = this.timer.getElapsed();
@@ -378,6 +410,40 @@ export class IslandScene {
       this.emitView();
     }
   };
+
+  /** 出海的每一格：先掉頭，再越開越快；鏡頭跟著船走一半的距離，船就慢慢變小 */
+  private sailAway(dt: number): void {
+    const d = this.departure!;
+    const boat = this.mobs.boat!;
+    const home = this.boatHome!;
+    d.t += dt;
+    const turn = Math.min(1, d.t / DEPART_TURN);
+    const ease = turn * turn * (3 - 2 * turn);
+    const target = Math.atan2(d.dir.x, d.dir.z); // 船頭是模型的 +z
+    boat.rotation.y = lerpAngle(d.yaw, target, ease);
+    const go = Math.max(0, d.t - DEPART_TURN * 0.5);
+    const s = 0.5 * DEPART_ACCEL * go * go;
+    const before = boat.position.clone();
+    boat.position.x = home.x + d.dir.x * s;
+    boat.position.z = home.z + d.dir.z * s;
+    this.moveTarget(boat.position.clone().sub(before).setY(0).multiplyScalar(0.5));
+    this.dirty = true;
+    if (d.t >= DEPART_TIME) {
+      this.departure = null;
+      d.done();
+    }
+  }
+
+  /** 小帆船放回碼頭邊（出海回來） */
+  private dockBoat(): void {
+    const boat = this.mobs.boat;
+    if (!boat || !this.boatHome) return;
+    this.departure = null;
+    boat.position.x = this.boatHome.x;
+    boat.position.z = this.boatHome.z;
+    boat.rotation.y = this.boatHome.yaw;
+    this.controls.enabled = true;
+  }
 
   private animate(t: number, dt: number): void {
     this.sea?.update(t);
