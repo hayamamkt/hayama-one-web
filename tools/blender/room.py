@@ -272,8 +272,9 @@ def _bike(x, z, y):
 
 # ---------------------------------------------------------------- 大樹
 
-def build_big_tree(x, z, y):
-    """房子後面的大樹：彎曲的樹幹分成幾根大枝，枝頭各一團茂密的樹冠。原點在樹根，網站讓它跟著風輕晃"""
+def build_big_tree(x, z, y, scale=1.0):
+    """房子後面的大樹：彎曲的樹幹分成幾根大枝，枝頭各一團茂密的樹冠。原點在樹根，網站讓它跟著風輕晃。
+    scale 以樹根為中心整棵放大"""
     bark = mat("#7A5236")
     p = [tube([(x, z, y - 0.2, 0.45), (x + 0.15, z - 0.1, y + 1.4, 0.34), (x + 0.55, z + 0.15, y + 2.8, 0.28),
                (x + 0.9, z + 0.3, y + 3.6, 0.22)], bark, res=10)]
@@ -292,4 +293,7 @@ def build_big_tree(x, z, y):
             p.append(blob(x + cx + d * math.cos(a) * math.cos(e), z + cz + d * math.sin(a) * math.cos(e),
                           y + cy + d * math.sin(e) * 0.7, r * random.uniform(0.5, 0.72),
                           mat(TREE_LEAF[3] if dark else random.choice(TREE_LEAF[:3])), bump=0.2, sub=3))
-    return set_origin(join(p, "bigtree"), x, z, y)
+    tree = set_origin(join(p, "bigtree"), x, z, y)
+    tree.scale = (scale, scale, scale)
+    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+    return tree

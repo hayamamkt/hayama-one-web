@@ -621,51 +621,77 @@ def build_field(x, z):
 FIELD = (-6.4, -1.2)  # 稻草人的田
 # 向日葵圍住葉山的部屋：沿著房子外圍一圈（x0, z0, x1, z1），門口的走道（小路）自動空出來
 SUNFLOWER_RING = (-12.9, 2.0, -5.8, 7.3)
-SUNFLOWER_GAP = 0.8  # 每株之間的距離：花盤連花瓣寬約 0.7，不要擠在一起
+SUNFLOWER_GAP = (0.5, 1.1)  # 相鄰兩株的間距範圍：忽疏忽密，像自己長出來的
+SUNFLOWER_MIN = 0.5         # 任兩株至少隔這麼遠，花盤才不會撞在一起
+SUNFLOWER_JITTER = 0.25     # 偏離圍籬線多遠
+# 向日葵用自己的亂數：調整它們時，島上其他東西（樹、灌木…）的隨機結果不會跟著洗牌
+sun_rng = random.Random(20261210)
 
 
 def sunflower_spots():
-    """沿著圍籬一圈取點；碰到小路、大樹樹幹、太靠沙灘就跳過。回傳 [(x, z, 高度)]"""
+    """沿著圍籬一圈、間距隨機地取點，偶爾旁邊多長一株湊成一小叢；
+    碰到小路、大樹樹幹、太靠沙灘或離別株太近就跳過。回傳 [(x, z, 高度)]"""
     x0, z0, x1, z1 = SUNFLOWER_RING
     corners = [(x0, z1), (x0, z0), (x1, z0), (x1, z1)]  # 從左前角繞到右前角，前面那一邊最後補
     corners.append(corners[0])
     spots = []
+
+    def plant(x, z):
+        if path_dist((x, z)) < 0.9 or math.hypot(x - BIG_TREE[0], z - BIG_TREE[1]) < 0.8 * BIG_TREE_SCALE \
+                or signed_dist((x, z), OUTLINE) - GRASS_FROM < 0.7:  # 小路、大樹樹幹、沙灘邊都跳過
+            return
+        if any(math.hypot(x - sx, z - sz) < SUNFLOWER_MIN for sx, sz, _ in spots):
+            return
+        front = z > z1 - 0.5
+        # 前排矮，才看得到店面；偶爾冒出一株特別矮或特別高的
+        lo, hi = (0.8, 1.35) if front else (1.2, 2.1)
+        h = sun_rng.uniform(lo, hi) * sun_rng.choice((1.0, 1.0, 1.0, 0.75, 1.15))
+        spots.append((x, z, h))
+
     for (ax, az), (bx, bz) in zip(corners, corners[1:]):
         L = math.hypot(bx - ax, bz - az)
-        for k in range(round(L / SUNFLOWER_GAP)):
-            t = k / round(L / SUNFLOWER_GAP)
-            x = ax + (bx - ax) * t + random.uniform(-0.08, 0.08)
-            z = az + (bz - az) * t + random.uniform(-0.08, 0.08)
-            if path_dist((x, z)) < 0.9 or math.hypot(x - BIG_TREE[0], z - BIG_TREE[1]) < 1.1 \
-                    or signed_dist((x, z), OUTLINE) - GRASS_FROM < 0.7:  # 小路、大樹樹幹、沙灘邊都跳過
-                continue
-            front = z > z1 - 0.5
-            h = random.uniform(1.0, 1.3) if front else random.uniform(1.4, 1.9)  # 前排矮，才看得到店面
-            spots.append((x, z, h))
+        t = sun_rng.uniform(0, SUNFLOWER_GAP[1])
+        while t < L:
+            x = ax + (bx - ax) * t / L + sun_rng.uniform(-SUNFLOWER_JITTER, SUNFLOWER_JITTER)
+            z = az + (bz - az) * t / L + sun_rng.uniform(-SUNFLOWER_JITTER, SUNFLOWER_JITTER)
+            plant(x, z)
+            if sun_rng.random() < 0.25:  # 旁邊多長一株
+                a = sun_rng.uniform(0, 2 * math.pi)
+                plant(x + 0.55 * math.cos(a), z + 0.55 * math.sin(a))
+            t += sun_rng.uniform(*SUNFLOWER_GAP)
     return spots
 
 
 def build_sunflower(i, x, z, h):
-    """一株向日葵（原點在莖的底部），花盤是它的子物件，網站讓莖擺、花盤點頭"""
+    """一株向日葵（原點在莖的底部），花盤是它的子物件，網站讓莖擺、花盤點頭。
+    每株的歪斜、葉子、花盤大小和朝向都不一樣"""
+    r = sun_rng
     stem_m, leaf_m = mat("#4F9447"), mat("#63AA55")
     petal_m, seed_m = mat("#FFC93C", "sunflower_petal", rough=0.6), mat("#6B3F1F", rough=0.95)
     y0 = ground(x, z)
-    stem = [tube([(x, z, y0 - 0.05, 0.05), (x + 0.03, z, y0 + h * 0.5, 0.042), (x, z + 0.03, y0 + h, 0.035)], stem_m)]
-    stem += [leaf(x, z, y0 + h * (0.35 + k * 0.2), 0.34, leaf_m, yaw=math.pi / 2 + sx * math.pi / 2, pitch=0.35)
-             for k, sx in enumerate((-1, 1))]
+    lx, lz = r.uniform(-0.15, 0.15), r.uniform(-0.1, 0.15)  # 莖往哪邊歪
+    tx, tz = x + lx, z + lz
+    stem = [tube([(x, z, y0 - 0.05, 0.05), (x + lx * 0.3 + r.uniform(-0.04, 0.04), z + lz * 0.3, y0 + h * 0.5, 0.042),
+                  (tx, tz, y0 + h, 0.035)], stem_m)]
+    n_leaf = r.choice((2, 2, 3))
+    for k in range(n_leaf):
+        f = 0.3 + k * 0.5 / n_leaf + r.uniform(-0.05, 0.05)
+        stem.append(leaf(x + lx * f, z + lz * f, y0 + h * f, r.uniform(0.26, 0.38), leaf_m,
+                         yaw=r.uniform(0, 2 * math.pi), pitch=r.uniform(0.25, 0.5)))
     stem = set_origin(join(stem, f"sunflower_{i}"), x, z, y0)
-    # 花盤：朝前（+z），褐色圓盤＋兩圈黃色花瓣
+    # 花盤：大致朝前（+z），褐色圓盤＋兩圈黃色花瓣
+    s = r.uniform(0.8, 1.15)
     hy = y0 + h + 0.05
-    disc = cyl(x, z, hy, 0.2, 0.08, seed_m, verts=24, rot=(math.pi / 2, 0, 0), bevel=0.03)
-    disc.location = B(x, z, hy)
+    disc = cyl(tx, tz, hy, 0.2 * s, 0.08, seed_m, verts=24, rot=(math.pi / 2, 0, 0), bevel=0.03)
+    disc.location = B(tx, tz, hy)
     petals = []
     for ring, (n, rr, off) in enumerate(((12, 0.3, 0.0), (12, 0.27, math.pi / 12))):
         for k in range(n):
             a = 2 * math.pi * k / n + off
-            petals.append(sphere(x + math.cos(a) * rr, z - 0.01 - ring * 0.02, hy + math.sin(a) * rr, 0.5, petal_m,
-                                 scale=(0.1, 0.025, 0.24), rot=(0, -a + math.pi / 2, 0), seg=7))
+            petals.append(sphere(tx + math.cos(a) * rr * s, tz - 0.01 - ring * 0.02, hy + math.sin(a) * rr * s, 0.5 * s,
+                                 petal_m, scale=(0.1, 0.025, 0.24), rot=(0, -a + math.pi / 2, 0), seg=7))
     head = join([disc] + petals, f"sunflower_{i}_head")
-    head.rotation_euler = (math.radians(random.uniform(-25, -10)), 0, math.radians(random.uniform(-15, 15)))
+    head.rotation_euler = (math.radians(r.uniform(-35, -5)), 0, math.radians(r.uniform(-35, 35)))
     head.parent = stem
     head.matrix_parent_inverse = stem.matrix_world.inverted()
     return stem
@@ -748,7 +774,8 @@ GARDENS = {
     "scarecrow": (FIELD[0] + 0.2, FIELD[1] - 1.6, 1.8, 0.8),
 }
 EDGE_MARGIN = 1.2  # 離崖邊、沙灘至少這麼遠
-BIG_TREE = (-11.2, 1.5, 3.4)  # 葉山的部屋後面的大樹：x, z, 樹冠半徑（樹冠底下不種別的樹）
+BIG_TREE_SCALE = 1.45  # 大樹整棵放大的倍數
+BIG_TREE = (-11.2, 1.5, 3.4 * BIG_TREE_SCALE)  # 葉山的部屋後面的大樹：x, z, 樹冠半徑（樹冠底下不種別的樹）
 
 # 史萊姆散步的路線：繞著廣場外圍一大圈（閉合曲線的控制點），沿途不種樹、不放路燈
 SLIME_LOOP = [(-3.6, -1.6), (-3.0, -2.9), (-1.7, -1.9), (1.7, -1.9), (3.2, -2.9), (4.9, -1.6), (4.1, 1.2), (3.8, 4.4),
@@ -811,7 +838,7 @@ _, anchors["breakout"], neon_light = arcade.build_arcade(*SPOTS["breakout"], gro
 _, anchors["sigiroll"] = build_tower(*SPOTS["sigiroll"])
 _, anchors["lot"] = build_lot(*SPOTS["lot"])
 _, anchors["blog"] = room.build_room(*SPOTS["blog"], ground(*SPOTS["blog"]))
-room.build_big_tree(BIG_TREE[0], BIG_TREE[1], ground(*BIG_TREE[:2]))
+room.build_big_tree(BIG_TREE[0], BIG_TREE[1], ground(*BIG_TREE[:2]), BIG_TREE_SCALE)
 _, anchors["ninmei"] = build_hangar(*SPOTS["ninmei"])
 _, anchors["news"] = build_board(*SPOTS["news"])
 build_plaza()
