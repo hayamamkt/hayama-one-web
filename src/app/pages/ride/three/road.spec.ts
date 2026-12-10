@@ -2,7 +2,7 @@ import cape from '../../../../../public/models/ride/cape.json';
 import fuji from '../../../../../public/models/ride/fuji.json';
 import sunflower from '../../../../../public/models/ride/sunflower.json';
 import { RIDE_ISLANDS, RIDE_SPOTS } from '../../../core/site/ride';
-import { RideData, RoadNet, START_NODE } from './road';
+import { RideData, RoadNet, STAR_GAP, starPlaces, START_NODE } from './road';
 
 /** 用真的島資料測：Blender 那邊改了路網，這裡也會知道 */
 const ISLANDS: Record<(typeof RIDE_ISLANDS)[number], RideData> = {
@@ -45,6 +45,43 @@ describe('每座島的路網', () => {
           );
           expect(onRoad).toBe(true);
         }
+      });
+
+      it('打卡點找得到它在哪段路上（騎到那裡才會停下來拍）', () => {
+        for (const { at } of data.spots) expect(n.locate(at[0], at[2]).d).toBeLessThan(0.05);
+      });
+
+      it('星星：每段路都有，沿路差不多等距', () => {
+        const stars = starPlaces(n);
+        expect(stars.length).toBeGreaterThanOrEqual(8);
+        expect(stars.length).toBeLessThanOrEqual(40);
+        for (const e of n.edges) {
+          const on = stars.filter((st) => st.edge === e).map((st) => st.s);
+          expect(on.length).toBeGreaterThan(0);
+          for (let i = 1; i < on.length; i++)
+            expect(on[i] - on[i - 1]).toBeLessThan(STAR_GAP * 1.5);
+        }
+      });
+
+      it('每段路都騎得到（路口不能迴轉，只有碼頭可以掉頭），星星才吃得完', () => {
+        // 狀態是「在哪段路、往哪個方向」；到了路口照 exits 走，到了碼頭可以掉頭
+        const key = (id: string, dir: number) => `${id}/${dir}`;
+        const start = n.start();
+        const seen = new Set([key(start.edge.data.id, start.dir)]);
+        const queue = [start];
+        while (queue.length) {
+          const p = queue.shift()!;
+          const node = n.nodeAhead(p);
+          const next = n.exits(node, p).map((x) => n.enter(x, 0));
+          if (node === START_NODE) next.push({ ...p, dir: p.dir > 0 ? -1 : 1 });
+          for (const q of next) {
+            if (seen.has(key(q.edge.data.id, q.dir))) continue;
+            seen.add(key(q.edge.data.id, q.dir));
+            queue.push(q);
+          }
+        }
+        const ridden = new Set([...seen].map((k) => k.split('/')[0]));
+        expect([...ridden].sort()).toEqual(n.edges.map((e) => e.data.id).sort());
       });
 
       it('坡度不會陡到騎不上去', () => {

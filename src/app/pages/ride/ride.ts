@@ -16,10 +16,10 @@ import { Seo } from '../../core/seo/seo';
 import { postcardKey, Postcards } from '../../core/site/postcards';
 import { ORIGIN } from '../../core/i18n/langs';
 import {
-  bestLaps,
+  bestRuns,
   CHALLENGE_PARAM,
   challengeValue,
-  formatLap,
+  formatTime,
   isRideIsland,
   lastIsland,
   parseChallenge,
@@ -33,9 +33,11 @@ import { Music } from '../../shared/music/music';
 import { MusicButton } from '../../shared/music/music-button';
 import { NowPlaying } from '../../shared/music/now-playing';
 import { islandMemory } from '../island/island-memory';
+import { type Outfit, outfitMemory } from '../../core/site/outfit';
 import { composePostcard } from './postcard';
 import { Ride3d } from './three/ride-3d';
-import type { Fork, RidePhase } from './three/ride-scene';
+import type { Fork, RidePhase, Showcase } from './three/ride-scene';
+import { Wardrobe } from './wardrobe/wardrobe';
 
 /**
  * 出海騎車：葉山的島上點小帆船來到這裡。整個畫面是 3D 場景，上面疊一層操作介面：
@@ -45,14 +47,18 @@ import type { Fork, RidePhase } from './three/ride-scene';
  * 網址沒有指定島（/ride/，首頁的小帆船連到這裡）就是「出海」：瀏覽器抽一座跟上次不一樣的島，
  * 換成那座島的網址（不留在上一頁的紀錄裡）。抽的時候畫面跟載入中一樣，看起來就是船還在開。
  *
- * 計時挑戰：右上角碼表，騎回碼頭時比最佳紀錄（記在瀏覽器）；可以把這一圈的時間做成挑戰連結丟給朋友，
- * 朋友打開 /ride/<島>/?challenge=… 就開往同一座島，畫面上掛著要打敗的時間。
+ * 星星挑戰：路上擺著星星，右上角是碼表和吃了幾顆，岔路的路牌標著那條路還有幾顆。吃完最後一顆就出成績，
+ * 比最佳紀錄（記在瀏覽器）；可以把成績做成挑戰連結丟給朋友，朋友打開 /ride/<島>/?challenge=…
+ * 就開往同一座島，畫面上掛著要打敗的時間。還沒吃完就回到碼頭，可以掉頭繼續找或重新開始。
  *
- * 騎到打卡點：畫面白光一閃，場景拍下來的照片合成明信片，收進旅行手帳（右上角 📔），左下角跳出一張小明信片。
+ * 騎到打卡點：車子停下來，畫面變成取景框，看清楚景色再按快門。白光一閃，照片合成明信片，
+ * 收進旅行手帳（右上角 📔），左下角跳出一張小明信片。拍過的打卡點不會硬停，快到時問要不要再拍一張。
+ *
+ * 換裝（右上角 👕）：選人、換帽子衣服褲子鞋子和車子，記在瀏覽器，下次出海還是這一身。
  */
 @Component({
   selector: 'app-ride',
-  imports: [RouterLink, Ride3d, Journal, MusicButton, NowPlaying],
+  imports: [RouterLink, Ride3d, Journal, MusicButton, NowPlaying, Wardrobe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './ride.html',
   styleUrl: './ride.css',
@@ -80,15 +86,28 @@ export class RidePage {
   protected readonly phase = signal<RidePhase>('sailing');
   protected readonly fork = signal<Fork | null>(null);
   protected readonly speed = signal(0);
+  /** 停在哪個打卡點取景、前面有哪個拍過的打卡點可以再拍 */
+  protected readonly framing = signal<RideSpot | null>(null);
+  protected readonly spotAhead = signal<RideSpot | null>(null);
+  /** 手帳裡已經有明信片的打卡點 */
+  protected readonly taken = computed(() => {
+    const island = this.island();
+    if (!island) return [];
+    const cards = this.postcards.cards();
+    return RIDE_SPOTS[island].filter((spot) => cards.has(postcardKey(island, spot)));
+  });
   /** 每拍一張加一，畫面用它重播白光一閃 */
   protected readonly flash = signal(0);
   /** 剛拍到的明信片（左下角秀幾秒） */
   protected readonly snapped = signal<{ url: string; spot: RideSpot; retake: boolean } | null>(
     null,
   );
-  /** 這一圈騎了幾秒 */
+  /** 這一趟騎了幾秒、吃了幾顆星星 */
   protected readonly lapTime = signal(0);
-  /** 騎回碼頭時的成績：這一圈、之前的最佳紀錄、是不是新紀錄 */
+  protected readonly stars = signal({ got: 0, total: 0 });
+  /** 剛吃完全部星星：畫面上方秀成績（按關閉或回到碼頭就收起來，碼頭那張卡也有成績） */
+  protected readonly finished = signal(false);
+  /** 吃完全部星星的成績：這一趟、之前的最佳紀錄、是不是新紀錄 */
   protected readonly result = signal<{
     seconds: number;
     best: number | null;
@@ -96,7 +115,11 @@ export class RidePage {
   } | null>(null);
   /** 挑戰連結複製好了（不支援分享選單的瀏覽器） */
   protected readonly copied = signal(false);
-  protected readonly formatLap = formatLap;
+  protected readonly formatTime = formatTime;
+  /** 騎士的這一身（伺服器端讀不到瀏覽器的紀錄，就是預設的那一套） */
+  protected readonly outfit = signal<Outfit>(outfitMemory.get());
+  /** 換裝面板開著：騎士讓出畫面的哪一邊（窄螢幕面板在下面） */
+  protected readonly showcase = signal<Showcase | null>(null);
   /** 觸控螢幕：提示文字和按鈕不一樣 */
   protected readonly touch = signal(false);
 
@@ -106,7 +129,12 @@ export class RidePage {
   });
   private readonly ride = viewChild(Ride3d);
   private readonly postcards = inject(Postcards);
+  private readonly spotIds = computed(() => {
+    const island = this.island();
+    return island ? (RIDE_SPOTS[island] as readonly string[]) : [];
+  });
   private snapTimer: ReturnType<typeof setTimeout> | undefined;
+  private finishTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor() {
     const seo = inject(Seo);
@@ -136,6 +164,12 @@ export class RidePage {
     const music = inject(Music);
     effect(() => music.setNight(this.night()));
     if (typeof matchMedia !== 'undefined') this.touch.set(matchMedia('(pointer: coarse)').matches);
+    effect(() => outfitMemory.set(this.outfit()));
+  }
+
+  protected toggleWardrobe(): void {
+    if (this.showcase()) return this.showcase.set(null);
+    this.showcase.set(matchMedia('(max-width: 640px)').matches ? 'bottom' : 'side');
   }
 
   /** 騎到打卡點：一閃、合成明信片、收進手帳 */
@@ -166,7 +200,25 @@ export class RidePage {
     this.snapTimer = setTimeout(() => this.snapped.set(null), 3500);
   }
 
-  /** 場景送來的計時：騎回碼頭時記成績 */
+  /** 場景送來的打卡點 id：這座島的才收 */
+  protected asSpot(id: string | null): RideSpot | null {
+    return id && this.spotIds().includes(id) ? (id as RideSpot) : null;
+  }
+
+  protected shutter(): void {
+    this.ride()?.shutter();
+  }
+
+  protected skipPhoto(): void {
+    this.ride()?.skipPhoto();
+  }
+
+  protected wantPhoto(spot: RideSpot): void {
+    this.spotAhead.set(null);
+    this.ride()?.wantPhoto(spot);
+  }
+
+  /** 場景送來的計時：吃完全部星星時記成績 */
   protected onLap({ seconds, done }: { seconds: number; done: boolean }): void {
     if (done) seconds = Math.round(seconds * 10) / 10; // 成績只算到 0.1 秒，跟畫面上看到的一樣
     this.lapTime.set(seconds);
@@ -176,8 +228,11 @@ export class RidePage {
       return;
     }
     if (!island) return;
-    const best = bestLaps.get(island);
-    this.result.set({ seconds, best, record: bestLaps.offer(island, seconds) });
+    const best = bestRuns.get(island);
+    this.result.set({ seconds, best, record: bestRuns.offer(island, seconds) });
+    this.finished.set(true);
+    clearTimeout(this.finishTimer);
+    this.finishTimer = setTimeout(() => this.finished.set(false), 10000);
   }
 
   /** 比挑戰快（正）或慢（負）幾秒，寫成一位小數 */
@@ -185,14 +240,14 @@ export class RidePage {
     return Math.abs(target - seconds).toFixed(1);
   }
 
-  /** 把這一圈的時間做成挑戰連結：手機叫出分享選單，電腦就複製連結 */
+  /** 把成績做成挑戰連結：手機叫出分享選單，電腦就複製連結 */
   protected async sendChallenge(seconds: number): Promise<void> {
     const island = this.island();
     if (!island) return;
     const r = this.i18n.t().ride;
     const text = r.timer.share
       .replace('{island}', r.islands[island])
-      .replace('{time}', formatLap(seconds));
+      .replace('{time}', formatTime(seconds));
     const url = `${ORIGIN}/${this.i18n.lang()}/ride/${island}/?${CHALLENGE_PARAM}=${challengeValue(seconds)}`;
     if (typeof navigator.share === 'function') {
       try {
@@ -231,8 +286,10 @@ export class RidePage {
     this.ride()?.skipIntro();
   }
 
-  protected again(): void {
-    this.ride()?.rideAgain();
+  /** 從碼頭再出發：fresh 是重新開始，不然是掉頭繼續找星星 */
+  protected again(fresh = true): void {
+    this.finished.set(false);
+    this.ride()?.rideAgain(fresh);
   }
 
   /** 路牌上的箭頭：往左、往右，差不多直走 */

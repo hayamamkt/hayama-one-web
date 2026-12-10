@@ -1,4 +1,4 @@
-import { challengeValue, formatLap, parseChallenge, pickIsland, RIDE_ISLANDS } from './ride';
+import { challengeValue, formatTime, parseChallenge, pickIsland, RIDE_ISLANDS } from './ride';
 
 describe('pickIsland', () => {
   it('不會連續兩次抽到同一座島', () => {
@@ -15,12 +15,12 @@ describe('pickIsland', () => {
   });
 });
 
-describe('計時挑戰', () => {
-  it('一圈的時間寫成 分:秒.十分之一秒', () => {
-    expect(formatLap(222.5)).toBe('3:42.5');
-    expect(formatLap(42.04)).toBe('0:42.0');
-    expect(formatLap(59.96)).toBe('1:00.0');
-    expect(formatLap(-1)).toBe('0:00.0');
+describe('星星挑戰', () => {
+  it('時間寫成 分:秒.十分之一秒', () => {
+    expect(formatTime(222.5)).toBe('3:42.5');
+    expect(formatTime(42.04)).toBe('0:42.0');
+    expect(formatTime(59.96)).toBe('1:00.0');
+    expect(formatTime(-1)).toBe('0:00.0');
   });
 
   it('挑戰連結的參數來回轉換', () => {

@@ -1,7 +1,7 @@
 @let t = i18n.t();
 @let r = t.ride;
 @let lang = i18n.lang();
-<main class="ride" [class.night]="night()">
+<main class="ride" [class.night]="night()" [class.dressing]="!!showcase()">
   @let current = island();
   @if (current && state() !== 'failed') {
     @defer (on idle) {
@@ -10,12 +10,18 @@
         [class.on]="state() === 'ready'"
         [island]="current"
         [night]="night()"
+        [outfit]="outfit()"
+        [showcase]="showcase()"
+        [taken]="taken()"
         (progress)="progress.set($event)"
         (phase)="phase.set($event)"
         (fork)="fork.set($event)"
         (speed)="speed.set($event)"
+        (photo)="framing.set(asSpot($event))"
+        (spotAhead)="spotAhead.set(asSpot($event))"
         (snap)="onSnap($event)"
         (lap)="onLap($event)"
+        (stars)="stars.set($event)"
         (ready)="state.set('ready')"
         (failed)="state.set('failed')"
       />
@@ -23,7 +29,9 @@
   }
 
   <header class="top">
-    <a class="back" [routerLink]="['/', lang]">← {{ r.back }}</a>
+    <a class="back" [routerLink]="['/', lang]" [attr.aria-label]="r.back"
+      >← <span class="label">{{ r.back }}</span></a
+    >
     <div class="title">
       <p class="kicker">{{ r.title }}</p>
       @if (current) {
@@ -34,6 +42,18 @@
 
   <div class="controls">
     <div class="buttons">
+      @if (state() === 'ready') {
+        <button
+          type="button"
+          class="dress"
+          [attr.aria-label]="r.wardrobe.open"
+          [title]="r.wardrobe.open"
+          [attr.aria-pressed]="!!showcase()"
+          (click)="toggleWardrobe()"
+        >
+          👕
+        </button>
+      }
       <app-journal />
       <app-music-button />
       <div class="mood" role="group" [attr.aria-label]="t.island.mood">
@@ -50,46 +70,78 @@
         <span class="sr-only">{{ r.speed }}</span><b>{{ speed() }}</b> km/h
       </p>
       <p class="speed clock" aria-live="off">
-        <span class="sr-only">{{ r.timer.clock }}</span>⏱ <b>{{ formatLap(lapTime()) }}</b>
+        <span class="sr-only">{{ r.timer.clock }}</span>⏱ <b>{{ formatTime(lapTime()) }}</b>
         @let target = challenge();
         @if (target) {
           <small
             ><span class="sr-only">{{ r.timer.target }}</span
-            >🏁 {{ formatLap(target) }}</small
+            >🏁 {{ formatTime(target) }}</small
           >
         }
       </p>
+      @let st = stars();
+      @if (st.total) {
+        <p class="speed star-count" [class.all]="st.got === st.total" aria-live="off">
+          <span class="sr-only">{{ r.timer.stars }}</span>⭐ <b>{{ st.got }}</b>/{{ st.total }}
+        </p>
+      }
     }
     <app-now-playing />
   </div>
 
-  @if (state() === 'ready') {
+  @if (showcase()) {
+    <app-wardrobe [(outfit)]="outfit" (closed)="showcase.set(null)" />
+  } @else if (state() === 'ready') {
     @switch (phase()) {
       @case ('sailing') {
         <div class="bottom">
           @let target = challenge();
           @if (target) {
             <p class="note challenged">
-              🏁 {{ r.timer.challenged.replace('{time}', formatLap(target)) }}
+              🏁 {{ r.timer.challenged.replace('{time}', formatTime(target)) }}
             </p>
           }
           <p class="note">{{ r.sailing }}</p>
           <button type="button" class="pill" (click)="skip()">{{ r.skip }} ⚓</button>
         </div>
       }
+      @case ('photo') {
+        @let spot = framing();
+        <div class="viewfinder" aria-hidden="true"></div>
+        <div class="camera" role="group" [attr.aria-label]="r.photo.title">
+          @if (spot) {
+            <p class="note">📷 {{ r.spots[spot] }}</p>
+          }
+          <div class="shots">
+            <button type="button" class="pill" (click)="skipPhoto()">{{ r.photo.skip }}</button>
+            <button
+              type="button"
+              class="shutter"
+              [attr.aria-label]="r.photo.shutter"
+              (click)="shutter()"
+            >
+              <span aria-hidden="true"></span>
+            </button>
+          </div>
+          @if (!touch()) {
+            <p class="hint">{{ r.photo.keys }}</p>
+          }
+        </div>
+      }
       @case ('docked') {
         <section class="docked" aria-live="polite">
           <h2>{{ r.docked.title }}</h2>
           @let res = result();
+          @let left = stars().total - stars().got;
           @if (res) {
             <div class="result">
               <p class="lap">
-                {{ r.timer.lap }} <b>{{ formatLap(res.seconds) }}</b>
+                {{ r.timer.lap }} <b>{{ formatTime(res.seconds) }}</b>
               </p>
               @if (res.record) {
                 <p class="record">🏆 {{ r.timer.newBest }}</p>
               } @else if (res.best) {
-                <p>{{ r.timer.best }} {{ formatLap(res.best) }}</p>
+                <p>{{ r.timer.best }} {{ formatTime(res.best) }}</p>
               }
               @let target = challenge();
               @if (target) {
@@ -104,10 +156,22 @@
               }
             </div>
           }
+          @if (!res && left > 0) {
+            <p class="left">⭐ {{ r.timer.left.replace('{n}', '' + left) }}</p>
+          }
           <p>{{ r.docked.desc }}</p>
           <div class="actions">
             <a class="pill primary" [routerLink]="['/', lang]">{{ r.docked.home }} ⛵</a>
-            <button type="button" class="pill" (click)="again()">{{ r.docked.again }} 🚲</button>
+            @if (!res && left > 0) {
+              <button type="button" class="pill" (click)="again(false)">
+                {{ r.docked.keep }} ⭐
+              </button>
+              <button type="button" class="pill" (click)="again(true)">
+                {{ r.docked.restart }} 🔄
+              </button>
+            } @else {
+              <button type="button" class="pill" (click)="again()">{{ r.docked.again }} 🚲</button>
+            }
             <a class="pill" [routerLink]="['/', lang, 'ride']">{{ r.docked.another }} 🏝️</a>
             @if (res) {
               <button type="button" class="pill" (click)="sendChallenge(res.seconds)">
@@ -135,10 +199,60 @@
                   (click)="choose($index)"
                 >
                   {{ arrow(o.turn) }} {{ r.roads[o.name] }}
+                  @if (o.stars) {
+                    <small>⭐{{ o.stars }}</small>
+                  }
                 </button>
               }
             </div>
           </div>
+        }
+        @let res = result();
+        @if (res && finished()) {
+          <section class="finish" aria-live="polite">
+            <h2>{{ r.timer.done }}</h2>
+            <p class="lap">
+              {{ r.timer.lap }} <b>{{ formatTime(res.seconds) }}</b>
+            </p>
+            @if (res.record) {
+              <p class="record">🏆 {{ r.timer.newBest }}</p>
+            } @else if (res.best) {
+              <p>{{ r.timer.best }} {{ formatTime(res.best) }}</p>
+            }
+            @let target = challenge();
+            @if (target) {
+              <p class="versus" [class.win]="res.seconds < target">
+                {{
+                  (res.seconds < target ? r.timer.win : r.timer.lose).replace(
+                    '{diff}',
+                    diff(res.seconds, target)
+                  )
+                }}
+              </p>
+            }
+            <div class="actions">
+              <button type="button" class="pill primary" (click)="sendChallenge(res.seconds)">
+                {{ r.timer.challenge }} 🏁
+              </button>
+              <button type="button" class="pill" (click)="finished.set(false)">
+                {{ r.timer.close }}
+              </button>
+            </div>
+            @if (copied()) {
+              <p class="copied" role="status">{{ r.timer.copied }}</p>
+            }
+          </section>
+        }
+        @let again = spotAhead();
+        @if (again) {
+          <button
+            type="button"
+            class="pill again"
+            (pointerdown)="wantPhoto(again)"
+            (click)="wantPhoto(again)"
+          >
+            📷 {{ r.photo.again.replace('{spot}', r.spots[again]) }}
+          </button>
         }
         <p class="hint">{{ touch() ? r.hintTouch : r.hintKeys }}</p>
         @if (touch()) {

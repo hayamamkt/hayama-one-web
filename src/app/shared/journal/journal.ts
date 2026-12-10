@@ -11,10 +11,10 @@ import { I18n } from '../../core/i18n/i18n';
 import { ORIGIN } from '../../core/i18n/langs';
 import { type Postcard, postcardKey, Postcards } from '../../core/site/postcards';
 import {
-  bestLaps,
+  bestRuns,
   CHALLENGE_PARAM,
   challengeValue,
-  formatLap,
+  formatTime,
   RIDE_ISLANDS,
   RIDE_SPOTS,
   RIDE_STAMPS,
@@ -46,7 +46,7 @@ export class Journal {
   protected readonly viewing = signal<Postcard | null>(null);
   /** 每座島的最佳紀錄（打開手帳時讀） */
   protected readonly best = signal<Partial<Record<RideIsland, number>>>({});
-  protected readonly formatLap = formatLap;
+  protected readonly formatTime = formatTime;
   /** 這個瀏覽器能不能把圖片丟進分享選單（不能就改成存檔） */
   protected readonly canShare = signal(false);
 
@@ -55,7 +55,7 @@ export class Journal {
 
   protected open(): void {
     void this.postcards.load();
-    this.best.set(bestLaps.all());
+    this.best.set(bestRuns.all());
     this.canShare.set(
       typeof navigator.canShare === 'function' &&
         navigator.canShare({ files: [new File([''], 'test.jpg', { type: 'image/jpeg' })] }),
@@ -95,7 +95,7 @@ export class Journal {
         .replace('{place}', r.spots[card.spot]);
       let url = `${ORIGIN}/${this.i18n.lang()}/ride/${card.island}/`;
       if (best) {
-        text += ' ' + r.timer.journalShare.replace('{time}', formatLap(best));
+        text += ' ' + r.timer.journalShare.replace('{time}', formatTime(best));
         url += `?${CHALLENGE_PARAM}=${challengeValue(best)}`;
       }
       try {

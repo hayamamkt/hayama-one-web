@@ -22,6 +22,9 @@ LEVEL_GRASS = 1.1    # 草地從這個高度開始
 GRASS_FROM = 2.4     # 離海岸多遠開始長草
 DOCK_Y = 0.52        # 碼頭木板的高度
 ROAD_W = {"road": 2.6, "trail": 2.0}  # 公路（柏油）、小路（碎石、泥土）的寬度
+# 路面浮在地面上多高；每條路再往上錯開一點（路口交疊才不會閃）。
+# 網站的模型位置有量化（大島約 6 mm 一格）：標線原本只浮 6 mm，跟一格一樣，遠看會跟路面搶著畫、一閃一閃
+ROAD_LIFT, ROAD_STEP, PAINT_LIFT = 0.06, 0.012, 0.02
 MAX_GRADE = 0.28     # 最陡的坡：每前進 1 最多爬升這麼多（網站的測試也看這個）
 
 # 地形的頂點顏色（每座島可以再加自己的）
@@ -271,14 +274,14 @@ class Island:
             ctrl = list(ctrl)
             ctrl[0], ctrl[-1] = self.nodes[a], self.nodes[b]
             xz = catmull(ctrl)
-            ys = [DOCK_Y if self.on_dock(x, z) else max(natural(x, z), road_floor) for x, z in xz]
+            ys = [DOCK_Y if self.at_pier(x, z) else max(natural(x, z), road_floor) for x, z in xz]
             ys = smooth_heights(ys, 10)
             n = len(ys)
             for i in range(n):  # 兩端漸漸接到路口的高度
                 f = smoothstep(1 - min(i, n - 1 - i) / 12)
                 end = self.node_y[a] if i < n / 2 else self.node_y[b]
                 ys[i] = ys[i] + (end - ys[i]) * f
-                if self.on_dock(*xz[i]):
+                if self.at_pier(*xz[i]):
                     ys[i] = DOCK_Y
             ys = limit_grade(ys, xz)
             self.road[eid] = [(x, y, z) for (x, z), y in zip(xz, ys)]
@@ -298,6 +301,10 @@ class Island:
     def on_dock(self, x, z):
         return abs(x - self.dock_x) < 1.0 and z > self.dock_from + 0.8
 
+    def at_pier(self, x, z):
+        """碼頭和它岸上那一小段：路面要跟碼頭木板一樣高，不然柏油會比木板高出一截、或是被沙埋掉"""
+        return abs(x - self.dock_x) < 1.0 and z > self.dock_from - 1.0
+
     def nearest_road(self, x, z, reach=1):
         """最近的路點：(距離扣掉半個路寬, 路面高度)；附近沒有路回傳 (inf, 0)"""
         best = (math.inf, 0.0)
@@ -315,7 +322,10 @@ class Island:
         h = self.natural(x, z)
         d, ry = self.nearest_road(x, z)
         if d < 6 and not self.on_dock(x, z) and self.coast_dist(x, z) > 0.5:  # 邊坡放寬一點，才不會削出一道硬邊
-            h = h + (ry - 0.03 - h) * (1 - smoothstep((d - 0.2) / 5.5))
+            # 路邊 0.6 以內完全削平：地形網格一格比路點疏，削得太貼邊，三角形會從路邊拱上來戳穿路面
+            h = h + (ry - 0.03 - h) * (1 - smoothstep((d - 0.6) / 5.5))
+        if self.on_dock(x, z):  # 碼頭底下的沙挖低一點，木板才不會被沙埋掉
+            h = min(h, DOCK_Y - 0.2)
         return h
 
     def free(self, x, z, r, wet=lambda x, z: False, shore_gap=3.0):
@@ -388,7 +398,7 @@ class Island:
             pts = [pt for pt in self.road[eid] if not self.on_dock(pt[0], pt[2])]
             if len(pts) < 2:
                 continue
-            y0 = 0.06 + 0.012 * k
+            y0 = ROAD_LIFT + ROAD_STEP * k
             half = ROAD_W[kind] / 2
             if kind == "trail":
                 p.append(ribbon(pts, half, y0, gravel))
@@ -403,16 +413,41 @@ class Island:
                     L = math.hypot(bx - ax, bz - az) or 1
                     if self.near_junction(x, z):
                         if len(run) > 1:
-                            p.append(ribbon(run, 0.05, y0 + 0.006, paint))
+                            p.append(ribbon(run, 0.05, y0 + PAINT_LIFT, paint))
                         run = []
                         continue
                     run.append((x - s * (bz - az) / L * (half - 0.2), y, z + s * (bx - ax) / L * (half - 0.2)))
                 if len(run) > 1:
-                    p.append(ribbon(run, 0.05, y0 + 0.006, paint))
+                    p.append(ribbon(run, 0.05, y0 + PAINT_LIFT, paint))
             for i in range(4, len(pts) - 4, 6):  # 中線：虛線
                 if not self.near_junction(pts[i][0], pts[i][2]):
-                    p.append(ribbon(pts[i:i + 3], 0.06, y0 + 0.006, paint))
+                    p.append(ribbon(pts[i:i + 3], 0.06, y0 + PAINT_LIFT, paint))
+        p += self.junction_pads(asphalt, gravel)
         return join(p, "roads")
+
+    def junction_pads(self, asphalt, gravel, rings=3, seg=32):
+        """路口鋪一塊圓形的路面，蓋在每條路的端點上：
+        幾條路的帶子各自在路口切成方頭，轉彎外側會缺一角、小路的方頭疊在柏油上，鋪一塊圓的就接得乾乾淨淨。
+        每個頂點貼著最近的路面高度，路口在坡上也不會浮起來或被路埋掉"""
+        pads = []
+        for nid, (nx, nz) in self.nodes.items():
+            if nid == "dock":
+                continue
+            here = [(k, kind) for k, (_, a, b, kind, _, _) in enumerate(self.edges) if nid in (a, b)]
+            road = any(kind == "road" for _, kind in here)
+            lift = ROAD_LIFT + ROAD_STEP * max(k for k, _ in here) + 0.01  # 比交會在這裡最高的那條路再高一點
+            r_max = 3.0 if road else 2.2
+            at = lambda x, z: (x, z, self.nearest_road(x, z)[1] + lift)
+            verts = [at(nx, nz)]
+            for k in range(1, rings + 1):
+                r = r_max * k / rings
+                verts += [at(nx + r * math.cos(a), nz + r * math.sin(a)) for a in (2 * math.pi * j / seg for j in range(seg))]
+            ring = lambda k, j: 1 + (k - 1) * seg + j % seg  # 第 k 圈（從 1 起算）的第 j 個頂點
+            faces = [(0, ring(1, j), ring(1, j + 1)) for j in range(seg)]
+            faces += [(ring(k, j), ring(k + 1, j), ring(k + 1, j + 1), ring(k, j + 1))
+                      for k in range(1, rings) for j in range(seg)]
+            pads.append(face_up(mesh_obj(verts, faces, asphalt if road else gravel, angle=60)))
+        return pads
 
     def check(self):
         """建模前先檢查路網：路要在島上，不要太靠近海邊（碼頭那段除外）"""

@@ -1,19 +1,23 @@
-import { Group, type Object3D, SpotLight } from 'three';
+import { Group, Mesh, MeshStandardMaterial, type Object3D, SpotLight } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import type { Look } from '../../../shared/three/look';
+import { HATS, type Outfit } from '../../../core/site/outfit';
 
 /**
  * 借你騎的腳踏車和騎士（模型由 tools/blender/ride_bike.py 產生：/models/ride/bike.glb）。
  * 車頭朝 +z，原點在兩輪中間的地面。這裡讓輪子轉、曲柄踩，腿依踏板位置擺好角度；
  * 停下來的時候車身往右傾，右腳離開踏板踩在地上撐著。
+ * 換裝（setOutfit）：照材質名稱 outfit_* 改顏色，帽子三頂只顯示一頂，籃子可以拿掉。
  */
 
-// 下面這些尺寸跟 build_ride.py 一致
+// 下面這些尺寸跟 tools/blender/ride_bike.py 一致
 const WHEEL_R = 0.34;
 /** 五通（曲柄中心）的 [高度 y, z] */
 const CRANK: [number, number] = [0.36, -0.04];
 const CRANK_ARM = 0.17;
+/** 踏板中心離車身中線多遠：兩腳各踩自己那一側，不然腳會往中間夾成內八 */
+const PEDAL_X = 0.14;
 /** 鞋底在踏板面上多高 */
 const PEDAL_TOP = 0.03;
 const THIGH = 0.44;
@@ -45,6 +49,10 @@ export class Bike {
   private wheels: Object3D[] = [];
   private crank: Object3D | null = null;
   private legs: Leg[] = [];
+  /** outfit_<部位> → 那個部位的材質 */
+  private readonly paints = new Map<string, MeshStandardMaterial>();
+  private readonly hats = new Map<string, Object3D>();
+  private basket: Object3D | null = null;
   private wheelAngle = 0;
   private crankAngle = 0;
   /** 停車的程度：0 是在騎、1 是停好一腳著地 */
@@ -75,6 +83,17 @@ export class Bike {
         this.legs.push({ thigh, shin, side: s });
       }
     }
+    model.traverse((obj) => {
+      if (obj instanceof Mesh && obj.material instanceof MeshStandardMaterial) {
+        const m = /^outfit_(\w+)$/.exec(obj.material.name);
+        if (m) this.paints.set(m[1], obj.material);
+      }
+    });
+    for (const hat of HATS) {
+      const obj = part(`rider_hat_${hat}`);
+      if (obj) this.hats.set(hat, obj);
+    }
+    this.basket = part('bike_basket');
     // 車頭燈：往前下方照
     this.lamp.position.set(0, 0.85, 0.45);
     this.lamp.target.position.set(0, 0, 8);
@@ -100,6 +119,21 @@ export class Bike {
     this.pose();
   }
 
+  /** 換裝：顏色、帽子、褲子長短、籃子 */
+  setOutfit(o: Outfit): void {
+    const paint = (name: string, color: string) => this.paints.get(name)?.color.set(color);
+    paint('skin', o.skin);
+    paint('hair', o.hair);
+    paint('hat', o.hatColor);
+    paint('shirt', o.shirt);
+    paint('pants', o.pantsColor);
+    paint('calf', o.pants === 'long' ? o.pantsColor : o.skin); // 短褲：小腿露出來
+    paint('shoe', o.shoe);
+    paint('frame', o.frame);
+    for (const [hat, obj] of this.hats) obj.visible = hat === o.hat;
+    if (this.basket) this.basket.visible = o.basket;
+  }
+
   setNight(night: boolean): void {
     this.lamp.intensity = night ? 18 : 0;
   }
@@ -115,7 +149,7 @@ export class Bike {
     const a = this.crankAngle;
     // 右腳的曲柄一開始朝下，左腳朝上
     const pedal = {
-      x: 0,
+      x: side * PEDAL_X,
       y: CRANK[0] - side * CRANK_ARM * Math.cos(a) + PEDAL_TOP,
       z: CRANK[1] - side * CRANK_ARM * Math.sin(a),
     };

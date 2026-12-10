@@ -91,7 +91,9 @@ DOCK_END = (DOCK[0], DOCK[2] - 1.0)
 NODES = {"square": P(0.0, 22.0), "hill": P(0.0, -8.0)}
 EDGES = [
     ("pier", "dock", "square", "road", "harbor",
-     [DOCK_END, (DOCK[0], DOCK[1] - 0.5), (DOCK[0] - 1.5, DOCK[1] - 12.0), NODES["square"]]),
+     # 中途多一個點：控制點的間距一短一長（12 接 85），曲線會在碼頭出來的地方折出一個 Z 字
+     [DOCK_END, (DOCK[0], DOCK[1] - 0.5), (DOCK[0] - 1.5, DOCK[1] - 12.0), (DOCK[0] - 1.2, DOCK[1] - 40.0),
+      NODES["square"]]),
     ("field", "square", "hill", "trail", "field",
      [NODES["square"], P(-12.0, 24.5), P(-20.0, 22.5), P(-26.0, 18.0), P(-31.0, 11.0), P(-33.0, 4.0),
       P(-32.0, -3.0), P(-30.0, -10.0), P(-24.0, -15.5), P(-17.0, -18.0), NODES["hill"]]),

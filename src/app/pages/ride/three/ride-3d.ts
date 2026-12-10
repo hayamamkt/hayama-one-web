@@ -9,7 +9,8 @@ import {
   input,
   output,
 } from '@angular/core';
-import { type Fork, type RidePhase, RideScene } from './ride-scene';
+import type { Outfit } from '../../../core/site/outfit';
+import { type Fork, type RidePhase, RideScene, type Showcase } from './ride-scene';
 
 /**
  * 出海騎車的 Angular 外殼：只在瀏覽器裡（@defer 之後）建立 canvas 和場景。
@@ -35,14 +36,25 @@ import { type Fork, type RidePhase, RideScene } from './ride-scene';
 export class Ride3d {
   readonly island = input.required<string>();
   readonly night = input(false);
+  readonly outfit = input.required<Outfit>();
+  /** 換裝面板打開時，騎士要讓出畫面的哪一邊 */
+  readonly showcase = input<Showcase | null>(null);
+  /** 拍過的打卡點：騎到不會硬停，改問要不要再拍一張 */
+  readonly taken = input<readonly string[]>([]);
 
   readonly progress = output<number>();
   readonly phase = output<RidePhase>();
   readonly fork = output<Fork | null>();
   readonly speed = output<number>();
-  /** 這一圈騎了幾秒；done 是騎回碼頭了 */
+  /** 星星挑戰騎了幾秒；done 是全部吃完了 */
   readonly lap = output<{ seconds: number; done: boolean }>();
-  /** 騎到打卡點拍到的照片 */
+  /** 吃了幾顆星星、一共幾顆 */
+  readonly stars = output<{ got: number; total: number }>();
+  /** 停在打卡點取景（null 是拍完或不拍了） */
+  readonly photo = output<string | null>();
+  /** 前面有拍過的打卡點，可以再拍一張（null 是沒有） */
+  readonly spotAhead = output<string | null>();
+  /** 按快門拍到的照片 */
   readonly snap = output<{ spot: string; photo: HTMLCanvasElement }>();
   /** 模型載好、開始畫了 */
   readonly ready = output<void>();
@@ -64,9 +76,14 @@ export class Ride3d {
           onFork: (f) => this.fork.emit(f),
           onSpeed: (kmh) => this.speed.emit(kmh),
           onLap: (seconds, done) => this.lap.emit({ seconds, done }),
+          onStars: (got, total) => this.stars.emit({ got, total }),
+          onPhoto: (spot) => this.photo.emit(spot),
+          onSpotAhead: (spot) => this.spotAhead.emit(spot),
           onSnap: (spot, photo) => this.snap.emit({ spot, photo }),
         }));
         scene.setNight(this.night());
+        scene.setOutfit(this.outfit());
+        scene.setTaken(this.taken());
         await scene.load();
         if (this.scene !== scene) return; // 載入途中已經離開這頁
         const observer = new ResizeObserver(() => scene.resize());
@@ -81,6 +98,18 @@ export class Ride3d {
     effect(() => {
       const night = this.night();
       this.scene?.setNight(night);
+    });
+    effect(() => {
+      const outfit = this.outfit();
+      this.scene?.setOutfit(outfit);
+    });
+    effect(() => {
+      const taken = this.taken();
+      this.scene?.setTaken(taken);
+    });
+    effect(() => {
+      const mode = this.showcase();
+      this.scene?.setShowcase(mode);
     });
     destroyRef.onDestroy(() => {
       this.scene?.dispose();
@@ -104,7 +133,20 @@ export class Ride3d {
     this.scene?.skipIntro();
   }
 
-  rideAgain(): void {
-    this.scene?.rideAgain();
+  shutter(): void {
+    this.scene?.shutter();
+  }
+
+  skipPhoto(): void {
+    this.scene?.skipPhoto();
+  }
+
+  wantPhoto(spot: string): void {
+    this.scene?.wantPhoto(spot);
+  }
+
+  /** 從碼頭再出發：fresh 是重新開始（星星擺回去），不然是繼續找 */
+  rideAgain(fresh = true): void {
+    this.scene?.rideAgain(fresh);
   }
 }

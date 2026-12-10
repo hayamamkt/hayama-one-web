@@ -58,13 +58,13 @@ export const lastIsland = {
   },
 };
 
-// ---------------------------------------------------------------- 計時挑戰
+// ---------------------------------------------------------------- 星星挑戰
 
-/** 挑戰連結的網址參數：/ride/<島>/?challenge=2225（以 0.1 秒為單位，2225 = 3:42.5） */
+/** 挑戰連結的網址參數：/ride/<島>/?challenge=2225（吃完全部星星的時間，以 0.1 秒為單位，2225 = 3:42.5） */
 export const CHALLENGE_PARAM = 'challenge';
 
-/** 一圈的時間（秒）寫成 3:42.5；不到一分鐘寫成 0:42.5 */
-export function formatLap(seconds: number): string {
+/** 時間（秒）寫成 3:42.5；不到一分鐘寫成 0:42.5 */
+export function formatTime(seconds: number): string {
   const tenths = Math.max(0, Math.round(seconds * 10));
   const m = Math.floor(tenths / 600);
   const s = Math.floor((tenths % 600) / 10);
@@ -81,10 +81,11 @@ export function parseChallenge(value: string | null | undefined): number | null 
   return seconds > 0 && seconds < 3600 ? seconds : null;
 }
 
-const BEST_KEY = 'hayama.ride.best';
+/** 以前比的是騎一圈，現在比的是吃完全部星星，兩種時間不能放在一起比，所以換一個新的鍵 */
+const BEST_KEY = 'hayama.ride.stars';
 
-/** 每座島的最佳紀錄（秒），記在訪客自己的瀏覽器 */
-export const bestLaps = {
+/** 每座島吃完全部星星的最佳紀錄（秒），記在訪客自己的瀏覽器 */
+export const bestRuns = {
   all(): Partial<Record<RideIsland, number>> {
     try {
       const data: unknown = JSON.parse(localStorage.getItem(BEST_KEY) ?? '{}');
