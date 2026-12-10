@@ -31,6 +31,12 @@
         <h3>
           <span class="stamp" aria-hidden="true">{{ stamps[island].icon }}</span>
           {{ seen ? r.islands[island] : j.unknown }}
+          @let lap = best()[island];
+          @if (lap) {
+            <small class="best"
+              >⏱ {{ r.timer.journalBest.replace('{time}', formatLap(lap)) }}</small
+            >
+          }
         </h3>
         <ul>
           @for (spot of spots[island]; track spot) {

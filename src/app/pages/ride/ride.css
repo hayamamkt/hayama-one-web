@@ -402,3 +402,41 @@
     animation: none;
   }
 }
+
+/* 計時：碼表、騎回碼頭的成績 */
+.clock b {
+  min-width: 5ch;
+  font-size: 20px;
+}
+.clock small {
+  margin-left: 6px;
+  opacity: 0.7;
+}
+.challenged {
+  font-weight: 700;
+}
+.result {
+  margin: 4px 0 14px;
+}
+.result p {
+  margin: 2px 0;
+}
+.result .lap b {
+  font-family: var(--font-latin);
+  font-size: 30px;
+}
+.result .record {
+  color: var(--siroll-500);
+  font-weight: 900;
+}
+.result .versus {
+  font-weight: 700;
+}
+.result .versus.win {
+  color: var(--siroll-500);
+}
+.docked .copied {
+  margin: 12px 0 0;
+  font-size: 14px;
+  font-weight: 700;
+}

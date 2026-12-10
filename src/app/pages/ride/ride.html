@@ -15,6 +15,7 @@
         (fork)="fork.set($event)"
         (speed)="speed.set($event)"
         (snap)="onSnap($event)"
+        (lap)="onLap($event)"
         (ready)="state.set('ready')"
         (failed)="state.set('failed')"
       />
@@ -47,6 +48,16 @@
       <p class="speed" aria-live="off">
         <span class="sr-only">{{ r.speed }}</span><b>{{ speed() }}</b> km/h
       </p>
+      <p class="speed clock" aria-live="off">
+        <span class="sr-only">{{ r.timer.clock }}</span>⏱ <b>{{ formatLap(lapTime()) }}</b>
+        @let target = challenge();
+        @if (target) {
+          <small
+            ><span class="sr-only">{{ r.timer.target }}</span
+            >🏁 {{ formatLap(target) }}</small
+          >
+        }
+      </p>
     }
   </div>
 
@@ -54,6 +65,12 @@
     @switch (phase()) {
       @case ('sailing') {
         <div class="bottom">
+          @let target = challenge();
+          @if (target) {
+            <p class="note challenged">
+              🏁 {{ r.timer.challenged.replace('{time}', formatLap(target)) }}
+            </p>
+          }
           <p class="note">{{ r.sailing }}</p>
           <button type="button" class="pill" (click)="skip()">{{ r.skip }} ⚓</button>
         </div>
@@ -61,12 +78,44 @@
       @case ('docked') {
         <section class="docked" aria-live="polite">
           <h2>{{ r.docked.title }}</h2>
+          @let res = result();
+          @if (res) {
+            <div class="result">
+              <p class="lap">
+                {{ r.timer.lap }} <b>{{ formatLap(res.seconds) }}</b>
+              </p>
+              @if (res.record) {
+                <p class="record">🏆 {{ r.timer.newBest }}</p>
+              } @else if (res.best) {
+                <p>{{ r.timer.best }} {{ formatLap(res.best) }}</p>
+              }
+              @let target = challenge();
+              @if (target) {
+                <p class="versus" [class.win]="res.seconds < target">
+                  {{
+                    (res.seconds < target ? r.timer.win : r.timer.lose).replace(
+                      '{diff}',
+                      diff(res.seconds, target)
+                    )
+                  }}
+                </p>
+              }
+            </div>
+          }
           <p>{{ r.docked.desc }}</p>
           <div class="actions">
             <a class="pill primary" [routerLink]="['/', lang]">{{ r.docked.home }} ⛵</a>
             <button type="button" class="pill" (click)="again()">{{ r.docked.again }} 🚲</button>
             <a class="pill" [routerLink]="['/', lang, 'ride']">{{ r.docked.another }} 🏝️</a>
+            @if (res) {
+              <button type="button" class="pill" (click)="sendChallenge(res.seconds)">
+                {{ r.timer.challenge }} 🏁
+              </button>
+            }
           </div>
+          @if (copied()) {
+            <p class="copied" role="status">{{ r.timer.copied }}</p>
+          }
         </section>
       }
       @default {

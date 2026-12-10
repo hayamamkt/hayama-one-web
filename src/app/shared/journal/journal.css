@@ -88,6 +88,13 @@ h3 {
 .stamp {
   font-size: 22px;
 }
+.best {
+  margin-left: auto;
+  color: var(--siroll-500);
+  font-family: var(--font-latin);
+  font-size: 13px;
+  font-weight: 700;
+}
 /* 還沒去過的島：圖案變成剪影 */
 .unknown .stamp {
   filter: brightness(0);
