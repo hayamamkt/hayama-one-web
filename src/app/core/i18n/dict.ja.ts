@@ -28,6 +28,10 @@ export const ja: Dict = {
     allPlaces: '島のすべての場所',
     prev: '前の場所',
     next: '次の場所',
+    welcome: {
+      status: 'ようこそ',
+      desc: '建物をタップして中をのぞいてみよう。右上の矢印で順番に回ることもできます。何もない場所をタップすると選択が外れます。',
+    },
     buildings: {
       breakout: {
         label: 'Breakout Fever Forever',

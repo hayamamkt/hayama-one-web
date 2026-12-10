@@ -74,7 +74,8 @@ export interface View {
 
 /** 場景往外通知的事；換頁回來重新接上時可以換一組 */
 export interface IslandSceneHandlers {
-  onPick: (id: BuildingId) => void;
+  /** 點到建築送出它的 id；點到空地（不是拖曳）送出 null */
+  onPick: (id: BuildingId | null) => void;
   onAnchors: (anchors: Anchors) => void;
   onView: (view: View) => void;
 }
@@ -327,7 +328,7 @@ export class IslandScene {
     this.buildSea(data);
     this.buildRing();
     this.applyMood();
-    if (this.selected) this.placeRing(this.selected);
+    this.placeRing(this.selected);
     this.resize();
     this.timer.connect(document);
     this.renderer.setAnimationLoop(this.tick);
@@ -356,14 +357,13 @@ export class IslandScene {
     this.applyMood();
   }
 
-  /** 選了某棟：圈起來，鏡頭把它移到畫面正中間（第一次不飛，保持全景） */
-  setSelected(id: BuildingId): void {
+  /** 選了某棟：圈起來，鏡頭把它移到畫面正中間。null 是取消選取：收起圈圈，鏡頭留在原地 */
+  setSelected(id: BuildingId | null): void {
     if (id === this.selected) return;
-    const first = this.selected === null;
     this.selected = id;
-    if (!this.data) return;
+    if (!this.data) return; // 還沒載好：載好時會照 selected 放圈圈，鏡頭保持全景
     this.placeRing(id);
-    if (first) return;
+    if (!id) return;
     const b = this.data.buildings[id];
     // 看著建築的半腰（地面和標籤的中間），整棟才會在正中間
     const to = new Vector3(b.x, (b.y + this.data.anchors[id][1]) / 2, b.z);
@@ -653,13 +653,15 @@ export class IslandScene {
     this.scene.add(this.ring);
   }
 
-  private placeRing(id: BuildingId): void {
-    const b = this.data?.buildings[id];
-    if (!b || !this.ring) return;
+  private placeRing(id: BuildingId | null): void {
+    if (!this.ring) return;
+    this.dirty = true;
+    const b = id && this.data?.buildings[id];
+    this.ring.visible = !!b;
+    if (!b) return;
     this.ring.position.set(b.x, b.y + 0.14, b.z);
     this.ring.geometry.dispose();
     this.ring.geometry = new RingGeometry(b.r - 0.28, b.r, 48).rotateX(-Math.PI / 2);
-    this.dirty = true;
   }
 
   private applyMood(): void {
@@ -727,7 +729,7 @@ export class IslandScene {
     if (!start || start.distanceTo(new Vector2(e.clientX, e.clientY)) > 6) return; // 是拖曳，不是點
     const hit = this.hit(e);
     if (hit === 'slime') this.slime?.poke(this.timer.getElapsed());
-    else if (hit) this.opts.onPick(hit);
+    else this.opts.onPick(hit);
   };
 
   private readonly onPointerMove = (e: PointerEvent): void => {

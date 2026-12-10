@@ -45,9 +45,10 @@ let warm: { scene: IslandScene; canvas: HTMLCanvasElement; data: IslandData } | 
 })
 export class Island3d {
   readonly night = input(false);
-  readonly selected = input.required<BuildingId>();
+  readonly selected = input<BuildingId | null>(null);
 
-  readonly pick = output<BuildingId>();
+  /** 點到建築送出它的 id；點到空地送出 null（取消選取） */
+  readonly pick = output<BuildingId | null>();
   readonly anchors = output<Anchors>();
   readonly view = output<View>();
   /** 模型載好、第一格畫出來了；附上島的資料給小地圖 */

@@ -10,7 +10,7 @@ import {
 import { RouterLink } from '@angular/router';
 import { I18n } from '../../core/i18n/i18n';
 import { Seo } from '../../core/seo/seo';
-import { BUILDINGS, Building, BuildingId, DEFAULT_BUILDING } from '../../core/site/island';
+import { BUILDINGS, Building, BuildingId } from '../../core/site/island';
 import { MUSIC_CREDITS } from '../../core/site/music';
 import { LangSwitch } from '../../shared/lang-switch';
 import { IslandArt } from './island-art';
@@ -21,7 +21,7 @@ import type { IslandMusic, Track } from './music/player';
 import type { Anchors, IslandData, View } from './three/island-scene';
 
 /**
- * 首頁：整個畫面只有「葉山的遊戲島」。點建築 → 左下角卡片介紹 → 走進去。
+ * 首頁：整個畫面只有「葉山的遊戲島」。點建築 → 左下角卡片介紹 → 走進去；點空地取消選取。
  * 3D 島載好之後，換頁再回來會直接接回原本的場景（見 island-memory.ts），不會先閃一下插畫。
  * 給螢幕閱讀器與搜尋引擎的完整連結清單放在 .sr-only 的 nav 裡。
  */
@@ -37,7 +37,8 @@ export class IslandPage {
   protected readonly buildings = BUILDINGS;
   protected readonly credits = MUSIC_CREDITS;
 
-  protected readonly selectedId = signal<BuildingId>(islandMemory.selected ?? DEFAULT_BUILDING);
+  /** 選了哪棟；null 是什麼都沒選，卡片顯示歡迎文字 */
+  protected readonly selectedId = signal<BuildingId | null>(islandMemory.selected);
   protected readonly night = signal(islandMemory.night);
   /** 背景音樂：要使用者按了才會響（瀏覽器規定），合成器模組也等到那時才載入 */
   protected readonly music = signal(false);
@@ -54,10 +55,9 @@ export class IslandPage {
   protected readonly map = signal<IslandData | null>(islandMemory.data);
   protected readonly view = signal<View | null>(islandMemory.view);
 
-  protected readonly selected = computed<Building>(() =>
-    BUILDINGS.find((b) => b.id === this.selectedId())!,
+  protected readonly selected = computed<Building | null>(
+    () => BUILDINGS.find((b) => b.id === this.selectedId()) ?? null,
   );
-  protected readonly copy = computed(() => this.i18n.t().island.buildings[this.selectedId()]);
 
   constructor() {
     const seo = inject(Seo);
@@ -105,14 +105,16 @@ export class IslandPage {
     this.mode.set('3d');
   }
 
-  protected select(id: BuildingId): void {
+  protected select(id: BuildingId | null): void {
     this.selectedId.set(id);
   }
 
-  /** 卡片上的左右鍵：手機上標籤收起來時，用它一棟一棟逛 */
+  /** 卡片上的左右鍵：手機上標籤收起來時，用它一棟一棟逛；什麼都沒選時從頭（或從尾）開始 */
   protected step(delta: 1 | -1): void {
+    const n = BUILDINGS.length;
     const i = BUILDINGS.findIndex((b) => b.id === this.selectedId());
-    this.selectedId.set(BUILDINGS[(i + delta + BUILDINGS.length) % BUILDINGS.length].id);
+    const next = i < 0 ? (delta > 0 ? 0 : n - 1) : (i + delta + n) % n;
+    this.selectedId.set(BUILDINGS[next].id);
   }
 }
 

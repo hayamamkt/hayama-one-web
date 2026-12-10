@@ -101,7 +101,7 @@ const BEACH = 2.2;
 export class IslandMinimap {
   readonly data = input.required<IslandData>();
   readonly view = input<View | null>(null);
-  readonly selected = input.required<BuildingId>();
+  readonly selected = input<BuildingId | null>(null);
   readonly pick = output<BuildingId>();
 
   protected readonly shape = computed(() => {

@@ -28,6 +28,10 @@ export const en: Dict = {
     allPlaces: 'Every place on the island',
     prev: 'Previous place',
     next: 'Next place',
+    welcome: {
+      status: 'Welcome aboard',
+      desc: 'Tap a building to see what is inside, or use the arrows to tour them one by one. Tap empty ground to deselect.',
+    },
     buildings: {
       breakout: {
         label: 'Breakout Fever Forever',
