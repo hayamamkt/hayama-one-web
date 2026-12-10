@@ -10,9 +10,9 @@ Island 把路網算成沿路的點（含高度、坡度限制），再用路去�
 座標規則同 build_island.py：本檔的 2D 位置寫成 (x, z)，z 向前（南邊，碼頭那一側），高度 y。
 碼頭一律在島的南邊、沿著 z 伸進海裡：網站的小帆船從南方的外海開進來。
 """
-import bpy, bmesh, json, math, pathlib, subprocess
+import bpy, bmesh, json, math, pathlib, random, subprocess
 from common import B, hex_rgba
-from kit import box, forget_materials, join, mat, mesh_obj
+from kit import blob, box, cyl, forget_materials, join, mat, mesh_obj, set_origin, sphere
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 OUT_DIR = ROOT / "public" / "models" / "ride"
@@ -46,16 +46,78 @@ def clear_scene():
 
 
 def export(name):
-    """匯出目前場景：帶法線，用 gltfpack 量化＋meshopt 壓縮（網站用 MeshoptDecoder 解開）。
-    -kn 保留有名字的物件（網站要找 mob_boat、spin_* 等），-km 保留材質名稱（window、lake 等）"""
+    """匯出目前場景成兩個檔，都帶法線、用 gltfpack 量化＋meshopt 壓縮（網站用 MeshoptDecoder 解開）：
+    - <name>.glb：scatter 以外的東西。-kn 保留有名字的物件（網站要找 mob_boat、spin_* 等），-km 保留材質名稱
+    - <name>.plants.glb：scatter 種的樹、花（inst_ 開頭）。-mi 存成 GPU instancing：一種樹只存一份網格加上每棵的位置。
+      gltfpack 開了 -kn 就不做 instancing，所以分開存"""
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    raw = OUT_DIR / f"{name}.raw.glb"
-    bpy.ops.export_scene.gltf(filepath=str(raw), export_format="GLB", export_normals=True, export_texcoords=False,
-                              export_apply=True, export_yup=True, export_extras=False)
-    subprocess.run(["npx", "--no-install", "gltfpack", "-i", str(raw), "-o", str(OUT_DIR / f"{name}.glb"), "-cc", "-kn",
-                    "-km"], cwd=ROOT, check=True)
-    raw.unlink()
-    print("BUILT", name, {o.name: len(o.data.polygons) for o in bpy.context.scene.objects if o.type == "MESH"})
+    objs = list(bpy.context.scene.objects)
+    plants = [o for o in objs if o.name.startswith("inst_")]
+    for out, group, flags in ((name, [o for o in objs if o not in plants], ["-kn", "-km"]),
+                              (f"{name}.plants", plants, ["-mi"])):
+        if not group:
+            continue
+        bpy.ops.object.select_all(action="DESELECT")
+        for o in group:
+            o.select_set(True)
+        raw = OUT_DIR / f"{out}.raw.glb"
+        bpy.ops.export_scene.gltf(filepath=str(raw), export_format="GLB", export_normals=True, export_texcoords=False,
+                                  export_apply=True, export_yup=True, export_extras=False, use_selection=True)
+        # -vp 16：島很大，位置的量化多給幾位，小東西才不會歪掉
+        subprocess.run(["npx", "--no-install", "gltfpack", "-i", str(raw), "-o", str(OUT_DIR / f"{out}.glb"), "-cc",
+                        "-vp", "16", *flags], cwd=ROOT, check=True)
+        raw.unlink()
+    counts = {}
+    for o in objs:
+        if o.type == "MESH":
+            key = "inst_" + o.name.split("_")[1].split(".")[0] if o in plants else o.name
+            counts[key] = counts.get(key, 0) + (1 if o in plants else len(o.data.polygons))
+    print("BUILT", name, counts)
+
+
+# ---------------------------------------------------------------- 種很多東西（樹、花、石頭）
+
+def template(parts):
+    """一個樣板（例如一棵樹）：在原點建好的零件合成一個物件，原點在地面"""
+    return set_origin(join(parts, "tpl"), 0, 0, 0)
+
+
+def scatter(spots, name):
+    """把樣板放到很多地方：spots = [(樣板, x, z, y, 縮放, 轉角)]。
+    每個都是共用網格的複本（不是真的複製一份），匯出到 <島>.plants.glb 變成 GPU instancing。用完樣板就收掉"""
+    used = set()
+    for tpl, x, z, y, s, yaw in spots:
+        o = bpy.data.objects.new(f"inst_{name}", tpl.data)
+        o.location = B(x, z, y)
+        o.scale = (s, s, s)
+        o.rotation_euler = (0, 0, yaw)
+        bpy.context.scene.collection.objects.link(o)
+        used.add(tpl)
+    for tpl in used:
+        bpy.data.objects.remove(tpl)
+
+
+class Spacing:
+    """種東西時保持距離：放進格子裡，查附近有沒有太近的（比一個個比快很多）"""
+
+    def __init__(self, cell=4.0):
+        self.cell, self.grid = cell, {}
+
+    def ok(self, x, z, r):
+        cx, cz = int(x // self.cell), int(z // self.cell)
+        reach = int(r // self.cell) + 1
+        for i in range(cx - reach, cx + reach + 1):
+            for j in range(cz - reach, cz + reach + 1):
+                for px, pz, pr in self.grid.get((i, j), ()):
+                    if math.hypot(x - px, z - pz) < r + pr:
+                        return False
+        return True
+
+    def add(self, x, z, r):
+        self.grid.setdefault((int(x // self.cell), int(z // self.cell)), []).append((x, z, r))
+
+    def count_near(self, x, z, d):
+        return sum(1 for cell in self.grid.values() for px, pz, _ in cell if math.hypot(x - px, z - pz) < d)
 
 
 # ---------------------------------------------------------------- 海岸與地面
@@ -140,14 +202,15 @@ def smooth_heights(ys, window):
     return out
 
 
-def limit_grade(ys, step=0.5):
-    """坡度限制：從頭往後、再從尾往前各掃一遍，每一步的高低差壓在 MAX_GRADE 以內（兩端的路口高度不動）"""
-    g = MAX_GRADE * step
+def limit_grade(ys, xz):
+    """坡度限制：從頭往後、再從尾往前各掃一遍，每一步的高低差壓在 MAX_GRADE × 這一步的長度以內
+    （兩端的路口高度不動；最後一步常常比 0.5 短，所以照實際距離算）"""
+    g = [MAX_GRADE * math.hypot(b[0] - a[0], b[1] - a[1]) for a, b in zip(xz, xz[1:])]  # g[i]：第 i 點到第 i+1 點
     out = list(ys)
     for i in range(1, len(out) - 1):
-        out[i] = min(max(out[i], out[i - 1] - g), out[i - 1] + g)
+        out[i] = min(max(out[i], out[i - 1] - g[i - 1]), out[i - 1] + g[i - 1])
     for i in range(len(out) - 2, 0, -1):
-        out[i] = min(max(out[i], out[i + 1] - g), out[i + 1] + g)
+        out[i] = min(max(out[i], out[i + 1] - g[i]), out[i + 1] + g[i])
     return out
 
 
@@ -202,7 +265,7 @@ class Island:
         self.nodes = {"dock": (self.dock_x, self.dock_to - 1.0), **nodes}
         self.edges = edges
         self.kind = {eid: kind for eid, _, _, kind, _, _ in edges}
-        self.node_y = {nid: (DOCK_Y if nid == "dock" else natural(*p) + 0.1) for nid, p in self.nodes.items()}
+        self.node_y = {nid: (DOCK_Y if nid == "dock" else self._around(*p) + 0.1) for nid, p in self.nodes.items()}
         self.road = {}  # eid -> [(x, y, z)]
         for eid, a, b, kind, _, ctrl in edges:
             ctrl = list(ctrl)
@@ -217,7 +280,7 @@ class Island:
                 ys[i] = ys[i] + (end - ys[i]) * f
                 if self.on_dock(*xz[i]):
                     ys[i] = DOCK_Y
-            ys = limit_grade(ys)
+            ys = limit_grade(ys, xz)
             self.road[eid] = [(x, y, z) for (x, z), y in zip(xz, ys)]
         self.buckets = {}
         for eid, pts in self.road.items():
@@ -225,6 +288,11 @@ class Island:
                 self.buckets.setdefault((int(x // self.CELL), int(z // self.CELL)), []).append(
                     (x, y, z, ROAD_W[self.kind[eid]] / 2))
         self.blocked = []  # 種樹時要避開的圓 (x, z, 半徑)：房子、地標
+
+    def _around(self, x, z, r=5.0):
+        """路口的高度：取附近一圈的平均，路口剛好落在小土丘上時才不會突然一個陡坡"""
+        pts = [(x, z)] + [(x + r * math.cos(a), z + r * math.sin(a)) for a in (k * math.pi / 4 for k in range(8))]
+        return sum(self.natural(px, pz) for px, pz in pts) / len(pts)
 
     def on_dock(self, x, z):
         return abs(x - self.dock_x) < 1.0 and z > self.dock_from + 0.8
@@ -404,7 +472,37 @@ def house(x, z, y, w, d, h, rot, wall, roof):
     return p
 
 
+def grow(o, x, z, y, g):
+    """以 (x, z, y) 為中心把物件放大 g 倍（地標照原本的比例做好，再整個放大）"""
+    set_origin(o, x, z, y)
+    o.scale = (g, g, g)
+    bpy.ops.object.select_all(action="DESELECT")
+    o.select_set(True)
+    bpy.context.view_layer.objects.active = o
+    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+    return o
+
+
 def dock_for(coast_r):
     """碼頭的位置 (x, 岸上那一端, 海上那一端)：在正南方，從海岸往內 2.1 開始，伸出海 4.9"""
     c = coast_r(math.pi / 2)
     return 0.0, round(c - 2.1, 1), round(c + 4.9, 1)
+
+
+# ---------------------------------------------------------------- 樣板（配 scatter 用）
+
+def tree_templates(n, make):
+    """n 種長得不太一樣的樹：make() 在原點長出一棵樹的零件（kit 的 round_tree、pine_tree 每次都有點隨機）"""
+    return [template(make()) for _ in range(n)]
+
+
+def flower_templates(colors, height=0.33, r=0.08):
+    """小花：一根莖頂著一朵花，每種顏色一個樣板"""
+    return [template([cyl(0, 0, -0.05, 0.02, height, mat("#5E9E55"), verts=6),
+                      sphere(0, 0, height - 0.03, r, mat(c), scale=(1, 1, 0.7), seg=10)]) for c in colors]
+
+
+def rock_templates(colors, n=4):
+    """扁扁的石頭（半徑約 1，scatter 時再縮放）"""
+    return [template([blob(0, 0, 0.08, 1.0, mat(random.choice(colors)), bump=0.25, scale=(1.2, 1, 0.65))])
+            for _ in range(n)]

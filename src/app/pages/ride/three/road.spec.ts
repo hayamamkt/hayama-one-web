@@ -65,6 +65,7 @@ describe('每座島的路網', () => {
         const names = [
           'harbor',
           'coast',
+          'ring',
           'mountain',
           'lake',
           'lighthouse',
@@ -88,24 +89,24 @@ describe('富士山島', () => {
     expect(Math.cos(net.heading(p))).toBeLessThan(-0.9); // 朝 -z
   });
 
-  it('到了南邊路口，左邊是湖畔（西）、右邊是海岸（東）', () => {
+  it('到了南邊路口：左邊湖畔（西）、中間環山公路往東、右邊海岸公路', () => {
     const p = net.start(START_NODE);
     const exits = net.exits(net.nodeAhead(p), { ...p, s: p.edge.length });
-    expect(exits.map((e) => e.name)).toEqual(['lake', 'coast']);
+    expect(exits.map((e) => e.name)).toEqual(['lake', 'ring', 'coast']);
     expect(exits[0].turn).toBeGreaterThan(0.5); // 左轉
-    expect(exits[1].turn).toBeLessThan(-0.5); // 右轉
+    expect(exits[2].turn).toBeLessThan(-0.5); // 右轉
   });
 
   it('往東繞，到了五合目的岔路：山路在左邊（靠山）', () => {
     const east = net.edges.find((e) => e.data.id === 'east')!;
     const exits = net.exits('e1', { edge: east, s: east.length, dir: 1 });
-    expect(exits.map((e) => e.name)).toEqual(['mountain', 'coast']);
+    expect(exits.map((e) => e.name)).toEqual(['mountain', 'ring', 'coast']);
   });
 
   it('過了路口會接到下一段路，多走的距離不會不見', () => {
     const p = net.start(START_NODE);
-    const [, coast] = net.exits('south', { ...p, s: p.edge.length });
-    const next = net.enter(coast, 0.8);
+    const [, ring] = net.exits('south', { ...p, s: p.edge.length });
+    const next = net.enter(ring, 0.8);
     expect(next.edge.data.id).toBe('east');
     expect(next.s).toBeCloseTo(0.8);
     expect(net.remaining(next)).toBeCloseTo(next.edge.length - 0.8);

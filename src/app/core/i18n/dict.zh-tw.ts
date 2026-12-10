@@ -248,6 +248,7 @@ export const zhTW = {
     roads: {
       harbor: '回碼頭',
       coast: '海岸公路',
+      ring: '環山公路',
       mountain: '五合目山路',
       lake: '湖畔公路',
       lighthouse: '燈塔路',

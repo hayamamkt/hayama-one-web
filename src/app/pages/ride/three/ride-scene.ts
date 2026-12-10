@@ -58,7 +58,7 @@ export interface RideSceneOptions {
 
 /** 踩踏板的推力、踩得到的最高速、空氣與路面的阻力、重力（上下坡）、煞車 */
 const PUSH = 6;
-const V_PEDAL = 9;
+const V_PEDAL = 6.5;
 const DRAG = 0.16;
 const GRAVITY = 5;
 const BRAKE = 7;
@@ -69,6 +69,9 @@ const KMH = 3.6 * 1.2;
 const FORK_AHEAD = 22;
 /** 回到碼頭時，最後這段距離自動煞車停好 */
 const DOCK_BRAKE = 2.2;
+/** 霧：從多遠開始、多遠完全看不見（島很大，遠處的海岸淡淡的就好） */
+const FOG_NEAR = 90;
+const FOG_FAR = 420;
 
 // ---------------------------------------------------------------- 鏡頭
 
@@ -91,7 +94,7 @@ const ROAD_LIFT = 0.1;
 export class RideScene {
   private readonly renderer: WebGLRenderer;
   private readonly scene = new Scene();
-  private readonly camera = new PerspectiveCamera(FOV, 1, 0.3, 700);
+  private readonly camera = new PerspectiveCamera(FOV, 1, 0.3, 900);
   private readonly timer = new Timer();
   private readonly hemi = new HemisphereLight();
   private readonly sun = new DirectionalLight();
@@ -166,10 +169,19 @@ export class RideScene {
   async load(): Promise<void> {
     const url = `/models/ride/${this.opts.island}`;
     const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-    const [gltf, data, bike] = await Promise.all([
-      loader.loadAsync(`${url}.glb`, (e) => {
-        if (e.lengthComputable && e.total) this.opts.onProgress?.(e.loaded / e.total);
-      }),
+    // 島分兩個檔：地形與地標、樹和花（GPU instancing）。進度條算兩個檔加起來
+    const loaded = [0, 0];
+    const total = [0, 0];
+    const progress = (i: number) => (e: ProgressEvent) => {
+      if (!e.lengthComputable || !e.total) return;
+      loaded[i] = e.loaded;
+      total[i] = e.total;
+      if (total[0] && total[1])
+        this.opts.onProgress?.((loaded[0] + loaded[1]) / (total[0] + total[1]));
+    };
+    const [gltf, plants, data, bike] = await Promise.all([
+      loader.loadAsync(`${url}.glb`, progress(0)),
+      loader.loadAsync(`${url}.plants.glb`, progress(1)),
       fetch(`${url}.json`).then((r) => {
         if (!r.ok) throw new Error(`${url}.json ${r.status}`);
         return r.json() as Promise<RideData>;
@@ -180,7 +192,8 @@ export class RideScene {
 
     const root = gltf.scene;
     this.look.adopt(root, (mesh) => mesh.name !== 'terrain' && mesh.name !== 'lake');
-    this.scene.add(root);
+    this.look.adopt(plants.scene);
+    this.scene.add(root, plants.scene);
     this.net = new RoadNet(data);
     this.bike = bike;
     this.boat = root.getObjectByName('mob_boat') ?? null;
@@ -196,10 +209,10 @@ export class RideScene {
       this.lamps.push(light);
       this.scene.add(light);
     }
-    // 會動的海面蓋住整座島再多一圈（約 0.7 一格）
+    // 會動的海面蓋住整座島再多一圈（約 1 一格）
     const reach = Math.max(...data.outline.map(([x, z]) => Math.max(Math.abs(x), Math.abs(z))));
     const size = Math.max(170, Math.ceil(2 * (reach + 20)));
-    this.sea = new Sea(data.outline, size, Math.round(size / 0.7));
+    this.sea = new Sea(data.outline, size, size);
     this.scene.add(this.sea.surface, this.sea.floor);
 
     this.place = this.net.start();
@@ -357,8 +370,8 @@ export class RideScene {
     // 一開始霧很濃，開近了才散開，看到整座山
     const fog = this.scene.fog as Fog;
     const clear = MathUtils.smoothstep(k, 0.05, 0.75);
-    fog.near = MathUtils.lerp(4, 70, clear);
-    fog.far = MathUtils.lerp(30, 260, clear);
+    fog.near = MathUtils.lerp(4, FOG_NEAR, clear);
+    fog.far = MathUtils.lerp(30, FOG_FAR, clear);
     fog.color.copy(MIST).lerp(this.deep, clear);
     if (k >= 1) {
       this.resetFog();
@@ -580,7 +593,7 @@ export class RideScene {
   }
 
   private resetFog(): void {
-    this.scene.fog = new Fog(this.deep.clone(), 70, 260);
+    this.scene.fog = new Fog(this.deep.clone(), FOG_NEAR, FOG_FAR);
   }
 
   // ---------------------------------------------------------------- 操作

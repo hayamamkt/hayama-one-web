@@ -10,6 +10,7 @@ import type { XZ } from '../../../shared/three/geometry';
 export type RoadName =
   | 'harbor'
   | 'coast'
+  | 'ring'
   | 'mountain'
   | 'lake'
   | 'lighthouse'

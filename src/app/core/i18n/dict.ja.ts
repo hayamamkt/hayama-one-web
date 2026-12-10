@@ -264,6 +264,7 @@ export const ja: Dict = {
     roads: {
       harbor: '桟橋に戻る',
       coast: '海岸道路',
+      ring: '環状道路',
       mountain: '五合目の山道',
       lake: '湖畔道路',
       lighthouse: '灯台への道',

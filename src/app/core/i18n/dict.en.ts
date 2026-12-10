@@ -276,6 +276,7 @@ export const en: Dict = {
     roads: {
       harbor: 'Back to the pier',
       coast: 'Coast road',
+      ring: 'Ring road',
       mountain: '5th Station trail',
       lake: 'Lakeside road',
       lighthouse: 'Lighthouse road',
