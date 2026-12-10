@@ -1,8 +1,10 @@
 import {
   ACESFilmicToneMapping,
+  CurvePath,
   DirectionalLight,
   Fog,
   HemisphereLight,
+  LineCurve3,
   Material,
   Mesh,
   MeshBasicMaterial,
@@ -10,6 +12,7 @@ import {
   PCFShadowMap,
   PerspectiveCamera,
   PointLight,
+  QuadraticBezierCurve3,
   Raycaster,
   RingGeometry,
   Scene,
@@ -24,7 +27,6 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { BUILDINGS, type BuildingId } from '../../../core/site/island';
 import type { XZ } from '../../../shared/three/geometry';
-import { lerpAngle } from './angle';
 import { Gulls } from './gulls';
 import { LIGHT, Look } from '../../../shared/three/look';
 import { fitHeight, loadMob } from '../../../shared/three/mob-loader';
@@ -89,8 +91,14 @@ const FOV = 30;
 const HOME = new Vector3(0, 1.4, 0.4);
 const PAN_LIMIT = 13;
 const SCARECROW_HEIGHT = 2.4;
-/** 出海：掉頭要幾秒、加速度、整段幾秒（開到大約 30 遠） */
-const DEPART_TURN = 0.9;
+/**
+ * 出海的航線：船停在碼頭旁邊、離棧板不到半格，原地掉頭船頭船尾都會掃到碼頭。
+ * 所以先照原本的船頭方向直直開 DEPART_CLEAR（船尾過了碼頭末端），再用一段弧線慢慢轉向外海
+ */
+const DEPART_CLEAR = 3.5;
+const DEPART_BEND = 4;
+const DEPART_FAR = 45;
+/** 出海：加速度、整段幾秒（開到大約 40 遠） */
 const DEPART_ACCEL = 9;
 const DEPART_TIME = 3.0;
 
@@ -121,7 +129,7 @@ export class IslandScene {
   /** 小帆船停在碼頭的位置和方向（出海開走之後，回到首頁要放回來） */
   private boatHome: { x: number; z: number; yaw: number } | null = null;
   /** 出海：小帆船開離碼頭；開遠了 done 告訴首頁可以換頁 */
-  private departure: { t: number; yaw: number; dir: Vector3; done: () => void } | null = null;
+  private departure: { t: number; route: CurvePath<Vector3>; done: () => void } | null = null;
   private slime: Slime | null = null;
   private gulls: Gulls | null = null;
   private readonly wind = new Wind();
@@ -301,7 +309,7 @@ export class IslandScene {
   }
 
   /**
-   * 出海：小帆船掉頭朝外海、慢慢加速開走，鏡頭跟著往海上看；開遠了才 resolve，首頁再換到騎車頁
+   * 出海：小帆船先直直開出碼頭，再轉向外海、慢慢加速開走，鏡頭跟著往海上看；開遠了才 resolve，首頁再換到騎車頁
    * （騎車頁的開場是同一艘船從外海開進新的島）。減少動態效果時直接 resolve
    */
   depart(): Promise<void> {
@@ -310,10 +318,9 @@ export class IslandScene {
     this.placeRing(null);
     this.flight = null;
     this.controls.enabled = false;
-    // 從島的中心往船的方向就是外海
-    const dir = new Vector3(this.boatHome.x, 0, this.boatHome.z).normalize();
+    const route = departRoute(this.boatHome);
     return new Promise((done) => {
-      this.departure = { t: 0, yaw: boat.rotation.y, dir, done };
+      this.departure = { t: 0, route, done };
     });
   }
 
@@ -411,21 +418,18 @@ export class IslandScene {
     }
   };
 
-  /** 出海的每一格：先掉頭，再越開越快；鏡頭跟著船走一半的距離，船就慢慢變小 */
+  /** 出海的每一格：沿著航線越開越快，船頭對著前進方向；鏡頭跟著船走一半的距離，船就慢慢變小 */
   private sailAway(dt: number): void {
     const d = this.departure!;
     const boat = this.mobs.boat!;
-    const home = this.boatHome!;
     d.t += dt;
-    const turn = Math.min(1, d.t / DEPART_TURN);
-    const ease = turn * turn * (3 - 2 * turn);
-    const target = Math.atan2(d.dir.x, d.dir.z); // 船頭是模型的 +z
-    boat.rotation.y = lerpAngle(d.yaw, target, ease);
-    const go = Math.max(0, d.t - DEPART_TURN * 0.5);
-    const s = 0.5 * DEPART_ACCEL * go * go;
+    const u = Math.min(1, (0.5 * DEPART_ACCEL * d.t * d.t) / d.route.getLength());
+    const at = d.route.getPointAt(u);
+    const heading = d.route.getTangentAt(u);
     const before = boat.position.clone();
-    boat.position.x = home.x + d.dir.x * s;
-    boat.position.z = home.z + d.dir.z * s;
+    boat.position.x = at.x;
+    boat.position.z = at.z;
+    boat.rotation.y = Math.atan2(heading.x, heading.z); // 船頭是模型的 +z
     this.moveTarget(boat.position.clone().sub(before).setY(0).multiplyScalar(0.5));
     this.dirty = true;
     if (d.t >= DEPART_TIME) {
@@ -586,4 +590,17 @@ export class IslandScene {
     }
     return null;
   }
+}
+
+/** 出海的航線（水平面上，y 一律 0）：照船頭方向直直開出碼頭，再彎向「島中心 → 船」的外海方向 */
+function departRoute(home: { x: number; z: number; yaw: number }): CurvePath<Vector3> {
+  const start = new Vector3(home.x, 0, home.z);
+  const ahead = new Vector3(Math.sin(home.yaw), 0, Math.cos(home.yaw));
+  const sea = start.clone().normalize();
+  const clear = start.clone().addScaledVector(ahead, DEPART_CLEAR);
+  const bend = clear.clone().addScaledVector(ahead, DEPART_BEND);
+  const route = new CurvePath<Vector3>();
+  route.add(new LineCurve3(start, clear));
+  route.add(new QuadraticBezierCurve3(clear, bend, bend.clone().addScaledVector(sea, DEPART_FAR)));
+  return route;
 }
