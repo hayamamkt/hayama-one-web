@@ -29,7 +29,7 @@ import { Sfx } from './sfx';
       place-items: center;
       border: 0;
       border-radius: 999px;
-      background: rgb(247 244 238 / 0.92);
+      background: rgb(var(--paper-rgb) / 0.92);
       font-size: 18px;
       cursor: pointer;
     }

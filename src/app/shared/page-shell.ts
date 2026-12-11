@@ -4,13 +4,14 @@ import { I18n } from '../core/i18n/i18n';
 import { BLOG_URL, ITCH_URL } from '../core/site/games';
 import { MUSIC_CREDITS } from '../core/site/music';
 import { LangSwitch } from './lang-switch';
+import { ThemeButton } from './theme/theme-button';
 
 export type ShellTheme = 'paper' | 'neon' | 'pixel';
 
 /** 首頁以外的頁面外框：頂部列、主內容、頁尾。每款遊戲可以換主題。 */
 @Component({
   selector: 'app-page-shell',
-  imports: [RouterLink, RouterLinkActive, LangSwitch],
+  imports: [ThemeButton, RouterLink, RouterLinkActive, LangSwitch],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '[class]': '"theme-" + theme()' },
   templateUrl: './page-shell.html',

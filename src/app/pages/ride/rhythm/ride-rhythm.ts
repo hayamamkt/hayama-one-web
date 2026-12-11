@@ -29,7 +29,7 @@ import type { Rhythm } from '../three/ride-scene';
       min-width: 58px;
       padding: 8px 12px;
       border-radius: 12px;
-      background: rgb(255 255 255 / 0.55);
+      background: rgb(var(--paper-rgb) / 0.6);
       color: var(--ink);
       font-weight: 900;
       text-align: center;

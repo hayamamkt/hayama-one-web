@@ -48,6 +48,7 @@ import type { Foot, Fork, Rhythm, RidePhase, Showcase } from './three/ride-scene
 import { RideModes } from './modes/ride-modes';
 import { RideRhythm } from './rhythm/ride-rhythm';
 import { Wardrobe } from './wardrobe/wardrobe';
+import { ThemeButton } from '../../shared/theme/theme-button';
 
 /**
  * 騎腳踏車：首頁點門口的腳踏車騎本島（/ride/home/），點小帆船出海去別的島。
@@ -77,6 +78,7 @@ import { Wardrobe } from './wardrobe/wardrobe';
 @Component({
   selector: 'app-ride',
   imports: [
+    ThemeButton,
     Menu,
     RouterLink,
     Ride3d,

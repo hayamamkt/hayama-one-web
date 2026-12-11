@@ -1,5 +1,5 @@
 # 先給葉山看再合併：推到 claude/ 開頭的分支，就建置一份放到 Firebase 的預覽網址。
-# - 正式站 hayama.one 不動；網址固定（channel 叫 preview），7 天沒更新自動過期
+# - 正式站 hayama.one 不動；每個分支一個預覽網址（channel 用分支名），同一個分支網址固定，7 天沒更新自動過期
 # - 不同步部落格、不翻譯，只建置網站
 # - 網址印在這次執行的摘要（Summary）和 log 裡
 name: Preview
@@ -13,7 +13,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: preview
+  group: preview-${{ github.ref_name }}
   cancel-in-progress: true
 
 jobs:
@@ -31,13 +31,20 @@ jobs:
 
       - run: npm run build
 
+      # Firebase 的 channel 名字只能有小寫英數和 -：claude/light-dark-theme → light-dark-theme
+      - id: channel
+        run: |
+          name="${GITHUB_REF_NAME#claude/}"
+          name="$(printf '%s' "$name" | tr 'A-Z' 'a-z' | tr -c 'a-z0-9-' '-' | cut -c1-30 | sed 's/-*$//')"
+          echo "name=${name:-preview}" >> "$GITHUB_OUTPUT"
+
       - id: deploy
         uses: FirebaseExtended/action-hosting-deploy@v0
         with:
           firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_HAYAMA_ONE_ALT }}
           projectId: hayama-one-alt
           target: main
-          channelId: preview
+          channelId: ${{ steps.channel.outputs.name }}
           expires: 7d
 
       - name: Show preview URL

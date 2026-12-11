@@ -43,7 +43,7 @@ import { RIDE_MODES, type RideMode } from '../../../core/site/ride';
       padding: 16px;
       border: 3px solid transparent;
       border-radius: 16px;
-      background: #f3efff;
+      background: var(--siroll-100);
       color: var(--ink);
       font: inherit;
       text-align: left;

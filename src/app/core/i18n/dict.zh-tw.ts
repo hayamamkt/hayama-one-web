@@ -20,6 +20,8 @@ export const zhTW = {
     skip: '跳到主要內容',
     menu: '選單',
     close: '收起選單',
+    themeDark: '換成深色主題',
+    themeLight: '換成淺色主題',
     language: '語言',
     external: '（另開新視窗）',
   },

@@ -76,14 +76,14 @@ h1 {
 .meta {
   margin: 0;
   font-size: 14px;
-  color: rgb(27 39 51 / 0.65);
+  color: rgb(var(--ink-rgb) / 0.65);
 }
 .status {
   display: inline-block;
   margin: 14px 0 0;
   padding: 4px 12px;
   background: #ff8a3d;
-  color: var(--ink);
+  color: var(--ink-fixed);
 }
 
 .jam {
@@ -105,7 +105,7 @@ h1 {
   justify-content: space-between;
   gap: 12px;
   padding: 8px 0;
-  border-bottom: 2px dashed rgb(27 39 51 / 0.2);
+  border-bottom: 2px dashed rgb(var(--ink-rgb) / 0.2);
 }
 .keys dd {
   margin: 0;
@@ -136,7 +136,7 @@ kbd {
 .steps li {
   padding: 16px;
   border: 3px solid var(--ink);
-  background: #fff;
+  background: var(--card);
 }
 .no {
   font-size: 24px;

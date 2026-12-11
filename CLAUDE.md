@@ -15,4 +15,4 @@
 ## 先預覽，再合併
 
 推到 `claude/` 分支後，GitHub Actions 的 Preview 會把網站放到 Firebase 預覽網址（見 `.github/workflows/preview.yml`）。
-等它跑完，把預覽網址給我看；我說可以了，才開 PR、合併。
+每個分支有自己的預覽網址（不會互相蓋掉）。等它跑完，把預覽網址給我看；我說可以了，才開 PR、合併。
