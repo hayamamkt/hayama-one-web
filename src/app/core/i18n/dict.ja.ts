@@ -277,8 +277,7 @@ export const ja: Dict = {
     hintTouch: '画面を押し続けてこぐ・標識をタップして分かれ道を選ぶ',
     hintChallengeKeys:
       '左右の足で交互にこぐ：A／← と D／→、リズムが安定するほど速い・↓ ブレーキ・1 2 3 で分かれ道を選ぶ',
-    hintChallengeTouch:
-      '左右のボタンを交互に押す、リズムが安定するほど速い・標識をタップして分かれ道を選ぶ',
+    hintChallengeTouch: '左右交互にリズムよく・標識で道を選ぶ',
     modes: {
       title: 'どう走る？',
       tour: {

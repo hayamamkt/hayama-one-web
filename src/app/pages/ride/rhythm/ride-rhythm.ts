@@ -57,9 +57,10 @@ import type { Rhythm } from '../three/ride-scene';
       background: #e2574c;
       color: #fff;
     }
+    /* 觸控：下面有三顆大鈕，上面還有一行提示（ride.css 的 .hint，bottom 132px），排在提示上面；提示在窄手機可能折成兩行，所以多留一行的高度 */
     @media (pointer: coarse) {
       :host {
-        bottom: 142px;
+        bottom: 196px;
       }
     }
   `,

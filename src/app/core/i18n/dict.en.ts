@@ -294,8 +294,7 @@ export const en: Dict = {
     hintTouch: 'Hold the screen to pedal · tap a sign to pick a road',
     hintChallengeKeys:
       'Alternate feet: A/← and D/→. Steadier rhythm, faster bike · ↓ brake · 1 2 3 pick a road',
-    hintChallengeTouch:
-      'Tap left and right in turn. Steadier rhythm, faster bike · tap a sign to pick a road',
+    hintChallengeTouch: 'Left, right, keep the beat · tap a sign to turn',
     modes: {
       title: 'How do you want to ride?',
       tour: {

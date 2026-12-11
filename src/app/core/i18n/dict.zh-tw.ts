@@ -261,7 +261,7 @@ export const zhTW = {
     hintKeys: '按住 空白鍵 或 ↑ 踩踏板・↓ 煞車・← → 選岔路',
     hintTouch: '按住畫面踩踏板・點路牌選岔路',
     hintChallengeKeys: '左右腳輪流踩：A／← 和 D／→，節奏越穩越快・↓ 煞車・1 2 3 選岔路',
-    hintChallengeTouch: '左右兩顆輪流按，節奏越穩越快・點路牌選岔路',
+    hintChallengeTouch: '左右輪流按，節奏穩就快・點路牌轉彎',
     modes: {
       title: '要怎麼騎？',
       tour: {
