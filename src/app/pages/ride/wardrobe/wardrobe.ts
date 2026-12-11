@@ -1,24 +1,14 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  computed,
-  inject,
-  input,
-  model,
-  output,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, input, model, output } from '@angular/core';
 import { I18n } from '../../../core/i18n/i18n';
 import {
+  faceImage,
+  FRAMES,
+  GENDERS,
   HATS,
+  LOOK_IDS,
+  lookImage,
   type Outfit,
-  PALETTE,
-  PANTS,
-  RIDER_IDS,
-  type Rider,
-  RIDERS,
-  riderOf,
 } from '../../../core/site/outfit';
-
 /** 一排色票：按一下就換成那個顏色 */
 @Component({
   selector: 'app-swatches',
@@ -63,7 +53,7 @@ export class Swatches {
 }
 
 /**
- * 換裝面板：上面一排選人（一鍵換整套），下面一件一件換：帽子、上衣、褲子、鞋子、車子。
+ * 換裝面板：先選男生、女生，再挑一套穿搭（Blender 算的小圖，一整套一起換），最後是帽子和車子。
  * 每按一下 3D 的騎士馬上換上；面板開著的時候，場景會把鏡頭轉到騎士前面。
  */
 @Component({
@@ -78,16 +68,12 @@ export class Wardrobe {
   readonly outfit = model.required<Outfit>();
   readonly closed = output<void>();
 
-  protected readonly riders = RIDER_IDS;
-  protected readonly ridersById = RIDERS;
+  protected readonly genders = GENDERS;
+  protected readonly looks = LOOK_IDS;
   protected readonly hats = HATS;
-  protected readonly pants = PANTS;
-  protected readonly palette = PALETTE;
-  protected readonly rider = computed(() => riderOf(this.outfit()));
-
-  protected pickRider(id: Rider): void {
-    this.outfit.set({ ...RIDERS[id] });
-  }
+  protected readonly frames = FRAMES;
+  protected readonly lookImage = lookImage;
+  protected readonly faceImage = faceImage;
 
   protected set<K extends keyof Outfit>(key: K, value: Outfit[K]): void {
     this.outfit.update((o) => ({ ...o, [key]: value }));

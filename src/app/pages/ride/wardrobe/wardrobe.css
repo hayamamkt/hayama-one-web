@@ -51,38 +51,77 @@ h3 {
   color: var(--link);
 }
 
-.riders {
+/* 男生、女生：兩顆大頭照 */
+.genders {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 6px;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
 }
-.rider {
+.genders button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 52px;
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 800;
+}
+.genders img {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: rgb(var(--paper-rgb) / 0.6);
+}
+
+/* 穿搭：Blender 算的小圖，一格一套 */
+.looks {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.look {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
-  padding: 8px 2px 6px;
+  padding: 4px 2px 6px;
   border: 2px solid transparent;
-  border-radius: 14px;
+  border-radius: 16px;
   background: var(--card);
   color: var(--ink);
   font-size: 12px;
   font-weight: 800;
+  line-height: 1.2;
 }
-.rider[aria-pressed='true'] {
+.look img {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 4 / 5;
+}
+.genders button[aria-pressed='true'],
+.look[aria-pressed='true'] {
   border-color: var(--siroll-500);
+  background: rgb(var(--paper-rgb));
+  box-shadow: 0 4px 12px rgb(16 35 58 / 0.15);
 }
-/* 小臉：膚色的圓，頭頂一頂帽子的顏色 */
-.face {
-  position: relative;
-  width: 30px;
-  height: 30px;
-  border-radius: 50%;
-  overflow: hidden;
+@media (hover: hover) {
+  .look:hover img {
+    transform: translateY(-2px);
+  }
 }
-.face i {
-  position: absolute;
-  inset: 0 0 55%;
+.look img {
+  transition: transform 0.15s ease-out;
+}
+
+@media (max-width: 640px) {
+  .looks {
+    grid-template-columns: repeat(6, 92px);
+    overflow-x: auto;
+    padding-bottom: 4px;
+  }
 }
 
 .chips {

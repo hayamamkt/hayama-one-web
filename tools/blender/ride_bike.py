@@ -4,12 +4,9 @@
 - bike_frame / bike_crank      車身、曲柄（原點在五通，網站讓它轉）
 - bike_basket                  前面的籃子（網站可以拿掉）
 - bike_wheel_f / bike_wheel_r  前後輪（原點在輪軸）
-- rider_body                   騎士的上半身（含頭髮）
-- rider_hat_helmet / rider_hat_straw / rider_hat_cap  三種帽子，網站一次只顯示一頂
-- rider_thigh_l/r、rider_shin_l/r  大腿、小腿（原點在髖、膝，朝正下方），網站依踏板位置擺角度
+- rider_*                      騎士（Q 版 3D 角色）：見 ride_rider.py
 - 材質 lamp_glow 是車頭燈，晚上發光
-- 材質 outfit_* 是可以換顏色的部位（網站的換裝）：frame 車架、hat 帽子、hair 頭髮、skin 皮膚、shirt 上衣、
-  pants 褲子、calf 小腿（短褲是皮膚色、長褲是褲子的顏色）、shoe 鞋子
+- 材質 outfit_frame 是車架，網站換裝時改顏色（騎士的 outfit_* 見 ride_rider.py）
 """
 import bpy, math
 from common import B
@@ -77,50 +74,9 @@ def build_bike():
     set_origin(join(c, "bike_crank"), 0, cz, cy)
 
 
-def build_rider():
-    """騎士：大頭的 Q 版。上半身一個物件（含頭髮），帽子三頂各自一個物件，腿四截（網站擺角度）。
-    顏色是預設的那一套（紫色安全帽、湖水綠上衣、深色短褲），網站換裝時照材質名稱改顏色"""
-    skin, shirt = mat("#F2C7A5", "outfit_skin", rough=0.7), mat("#4FB3A9", "outfit_shirt", rough=0.75)
-    pants, calf = mat("#2E3440", "outfit_pants", rough=0.8), mat("#F2C7A5", "outfit_calf", rough=0.7)
-    hat, shoe = mat("#7B4DFF", "outfit_hat", rough=0.4), mat("#F7F4EE", "outfit_shoe", rough=0.6)
-    hair = mat("#4A3426", "outfit_hair", rough=0.8)
-    hx, hy, hz = HIP
-    shoulder = (0.0, 1.42, 0.02)
-    p = [sphere(0, hz + 0.02, hy + 0.04, 0.2, pants, scale=(1.0, 0.8, 0.6), seg=16),            # 屁股
-         tube([(0, hz + 0.01, hy + 0.02, 0.15), (0, -0.04, 1.22, 0.16), (0, shoulder[2], shoulder[1], 0.13)], shirt, res=10),
-         sphere(0, 0.12, 1.74, 0.25, skin, seg=24),                                              # 頭
-         sphere(0, 0.08, 1.78, 0.262, hair, scale=(1.0, 1.02, 0.86), seg=24)]                   # 頭髮：蓋住頭頂和後腦
-    for s in (-1, 1):  # 眼睛、手臂、手（手握在車頭的握把 GRIP 上）
-        p.append(sphere(0.085 * s, 0.355, 1.72, 0.03, mat("#2B2F36"), scale=(0.8, 0.5, 1.2), seg=8))
-        gx, gz, gy = GRIP[0] * s, GRIP[1], GRIP[2]
-        p += [tube([(0.17 * s, shoulder[2], shoulder[1] - 0.03, 0.06), (0.23 * s, 0.2, 1.22, 0.05),
-                    (gx, gz - 0.03, gy + 0.03, 0.045)], skin),
-              sphere(0.17 * s, shoulder[2], shoulder[1] - 0.02, 0.075, shirt, seg=12),
-              sphere(gx, gz, gy + 0.03, 0.055, skin, scale=(1.0, 1.0, 0.85), seg=10)]   # 手：握在握把上
-    join(p, "rider_body")
-
-    # 帽子：安全帽（圓頂加帽簷）、草帽（寬帽沿、帽頂繞一圈緞帶）、棒球帽（半圓帽頂、往前伸的帽舌）
-    join([sphere(0, 0.1, 1.79, 0.275, hat, scale=(1.0, 1.08, 0.82), seg=24),
-          box(0, 0.33, 1.81, 0.28, 0.12, 0.04, hat, bevel=0.015, tilt=-0.25)], "rider_hat_helmet")
-    straw = mat("#E9C982", rough=0.9)
-    join([cyl(0, 0.1, 1.85, 0.47, 0.025, straw, verts=32),
-          cyl(0, 0.1, 1.85, 0.25, 0.22, straw, r2=0.22, verts=24),
-          cyl(0, 0.1, 1.87, 0.255, 0.06, hat, r2=0.25, verts=24)], "rider_hat_straw")
-    join([sphere(0, 0.1, 1.84, 0.27, hat, scale=(1.0, 1.05, 0.62), seg=24),
-          box(0, 0.38, 1.86, 0.3, 0.22, 0.03, hat, bevel=0.012, tilt=-0.12),
-          sphere(0, 0.1, 2.0, 0.035, hat, seg=8)], "rider_hat_cap")
-
-    for s, side in ((-1, "l"), (1, "r")):
-        x = hx * s
-        thigh = join([tube([(x, hz, hy, 0.085), (x, hz, hy - THIGH, 0.07)], pants)], f"rider_thigh_{side}")
-        set_origin(thigh, x, hz, hy)
-        shin = join([tube([(x, hz, hy - THIGH, 0.065), (x, hz, hy - THIGH - SHIN + 0.06, 0.05)], calf),
-                     box(x, hz + 0.05, hy - THIGH - SHIN, 0.1, 0.22, 0.08, shoe, bevel=0.03)], f"rider_shin_{side}")
-        set_origin(shin, x, hz, hy - THIGH)
-
-
 def build():
     clear_scene()
     build_bike()
+    from ride_rider import build_rider  # 騎士要用這裡的尺寸，所以到這時才載入
     build_rider()
     export("bike")

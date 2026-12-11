@@ -2,13 +2,14 @@ import { Group, Mesh, MeshStandardMaterial, type Object3D, SpotLight } from 'thr
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import type { Look } from '../../../shared/three/look';
-import { HATS, type Outfit } from '../../../core/site/outfit';
+import { LOOKS, type Outfit } from '../../../core/site/outfit';
 
 /**
- * 借你騎的腳踏車和騎士（模型由 tools/blender/ride_bike.py 產生：/models/ride/bike.glb）。
+ * 借你騎的腳踏車和騎士（模型由 tools/blender/ride_bike.py、ride_rider.py 產生：/models/ride/bike.glb）。
  * 車頭朝 +z，原點在兩輪中間的地面。這裡讓輪子轉、曲柄踩，腿依踏板位置擺好角度；
  * 停下來的時候車身往右傾，右腳離開踏板踩在地上撐著。
- * 換裝（setOutfit）：照材質名稱 outfit_* 改顏色，帽子三頂只顯示一頂，籃子可以拿掉。
+ * 換裝（setOutfit）：男生、女生的頭髮，上衣的款式，帽子、褲管反摺、籃子都是模型裡的物件，
+ * 只顯示用得到的那幾個；顏色照材質名稱 outfit_* 改。
  */
 
 // 下面這些尺寸跟 tools/blender/ride_bike.py 一致
@@ -51,7 +52,8 @@ export class Bike {
   private legs: Leg[] = [];
   /** outfit_<部位> → 那個部位的材質 */
   private readonly paints = new Map<string, MeshStandardMaterial>();
-  private readonly hats = new Map<string, Object3D>();
+  /** 換裝時會藏起來的物件：rider_ 後面的名字 → 物件 */
+  private readonly wear = new Map<string, Object3D>();
   private basket: Object3D | null = null;
   private wheelAngle = 0;
   private crankAngle = 0;
@@ -89,9 +91,9 @@ export class Bike {
         if (m) this.paints.set(m[1], obj.material);
       }
     });
-    for (const hat of HATS) {
-      const obj = part(`rider_hat_${hat}`);
-      if (obj) this.hats.set(hat, obj);
+    for (const name of WEAR) {
+      const obj = part(`rider_${name}`);
+      if (obj) this.wear.set(name, obj);
     }
     this.basket = part('bike_basket');
     // 車頭燈：往前下方照
@@ -120,18 +122,28 @@ export class Bike {
     this.pose();
   }
 
-  /** 換裝：顏色、帽子、褲子長短、籃子 */
+  /** 換裝：男生或女生、穿哪一套、帽子、車子的顏色和籃子 */
   setOutfit(o: Outfit): void {
+    const look = LOOKS[o.look];
+    const long = look.pants === 'long';
+    const on = new Set<string>([
+      `hair_${o.gender}`,
+      `top_${look.top === 'tee' ? 'tee' : 'sweater'}`, // 帽 T 是大學 T 再加上帽子、口袋
+    ]);
+    if (look.top === 'hoodie') on.add('hood');
+    if (o.gender === 'girl') on.add(o.hat === 'none' ? 'bun' : 'tail'); // 戴帽子就把馬尾綁低一點
+    if (o.hat !== 'none') on.add(`hat_${o.hat}`);
+    if (long) on.add('cuff_l').add('cuff_r');
+    for (const [name, obj] of this.wear) obj.visible = on.has(name);
+
     const paint = (name: string, color: string) => this.paints.get(name)?.color.set(color);
-    paint('skin', o.skin);
-    paint('hair', o.hair);
-    paint('hat', o.hatColor);
-    paint('shirt', o.shirt);
-    paint('pants', o.pantsColor);
-    paint('calf', o.pants === 'long' ? o.pantsColor : o.skin); // 短褲：小腿露出來
-    paint('shoe', o.shoe);
+    const skin = this.paints.get('skin')?.color;
+    paint('top', look.topColor);
+    paint('pants', look.pantsColor);
+    if (skin) this.paints.get('calf')?.color.set(long ? look.pantsColor : skin); // 短褲：小腿露出來
+    paint('shoe', look.shoe);
+    paint('hat', look.hat);
     paint('frame', o.frame);
-    for (const [hat, obj] of this.hats) obj.visible = hat === o.hat;
     if (this.basket) this.basket.visible = o.basket;
   }
 
@@ -202,5 +214,21 @@ export class Bike {
     shin.rotation.set(Math.atan2(-(p.z - knee.z), sd), 0, spread);
   }
 }
+
+/** 換裝時要決定顯示或藏起來的物件（模型裡叫 rider_<名字>，見 tools/blender/ride_rider.py） */
+const WEAR = [
+  'hair_girl',
+  'hair_boy',
+  'bun',
+  'tail',
+  'top_sweater',
+  'top_tee',
+  'hood',
+  'hat_helmet',
+  'hat_straw',
+  'hat_cap',
+  'cuff_l',
+  'cuff_r',
+] as const;
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));

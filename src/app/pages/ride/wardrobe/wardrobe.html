@@ -7,20 +7,28 @@
   </header>
 
   <section>
-    <h3>{{ w.riders }}</h3>
-    <div class="riders">
-      @for (id of riders; track id) {
-        @let r = ridersById[id];
+    <div class="genders" role="group" [attr.aria-label]="w.gender">
+      @for (g of genders; track g) {
+        <button type="button" [attr.aria-pressed]="o.gender === g" (click)="set('gender', g)">
+          <img [src]="faceImage(g)" alt="" width="44" height="44" />
+          {{ w.genders[g] }}
+        </button>
+      }
+    </div>
+  </section>
+
+  <section>
+    <h3>{{ w.looks }}</h3>
+    <div class="looks">
+      @for (id of looks; track id) {
         <button
           type="button"
-          class="rider"
-          [attr.aria-pressed]="rider() === id"
-          (click)="pickRider(id)"
+          class="look"
+          [attr.aria-pressed]="o.look === id"
+          (click)="set('look', id)"
         >
-          <span class="face" aria-hidden="true" [style.background]="r.skin">
-            <i [style.background]="r.hatColor"></i>
-          </span>
-          {{ w.names[id] }}
+          <img [src]="lookImage(o.gender, id)" alt="" width="240" height="300" loading="lazy" />
+          <span>{{ w.lookNames[id] }}</span>
         </button>
       }
     </div>
@@ -35,37 +43,6 @@
         </button>
       }
     </div>
-    <app-swatches
-      [colors]="palette.hatColor"
-      [value]="o.hatColor"
-      (pick)="set('hatColor', $event)"
-    />
-  </section>
-
-  <section>
-    <h3>{{ w.shirt }}</h3>
-    <app-swatches [colors]="palette.shirt" [value]="o.shirt" (pick)="set('shirt', $event)" />
-  </section>
-
-  <section>
-    <h3>{{ w.pants }}</h3>
-    <div class="chips">
-      @for (p of pants; track p) {
-        <button type="button" [attr.aria-pressed]="o.pants === p" (click)="set('pants', p)">
-          {{ w.pantsStyles[p] }}
-        </button>
-      }
-    </div>
-    <app-swatches
-      [colors]="palette.pantsColor"
-      [value]="o.pantsColor"
-      (pick)="set('pantsColor', $event)"
-    />
-  </section>
-
-  <section>
-    <h3>{{ w.shoe }}</h3>
-    <app-swatches [colors]="palette.shoe" [value]="o.shoe" (pick)="set('shoe', $event)" />
   </section>
 
   <section>
@@ -75,6 +52,6 @@
         🧺 {{ w.basket }}
       </button>
     </div>
-    <app-swatches [colors]="palette.frame" [value]="o.frame" (pick)="set('frame', $event)" />
+    <app-swatches [colors]="frames" [value]="o.frame" (pick)="set('frame', $event)" />
   </section>
 </aside>

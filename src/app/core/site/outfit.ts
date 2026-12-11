@@ -1,136 +1,77 @@
+import LOOK_DATA from './ride-looks.json';
+
 /**
- * 出海騎車的換裝：騎士的帽子、上衣、褲子、鞋子，和腳踏車的顏色、籃子。
- * 存在訪客自己的瀏覽器；3D 那邊照模型裡的材質名稱（outfit_*）改顏色，見 tools/blender/ride_bike.py。
+ * 出海騎車的換裝：騎士是男生還是女生、穿哪一套、戴什麼帽子，和腳踏車的顏色、籃子。
+ * 存在訪客自己的瀏覽器；3D 那邊照模型裡的物件名稱（rider_*）換衣服、照材質名稱（outfit_*）上色，
+ * 見 tools/blender/ride_rider.py。
+ * 穿搭的資料在 ride-looks.json：Blender 也讀這份，算出換裝面板的小圖（tools/blender/ride_looks.py）。
  * 名稱、按鈕文字在字典的 ride.wardrobe。
  */
 
-export const HATS = ['helmet', 'straw', 'cap'] as const;
+export const GENDERS = ['girl', 'boy'] as const;
+export type Gender = (typeof GENDERS)[number];
+
+export const HATS = ['none', 'helmet', 'straw', 'cap'] as const;
 export type Hat = (typeof HATS)[number];
 
-export const PANTS = ['shorts', 'long'] as const;
-export type Pants = (typeof PANTS)[number];
-
-export interface Outfit {
-  /** 皮膚、頭髮（跟著選的人走，不另外換） */
-  skin: string;
-  hair: string;
-  hat: Hat;
-  hatColor: string;
-  shirt: string;
-  pants: Pants;
+/** 一套穿搭：上衣的款式和顏色、褲子的長短和顏色、鞋子；hat 是戴帽子時帽子的顏色 */
+export interface Look {
+  top: 'sweater' | 'hoodie' | 'tee';
+  topColor: string;
+  pants: 'long' | 'shorts';
   pantsColor: string;
   shoe: string;
+  hat: string;
+}
+
+export const LOOKS = LOOK_DATA as Record<keyof typeof LOOK_DATA, Look>;
+export type LookId = keyof typeof LOOK_DATA;
+export const LOOK_IDS = Object.keys(LOOKS) as LookId[];
+
+export interface Outfit {
+  gender: Gender;
+  look: LookId;
+  hat: Hat;
   frame: string;
   basket: boolean;
 }
 
-/** 可以換顏色的部位，和各自的色盤（第一個是預設那一套的顏色） */
-export const PALETTE = {
-  hatColor: [
-    '#7B4DFF',
-    '#E0452F',
-    '#F49AC1',
-    '#E8A93A',
-    '#3F6FA8',
-    '#4FB3A9',
-    '#2B2F36',
-    '#F7F4EE',
-  ],
-  shirt: ['#4FB3A9', '#FFD45C', '#F7F4EE', '#E0452F', '#F49AC1', '#3F6FA8', '#8E7CC3', '#2B2F36'],
-  pantsColor: ['#2E3440', '#3F6FA8', '#F7F4EE', '#C9A779', '#8E7CC3', '#6F8F4E'],
-  shoe: ['#F7F4EE', '#E0452F', '#2B2F36', '#F49AC1', '#E8A93A', '#3F6FA8'],
-  frame: ['#7B4DFF', '#6CC4A1', '#E0452F', '#F7F4EE', '#3F6FA8', '#E8A93A', '#F49AC1', '#2B2F36'],
-} as const satisfies Record<string, readonly string[]>;
+/** 腳踏車的顏色 */
+export const FRAMES = [
+  '#7B4DFF',
+  '#6CC4A1',
+  '#E0452F',
+  '#F7F4EE',
+  '#3F6FA8',
+  '#E8A93A',
+  '#F49AC1',
+  '#2B2F36',
+] as const;
 
-export type PalettePart = keyof typeof PALETTE;
+export const DEFAULT_OUTFIT: Outfit = {
+  gender: 'girl',
+  look: 'campus',
+  hat: 'none',
+  frame: FRAMES[0],
+  basket: true,
+};
 
-/** 選人：一鍵換成一整套（皮膚、頭髮也一起換） */
-export const RIDERS = {
-  umi: {
-    skin: '#F2C7A5',
-    hair: '#4A3426',
-    hat: 'helmet',
-    hatColor: '#7B4DFF',
-    shirt: '#4FB3A9',
-    pants: 'shorts',
-    pantsColor: '#2E3440',
-    shoe: '#F7F4EE',
-    frame: '#7B4DFF',
-    basket: true,
-  },
-  aoi: {
-    skin: '#E8B48E',
-    hair: '#2B1E18',
-    hat: 'straw',
-    hatColor: '#E8A93A',
-    shirt: '#FFD45C',
-    pants: 'shorts',
-    pantsColor: '#F7F4EE',
-    shoe: '#E0452F',
-    frame: '#6CC4A1',
-    basket: true,
-  },
-  misaki: {
-    skin: '#C98E63',
-    hair: '#1E1A17',
-    hat: 'cap',
-    hatColor: '#E0452F',
-    shirt: '#F7F4EE',
-    pants: 'long',
-    pantsColor: '#3F6FA8',
-    shoe: '#2B2F36',
-    frame: '#E0452F',
-    basket: false,
-  },
-  sakura: {
-    skin: '#F6D3BC',
-    hair: '#8A5A3B',
-    hat: 'helmet',
-    hatColor: '#F49AC1',
-    shirt: '#F7F4EE',
-    pants: 'long',
-    pantsColor: '#8E7CC3',
-    shoe: '#F49AC1',
-    frame: '#F7F4EE',
-    basket: true,
-  },
-} as const satisfies Record<string, Outfit>;
+/** 換裝面板的小圖（Blender 算的） */
+export const lookImage = (gender: Gender, look: LookId) => `/art/ride/looks/${gender}-${look}.webp`;
+export const faceImage = (gender: Gender) => `/art/ride/looks/face-${gender}.webp`;
 
-export type Rider = keyof typeof RIDERS;
-export const RIDER_IDS = Object.keys(RIDERS) as Rider[];
-
-export const DEFAULT_OUTFIT: Outfit = { ...RIDERS.umi };
-
-const HEX = /^#[0-9A-Fa-f]{6}$/;
-
-/** 存起來的資料讀回來：缺的、亂掉的欄位用預設值補上 */
+/** 存起來的資料讀回來：缺的、亂掉的（或舊版的）欄位用預設值補上 */
 export function parseOutfit(data: unknown): Outfit {
   const o = (data && typeof data === 'object' ? data : {}) as Record<string, unknown>;
-  const color = (key: keyof Outfit) => {
-    const v = o[key];
-    return typeof v === 'string' && HEX.test(v) ? v : (DEFAULT_OUTFIT[key] as string);
-  };
+  const pick = <T>(list: readonly T[], v: unknown, fallback: T) =>
+    list.includes(v as T) ? (v as T) : fallback;
   return {
-    skin: color('skin'),
-    hair: color('hair'),
-    hat: HATS.includes(o['hat'] as Hat) ? (o['hat'] as Hat) : DEFAULT_OUTFIT.hat,
-    hatColor: color('hatColor'),
-    shirt: color('shirt'),
-    pants: PANTS.includes(o['pants'] as Pants) ? (o['pants'] as Pants) : DEFAULT_OUTFIT.pants,
-    pantsColor: color('pantsColor'),
-    shoe: color('shoe'),
-    frame: color('frame'),
+    gender: pick(GENDERS, o['gender'], DEFAULT_OUTFIT.gender),
+    look: pick(LOOK_IDS, o['look'], DEFAULT_OUTFIT.look),
+    hat: pick(HATS, o['hat'], DEFAULT_OUTFIT.hat),
+    frame: pick(FRAMES as readonly string[], o['frame'], DEFAULT_OUTFIT.frame),
     basket: typeof o['basket'] === 'boolean' ? o['basket'] : DEFAULT_OUTFIT.basket,
   };
-}
-
-/** 現在這一套是哪個人的原樣（換過任何一件就不是了） */
-export function riderOf(outfit: Outfit): Rider | null {
-  return (
-    RIDER_IDS.find((id) =>
-      (Object.keys(RIDERS[id]) as (keyof Outfit)[]).every((k) => RIDERS[id][k] === outfit[k]),
-    ) ?? null
-  );
 }
 
 const KEY = 'hayama.ride.outfit';
