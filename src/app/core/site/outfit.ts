@@ -1,10 +1,7 @@
-import LOOK_DATA from './ride-looks.json';
-
 /**
- * 出海騎車的換裝：騎士是男生還是女生、穿哪一套、戴什麼帽子，和腳踏車的顏色、籃子。
+ * 出海騎車的換裝：騎士是男生還是女生；帽子、上衣、褲子的款式和顏色；鞋子的顏色；腳踏車的顏色和籃子。
  * 存在訪客自己的瀏覽器；3D 那邊照模型裡的物件名稱（rider_*）換衣服、照材質名稱（outfit_*）上色，
- * 見 tools/blender/ride_rider.py。
- * 穿搭的資料在 ride-looks.json：Blender 也讀這份，算出換裝面板的小圖（tools/blender/ride_looks.py）。
+ * 見 tools/blender/ride_rider.py。換裝面板選男生女生的大頭照是 Blender 算的（tools/blender/ride_faces.py）。
  * 名稱、按鈕文字在字典的 ride.wardrobe。
  */
 
@@ -14,62 +11,87 @@ export type Gender = (typeof GENDERS)[number];
 export const HATS = ['none', 'helmet', 'straw', 'cap'] as const;
 export type Hat = (typeof HATS)[number];
 
-/** 一套穿搭：上衣的款式和顏色、褲子的長短和顏色、鞋子；hat 是戴帽子時帽子的顏色 */
-export interface Look {
-  top: 'sweater' | 'hoodie' | 'tee';
-  topColor: string;
-  pants: 'long' | 'shorts';
-  pantsColor: string;
-  shoe: string;
-  hat: string;
-}
+export const TOPS = ['sweater', 'hoodie', 'tee'] as const;
+export type Top = (typeof TOPS)[number];
 
-export const LOOKS = LOOK_DATA as Record<keyof typeof LOOK_DATA, Look>;
-export type LookId = keyof typeof LOOK_DATA;
-export const LOOK_IDS = Object.keys(LOOKS) as LookId[];
+export const PANTS = ['long', 'shorts'] as const;
+export type Pants = (typeof PANTS)[number];
 
 export interface Outfit {
   gender: Gender;
-  look: LookId;
   hat: Hat;
+  hatColor: string;
+  top: Top;
+  topColor: string;
+  pants: Pants;
+  pantsColor: string;
+  shoe: string;
   frame: string;
   basket: boolean;
 }
 
-/** 腳踏車的顏色 */
-export const FRAMES = [
-  '#7B4DFF',
-  '#6CC4A1',
-  '#E0452F',
-  '#F7F4EE',
-  '#3F6FA8',
-  '#E8A93A',
-  '#F49AC1',
-  '#2B2F36',
-] as const;
+/** 可以挑顏色的部位 */
+export type Paint = 'hatColor' | 'topColor' | 'pantsColor' | 'shoe' | 'frame';
+
+/** 每個部位的色票（第一個是預設） */
+export const PALETTE: Record<Paint, readonly string[]> = {
+  hatColor: [
+    '#7B4DFF',
+    '#E0452F',
+    '#F49AC1',
+    '#E8A93A',
+    '#3F6FA8',
+    '#4FB3A9',
+    '#2B2F36',
+    '#F7F4EE',
+  ],
+  topColor: [
+    '#F4F2EE',
+    '#FFD45C',
+    '#4FB3A9',
+    '#E0452F',
+    '#F49AC1',
+    '#3F6FA8',
+    '#8E7CC3',
+    '#C9A779',
+    '#2B2F36',
+  ],
+  pantsColor: ['#2B2F36', '#3F6FA8', '#F7F4EE', '#C9A779', '#8E7CC3', '#6F8F4E'],
+  shoe: ['#F7F4EE', '#E0452F', '#2B2F36', '#F49AC1', '#E8A93A', '#3F6FA8'],
+  frame: ['#7B4DFF', '#6CC4A1', '#E0452F', '#F7F4EE', '#3F6FA8', '#E8A93A', '#F49AC1', '#2B2F36'],
+};
 
 export const DEFAULT_OUTFIT: Outfit = {
   gender: 'girl',
-  look: 'campus',
   hat: 'none',
-  frame: FRAMES[0],
+  hatColor: PALETTE.hatColor[0],
+  top: 'sweater',
+  topColor: PALETTE.topColor[0],
+  pants: 'long',
+  pantsColor: PALETTE.pantsColor[0],
+  shoe: PALETTE.shoe[0],
+  frame: PALETTE.frame[0],
   basket: true,
 };
 
-/** 換裝面板的小圖（Blender 算的） */
-export const lookImage = (gender: Gender, look: LookId) => `/art/ride/looks/${gender}-${look}.webp`;
-export const faceImage = (gender: Gender) => `/art/ride/looks/face-${gender}.webp`;
+/** 換裝面板選男生女生的大頭照（Blender 算的） */
+export const faceImage = (gender: Gender) => `/art/ride/faces/${gender}.webp`;
 
 /** 存起來的資料讀回來：缺的、亂掉的（或舊版的）欄位用預設值補上 */
 export function parseOutfit(data: unknown): Outfit {
   const o = (data && typeof data === 'object' ? data : {}) as Record<string, unknown>;
-  const pick = <T>(list: readonly T[], v: unknown, fallback: T) =>
-    list.includes(v as T) ? (v as T) : fallback;
+  const pick = <K extends keyof Outfit>(key: K, list: readonly unknown[]): Outfit[K] =>
+    list.includes(o[key]) ? (o[key] as Outfit[K]) : DEFAULT_OUTFIT[key];
   return {
-    gender: pick(GENDERS, o['gender'], DEFAULT_OUTFIT.gender),
-    look: pick(LOOK_IDS, o['look'], DEFAULT_OUTFIT.look),
-    hat: pick(HATS, o['hat'], DEFAULT_OUTFIT.hat),
-    frame: pick(FRAMES as readonly string[], o['frame'], DEFAULT_OUTFIT.frame),
+    gender: pick('gender', GENDERS),
+    hat: pick('hat', HATS),
+    hatColor: pick('hatColor', PALETTE.hatColor),
+    top: pick('top', TOPS),
+    topColor: pick('topColor', PALETTE.topColor),
+    pants: pick('pants', PANTS),
+    pantsColor: pick('pantsColor', PALETTE.pantsColor),
+    shoe: pick('shoe', PALETTE.shoe),
+    frame: pick('frame', PALETTE.frame),
     basket: typeof o['basket'] === 'boolean' ? o['basket'] : DEFAULT_OUTFIT.basket,
   };
 }

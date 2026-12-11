@@ -6,7 +6,7 @@
 
 產出（public/models/ride/）：
 - bike.glb         腳踏車和騎士，每座島共用（ride_bike.py、ride_rider.py）
-- ../../art/ride/looks/*.webp  換裝面板的穿搭小圖（ride_looks.py；穿搭在 src/app/core/site/ride-looks.json）
+- ../../art/ride/faces/*.webp  換裝面板選男生女生的大頭照（ride_faces.py）
 - <島>.glb         地形、道路、碼頭、地標、植物，gltfpack 壓縮過（ride_<島>.py）
 - <島>.json        網站要用的資料：海岸線（畫海）、路網（騎車）、船停的位置、會亮的燈
 
@@ -28,9 +28,9 @@
 import pathlib, sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-import ride_bike, ride_cape, ride_fuji, ride_looks, ride_sunflower  # noqa: E402
+import ride_bike, ride_cape, ride_fuji, ride_faces, ride_sunflower  # noqa: E402
 
-BUILDS = {"bike": ride_bike.build, "looks": ride_looks.build, "fuji": ride_fuji.build, "cape": ride_cape.build,
+BUILDS = {"bike": ride_bike.build, "faces": ride_faces.build, "fuji": ride_fuji.build, "cape": ride_cape.build,
           "sunflower": ride_sunflower.build}
 
 args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [a for a in sys.argv[1:] if a in BUILDS]

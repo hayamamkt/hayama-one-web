@@ -18,23 +18,6 @@
   </section>
 
   <section>
-    <h3>{{ w.looks }}</h3>
-    <div class="looks">
-      @for (id of looks; track id) {
-        <button
-          type="button"
-          class="look"
-          [attr.aria-pressed]="o.look === id"
-          (click)="set('look', id)"
-        >
-          <img [src]="lookImage(o.gender, id)" alt="" width="240" height="300" loading="lazy" />
-          <span>{{ w.lookNames[id] }}</span>
-        </button>
-      }
-    </div>
-  </section>
-
-  <section>
     <h3>{{ w.hat }}</h3>
     <div class="chips">
       @for (h of hats; track h) {
@@ -43,6 +26,50 @@
         </button>
       }
     </div>
+    @if (o.hat !== 'none') {
+      <app-swatches
+        [colors]="palette.hatColor"
+        [value]="o.hatColor"
+        (pick)="set('hatColor', $event)"
+      />
+    }
+  </section>
+
+  <section>
+    <h3>{{ w.top }}</h3>
+    <div class="chips">
+      @for (t of tops; track t) {
+        <button type="button" [attr.aria-pressed]="o.top === t" (click)="set('top', t)">
+          {{ w.tops[t] }}
+        </button>
+      }
+    </div>
+    <app-swatches
+      [colors]="palette.topColor"
+      [value]="o.topColor"
+      (pick)="set('topColor', $event)"
+    />
+  </section>
+
+  <section>
+    <h3>{{ w.pants }}</h3>
+    <div class="chips">
+      @for (p of pants; track p) {
+        <button type="button" [attr.aria-pressed]="o.pants === p" (click)="set('pants', p)">
+          {{ w.pantsStyles[p] }}
+        </button>
+      }
+    </div>
+    <app-swatches
+      [colors]="palette.pantsColor"
+      [value]="o.pantsColor"
+      (pick)="set('pantsColor', $event)"
+    />
+  </section>
+
+  <section>
+    <h3>{{ w.shoe }}</h3>
+    <app-swatches [colors]="palette.shoe" [value]="o.shoe" (pick)="set('shoe', $event)" />
   </section>
 
   <section>
@@ -52,6 +79,6 @@
         🧺 {{ w.basket }}
       </button>
     </div>
-    <app-swatches [colors]="frames" [value]="o.frame" (pick)="set('frame', $event)" />
+    <app-swatches [colors]="palette.frame" [value]="o.frame" (pick)="set('frame', $event)" />
   </section>
 </aside>

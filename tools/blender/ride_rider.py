@@ -242,23 +242,50 @@ def build_hood(top):
 
 # ---------------------------------------------------------------- 帽子
 
-def _brow_up(front, back):
-    """帽子蓋到哪：前面停在眉毛上方（front），後面蓋得比較低（back）"""
-    return lambda n: n[2] > (front + back) / 2 + (front - back) / 2 * n[1]
+def dome(material, front, back, grow, lift, thick):
+    """帽子的帽殼：比頭大一圈的球，用一個斜的平面切掉下半部，邊緣是平滑的一圈。
+    front、back 是前面、後面切在多高（朝外方向的高度分量，-1～1）：前面停在眉毛上方，後面蓋得比較低"""
+    x, z, y = HEAD
+    r = HEAD_R * grow
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=48, ring_count=24, radius=r, location=B(x, z, y + lift))
+    o = bpy.context.object
+    a, b = (front + back) / 2, (front - back) / 2
+    no = Vector((0, b, 1))  # 留下 高度 - b·(往前) > a 的那一側（Blender 的 -y 是前面）
+    bm = bmesh.new()
+    bm.from_mesh(o.data)
+    bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=no * (a * r / no.length_squared),
+                           plane_no=no.normalized(), clear_inner=True)
+    bm.to_mesh(o.data)
+    bm.free()
+    o.scale = HEAD_S
+    o = finish(o, material, angle=180)
+    m = o.modifiers.new("solid", "SOLIDIFY")
+    m.thickness, m.offset = thick, -1
+    bpy.ops.object.modifier_apply(modifier=m.name)
+    return o
+
+
+def visor(front, grow, lift, width, reach, tilt, material):
+    """帽舌、帽簷：扁扁的半圓片，中心放在帽殼的前緣（front 同 dome），後半片藏進帽殼裡，
+    所以一定跟帽子接在一起。reach 是往前伸多長，tilt 是往下垂多少（弧度）"""
+    hx, hz, hy = HEAD
+    r = HEAD_R * grow
+    z = hz + math.sqrt(1 - front * front) * r * HEAD_S[1]
+    y = hy + lift + front * r * HEAD_S[2]
+    return sphere(hx, z, y - 0.008 * K, 1.0, material, scale=(width, reach, 0.012 * K), rot=(tilt, 0, 0), seg=24)
 
 
 def build_hats(hat):
     """三種帽子：都是只留上半部的帽殼，蓋在頭髮上、露出整張臉。尺寸跟著頭（K）縮放"""
     hx, hz, hy = HEAD
-    join([shell(hat, _brow_up(0.4, -0.05), grow=1.32, lift=0.03 * K, thick=0.03 * K),
-          box(hx, hz + 0.35 * K, hy + 0.13 * K, 0.36 * K, 0.13 * K, 0.035 * K, hat, bevel=0.015 * K, tilt=-0.3)],  # 帽簷
-         "rider_hat_helmet")
+    join([dome(hat, 0.4, -0.3, grow=1.32, lift=0.03 * K, thick=0.03 * K),
+          visor(0.4, 1.32, 0.03 * K, 0.2 * K, 0.1 * K, 0.35, hat)], "rider_hat_helmet")  # 短短的帽簷
     straw = mat("#E9C982", rough=0.9)
     join([cyl(hx, hz - 0.02 * K, hy + 0.12 * K, 0.56 * K, 0.025 * K, straw, verts=40),
           cyl(hx, hz - 0.02 * K, hy + 0.12 * K, 0.37 * K, 0.22 * K, straw, r2=0.33 * K, verts=32),
           cyl(hx, hz - 0.02 * K, hy + 0.14 * K, 0.372 * K, 0.06 * K, hat, r2=0.365 * K, verts=32)], "rider_hat_straw")
-    join([shell(hat, _brow_up(0.46, 0.15), grow=1.3, lift=0.03 * K, thick=0.025 * K),
-          box(hx, hz + 0.42 * K, hy + 0.14 * K, 0.34 * K, 0.25 * K, 0.025 * K, hat, bevel=0.012 * K, tilt=-0.15),  # 帽舌
+    join([dome(hat, 0.46, -0.25, grow=1.3, lift=0.03 * K, thick=0.025 * K),
+          visor(0.46, 1.3, 0.03 * K, 0.21 * K, 0.22 * K, 0.12, hat),  # 帽舌
           sphere(hx, hz, hy + 0.42 * K, 0.035 * K, hat, seg=8)], "rider_hat_cap")
 
 

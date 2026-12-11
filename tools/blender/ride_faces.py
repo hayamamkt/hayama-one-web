@@ -1,18 +1,17 @@
-"""換裝面板的穿搭小圖：每一套穿搭（src/app/core/site/ride-looks.json）男生、女生各算一張，
-加上選男生、女生的兩張大頭照。輸出到 public/art/ride/looks/（WebP、透明背景）。
+"""換裝面板上選男生、女生的兩張大頭照，輸出到 public/art/ride/faces/<男生或女生>.webp（透明背景）。
 
-    python3 tools/blender/build_ride.py looks     （或 blender -b --factory-startup --python tools/blender/build_ride.py -- looks）
+    python3 tools/blender/build_ride.py faces     （或 blender -b --factory-startup --python tools/blender/build_ride.py -- faces）
 
-騎士的姿勢照網站的算法擺（ride_bike.py 的尺寸、src/app/pages/ride/three/bike.ts 的 poseLeg）：右腳踩在前面。
+騎士穿預設的那一套（白色大學 T、黑長褲），腿照網站的算法踩在踏板上（ride_bike.py 的尺寸、
+src/app/pages/ride/three/bike.ts 的 poseLeg）。
 """
-import bpy, json, math
+import bpy, math
 from mathutils import Vector
 from common import hex_rgba
 from ride_bike import CRANK, CRANK_ARM, PEDAL_X, SHIN, THIGH, build_bike
 from ride_kit import ROOT, clear_scene
 
-LOOKS = json.loads((ROOT / "src" / "app" / "core" / "site" / "ride-looks.json").read_text())
-OUT = ROOT / "public" / "art" / "ride" / "looks"
+OUT = ROOT / "public" / "art" / "ride" / "faces"
 GENDERS = ("girl", "boy")
 
 
@@ -20,23 +19,18 @@ def paint(name, color):
     bpy.data.materials[f"outfit_{name}"].node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = hex_rgba(color)
 
 
-def dress(gender, look):
-    """跟網站的 Bike.setOutfit 一樣：只留這一套用得到的物件，再上色（沒戴帽子）"""
-    top = "sweater" if look["top"] == "hoodie" else look["top"]
-    show = {"rider_head", f"rider_hair_{gender}", f"rider_top_{top}"}
-    if look["top"] == "hoodie":
-        show.add("rider_hood")
+def dress(gender):
+    """跟網站的 Bike.setOutfit 一樣：只留預設那一套用得到的物件（白大學 T、黑長褲、白鞋，沒戴帽子）"""
+    show = {"rider_head", f"rider_hair_{gender}", "rider_top_sweater", "rider_cuff_l", "rider_cuff_r"}
     if gender == "girl":
         show.add("rider_bun")
-    if look["pants"] == "long":
-        show |= {"rider_cuff_l", "rider_cuff_r"}
     for o in bpy.data.objects:
         if o.name.startswith("rider_") and not o.name.startswith(("rider_thigh", "rider_shin")):
             o.hide_render = o.name not in show
-    paint("top", look["topColor"])
-    paint("pants", look["pantsColor"])
-    paint("calf", look["pantsColor"] if look["pants"] == "long" else "#F6D3BC")
-    paint("shoe", look["shoe"])
+    paint("top", "#F4F2EE")
+    paint("pants", "#2B2F36")
+    paint("calf", "#2B2F36")
+    paint("shoe", "#F7F4EE")
 
 
 def pose(crank=0.6):
@@ -110,9 +104,6 @@ def build():
     cam = studio()
     OUT.mkdir(parents=True, exist_ok=True)
     for gender in GENDERS:
-        for name, look in LOOKS.items():
-            dress(gender, look)
-            shoot(cam, OUT / f"{gender}-{name}.webp", (240, 300), 25, 1.2, 4.6, 92)
-        dress(gender, LOOKS["campus"])
-        shoot(cam, OUT / f"face-{gender}.webp", (200, 200), 15, 1.7, 4.6, 230)
-    print("BUILT looks", len(GENDERS) * (len(LOOKS) + 1))
+        dress(gender)
+        shoot(cam, OUT / f"{gender}.webp", (200, 200), 15, 1.7, 4.6, 230)
+    print("BUILT faces", len(GENDERS))

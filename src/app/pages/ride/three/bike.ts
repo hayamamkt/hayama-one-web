@@ -2,7 +2,7 @@ import { Group, Mesh, MeshStandardMaterial, type Object3D, SpotLight } from 'thr
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import type { Look } from '../../../shared/three/look';
-import { LOOKS, type Outfit } from '../../../core/site/outfit';
+import type { Outfit } from '../../../core/site/outfit';
 
 /**
  * 借你騎的腳踏車和騎士（模型由 tools/blender/ride_bike.py、ride_rider.py 產生：/models/ride/bike.glb）。
@@ -122,15 +122,14 @@ export class Bike {
     this.pose();
   }
 
-  /** 換裝：男生或女生、穿哪一套、帽子、車子的顏色和籃子 */
+  /** 換裝：男生或女生、帽子、上衣、褲子、鞋子，車子的顏色和籃子 */
   setOutfit(o: Outfit): void {
-    const look = LOOKS[o.look];
-    const long = look.pants === 'long';
+    const long = o.pants === 'long';
     const on = new Set<string>([
       `hair_${o.gender}`,
-      `top_${look.top === 'tee' ? 'tee' : 'sweater'}`, // 帽 T 是大學 T 再加上帽子、口袋
+      `top_${o.top === 'tee' ? 'tee' : 'sweater'}`, // 帽 T 是大學 T 再加上帽子、口袋
     ]);
-    if (look.top === 'hoodie') on.add('hood');
+    if (o.top === 'hoodie') on.add('hood');
     if (o.gender === 'girl') on.add(o.hat === 'none' ? 'bun' : 'tail'); // 戴帽子就把馬尾綁低一點
     if (o.hat !== 'none') on.add(`hat_${o.hat}`);
     if (long) on.add('cuff_l').add('cuff_r');
@@ -138,11 +137,11 @@ export class Bike {
 
     const paint = (name: string, color: string) => this.paints.get(name)?.color.set(color);
     const skin = this.paints.get('skin')?.color;
-    paint('top', look.topColor);
-    paint('pants', look.pantsColor);
-    if (skin) this.paints.get('calf')?.color.set(long ? look.pantsColor : skin); // 短褲：小腿露出來
-    paint('shoe', look.shoe);
-    paint('hat', look.hat);
+    paint('top', o.topColor);
+    paint('pants', o.pantsColor);
+    if (skin) this.paints.get('calf')?.color.set(long ? o.pantsColor : skin); // 短褲：小腿露出來
+    paint('shoe', o.shoe);
+    paint('hat', o.hatColor);
     paint('frame', o.frame);
     if (this.basket) this.basket.visible = o.basket;
   }

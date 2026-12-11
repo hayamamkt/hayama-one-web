@@ -2,13 +2,14 @@ import { ChangeDetectionStrategy, Component, inject, input, model, output } from
 import { I18n } from '../../../core/i18n/i18n';
 import {
   faceImage,
-  FRAMES,
   GENDERS,
   HATS,
-  LOOK_IDS,
-  lookImage,
+  PALETTE,
+  PANTS,
+  TOPS,
   type Outfit,
 } from '../../../core/site/outfit';
+
 /** 一排色票：按一下就換成那個顏色 */
 @Component({
   selector: 'app-swatches',
@@ -31,7 +32,7 @@ import {
     .swatches {
       display: flex;
       flex-wrap: wrap;
-      gap: 6px;
+      gap: 4px;
     }
     .swatch {
       width: 26px;
@@ -53,7 +54,7 @@ export class Swatches {
 }
 
 /**
- * 換裝面板：先選男生、女生，再挑一套穿搭（Blender 算的小圖，一整套一起換），最後是帽子和車子。
+ * 換裝面板：先選男生、女生，再一件一件挑帽子、上衣、褲子的款式和顏色、鞋子的顏色，最後是車子。
  * 每按一下 3D 的騎士馬上換上；面板開著的時候，場景會把鏡頭轉到騎士前面。
  */
 @Component({
@@ -69,10 +70,10 @@ export class Wardrobe {
   readonly closed = output<void>();
 
   protected readonly genders = GENDERS;
-  protected readonly looks = LOOK_IDS;
   protected readonly hats = HATS;
-  protected readonly frames = FRAMES;
-  protected readonly lookImage = lookImage;
+  protected readonly tops = TOPS;
+  protected readonly pants = PANTS;
+  protected readonly palette = PALETTE;
   protected readonly faceImage = faceImage;
 
   protected set<K extends keyof Outfit>(key: K, value: Outfit[K]): void {
