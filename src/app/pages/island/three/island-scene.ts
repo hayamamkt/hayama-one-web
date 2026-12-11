@@ -29,6 +29,7 @@ import { BUILDINGS, type BuildingId } from '../../../core/site/island';
 import type { XZ } from '../../../shared/three/geometry';
 import { Gulls } from './gulls';
 import { LIGHT, Look } from '../../../shared/three/look';
+import { LampPool } from '../../../shared/three/lamp-pool';
 import { fitHeight, loadMob } from '../../../shared/three/mob-loader';
 import { Sea } from '../../../shared/three/sea';
 import { Slime } from './slime';
@@ -118,6 +119,14 @@ const DEPART_FAR = 45;
 /** 出海：加速度、整段幾秒（開到大約 40 遠） */
 const DEPART_ACCEL = 9;
 const DEPART_TIME = 3.0;
+/** 路燈真的打光的只有離鏡頭最近的這幾根（見 LampPool） */
+const LAMP_LIGHTS = 6;
+/** 鏡頭沒在動時，海浪、海鷗這些小動畫每秒畫幾格就好（動起來時照螢幕更新率） */
+const IDLE_FPS = 30;
+/** 陰影貼圖幾格才重畫一次：會動的影子（海鷗、骰子、樹）都很慢，看不出差別 */
+const SHADOW_EVERY = 3;
+/** 畫面解析度最多是螢幕像素的幾倍：Retina 上 2 倍要畫 4 倍像素，1.5 倍肉眼幾乎分不出來 */
+const MAX_PIXEL_RATIO = 1.5;
 
 export class IslandScene {
   private readonly renderer: WebGLRenderer;
@@ -129,7 +138,8 @@ export class IslandScene {
 
   private readonly hemi = new HemisphereLight();
   private readonly sun = new DirectionalLight();
-  private readonly lampLights: PointLight[] = [];
+  private lamps: LampPool | null = null;
+  private neonLight: PointLight | null = null;
   private readonly look = new Look();
   private sea: Sea | null = null;
   private ring: Mesh | null = null;
@@ -167,6 +177,9 @@ export class IslandScene {
     toDist: number;
   } | null = null;
   private dirty = true;
+  /** 上一次真的畫出來的時間（毫秒）、畫了幾格（陰影隔幾格才重畫） */
+  private lastFrame = 0;
+  private frames = 0;
   private lastView = '';
   private disposed = false;
   private pointerDown: Vector2 | null = null;
@@ -181,12 +194,13 @@ export class IslandScene {
       antialias: true,
       powerPreference: 'high-performance',
     });
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, MAX_PIXEL_RATIO));
     this.renderer.outputColorSpace = SRGBColorSpace;
     this.renderer.toneMapping = ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.05;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = PCFShadowMap;
+    this.renderer.shadowMap.autoUpdate = false; // 由 tick 決定什麼時候重畫陰影
 
     this.sun.position.set(-16, 30, 14);
     this.sun.castShadow = true;
@@ -305,16 +319,16 @@ export class IslandScene {
       this.scene.add(...this.gulls.roots);
     }
 
-    for (const [x, y, z] of data.lamps) {
-      const light = new PointLight('#ffc76e', 0, 7.5 * this.scale, 2);
-      light.position.set(x, y - 0.2 * this.scale, z);
-      this.lampLights.push(light);
-      this.scene.add(light);
-    }
-    const neonLight = new PointLight('#ff3fa4', 0, 10 * this.scale, 2);
-    neonLight.position.set(...data.neonLight);
-    this.look.neon.addLight(neonLight, 'ff3fa4', 16);
-    this.scene.add(neonLight);
+    this.lamps = new LampPool(
+      data.lamps.map(([x, y, z]) => [x, y - 0.2 * this.scale, z]),
+      LAMP_LIGHTS,
+      7.5 * this.scale,
+    );
+    this.scene.add(...this.lamps.objects);
+    this.neonLight = new PointLight('#ff3fa4', 0, 10 * this.scale, 2);
+    this.neonLight.position.set(...data.neonLight);
+    this.look.neon.addLight(this.neonLight, 'ff3fa4', 16);
+    this.scene.add(this.neonLight);
 
     const walker = root.getObjectByName('bld_breakout_walker');
     if (walker) {
@@ -345,6 +359,7 @@ export class IslandScene {
     this.dockBoat();
     this.lastView = '';
     this.dirty = true;
+    this.renderer.shadowMap.needsUpdate = true; // 小帆船放回碼頭了
     this.resize();
     this.emitView();
     if (this.data) this.renderer.setAnimationLoop(this.tick);
@@ -452,16 +467,25 @@ export class IslandScene {
     }
     if (this.departure) this.sailAway(dt);
     const moved = this.controls.update();
+    const { x, z } = this.controls.target;
+    if (this.lamps?.follow(x, z)) this.dirty = true;
 
     const t = this.timer.getElapsed();
     if (animate) this.animate(t, dt);
     if (this.slime?.update(t, dt, animate)) this.dirty = true;
     if (this.gulls?.update(t, dt, animate)) this.dirty = true;
-    if (animate || moved || this.dirty) {
-      this.renderer.render(this.scene, this.camera);
-      this.dirty = false;
-      this.emitView();
-    }
+    if (!(animate || moved || this.dirty)) return;
+
+    // 鏡頭在動（拖曳、飛過去、出海）照螢幕更新率畫；沒在動只有小動畫，畫慢一點就好
+    const busy = moved || !!this.flight || !!this.departure;
+    if (!busy && time - this.lastFrame < 1000 / IDLE_FPS) return;
+    this.lastFrame = time;
+    // 陰影隔幾格才重畫；出海時船跑得快、減少動態效果時很少畫，都每格重畫
+    const shadow = this.frames++ % SHADOW_EVERY === 0 || !!this.departure || !animate;
+    if (shadow) this.renderer.shadowMap.needsUpdate = true;
+    this.renderer.render(this.scene, this.camera);
+    this.dirty = false;
+    this.emitView();
   };
 
   /** 出海的每一格：沿著航線越開越快，船頭對著前進方向；鏡頭跟著船走一半的距離，船就慢慢變小 */
@@ -550,8 +574,9 @@ export class IslandScene {
 
   private applyMood(): void {
     this.look.apply(this.night, this.hemi, this.sun);
-    const lamp = LIGHT[this.night ? 'night' : 'day'].lamp;
-    this.lampLights.forEach((p) => (p.intensity = lamp));
+    this.lamps?.setIntensity(LIGHT[this.night ? 'night' : 'day'].lamp);
+    if (this.neonLight) this.neonLight.visible = this.night; // 白天霓虹不亮，連算都不用算
+    this.renderer.shadowMap.needsUpdate = true;
     if (this.sea) {
       const deep = this.sea.paint(this.night);
       this.scene.background = deep;
@@ -594,7 +619,6 @@ export class IslandScene {
     }
     const r = this.reach;
     this.sun.position.set(-16 * r, 30 * r, 14 * r);
-    this.sun.shadow.mapSize.set(4096, 4096);
     Object.assign(this.sun.shadow.camera, {
       left: -22 * r,
       right: 22 * r,
