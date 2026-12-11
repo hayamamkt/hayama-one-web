@@ -417,6 +417,8 @@ export const en: Dict = {
       close: 'Done',
       gender: 'Girl or boy',
       genders: { girl: 'Girl', boy: 'Boy' },
+      girlNote:
+        'Her clothes were made in VRoid Studio, so outfits and hats are for the boy for now.',
       looks: 'Outfit',
       lookNames: {
         campus: 'White sweatshirt',

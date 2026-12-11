@@ -1,8 +1,9 @@
-import { Group, Mesh, MeshStandardMaterial, type Object3D, SpotLight } from 'three';
+import { Group, Mesh, MeshStandardMaterial, type Object3D, SpotLight, Vector3 } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import type { Look } from '../../../shared/three/look';
 import { LOOKS, type Outfit } from '../../../core/site/outfit';
+import { VroidRider } from './vroid-rider';
 
 /**
  * 借你騎的腳踏車和騎士（模型由 tools/blender/ride_bike.py、ride_rider.py 產生：/models/ride/bike.glb）。
@@ -10,6 +11,8 @@ import { LOOKS, type Outfit } from '../../../core/site/outfit';
  * 停下來的時候車身往右傾，右腳離開踏板踩在地上撐著。
  * 換裝（setOutfit）：男生、女生的頭髮，上衣的款式，帽子、褲管反摺、籃子都是模型裡的物件，
  * 只顯示用得到的那幾個；顏色照材質名稱 outfit_* 改。
+ * 女生換成 VRoid Studio 捏的角色（/models/ride/rider_girl.glb，見 vroid-rider.ts）：選女生時把模型裡的騎士藏起來，
+ * 換她坐上去，腳一樣踩在踏板上。她的衣服是 VRoid 裡穿好的，穿搭、帽子只套在男生身上。
  */
 
 // 下面這些尺寸跟 tools/blender/ride_bike.py 一致
@@ -54,6 +57,10 @@ export class Bike {
   private readonly paints = new Map<string, MeshStandardMaterial>();
   /** 換裝時會藏起來的物件：rider_ 後面的名字 → 物件 */
   private readonly wear = new Map<string, Object3D>();
+  /** 模型裡的騎士（rider_*）：換成 VRoid 角色時整個藏起來 */
+  private readonly body: Object3D[] = [];
+  /** VRoid 捏的女生；載不到就用模型裡的騎士 */
+  private girl: VroidRider | null = null;
   private basket: Object3D | null = null;
   private wheelAngle = 0;
   private crankAngle = 0;
@@ -62,11 +69,14 @@ export class Bike {
 
   static async load(look: Look): Promise<Bike> {
     const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-    const gltf = await loader.loadAsync('/models/ride/bike.glb');
-    return new Bike(gltf.scene, look);
+    const [gltf, girl] = await Promise.all([
+      loader.loadAsync('/models/ride/bike.glb'),
+      VroidRider.load('/models/ride/rider_girl.glb').catch(() => null),
+    ]);
+    return new Bike(gltf.scene, look, girl);
   }
 
-  private constructor(model: Object3D, look: Look) {
+  private constructor(model: Object3D, look: Look, girl: VroidRider | null) {
     look.adopt(model);
     this.tilt.add(model);
     this.root.add(this.tilt);
@@ -94,6 +104,12 @@ export class Bike {
     for (const name of WEAR) {
       const obj = part(`rider_${name}`);
       if (obj) this.wear.set(name, obj);
+    }
+    this.body.push(...model.children.filter((o) => o.name.startsWith('rider_')));
+    if (girl) {
+      this.girl = girl;
+      girl.root.visible = false;
+      this.tilt.add(girl.root);
     }
     this.basket = part('bike_basket');
     // 車頭燈：往前下方照
@@ -124,6 +140,13 @@ export class Bike {
 
   /** 換裝：男生或女生、穿哪一套、帽子、車子的顏色和籃子 */
   setOutfit(o: Outfit): void {
+    const vroid = o.gender === 'girl' && !!this.girl;
+    if (this.girl) this.girl.root.visible = vroid;
+    for (const obj of this.body) obj.visible = !vroid;
+    if (this.basket) this.basket.visible = o.basket;
+    this.paints.get('frame')?.color.set(o.frame);
+    if (vroid) return this.pose();
+
     const look = LOOKS[o.look];
     const long = look.pants === 'long';
     const on = new Set<string>([
@@ -143,8 +166,7 @@ export class Bike {
     if (skin) this.paints.get('calf')?.color.set(long ? look.pantsColor : skin); // 短褲：小腿露出來
     paint('shoe', look.shoe);
     paint('hat', look.hat);
-    paint('frame', o.frame);
-    if (this.basket) this.basket.visible = o.basket;
+    this.pose();
   }
 
   setNight(night: boolean): void {
@@ -155,11 +177,19 @@ export class Bike {
   private pose(): void {
     for (const w of this.wheels) w.rotation.x = this.wheelAngle;
     if (this.crank) this.crank.rotation.x = this.crankAngle;
-    for (const leg of this.legs) this.poseLeg(leg);
+    if (this.girl?.root.visible) {
+      const at = (side: 1 | -1) => {
+        const p = this.foot(side);
+        return new Vector3(p.x, p.y, p.z);
+      };
+      this.girl.setFeet(at(1), at(-1)); // VRoid 的左腳在 +x
+    } else {
+      for (const leg of this.legs) this.poseLeg(leg);
+    }
   }
 
-  /** 腳要踩在哪：踏板上，或是停車時（右腳）踩在地上 */
-  private foot({ side }: Leg): Point {
+  /** 腳要踩在哪：踏板上，或是停車時（騎士的右腳，-x 那一隻）踩在地上 */
+  private foot(side: 1 | -1): Point {
     const a = this.crankAngle;
     // 右腳的曲柄一開始朝下，左腳朝上
     const pedal = {
@@ -191,7 +221,7 @@ export class Bike {
    */
   private poseLeg(leg: Leg): void {
     const { thigh, shin } = leg;
-    const p = this.foot(leg);
+    const p = this.foot(leg.side);
     const hip = thigh.position;
     const dx = p.x - hip.x;
     const spread = Math.atan2(dx, hip.y - p.y); // 往外張開的角度

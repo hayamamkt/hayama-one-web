@@ -77,6 +77,16 @@ h3 {
   background: rgb(var(--paper-rgb) / 0.6);
 }
 
+/* 女生（VRoid 角色）的衣服是捏的時候穿好的：先說一聲 */
+.note {
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--card);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
 /* 穿搭：Blender 算的小圖，一格一套 */
 .looks {
   display: grid;
