@@ -10,10 +10,18 @@ import {
   output,
 } from '@angular/core';
 import type { Outfit } from '../../../core/site/outfit';
-import { type Fork, type RidePhase, RideScene, type Showcase } from './ride-scene';
+import { HOME_ISLAND, type RideIsland, type RideMode, rideModel } from '../../../core/site/ride';
+import {
+  type Foot,
+  type Fork,
+  type Rhythm,
+  type RidePhase,
+  RideScene,
+  type Showcase,
+} from './ride-scene';
 
 /**
- * 出海騎車的 Angular 外殼：只在瀏覽器裡（@defer 之後）建立 canvas 和場景。
+ * 騎腳踏車的 Angular 外殼：只在瀏覽器裡（@defer 之後）建立 canvas 和場景。
  * 跟首頁的島不一樣，離開這頁就整個拆掉（下次出海重新載入）。
  * 畫面上的按鈕透過這裡的方法操作場景。
  */
@@ -34,7 +42,9 @@ import { type Fork, type RidePhase, RideScene, type Showcase } from './ride-scen
   `,
 })
 export class Ride3d {
-  readonly island = input.required<string>();
+  readonly island = input.required<RideIsland>();
+  /** 玩法（null 是還沒選，腳踏車停著） */
+  readonly mode = input<RideMode | null>(null);
   readonly night = input(false);
   readonly outfit = input.required<Outfit>();
   /** 換裝面板打開時，騎士要讓出畫面的哪一邊 */
@@ -54,6 +64,8 @@ export class Ride3d {
   readonly photo = output<string | null>();
   /** 前面有拍過的打卡點，可以再拍一張（null 是沒有） */
   readonly spotAhead = output<string | null>();
+  /** 挑戰模式的節奏 */
+  readonly rhythm = output<Rhythm>();
   /** 按快門拍到的照片 */
   readonly snap = output<{ spot: string; photo: HTMLCanvasElement }>();
   /** 模型載好、開始畫了 */
@@ -68,8 +80,11 @@ export class Ride3d {
     afterNextRender(async () => {
       const canvas = this.host.querySelector('canvas')!;
       try {
+        const island = this.island();
         const scene = (this.scene = new RideScene(canvas, {
-          island: this.island(),
+          island,
+          model: rideModel(island),
+          sail: island !== HOME_ISLAND,
           reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
           onProgress: (r) => this.progress.emit(r),
           onPhase: (p) => this.phase.emit(p),
@@ -80,7 +95,9 @@ export class Ride3d {
           onPhoto: (spot) => this.photo.emit(spot),
           onSpotAhead: (spot) => this.spotAhead.emit(spot),
           onSnap: (spot, photo) => this.snap.emit({ spot, photo }),
+          onRhythm: (r) => this.rhythm.emit(r),
         }));
+        scene.setMode(this.mode());
         scene.setNight(this.night());
         scene.setOutfit(this.outfit());
         scene.setTaken(this.taken());
@@ -111,6 +128,10 @@ export class Ride3d {
       const mode = this.showcase();
       this.scene?.setShowcase(mode);
     });
+    effect(() => {
+      const mode = this.mode();
+      this.scene?.setMode(mode);
+    });
     destroyRef.onDestroy(() => {
       this.scene?.dispose();
       this.scene = null;
@@ -123,6 +144,11 @@ export class Ride3d {
 
   setBrake(on: boolean): void {
     this.scene?.setBrake(on);
+  }
+
+  /** 挑戰模式踩一腳 */
+  stroke(foot: Foot): void {
+    this.scene?.stroke(foot);
   }
 
   choose(index: number): void {

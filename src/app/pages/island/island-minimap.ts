@@ -6,8 +6,10 @@ type XZ = [number, number];
 
 const toPoints = (pts: XZ[]) => pts.map(([x, z]) => `${x},${z}`).join(' ');
 
-/** 沙灘有多寬（跟 Blender 腳本裡草地開始的距離一致） */
+/** 沙灘有多寬（跟 Blender 腳本裡草地開始的距離一致；島放大後乘上 data.scale） */
 const BEACH = 2.2;
+/** 原本那座小島海岸最遠的 x：小地圖照這個大小設計（viewBox），島放大了就整張縮回來 */
+const BASE_REACH = 18.2;
 
 /**
  * 3D 島的小地圖：俯視的島形、小路、建築圓點，加上鏡頭正看著哪裡。
@@ -18,36 +20,39 @@ const BEACH = 2.2;
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @let d = data();
+    @let k = reach();
     <svg viewBox="-19 -16 38 31" aria-hidden="true">
-      <polygon class="sand" [attr.points]="shape().sand" />
-      <clipPath id="minimap-grass">
-        <polygon [attr.points]="shape().grass" />
-      </clipPath>
-      <polygon class="grass" [attr.points]="shape().grass" />
-      <polygon class="terrace" clip-path="url(#minimap-grass)" [attr.points]="shape().terrace" />
-      @for (p of shape().paths; track $index) {
-        <polyline class="path" [attr.points]="p" />
-      }
-      <circle class="plaza" [attr.cx]="d.plaza.x" [attr.cy]="d.plaza.z" [attr.r]="d.plaza.r" />
+      <g [attr.transform]="'scale(' + 1 / k + ') translate(0 ' + shift() + ')'">
+        <polygon class="sand" [attr.points]="shape().sand" />
+        <clipPath id="minimap-grass">
+          <polygon [attr.points]="shape().grass" />
+        </clipPath>
+        <polygon class="grass" [attr.points]="shape().grass" />
+        <polygon class="terrace" clip-path="url(#minimap-grass)" [attr.points]="shape().terrace" />
+        @for (p of shape().paths; track $index) {
+          <polyline class="path" [attr.points]="p" [attr.stroke-width]="1.1 * k" />
+        }
+        <circle class="plaza" [attr.cx]="d.plaza.x" [attr.cy]="d.plaza.z" [attr.r]="d.plaza.r" />
 
-      @let v = view();
-      @if (v) {
-        <g class="eye" [attr.transform]="eye(v)">
-          <path d="M0 0 L-3.6 -8 A8.8 8.8 0 0 1 3.6 -8 Z" />
-          <circle r="1" />
-        </g>
-      }
+        @let v = view();
+        @if (v) {
+          <g class="eye" [attr.transform]="eye(v) + ' scale(' + k + ')'">
+            <path d="M0 0 L-3.6 -8 A8.8 8.8 0 0 1 3.6 -8 Z" />
+            <circle r="1" />
+          </g>
+        }
 
-      @for (b of dots(); track b.id) {
-        <circle
-          class="dot"
-          [class.on]="b.id === selected()"
-          [attr.cx]="b.x"
-          [attr.cy]="b.z"
-          [attr.r]="b.id === selected() ? 2 : 1.5"
-          (click)="pick.emit(b.id)"
-        />
-      }
+        @for (b of dots(); track b.id) {
+          <circle
+            class="dot"
+            [class.on]="b.id === selected()"
+            [attr.cx]="b.x"
+            [attr.cy]="b.z"
+            [attr.r]="(b.id === selected() ? 2 : 1.5) * k"
+            (click)="pick.emit(b.id)"
+          />
+        }
+      </g>
     </svg>
   `,
   styles: `
@@ -73,7 +78,6 @@ const BEACH = 2.2;
     .path {
       fill: none;
       stroke: #ecd3a1;
-      stroke-width: 1.1;
       stroke-linecap: round;
       stroke-linejoin: round;
     }
@@ -104,11 +108,23 @@ export class IslandMinimap {
   readonly selected = input<BuildingId | null>(null);
   readonly pick = output<BuildingId>();
 
+  /** 島比原本那座小島大幾倍：整張圖縮回原本的大小，線條、圓點跟著放大回來 */
+  protected readonly reach = computed(() =>
+    Math.max(1, Math.max(...this.data().outline.map(([x]) => Math.abs(x))) / BASE_REACH),
+  );
+  /** 放大的島不是正中間：往下挪，讓南北的中心對齊原本的中心 */
+  protected readonly shift = computed(() => {
+    const zs = this.data().outline.map(([, z]) => z);
+    const mid = (Math.min(...zs) + Math.max(...zs)) / 2;
+    return this.reach() > 1 ? -mid - 1.95 * this.reach() : 0;
+  });
+
   protected readonly shape = computed(() => {
     const d = this.data();
+    const beach = BEACH * (d.scale ?? 1);
     // 草地：海岸線往內縮一個沙灘的寬度（島大致是圓的，往中心縮就夠準）
     const grass = d.outline.map(([x, z]): XZ => {
-      const k = Math.max(0, 1 - BEACH / Math.hypot(x, z));
+      const k = Math.max(0, 1 - beach / Math.hypot(x, z));
       return [x * k, z * k];
     });
     return {

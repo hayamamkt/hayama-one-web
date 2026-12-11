@@ -43,9 +43,12 @@
         <app-island-enter
           variant="pin-go"
           [building]="b"
+          [night]="night()"
+          [sailable]="sailable()"
           [style.--x.%]="pos.x"
           [style.--y.%]="pos.y"
           (sail)="sail()"
+          (need)="select('bike')"
         />
       }
     }
@@ -56,9 +59,9 @@
     <p class="domain">HAYAMA.ONE</p>
   </header>
 
-  <!-- 右上角：按鈕一排，下面是正在播的歌、小地圖 -->
+  <!-- 右上角：按鈕一排（手機收成 ☰），下面是正在播的歌、小地圖 -->
   <div class="controls">
-    <div class="buttons">
+    <app-menu class="buttons">
       <app-journal />
       <app-music-button />
       <div class="mood" role="group" [attr.aria-label]="t.island.mood">
@@ -70,7 +73,7 @@
         </button>
       </div>
       <app-lang-switch />
-    </div>
+    </app-menu>
     <app-now-playing />
     @let m = map();
     @if (m && mode() === '3d') {
@@ -95,8 +98,26 @@
       <p class="status">{{ c.status }}</p>
       <p class="label">{{ c.label }}</p>
       <h2>{{ c.title }}</h2>
-      <p class="desc">{{ c.desc }}</p>
-      <app-island-enter [building]="b" (sail)="sail()" />
+      @if (b.id === 'boat' && !sailable() && !night()) {
+        <!-- 本島還沒逛完：告訴人要先做什麼，做了哪些 -->
+        <p class="desc">{{ t.island.gate.lockedDesc }}</p>
+        <ul class="checklist">
+          @for (m of modes; track m) {
+            <li [class.done]="homeDone().includes(m)">
+              {{ homeDone().includes(m) ? '✅' : '⬜' }} {{ t.island.gate[m] }}
+            </li>
+          }
+        </ul>
+      } @else {
+        <p class="desc">{{ c.desc }}</p>
+      }
+      <app-island-enter
+        [building]="b"
+        [night]="night()"
+        [sailable]="sailable()"
+        (sail)="sail()"
+        (need)="select('bike')"
+      />
     } @else {
       <p class="status">{{ t.island.welcome.status }}</p>
       <h2>{{ t.site.name }}</h2>

@@ -1,4 +1,5 @@
 import {
+  afterNextRender,
   ChangeDetectionStrategy,
   Component,
   computed,
@@ -10,7 +11,15 @@ import { Router, RouterLink } from '@angular/router';
 import { I18n } from '../../core/i18n/i18n';
 import { Seo } from '../../core/seo/seo';
 import { BUILDINGS, Building, BuildingId } from '../../core/site/island';
+import {
+  canSail,
+  HOME_ISLAND,
+  RIDE_MODES,
+  type RideMode,
+  rideProgress,
+} from '../../core/site/ride';
 import { Journal } from '../../shared/journal/journal';
+import { Menu } from '../../shared/menu/menu';
 import { Music } from '../../shared/music/music';
 import { MusicButton } from '../../shared/music/music-button';
 import { NowPlaying } from '../../shared/music/now-playing';
@@ -31,6 +40,7 @@ import type { Anchors, IslandData, View } from './three/island-scene';
 @Component({
   selector: 'app-island',
   imports: [
+    Menu,
     RouterLink,
     IslandArt,
     Island3d,
@@ -53,6 +63,11 @@ export class IslandPage {
   /** 選了哪棟；null 是什麼都沒選，卡片顯示歡迎文字 */
   protected readonly selectedId = signal<BuildingId | null>(islandMemory.selected);
   protected readonly night = signal(islandMemory.night);
+
+  /** 本島完成過哪幾種玩法（瀏覽器記得；伺服器端當作都還沒）：兩種都完成了小帆船才出海 */
+  protected readonly homeDone = signal<RideMode[]>([]);
+  protected readonly sailable = computed(() => canSail(this.homeDone()));
+  protected readonly modes = RIDE_MODES;
 
   /** 出海中：小帆船正在開走，畫面上的東西先收起來 */
   protected readonly sailing = signal(false);
@@ -86,6 +101,7 @@ export class IslandPage {
     // 背景音樂跟著日夜換（音樂是全站共用的，離開首頁也繼續播）
     const music = inject(Music);
     effect(() => music.setNight(this.night()));
+    afterNextRender(() => this.homeDone.set(rideProgress.done(HOME_ISLAND)));
   }
 
   /**
@@ -93,7 +109,7 @@ export class IslandPage {
    * （騎車頁的開場是船從外海開進新的島）。沒有 3D 就直接換頁
    */
   protected sail(): void {
-    if (this.sailing()) return;
+    if (this.sailing() || this.night() || !this.sailable()) return;
     this.sailing.set(true);
     if (this.mode() !== '3d') void this.setOff();
   }

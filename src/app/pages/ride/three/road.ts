@@ -1,7 +1,7 @@
 import type { XZ } from '../../../shared/three/geometry';
 
 /**
- * 出海騎車的路網（資料由 tools/blender/build_ride.py 產生，放在 /models/ride/<島>.json）。
+ * 騎腳踏車的路網（資料由 tools/blender/build_ride.py、本島由 build_island.py 產生，放在 /models/ride/<島>.json）。
  * 路口（node）之間是一段段的路（edge），每段路是沿路每 0.5 取一點的折線。
  * 這裡只管「在路上的哪裡、往哪走、到路口可以往哪去」，不碰 Three.js 的畫面。
  */
@@ -18,7 +18,12 @@ export type RoadName =
   | 'cliff'
   | 'field'
   | 'windmill'
-  | 'farm';
+  | 'farm'
+  | 'seaside'
+  | 'plaza'
+  | 'terrace'
+  | 'secret'
+  | 'grove';
 
 export interface EdgeData {
   id: string;

@@ -26,6 +26,7 @@ import { LIGHT, Look } from '../../../shared/three/look';
 import { PHOTO_H, PHOTO_W } from '../postcard';
 import type { Outfit } from '../../../core/site/outfit';
 import { Sea } from '../../../shared/three/sea';
+import type { RideMode } from '../../../core/site/ride';
 import { Bike } from './bike';
 import {
   type Edge,
@@ -44,11 +45,15 @@ import {
  * 出海騎車的 3D 場景。純 Three.js，不依賴 Angular。
  *
  * 一趟的流程（phase）：
- * - sailing  小帆船載著腳踏車從外海開進碼頭，霧慢慢散開（點一下或按鍵可以跳過）
+ * - sailing  小帆船載著腳踏車從外海開進碼頭，霧慢慢散開（點一下或按鍵可以跳過）；本島（sail: false）直接從碼頭出發
  * - landing  腳踏車從船上跳到碼頭
  * - riding   沿路騎：按住踩踏板，上坡變慢、下坡變快；到了岔路選左或右
  * - photo    停在打卡點拍照：鏡頭轉到明信片的角度，看清楚景色再按快門（或不拍了）
  * - docked   騎回碼頭停好，等騎的人決定回家、繼續找星星，還是再騎一圈
+ *
+ * 兩種玩法（setMode）：還沒選之前腳踏車停在碼頭不會動。
+ * - tour       逛島：按住踩踏板，騎到打卡點停下來拍照；路上沒有星星、不計時
+ * - challenge  挑戰：踩踏板要左右腳輪流（stroke），節奏越穩越快、同一隻腳連踩會打滑；不停下來拍照
  *
  * 星星挑戰：路上擺了一顆顆星星（starPlaces），騎過去就吃掉。從腳踏車開始動算起，吃完最後一顆為止；
  * 要繞哪幾條路、按什麼順序，就是騎的人自己的盤算。星星還沒吃完就回到碼頭，計時先停，
@@ -67,6 +72,16 @@ export type Showcase = 'side' | 'bottom';
 
 export type RidePhase = 'sailing' | 'landing' | 'riding' | 'photo' | 'docked';
 
+/** 挑戰模式踩的是哪隻腳 */
+export type Foot = 'L' | 'R';
+
+/** 挑戰模式的節奏：下一腳該踩哪隻、連續踩穩了幾下、剛剛是不是同一隻腳連踩打滑 */
+export interface Rhythm {
+  next: Foot | null;
+  combo: number;
+  slip: boolean;
+}
+
 /** 前面有岔路：可以選的路由左排到右，selected 是目前選的那條；stars 是那條路上還沒吃的星星 */
 export interface Fork {
   options: { name: RoadName; turn: number; stars: number }[];
@@ -74,8 +89,12 @@ export interface Fork {
 }
 
 export interface RideSceneOptions {
-  /** 哪座島（/models/ride/<island>.glb、.json） */
+  /** 哪座島（路網在 /models/ride/<island>.json） */
   island: string;
+  /** 模型放在哪（不含副檔名：<model>.glb、<model>.plants.glb） */
+  model: string;
+  /** 開場搭小帆船從外海開進來（本島不用，直接從碼頭出發） */
+  sail: boolean;
   reducedMotion: boolean;
   onProgress?: (ratio: number) => void;
   onPhase: (phase: RidePhase) => void;
@@ -93,6 +112,8 @@ export interface RideSceneOptions {
   onSpotAhead?: (spot: string | null) => void;
   /** 按了快門拍到的照片（PHOTO_W × PHOTO_H） */
   onSnap?: (spot: string, photo: HTMLCanvasElement) => void;
+  /** 挑戰模式每踩一腳（或打滑）送出節奏 */
+  onRhythm?: (rhythm: Rhythm) => void;
 }
 
 // ---------------------------------------------------------------- 手感
@@ -135,6 +156,22 @@ const SPOT_AHEAD = 30;
 const STAR_UP = 1.25;
 const STAR_HIT = 1.6;
 const STAR_POP = 0.35;
+/**
+ * 挑戰模式的踩踏板：每踩一腳往前推一下（越快推得越少），最高速看節奏穩不穩。
+ * 比 STROKE_MIN 還快的連打不算（腳滑掉了），隔超過 STROKE_LOST 秒節奏就斷了；
+ * 跟上一腳的間隔差不到 STEADY 就算踩穩了，連續踩穩 COMBO_FULL 下最高速多 COMBO_BONUS
+ */
+const STROKE_DV = 1;
+const V_RHYTHM = 8.5;
+const STROKE_MIN = 0.08;
+const STROKE_LOST = 1.1;
+const STEADY = 0.3;
+const COMBO_FULL = 10;
+const COMBO_BONUS = 0.25;
+/** 同一隻腳連踩：打滑，速度剩下這麼多 */
+const SLIP = 0.8;
+/** 最後一腳之後多久曲柄還在轉（看起來還在踩） */
+const STROKE_SPIN = 0.45;
 /** 會轉的東西（風車葉片、燈塔的燈）每秒轉幾弧度 */
 const SPIN = 0.9;
 /** 船艙地板離船的原點多高（build_boat 的 FLOOR + RISE） */
@@ -197,6 +234,10 @@ export class RideScene {
     roughness: 0.35,
   });
   private hop: { from: Vector3; fromYaw: number } | null = null;
+  /** 玩法：還沒選是 null（腳踏車不會動） */
+  private mode: RideMode | null = null;
+  /** 挑戰模式的節奏：上一腳踩哪隻、什麼時候（秒）、跟再上一腳隔多久、連續踩穩幾下 */
+  private rhythm = { foot: null as Foot | null, at: 0, gap: 0, combo: 0 };
 
   private readonly camTarget = new Vector3();
   private night = false;
@@ -243,7 +284,7 @@ export class RideScene {
   }
 
   async load(): Promise<void> {
-    const url = `/models/ride/${this.opts.island}`;
+    const url = this.opts.model;
     const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
     // 島分兩個檔：地形與地標、樹和花（GPU instancing）。進度條算兩個檔加起來
     const loaded = [0, 0];
@@ -258,8 +299,8 @@ export class RideScene {
     const [gltf, plants, data, bike] = await Promise.all([
       loader.loadAsync(`${url}.glb`, progress(0)),
       loader.loadAsync(`${url}.plants.glb`, progress(1)),
-      fetch(`${url}.json`).then((r) => {
-        if (!r.ok) throw new Error(`${url}.json ${r.status}`);
+      fetch(`/models/ride/${this.opts.island}.json`).then((r) => {
+        if (!r.ok) throw new Error(`${this.opts.island}.json ${r.status}`);
         return r.json() as Promise<RideData>;
       }),
       Bike.load(this.look),
@@ -278,7 +319,8 @@ export class RideScene {
     this.bike = bike;
     if (this.outfit) bike.setOutfit(this.outfit);
     this.placeStars();
-    this.boat = root.getObjectByName('mob_boat') ?? null;
+    // 本島的小帆船是首頁可以點的那艘（bld_boat）
+    this.boat = root.getObjectByName('mob_boat') ?? root.getObjectByName('bld_boat') ?? null;
     if (this.boat) this.boatHome.copy(this.boat.position);
     root.traverse((obj) => {
       const m = /^spin_([xyz])_/.exec(obj.name);
@@ -298,7 +340,7 @@ export class RideScene {
     this.scene.add(this.sea.surface, this.sea.floor);
 
     this.place = this.net.start();
-    if (this.opts.reducedMotion || !this.boat) this.startRiding();
+    if (this.opts.reducedMotion || !this.opts.sail || !this.boat) this.startRiding();
     else this.startSailing();
 
     this.applyMood();
@@ -320,6 +362,45 @@ export class RideScene {
   /** 換裝面板打開（null 是關上） */
   setShowcase(mode: Showcase | null): void {
     this.showcase = mode;
+  }
+
+  /**
+   * 選玩法（null 是還沒選：腳踏車停著）。換了玩法就是新的一趟：星星擺回去（逛島時收起來）、計時歸零
+   */
+  setMode(mode: RideMode | null): void {
+    if (mode === this.mode) return;
+    this.mode = mode;
+    this.pedaling = { key: false, pointer: false, button: false };
+    this.rhythm = { foot: null, at: 0, gap: 0, combo: 0 };
+    if (this.net) this.resetRun();
+    if (mode !== 'tour' && this.phase === 'photo') this.endPhoto();
+  }
+
+  /**
+   * 挑戰模式踩一腳。左右輪流才推得動，節奏越穩最高速越高；同一隻腳連踩會打滑
+   */
+  stroke(foot: Foot): void {
+    if (this.mode !== 'challenge' || this.phase !== 'riding' || this.showcase) return;
+    const now = performance.now() / 1000;
+    const r = this.rhythm;
+    if (r.foot === foot) {
+      this.speed *= SLIP;
+      r.combo = 0;
+      r.at = now;
+      this.opts.onRhythm?.({ next: foot === 'L' ? 'R' : 'L', combo: 0, slip: true });
+      return;
+    }
+    const gap = now - r.at;
+    if (r.foot && gap < STROKE_MIN) return;
+    const lost = !r.foot || gap > STROKE_LOST;
+    const steady = !lost && r.gap > 0 && Math.abs(gap - r.gap) < STEADY * r.gap;
+    r.combo = lost ? 0 : steady ? r.combo + 1 : Math.max(0, r.combo - 3);
+    r.gap = lost ? 0 : gap;
+    r.foot = foot;
+    r.at = now;
+    const top = V_RHYTHM * (1 + COMBO_BONUS * Math.min(1, r.combo / COMBO_FULL));
+    this.speed = Math.min(V_MAX, this.speed + STROKE_DV * Math.max(0, 1 - this.speed / top));
+    this.opts.onRhythm?.({ next: foot === 'L' ? 'R' : 'L', combo: r.combo, slip: false });
   }
 
   /** 拍過的打卡點（手帳裡已經有明信片的） */
@@ -534,10 +615,11 @@ export class RideScene {
     const { net, place, bike } = this;
     if (!net || !place || !bike) return;
 
-    // 上下坡、踩踏板、阻力、煞車
-    const pedal = this.pedaling.key || this.pedaling.pointer || this.pedaling.button;
+    // 上下坡、踩踏板、阻力、煞車（挑戰模式的踩踏板在 stroke 裡一腳一腳推）
+    const pedal = this.isPedaling();
     let a = -DRAG * this.speed - GRAVITY * net.slope(place);
-    if (pedal && !this.showcase) a += PUSH * Math.max(0, 1 - this.speed / V_PEDAL);
+    if (pedal && this.mode === 'tour' && !this.showcase)
+      a += PUSH * Math.max(0, 1 - this.speed / V_PEDAL);
     if (this.braking || this.showcase) a -= BRAKE;
     this.speed = MathUtils.clamp(this.speed + a * dt, 0, V_MAX);
 
@@ -556,7 +638,7 @@ export class RideScene {
 
     const ds = this.speed * dt;
     this.advance(ds);
-    bike.roll(ds, pedal && this.speed < V_PEDAL);
+    bike.roll(ds, pedal && (this.mode === 'challenge' || this.speed < V_PEDAL));
     this.placeBike(dt);
     this.watchFork();
     this.watchSpots();
@@ -567,8 +649,10 @@ export class RideScene {
       this.lastKmh = kmh;
       this.opts.onSpeed(kmh);
     }
-    if (!this.showcase) this.tickLap(dt);
-    this.eatStars();
+    if (this.mode === 'challenge') {
+      if (!this.showcase) this.tickLap(dt);
+      this.eatStars();
+    }
     if (deadEnd && net.remaining(this.place!) < 0.02) {
       this.speed = 0;
       this.opts.onSpeed((this.lastKmh = 0));
@@ -582,14 +666,15 @@ export class RideScene {
     this.lastTenths = -1;
     this.done = false;
     this.starsGot = 0;
+    const challenge = this.mode === 'challenge';
     for (const star of this.stars) {
       star.got = false;
       star.pop = 0;
-      star.mesh.visible = true;
+      star.mesh.visible = challenge; // 逛島時路上沒有星星
       star.mesh.scale.setScalar(1);
     }
     this.opts.onLap?.(0, false);
-    this.opts.onStars?.(0, this.stars.length);
+    this.opts.onStars?.(0, challenge ? this.stars.length : 0);
   }
 
   /** 一動起來就開始計時，吃完全部星星就停 */
@@ -626,6 +711,7 @@ export class RideScene {
     geometry.center();
     this.stars = starPlaces(this.net!).map((place, i) => {
       const mesh = new Mesh(geometry, this.starLook);
+      mesh.visible = this.mode === 'challenge';
       mesh.castShadow = true;
       mesh.position.set(place.at[0], place.at[1] + STAR_UP, place.at[2]);
       this.scene.add(mesh);
@@ -726,7 +812,10 @@ export class RideScene {
       options: this.fork.exits.map((e) => ({
         name: e.name,
         turn: e.turn,
-        stars: this.stars.filter((st) => !st.got && st.place.edge === e.edge).length,
+        stars:
+          this.mode === 'challenge'
+            ? this.stars.filter((st) => !st.got && st.place.edge === e.edge).length
+            : 0,
       })),
       selected: this.fork.selected,
     });
@@ -734,6 +823,7 @@ export class RideScene {
 
   /** 前面（同一段路上、SPOT_AHEAD 以內）最近的打卡點，和還有多遠 */
   private spotAhead(): { spot: Spot; r: number } | null {
+    if (this.mode !== 'tour') return null; // 挑戰時不停下來拍照
     let best: { spot: Spot; r: number } | null = null;
     for (const spot of this.spots) {
       if (!spot.armed) continue;
@@ -841,7 +931,7 @@ export class RideScene {
 
   /** 停下來（在船上、停在碼頭、騎到一半停住）時一隻腳踩地撐著；一踩踏板就收腳 */
   private standStill(dt: number): void {
-    const pedal = this.pedaling.key || this.pedaling.pointer || this.pedaling.button;
+    const pedal = this.isPedaling();
     const still =
       this.phase === 'sailing' ||
       (this.phase === 'riding' && !!this.showcase && this.speed < 0.3) ||
@@ -852,6 +942,15 @@ export class RideScene {
     this.stand += (k - this.stand) * (1 - Math.exp(-dt * (still ? 5 : 9)));
     if (Math.abs(this.stand - k) < 0.002) this.stand = k;
     this.bike?.setStand(this.stand);
+  }
+
+  /** 正在踩踏板嗎：逛島是按住；挑戰是剛踩過一腳（曲柄還在轉）。還沒選玩法就不算 */
+  private isPedaling(): boolean {
+    if (this.mode === 'tour')
+      return this.pedaling.key || this.pedaling.pointer || this.pedaling.button;
+    if (this.mode === 'challenge')
+      return !!this.rhythm.foot && performance.now() / 1000 - this.rhythm.at < STROKE_SPIN;
+    return false;
   }
 
   private bobBoat(t: number, animate: boolean): void {
@@ -956,7 +1055,7 @@ export class RideScene {
 
   private readonly onPointerDown = (e: PointerEvent): void => {
     if (this.phase === 'sailing') return this.skipIntro();
-    if (e.button === 0) this.pedaling.pointer = true;
+    if (e.button === 0 && this.mode === 'tour') this.pedaling.pointer = true;
   };
 
   private readonly onPointerUp = (): void => {
@@ -978,12 +1077,13 @@ export class RideScene {
       e.preventDefault();
       return;
     }
+    const challenge = this.mode === 'challenge';
     switch (e.code) {
       case 'Space':
       case 'ArrowUp':
       case 'KeyW':
         if (down && this.phase === 'sailing') this.skipIntro();
-        this.pedaling.key = down;
+        this.pedaling.key = down && !challenge;
         break;
       case 'ArrowDown':
       case 'KeyS':
@@ -991,11 +1091,20 @@ export class RideScene {
         break;
       case 'ArrowLeft':
       case 'KeyA':
-        if (down) this.steer(-1);
+        // 挑戰：左腳（按住不放的自動連發不算）；逛島：選岔路
+        if (down && challenge && !e.repeat) this.stroke('L');
+        else if (down && !challenge) this.steer(-1);
         break;
       case 'ArrowRight':
       case 'KeyD':
-        if (down) this.steer(1);
+        if (down && challenge && !e.repeat) this.stroke('R');
+        else if (down && !challenge) this.steer(1);
+        break;
+      case 'Digit1':
+      case 'Digit2':
+      case 'Digit3':
+        // 岔路：數字鍵直接選第幾條（挑戰時左右鍵拿去踩踏板了）
+        if (down) this.choose(Number(e.code.slice(-1)) - 1);
         break;
       default:
         return;

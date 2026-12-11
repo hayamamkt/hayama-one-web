@@ -2,7 +2,8 @@
  * 首頁島上的建築：位置是相對於 1440×720 插畫的百分比
  * （座標來自 tools/art/hub.py 印出的 spots）。
  */
-export type BuildingId = 'breakout' | 'sigiroll' | 'ninmei' | 'blog' | 'lot' | 'news' | 'boat';
+export type BuildingId =
+  'breakout' | 'sigiroll' | 'ninmei' | 'blog' | 'lot' | 'news' | 'bike' | 'boat';
 
 export type BuildingLink =
   { kind: 'route'; path: string[] } | { kind: 'external'; href: string } | { kind: 'none' };
@@ -35,6 +36,8 @@ export const BUILDINGS: Building[] = [
     link: { kind: 'route', path: ['games', 'not-in-the-job-description'] },
   },
   { id: 'news', ...at(620, 424), link: { kind: 'route', path: ['news'] } },
+  // 葉山的部屋門口那台腳踏車：騎腳踏車逛本島
+  { id: 'bike', ...at(478, 318), link: { kind: 'route', path: ['ride', 'home'] } },
   // 碼頭末端（插畫裡沒有畫船，標籤就掛在碼頭上）
   { id: 'boat', ...at(446, 500), link: { kind: 'route', path: ['ride'] } },
 ];

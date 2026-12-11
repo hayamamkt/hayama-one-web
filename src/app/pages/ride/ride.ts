@@ -17,34 +17,48 @@ import { postcardKey, Postcards } from '../../core/site/postcards';
 import { ORIGIN } from '../../core/i18n/langs';
 import {
   bestRuns,
+  canSail,
   CHALLENGE_PARAM,
   challengeValue,
   formatTime,
+  HOME_ISLAND,
   isRideIsland,
   lastIsland,
+  MODE_PARAM,
   parseChallenge,
+  parseMode,
   pickIsland,
   RIDE_SPOTS,
   RIDE_STAMPS,
+  type RideMode,
+  rideProgress,
   type RideSpot,
 } from '../../core/site/ride';
 import { Journal } from '../../shared/journal/journal';
+import { Menu } from '../../shared/menu/menu';
 import { Music } from '../../shared/music/music';
 import { MusicButton } from '../../shared/music/music-button';
 import { NowPlaying } from '../../shared/music/now-playing';
 import { Sfx } from '../../shared/sfx/sfx';
 import { SfxButton } from '../../shared/sfx/sfx-button';
-import { islandMemory } from '../island/island-memory';
 import { type Outfit, outfitMemory } from '../../core/site/outfit';
 import { composePostcard } from './postcard';
 import { Ride3d } from './three/ride-3d';
-import type { Fork, RidePhase, Showcase } from './three/ride-scene';
+import type { Foot, Fork, Rhythm, RidePhase, Showcase } from './three/ride-scene';
+import { RideModes } from './modes/ride-modes';
+import { RideRhythm } from './rhythm/ride-rhythm';
 import { Wardrobe } from './wardrobe/wardrobe';
 
 /**
- * 出海騎車：葉山的島上點小帆船來到這裡。整個畫面是 3D 場景，上面疊一層操作介面：
- * 左上回家、右上日夜與時速、下面是岔路的路牌、踩踏板按鈕，騎回碼頭時問要回家還是再騎一圈。
- * 3D 載好之前（和預渲染出來的 HTML）只看得到載入畫面。
+ * 騎腳踏車：首頁點門口的腳踏車騎本島（/ride/home/），點小帆船出海去別的島。
+ * 整個畫面是 3D 場景，上面疊一層操作介面：左上回家、右上時速，下面是岔路的路牌、踩踏板按鈕，
+ * 騎回碼頭時問要回家還是再騎一圈。3D 載好之前（和預渲染出來的 HTML）只看得到載入畫面。
+ * 只能白天騎（首頁天黑了就不給牽車、不給出海），這裡沒有日夜切換。
+ *
+ * 兩種玩法：一上岸先選（網址有 ?mode= 或挑戰連結就直接開始）。
+ * - 逛島：按住踩踏板，騎到打卡點拍明信片；騎回碼頭就算逛完一圈
+ * - 挑戰：吃星星比時間；左右腳輪流踩（A／← 和 D／→，手機是兩顆按鈕），節奏越穩越快
+ * 本島兩種都完成過，首頁的小帆船才會出海（rideProgress）。
  *
  * 網址沒有指定島（/ride/，首頁的小帆船連到這裡）就是「出海」：瀏覽器抽一座跟上次不一樣的島，
  * 換成那座島的網址（不留在上一頁的紀錄裡）。抽的時候畫面跟載入中一樣，看起來就是船還在開。
@@ -62,7 +76,18 @@ import { Wardrobe } from './wardrobe/wardrobe';
  */
 @Component({
   selector: 'app-ride',
-  imports: [RouterLink, Ride3d, Journal, MusicButton, NowPlaying, SfxButton, Wardrobe],
+  imports: [
+    Menu,
+    RouterLink,
+    Ride3d,
+    RideModes,
+    RideRhythm,
+    Journal,
+    MusicButton,
+    NowPlaying,
+    SfxButton,
+    Wardrobe,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './ride.html',
   styleUrl: './ride.css',
@@ -83,8 +108,16 @@ export class RidePage {
     this.route.queryParamMap.pipe(map((q) => parseChallenge(q.get(CHALLENGE_PARAM)))),
     { requireSync: true },
   );
-  /** 日夜跟著首頁的島（在這裡切換也會帶回去） */
-  protected readonly night = signal(islandMemory.night);
+  /** 只能白天騎 */
+  protected readonly night = signal(false);
+  /** 玩法：挑戰連結一定是挑戰；網址沒指定就等騎的人選（null） */
+  protected readonly mode = signal<RideMode | null>(null);
+  /** 這座島完成過哪幾種玩法（瀏覽器記得）、這次剛把本島逛完（小帆船可以出海了） */
+  protected readonly done = signal<RideMode[]>([]);
+  protected readonly unlocked = signal(false);
+  protected readonly home = computed(() => this.island() === HOME_ISLAND);
+  /** 挑戰模式的節奏：下一腳該踩哪隻、連續踩穩了幾下、剛剛打滑了 */
+  protected readonly rhythm = signal<Rhythm>({ next: null, combo: 0, slip: false });
   protected readonly state = signal<'loading' | 'ready' | 'failed'>('loading');
   protected readonly progress = signal<number | null>(null);
   protected readonly phase = signal<RidePhase>('sailing');
@@ -120,6 +153,7 @@ export class RidePage {
   /** 挑戰連結複製好了（不支援分享選單的瀏覽器） */
   protected readonly copied = signal(false);
   protected readonly formatTime = formatTime;
+  protected readonly canSail = canSail;
   /** 騎士的這一身（伺服器端讀不到瀏覽器的紀錄，就是預設的那一套） */
   protected readonly outfit = signal<Outfit>(outfitMemory.get());
   /** 換裝面板開著：騎士讓出畫面的哪一邊（窄螢幕面板在下面） */
@@ -153,10 +187,13 @@ export class RidePage {
         description: r.description,
       });
     });
+    const query = inject(ActivatedRoute).snapshot.queryParamMap;
+    this.mode.set(this.challenge() ? 'challenge' : parseMode(query.get(MODE_PARAM)));
     afterNextRender(() => {
       const island = this.island();
       if (island) {
-        lastIsland.set(island);
+        this.done.set(rideProgress.done(island));
+        if (island !== HOME_ISLAND) lastIsland.set(island);
         this.postcards.markVisited(island);
         void this.postcards.load();
         return;
@@ -164,12 +201,36 @@ export class RidePage {
       const next = pickIsland(lastIsland.get());
       void router.navigate(['/', this.i18n.lang(), 'ride', next], { replaceUrl: true });
     });
-    effect(() => (islandMemory.night = this.night()));
-    // 背景音樂跟首頁同一套：從首頁開著音樂出海，換頁也不會斷
+    // 背景音樂跟首頁同一套：從首頁開著音樂出海，換頁也不會斷（騎車只在白天，放白天的歌）
     const music = inject(Music);
     effect(() => music.setNight(this.night()));
     if (typeof matchMedia !== 'undefined') this.touch.set(matchMedia('(pointer: coarse)').matches);
     effect(() => outfitMemory.set(this.outfit()));
+  }
+
+  /** 選玩法（或在碼頭換玩法）：新的一趟 */
+  protected chooseMode(mode: RideMode): void {
+    this.finished.set(false);
+    this.result.set(null);
+    this.rhythm.set({ next: null, combo: 0, slip: false });
+    const again = this.phase() === 'docked';
+    this.mode.set(mode);
+    if (again) this.ride()?.rideAgain(true);
+  }
+
+  /** 完成一種玩法：記下來；本島兩種都完成了，小帆船就可以出海 */
+  private complete(mode: RideMode): void {
+    const island = this.island();
+    if (!island) return;
+    const before = canSail(this.done());
+    rideProgress.finish(island, mode);
+    this.done.set(rideProgress.done(island));
+    if (island === HOME_ISLAND && !before && canSail(this.done())) this.unlocked.set(true);
+  }
+
+  /** 挑戰模式踩一腳（畫面上的左右腳按鈕） */
+  protected stroke(foot: Foot): void {
+    this.ride()?.stroke(foot);
   }
 
   protected toggleWardrobe(): void {
@@ -235,6 +296,7 @@ export class RidePage {
       return;
     }
     if (!island) return;
+    this.complete('challenge');
     const best = bestRuns.get(island);
     const record = bestRuns.offer(island, seconds);
     this.result.set({ seconds, best, record });
@@ -307,6 +369,8 @@ export class RidePage {
   protected onPhase(phase: RidePhase): void {
     const from = this.phase();
     if (phase === 'riding' && from !== 'photo') this.sfx.play('bell'); // 拍完照繼續騎不算
+    // 逛島騎回碼頭：逛完一圈（碼頭是死路，回得來就是繞了一圈）
+    if (phase === 'docked' && this.mode() === 'tour') this.complete('tour');
     this.phase.set(phase);
   }
 
@@ -323,6 +387,7 @@ export class RidePage {
   /** 從碼頭再出發：fresh 是重新開始，不然是掉頭繼續找星星 */
   protected again(fresh = true): void {
     this.finished.set(false);
+    this.unlocked.set(false);
     this.ride()?.rideAgain(fresh);
   }
 

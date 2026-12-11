@@ -240,14 +240,25 @@ def build_room(x, z, y):
     for k in range(3):
         p += blooms(x + W / 2 + 0.3, z - 1.05 + k * 0.5, y + 0.15, 0.24, n=5)
 
-    # 腳踏車（車身朝前後，靠在左邊）
-    p += _bike(x - W / 2 - 0.7, z + 0.35, y)
+    # 門口左邊那台腳踏車另外建（build_bike），首頁點得到它，也不會跟著房子一起放大
     # 信箱
     mx, mz = x + W / 2 + 0.85, fz - 0.4
     p += [box(mx, mz, y, 0.08, 0.08, 0.85, mat(WOOD_D), bevel=0.01),
           box(mx, mz, y + 0.85, 0.3, 0.42, 0.26, mat("#7B4DFF"), bevel=0.06)]
 
     return join(p, "bld_blog"), (x, z, y + LT + 1.4)
+
+
+BIKE_AT = (-W / 2 - 0.7, 0.35)  # 腳踏車停在房子左邊（相對房子中心的 x, z）
+BIKE_SIZE = 1.13                # 跟出海騎車借你騎的那台一樣大（輪子半徑 0.34）
+
+
+def build_bike(x, z, y):
+    """門口那台紫色腳踏車（車身朝前後）：首頁點了就騎腳踏車逛島。真實的大小，不跟房子一起放大"""
+    bike = join(_bike(x, z, y), "bld_bike")
+    set_origin(bike, x, z, y)
+    bike.scale = (BIKE_SIZE,) * 3
+    return bike, (x, z, y + 1.5)
 
 
 def _bike(x, z, y):

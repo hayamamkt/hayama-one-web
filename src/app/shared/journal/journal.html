@@ -50,7 +50,7 @@
               } @else {
                 <div class="slot">
                   <span class="q" aria-hidden="true">?</span>
-                  <span>{{ seen ? j.missing : '？？？' }}</span>
+                  <span>{{ hidden(spot) ? j.hidden : seen ? j.missing : '？？？' }}</span>
                 </div>
               }
             </li>

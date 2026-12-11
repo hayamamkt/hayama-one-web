@@ -8,6 +8,8 @@ import type { Building } from '../../core/site/island';
  * 站內頁面用 routerLink，外部網站另開新視窗；沒有連結的（施工中）什麼都不畫。
  * variant 是 pin-go 時，按鈕釘在 --x、--y 這一點（由外面設定），浮在建築標籤底下。
  * 小帆船的「出海」不直接換頁：送出 sail，首頁先讓 3D 的船開走再換（按住 Ctrl、中鍵開新分頁照常）。
+ * 腳踏車和小帆船晚上不能騎（灰掉）；本島還沒逛完（逛島、挑戰各一次）小帆船不出海，
+ * 按鈕改成「請先逛完本島」，按了送出 need，首頁就改選門口的腳踏車。
  */
 @Component({
   selector: 'app-island-enter',
@@ -30,6 +32,19 @@ import type { Building } from '../../core/site/island';
     }
     .enter:hover {
       background: var(--siroll-600);
+    }
+    /* 晚上不能騎：灰灰的、按不了 */
+    .enter.off {
+      background: #5b6275;
+      cursor: default;
+    }
+    /* 小帆船還不能出海：按了帶你去騎腳踏車 */
+    .enter.lock {
+      border: 0;
+      background: #3a3f4a;
+      font: inherit;
+      font-weight: 800;
+      cursor: pointer;
     }
     /* 建築名稱底下的入口按鈕：釘在標籤箭頭指的那一點（--x、--y），往下留一點空隙 */
     .enter.pin-go {
@@ -62,24 +77,33 @@ import type { Building } from '../../core/site/island';
   template: `
     @let b = building();
     @let t = i18n.t();
-    @switch (b.link.kind) {
-      @case ('route') {
-        @if (b.id === 'boat') {
-          <!-- 一般的連結（開新分頁照常），點下去由首頁先讓船開走再換頁 -->
-          <a
-            [class]="cls()"
-            [href]="'/' + i18n.lang() + '/' + b.link.path.join('/')"
-            (click)="onSail($event)"
-            >{{ cta() }} →</a
-          >
-        } @else {
-          <a [class]="cls()" [routerLink]="['/', i18n.lang(), ...b.link.path]">{{ cta() }} →</a>
+    @let ride = b.id === 'boat' || b.id === 'bike';
+    @if (ride && night()) {
+      <span [class]="cls() + ' off'">{{ t.island.gate.night }}</span>
+    } @else if (b.id === 'boat' && !sailable()) {
+      <button type="button" [class]="cls() + ' lock'" (click)="need.emit()">
+        {{ t.island.gate.locked }}
+      </button>
+    } @else {
+      @switch (b.link.kind) {
+        @case ('route') {
+          @if (b.id === 'boat') {
+            <!-- 一般的連結（開新分頁照常），點下去由首頁先讓船開走再換頁 -->
+            <a
+              [class]="cls()"
+              [href]="'/' + i18n.lang() + '/' + b.link.path.join('/')"
+              (click)="onSail($event)"
+              >{{ cta() }} →</a
+            >
+          } @else {
+            <a [class]="cls()" [routerLink]="['/', i18n.lang(), ...b.link.path]">{{ cta() }} →</a>
+          }
         }
-      }
-      @case ('external') {
-        <a [class]="cls()" [href]="b.link.href" target="_blank" rel="noopener"
-          >{{ cta() }} ↗<span class="sr-only">{{ t.nav.external }}</span></a
-        >
+        @case ('external') {
+          <a [class]="cls()" [href]="b.link.href" target="_blank" rel="noopener"
+            >{{ cta() }} ↗<span class="sr-only">{{ t.nav.external }}</span></a
+          >
+        }
       }
     }
   `,
@@ -89,8 +113,14 @@ export class IslandEnter {
   readonly building = input.required<Building>();
   /** 額外的 class，例如標籤底下那顆用 pin-go */
   readonly variant = input('');
+  /** 晚上：腳踏車、小帆船都不能騎 */
+  readonly night = input(false);
+  /** 本島逛完了，小帆船可以出海 */
+  readonly sailable = input(true);
   /** 點了小帆船的「出海」 */
   readonly sail = output<void>();
+  /** 小帆船還不能出海，按了「請先逛完本島」 */
+  readonly need = output<void>();
 
   protected readonly cls = computed(() => `enter ${this.variant()}`.trim());
   protected readonly cta = computed(() => this.i18n.t().island.buildings[this.building().id].cta);

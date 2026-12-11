@@ -1,11 +1,14 @@
 import cape from '../../../../../public/models/ride/cape.json';
 import fuji from '../../../../../public/models/ride/fuji.json';
+import home from '../../../../../public/models/ride/home.json';
 import sunflower from '../../../../../public/models/ride/sunflower.json';
+import { zhTW } from '../../../core/i18n/dict.zh-tw';
 import { RIDE_ISLANDS, RIDE_SPOTS } from '../../../core/site/ride';
 import { RideData, RoadNet, STAR_GAP, starPlaces, START_NODE } from './road';
 
 /** 用真的島資料測：Blender 那邊改了路網，這裡也會知道 */
 const ISLANDS: Record<(typeof RIDE_ISLANDS)[number], RideData> = {
+  home: home as unknown as RideData,
   fuji: fuji as unknown as RideData,
   cape: cape as unknown as RideData,
   sunflower: sunflower as unknown as RideData,
@@ -109,19 +112,7 @@ describe('每座島的路網', () => {
       });
 
       it('路的名字字典裡都有', () => {
-        const names = [
-          'harbor',
-          'coast',
-          'ring',
-          'mountain',
-          'lake',
-          'lighthouse',
-          'meadow',
-          'cliff',
-          'field',
-          'windmill',
-          'farm',
-        ];
+        const names = Object.keys(zhTW.ride.roads);
         for (const e of data.edges) expect(names).toContain(e.name);
       });
     });
