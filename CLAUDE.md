@@ -12,6 +12,8 @@
 每做完一件事（有 commit 的工作），就在 `devlog/YYYY-MM-DD.md`（台北時間的日期）記一筆：起因、怎麼解的、插曲、結果。
 跟那件事的 commit 一起提交。格式與晚上怎麼整理成文章，見 `devlog/README.md`。
 
+葉山的點子清單在 `devlog/ideas.md`。聊到新點子就往下加，做完或改方向就更新狀態。
+
 ## 先預覽，再合併
 
 推到 `claude/` 分支後，GitHub Actions 的 Preview 會把網站放到 Firebase 預覽網址（見 `.github/workflows/preview.yml`）。
