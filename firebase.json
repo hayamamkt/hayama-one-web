@@ -20,7 +20,7 @@
         "headers": [{ "key": "Content-Type", "value": "application/rss+xml; charset=utf-8" }]
       },
       {
-        "source": "/models/**",
+        "source": "/@(models|art)/**",
         "headers": [{ "key": "Cache-Control", "value": "no-cache" }]
       }
     ]

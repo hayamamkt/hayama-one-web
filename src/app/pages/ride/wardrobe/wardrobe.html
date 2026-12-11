@@ -7,20 +7,11 @@
   </header>
 
   <section>
-    <h3>{{ w.riders }}</h3>
-    <div class="riders">
-      @for (id of riders; track id) {
-        @let r = ridersById[id];
-        <button
-          type="button"
-          class="rider"
-          [attr.aria-pressed]="rider() === id"
-          (click)="pickRider(id)"
-        >
-          <span class="face" aria-hidden="true" [style.background]="r.skin">
-            <i [style.background]="r.hatColor"></i>
-          </span>
-          {{ w.names[id] }}
+    <div class="genders" role="group" [attr.aria-label]="w.gender">
+      @for (g of genders; track g) {
+        <button type="button" [attr.aria-pressed]="o.gender === g" (click)="set('gender', g)">
+          <img [src]="faceImage(g)" alt="" width="44" height="44" />
+          {{ w.genders[g] }}
         </button>
       }
     </div>
@@ -35,16 +26,29 @@
         </button>
       }
     </div>
-    <app-swatches
-      [colors]="palette.hatColor"
-      [value]="o.hatColor"
-      (pick)="set('hatColor', $event)"
-    />
+    @if (o.hat !== 'none') {
+      <app-swatches
+        [colors]="palette.hatColor"
+        [value]="o.hatColor"
+        (pick)="set('hatColor', $event)"
+      />
+    }
   </section>
 
   <section>
-    <h3>{{ w.shirt }}</h3>
-    <app-swatches [colors]="palette.shirt" [value]="o.shirt" (pick)="set('shirt', $event)" />
+    <h3>{{ w.top }}</h3>
+    <div class="chips">
+      @for (t of tops; track t) {
+        <button type="button" [attr.aria-pressed]="o.top === t" (click)="set('top', t)">
+          {{ w.tops[t] }}
+        </button>
+      }
+    </div>
+    <app-swatches
+      [colors]="palette.topColor"
+      [value]="o.topColor"
+      (pick)="set('topColor', $event)"
+    />
   </section>
 
   <section>

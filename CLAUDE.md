@@ -16,3 +16,9 @@
 
 推到 `claude/` 分支後，GitHub Actions 的 Preview 會把網站放到 Firebase 預覽網址（見 `.github/workflows/preview.yml`）。
 每個分支有自己的預覽網址（不會互相蓋掉）。等它跑完，把預覽網址給我看；我說可以了，才開 PR、合併。
+
+## 深色模式也要看
+
+網站有淺色、深色兩種主題（`<html data-theme="dark">`，顏色變數在 `src/styles.css`）。
+改到畫面時，兩種主題都要截圖看過。顏色不要寫死，用主題變數（例如 `--ink-rgb`、`--paper-rgb`），
+特別是邊框、色票這種「靠對比才看得到」的東西：深色底上的黑色、淺色底上的白色最容易不見。
