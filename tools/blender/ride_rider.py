@@ -277,7 +277,7 @@ def build_legs(pants, calf, shoe):
         set_origin(thigh, x, hz, hy)
         shin = join([tube([(x, hz, hy - THIGH, 0.052), (x, hz, foot + 0.1, 0.04)], calf),
                      sphere(x, hz + 0.045, foot + 0.055, 0.1, shoe, scale=(0.55, 1.2, 0.55), seg=16),  # 鞋面
-                     box(x, hz + 0.05, foot, 0.115, 0.25, 0.035, sole, bevel=0.016)],                 # 厚鞋底
+                     sphere(x, hz + 0.045, foot + 0.024, 0.1, sole, scale=(0.6, 1.26, 0.24), seg=16)],  # 厚鞋底：圓圓的，比鞋面寬一點點
                     f"rider_shin_{side}")
         set_origin(shin, x, hz, hy - THIGH)
         cuff = ring(x, hz, foot + 0.13, 0.048, 0.048, 0.02, pants)
