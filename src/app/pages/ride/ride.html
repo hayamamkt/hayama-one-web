@@ -43,7 +43,7 @@
   </header>
 
   <div class="controls">
-    <div class="buttons">
+    <app-menu #menu class="buttons">
       @if (state() === 'ready') {
         <button
           type="button"
@@ -51,7 +51,7 @@
           [attr.aria-label]="r.wardrobe.open"
           [title]="r.wardrobe.open"
           [attr.aria-pressed]="!!showcase()"
-          (click)="toggleWardrobe()"
+          (click)="toggleWardrobe(); menu.close()"
         >
           👕
         </button>
@@ -59,7 +59,7 @@
       <app-journal />
       <app-sfx-button />
       <app-music-button />
-    </div>
+    </app-menu>
     @if (state() === 'ready' && phase() !== 'sailing') {
       <p class="speed" aria-live="off">
         <span class="sr-only">{{ r.speed }}</span><b>{{ speed() }}</b> km/h

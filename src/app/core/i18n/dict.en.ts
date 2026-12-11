@@ -17,6 +17,8 @@ export const en: Dict = {
     itch: 'itch.io',
     rss: 'RSS',
     skip: 'Skip to main content',
+    menu: 'Menu',
+    close: 'Close menu',
     language: 'Language',
     external: '(opens in a new tab)',
   },

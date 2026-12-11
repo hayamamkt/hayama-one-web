@@ -66,6 +66,7 @@ npm run island   # 需要 PATH 裡有 blender（4.x），以及 npm ci 裝好的
   - 海：四道不同方向的浪疊在一起、離岸越遠浪越大（法線跟著浪算，陽光會在浪上閃）；靠岸有一條條往沙灘推的白浪，岸邊白邊跟著潮水進退，外海零星閃著陽光
   - 海鷗 `mob_gull`：翅膀 `mob_gull_wing_l/r` 是子物件、原點在肩膀，拍幾下、滑翔一陣。網站上（`three/gulls.ts`）複製成三隻繞島飛，靠近房子或大樹會先爬升到屋頂以上；晚上飛回碼頭末端的木樁上收起翅膀休息
 - `island-3d.ts`：Angular 外殼，用 `@defer (on idle)` 延遲載入，只在瀏覽器執行。載好的場景換頁時只暫停不拆掉，回首頁直接接回去（狀態記在 `island-memory.ts`），不會先閃一下插畫
+- 右上角的按鈕（手帳、音樂、日夜、語言；騎車頁是換裝、手帳、音效、音樂）包在 `shared/menu/menu.ts` 裡：寬螢幕攤開一排，640px 以下收成一顆 ☰。選單只在再按 ☰、點外面、按 Esc 時收起（手帳的 `<dialog>` 在選單裡，收起來會連手帳一起不見）；要順手收的按鈕由頁面呼叫 `close()`，像換裝
 - `island-minimap.ts`：右上角按鈕下面的小地圖，畫出島形與鏡頭正看著的方向，點圓點等於點建築
 - 換頁過場（`src/app/core/page-transition.ts`，樣式在 `styles.css`）：用 View Transitions API，新頁面從剛剛點的地方畫圓展開；只換語言、或 `prefers-reduced-motion` 時跳過
 - 預渲染與 3D 載入前顯示 SVG 插畫（`tools/art/`）；不支援 WebGL 或模型載入失敗時一直使用 SVG

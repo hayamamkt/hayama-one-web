@@ -35,6 +35,7 @@ import {
   type RideSpot,
 } from '../../core/site/ride';
 import { Journal } from '../../shared/journal/journal';
+import { Menu } from '../../shared/menu/menu';
 import { Music } from '../../shared/music/music';
 import { MusicButton } from '../../shared/music/music-button';
 import { NowPlaying } from '../../shared/music/now-playing';
@@ -76,6 +77,7 @@ import { Wardrobe } from './wardrobe/wardrobe';
 @Component({
   selector: 'app-ride',
   imports: [
+    Menu,
     RouterLink,
     Ride3d,
     RideModes,

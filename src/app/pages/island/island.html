@@ -59,9 +59,9 @@
     <p class="domain">HAYAMA.ONE</p>
   </header>
 
-  <!-- 右上角：按鈕一排，下面是正在播的歌、小地圖 -->
+  <!-- 右上角：按鈕一排（手機收成 ☰），下面是正在播的歌、小地圖 -->
   <div class="controls">
-    <div class="buttons">
+    <app-menu class="buttons">
       <app-journal />
       <app-music-button />
       <div class="mood" role="group" [attr.aria-label]="t.island.mood">
@@ -73,7 +73,7 @@
         </button>
       </div>
       <app-lang-switch />
-    </div>
+    </app-menu>
     <app-now-playing />
     @let m = map();
     @if (m && mode() === '3d') {

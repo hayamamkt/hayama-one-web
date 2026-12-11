@@ -26,7 +26,6 @@
 /* 半透明的紙卡：浮在 3D 畫面上的東西共用 */
 .back,
 .title,
-.mood,
 .speed,
 .note,
 .hint,
@@ -113,26 +112,6 @@
   display: flex;
   gap: 10px;
   align-items: center;
-}
-.mood {
-  display: flex;
-  gap: 2px;
-  padding: 3px;
-  border-radius: 999px;
-}
-.mood button {
-  min-height: 36px;
-  padding: 0 14px;
-  border: 0;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--ink);
-  font-weight: 700;
-  font-size: 14px;
-}
-.mood button[aria-pressed='true'] {
-  background: var(--ink);
-  color: var(--paper);
 }
 .speed {
   margin: 0;
@@ -349,22 +328,7 @@
   .title {
     display: none;
   }
-  /* 右上的圓鈕多了換裝，回家鈕只留箭頭才排得下 */
-  .back .label {
-    display: none;
-  }
-  /* 又多了音效鈕：圓鈕縮小一號、間距收緊，360px 寬的手機也排得下一排 */
-  .controls {
-    --round-button: 36px;
-  }
-  .buttons {
-    gap: 6px;
-  }
-  .mood button {
-    min-height: 32px;
-    padding: 0 10px;
-  }
-  /* 窄螢幕：上面有回家、日夜按鈕和時速表，路牌往下挪到它們底下 */
+  /* 窄螢幕：上面有回家、選單和時速表，路牌往下挪到它們底下 */
   .fork {
     top: 124px;
   }

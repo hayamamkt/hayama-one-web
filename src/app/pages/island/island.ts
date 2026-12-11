@@ -19,6 +19,7 @@ import {
   rideProgress,
 } from '../../core/site/ride';
 import { Journal } from '../../shared/journal/journal';
+import { Menu } from '../../shared/menu/menu';
 import { Music } from '../../shared/music/music';
 import { MusicButton } from '../../shared/music/music-button';
 import { NowPlaying } from '../../shared/music/now-playing';
@@ -39,6 +40,7 @@ import type { Anchors, IslandData, View } from './three/island-scene';
 @Component({
   selector: 'app-island',
   imports: [
+    Menu,
     RouterLink,
     IslandArt,
     Island3d,

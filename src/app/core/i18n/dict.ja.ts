@@ -17,6 +17,8 @@ export const ja: Dict = {
     itch: 'itch.io',
     rss: 'RSS',
     skip: '本文へスキップ',
+    menu: 'メニュー',
+    close: 'メニューを閉じる',
     language: '言語',
     external: '（新しいタブで開きます）',
   },

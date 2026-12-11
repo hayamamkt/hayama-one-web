@@ -18,6 +18,8 @@ export const zhTW = {
     itch: 'itch.io',
     rss: 'RSS',
     skip: '跳到主要內容',
+    menu: '選單',
+    close: '收起選單',
     language: '語言',
     external: '（另開新視窗）',
   },
