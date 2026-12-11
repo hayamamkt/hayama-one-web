@@ -11,3 +11,8 @@
 
 每做完一件事（有 commit 的工作），就在 `devlog/YYYY-MM-DD.md`（台北時間的日期）記一筆：起因、怎麼解的、插曲、結果。
 跟那件事的 commit 一起提交。格式與晚上怎麼整理成文章，見 `devlog/README.md`。
+
+## 先預覽，再合併
+
+推到 `claude/` 分支後，GitHub Actions 的 Preview 會把網站放到 Firebase 預覽網址（見 `.github/workflows/preview.yml`）。
+等它跑完，把預覽網址給我看；我說可以了，才開 PR、合併。

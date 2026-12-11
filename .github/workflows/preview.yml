@@ -1,0 +1,55 @@
+# 先給葉山看再合併：推到 claude/ 開頭的分支，就建置一份放到 Firebase 的預覽網址。
+# - 正式站 hayama.one 不動；網址固定（channel 叫 preview），7 天沒更新自動過期
+# - 不同步部落格、不翻譯，只建置網站
+# - 網址印在這次執行的摘要（Summary）和 log 裡
+name: Preview
+
+on:
+  push:
+    branches: ['claude/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: preview
+  cancel-in-progress: true
+
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - run: npm run build
+
+      - id: deploy
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_HAYAMA_ONE_ALT }}
+          projectId: hayama-one-alt
+          target: main
+          channelId: preview
+          expires: 7d
+
+      - name: Show preview URL
+        env:
+          URL: ${{ steps.deploy.outputs.details_url }}
+          EXPIRES: ${{ steps.deploy.outputs.expire_time }}
+        run: |
+          echo "PREVIEW_URL=$URL"
+          {
+            echo "### 預覽網址"
+            echo ""
+            echo "$URL/zh-tw/"
+            echo ""
+            echo "到期：$EXPIRES（${GITHUB_REF_NAME} @ ${GITHUB_SHA::7}）"
+          } >> "$GITHUB_STEP_SUMMARY"
