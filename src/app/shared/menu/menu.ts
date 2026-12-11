@@ -52,7 +52,7 @@ import { I18n } from '../../core/i18n/i18n';
         place-items: center;
         border: 0;
         border-radius: 999px;
-        background: rgb(247 244 238 / 0.92);
+        background: rgb(var(--paper-rgb) / 0.92);
         color: var(--ink);
         font-size: 20px;
         font-weight: 900;
@@ -73,7 +73,7 @@ import { I18n } from '../../core/i18n/i18n';
         gap: 8px;
         padding: 10px;
         border-radius: 22px;
-        background: rgb(247 244 238 / 0.96);
+        background: rgb(var(--paper-rgb) / 0.96);
         box-shadow: 0 6px 20px rgb(16 35 58 / 0.2);
         animation: drop 0.18s ease-out;
       }

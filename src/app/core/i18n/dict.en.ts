@@ -19,6 +19,8 @@ export const en: Dict = {
     skip: 'Skip to main content',
     menu: 'Menu',
     close: 'Close menu',
+    themeDark: 'Switch to dark theme',
+    themeLight: 'Switch to light theme',
     language: 'Language',
     external: '(opens in a new tab)',
   },

@@ -31,6 +31,7 @@ import { islandMemory } from './island-memory';
 import { IslandMinimap } from './island-minimap';
 import { Island3d } from './three/island-3d';
 import type { Anchors, IslandData, View } from './three/island-scene';
+import { ThemeButton } from '../../shared/theme/theme-button';
 
 /**
  * 首頁：整個畫面只有「葉山的遊戲島」。點建築 → 左下角卡片介紹 → 走進去；點空地取消選取。
@@ -40,6 +41,7 @@ import type { Anchors, IslandData, View } from './three/island-scene';
 @Component({
   selector: 'app-island',
   imports: [
+    ThemeButton,
     Menu,
     RouterLink,
     IslandArt,

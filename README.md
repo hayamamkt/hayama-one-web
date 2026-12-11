@@ -158,6 +158,8 @@ RSS 在 `/<lang>/index.xml`。
 
 `.github/workflows/site.yml`：push 到 `main` 時部署；每天台北時間 06:17 先同步部落格與翻譯、提交回 `main`，再部署。
 
+`.github/workflows/preview.yml`：push 到 `claude/` 開頭的分支時，建置一份放到 Firebase 的預覽網址（每個分支一個 channel，名字取自分支名；同一個分支網址固定、7 天沒更新自動過期），正式站不動。網址印在那次執行的 Summary。先看預覽，滿意了再開 PR 合併。
+
 需要的 Secrets：
 
 - `FIREBASE_SERVICE_ACCOUNT_HAYAMA_ONE_ALT`：Firebase 服務帳戶 JSON

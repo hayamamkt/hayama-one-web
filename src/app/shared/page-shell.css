@@ -1,8 +1,8 @@
 :host {
   --shell-bg: var(--paper);
   --shell-fg: var(--ink);
-  --shell-muted: rgb(27 39 51 / 0.65);
-  --shell-line: rgb(27 39 51 / 0.12);
+  --shell-muted: rgb(var(--ink-rgb) / 0.65);
+  --shell-line: rgb(var(--ink-rgb) / 0.12);
   --shell-accent: var(--siroll-600);
   display: flex;
   flex-direction: column;
@@ -97,6 +97,13 @@
 }
 .nav a.on {
   color: var(--shell-accent);
+}
+.tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  --round-button: 40px;
+  --theme-button-bg: var(--shell-line);
 }
 
 main {
