@@ -37,7 +37,7 @@ import {
     .swatch {
       width: 26px;
       height: 26px;
-      border: 2px solid rgb(16 35 58 / 0.15);
+      border: 2px solid rgb(var(--ink-rgb) / 0.3); /* 跟著主題換深淺：深色模式下黑色、淺色模式下白色都看得到邊 */
       border-radius: 50%;
     }
     .swatch[aria-pressed='true'] {
