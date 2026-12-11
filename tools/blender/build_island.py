@@ -973,14 +973,14 @@ for i, (x, z, h) in enumerate(SUNFLOWERS):
     grow_since(before, (x, z, ground(x, z)))
 build_gull()
 
-# 打卡點（明信片）：從碼頭一上岸就看到葉山的部屋（鏡頭別再往左，左前方那棵樹會擋到）；骰子廣場和後面的階梯、高台；機庫和火箭；
+# 打卡點（明信片）：從碼頭一上岸就看到葉山的部屋（鏡頭別再往左，左前方那棵樹會擋到）；骰子廣場和後面的階梯、高台；機庫和火箭（鏡頭放正後方，往左會被大樹擋住機庫）；
 # 高台上的電玩館、希戟羅之塔；最後是崖下小路上的寶箱（隱藏景點，練習用）
 rx, rz = SPOTS["blog"]
 isl.spot("room", (rx, ground(rx, rz) + 2.6 * K, rz + 1.3 * K), (DOCK[0], NODES["gate"][1] + 6.0), back=6.0, side=1.5,
          up=2.2, aim=0.6)
 isl.spot("plaza", (PLAZA[0], LEVEL_GRASS + 1.6 * K, PLAZA[1]), (11.0, 13.0), back=6.0, side=-2.0, up=2.6, aim=0.65)
 hx, hz = SPOTS["ninmei"]
-isl.spot("hangar", (hx + 1.2 * K, ground(hx, hz) + 1.6 * K, hz), (hx + 2.0, 32.0), back=6.0, side=2.5, up=2.4, aim=0.6)
+isl.spot("hangar", (hx + 1.2 * K, ground(hx, hz) + 1.6 * K, hz), (hx + 2.0, 32.0), back=6.0, side=0.0, up=2.4, aim=0.6)
 isl.spot("arcade", (bx, by + 2.6 * K, bz), (bx + 2.0, -23.0), back=6.0, side=2.0, up=2.4, aim=0.6, fov=50)
 tx, tz = SPOTS["sigiroll"]
 isl.spot("tower", (tx, ground(tx, tz) + 4.2 * K, tz), (tx - 2.0, -23.0), back=8.0, side=-2.0, up=2.2, aim=0.6, fov=56)
