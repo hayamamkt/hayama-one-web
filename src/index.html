@@ -6,6 +6,20 @@
     <base href="/" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#2F8DB0" />
+    <script>
+      // 淺色／深色主題：在畫面畫出來之前設好，深色才不會先閃一下白的。
+      // 記住的選擇優先，沒選過跟著系統（之後由 core/theme/theme.ts 接手）
+      (function () {
+        var t = null;
+        try {
+          t = localStorage.getItem('hayama.theme');
+        } catch (e) {}
+        if (t !== 'light' && t !== 'dark') {
+          t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        }
+        document.documentElement.dataset.theme = t;
+      })();
+    </script>
     <link rel="icon" href="favicon.ico" sizes="48x48" />
     <link rel="icon" type="image/svg+xml" href="favicon.svg" />
     <link rel="apple-touch-icon" href="apple-touch-icon.png" />

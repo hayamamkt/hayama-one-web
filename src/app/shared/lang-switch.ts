@@ -30,7 +30,7 @@ import { LANGS, LANG_INFO } from '../core/i18n/langs';
       gap: 2px;
       padding: 3px;
       border-radius: 999px;
-      background: var(--lang-bg, rgb(247 244 238 / 0.92));
+      background: var(--lang-bg, rgb(var(--paper-rgb) / 0.92));
     }
     a {
       min-width: 40px;
@@ -49,7 +49,7 @@ import { LANGS, LANG_INFO } from '../core/i18n/langs';
       color: var(--lang-active-fg, var(--paper));
     }
     a:not([aria-current]):hover {
-      background: rgb(27 39 51 / 0.08);
+      background: rgb(var(--ink-rgb) / 0.08);
     }
   `,
 })

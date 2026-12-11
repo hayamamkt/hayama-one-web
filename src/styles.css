@@ -20,7 +20,35 @@
   --font-latin: 'Chakra Petch', var(--font-body);
   --font-pixel: 'DotGothic16', var(--font-body);
 
+  /* 會跟著淺色／深色變的顏色。半透明的寫法：rgb(var(--paper-rgb) / 0.92) */
+  --paper-rgb: 247 244 238; /* 浮在畫面上的卡片、圓鈕 */
+  --ink-rgb: 27 39 51; /* 淡一點的字、分隔線 */
+  --card: #fff; /* 白底卡片 */
+  --link: var(--siroll-600);
+  --link-hover: var(--siroll-700);
+  --notice-bg: #fff4d6;
+  --notice-line: #f2a33b;
+  /* 底色固定是淺色的東西（黃色徽章、白色按鈕）上面的字，不跟主題變 */
+  --ink-fixed: #1b2733;
+
   color-scheme: light;
+}
+
+/* 深色主題：<html data-theme="dark">，由 core/theme/theme.ts 設定（第一次來跟著系統）。
+   3D 場景、明信片、角色的顏色不跟著變，只換頁面和浮在上面的卡片、按鈕 */
+:root[data-theme='dark'] {
+  --paper: #151a22;
+  --ink: #e6eaf0;
+  --paper-rgb: 30 36 46;
+  --ink-rgb: 230 234 240;
+  --card: #1f2631;
+  --siroll-100: #2c2452;
+  --link: #a98bff;
+  --link-hover: #c9b6ff;
+  --notice-bg: #3a2e14;
+  --notice-line: #b7791f;
+
+  color-scheme: dark;
 }
 
 *,
@@ -46,10 +74,10 @@ body {
 }
 
 a {
-  color: var(--siroll-600);
+  color: var(--link);
 }
 a:hover {
-  color: var(--siroll-700);
+  color: var(--link-hover);
 }
 
 button {

@@ -19,6 +19,8 @@ export const ja: Dict = {
     skip: '本文へスキップ',
     menu: 'メニュー',
     close: 'メニューを閉じる',
+    themeDark: 'ダークテーマにする',
+    themeLight: 'ライトテーマにする',
     language: '言語',
     external: '（新しいタブで開きます）',
   },

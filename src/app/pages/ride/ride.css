@@ -30,7 +30,7 @@
 .note,
 .hint,
 .docked {
-  background: rgb(247 244 238 / 0.92);
+  background: rgb(var(--paper-rgb) / 0.92);
   box-shadow: 0 6px 20px rgb(16 35 58 / 0.2);
 }
 
@@ -55,7 +55,7 @@
   text-decoration: none;
 }
 .back:hover {
-  background: #fff;
+  background: var(--card);
 }
 .title {
   padding: 10px 16px;
@@ -66,7 +66,7 @@
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.1em;
-  color: var(--siroll-600);
+  color: var(--link);
 }
 .title h1 {
   margin: 0;
@@ -87,7 +87,7 @@
   place-items: center;
   border: 0;
   border-radius: 999px;
-  background: rgb(247 244 238 / 0.92);
+  background: rgb(var(--paper-rgb) / 0.92);
   font-size: 20px;
   cursor: pointer;
 }
@@ -288,7 +288,7 @@
   justify-items: center;
   gap: 6px;
   background: linear-gradient(#dfe9ef, #b9d9e6 55%, #6fb6d3);
-  color: var(--ink);
+  color: var(--ink-fixed); /* 載入畫面是固定的淺色天空 */
   font-weight: 800;
 }
 .loading p {
@@ -297,7 +297,7 @@
 .loading .percent {
   font-family: var(--font-latin);
   font-size: 13px;
-  color: var(--siroll-600);
+  color: var(--link);
 }
 .boat {
   width: 140px;
@@ -374,7 +374,7 @@
   margin: 0;
   padding: 10px 16px 10px 10px;
   border-radius: 16px;
-  background: rgb(247 244 238 / 0.95);
+  background: rgb(var(--paper-rgb) / 0.95);
   color: var(--ink);
   font-size: 14px;
   box-shadow: 0 6px 20px rgb(0 0 0 / 0.18);
@@ -497,6 +497,7 @@
 }
 .star-count.all {
   background: #ffe9a8;
+  color: var(--ink-fixed);
 }
 .sign small {
   margin-left: 6px;
@@ -515,7 +516,7 @@
   width: min(380px, calc(100% - 40px));
   padding: 18px 22px;
   border-radius: 20px;
-  background: rgb(247 244 238 / 0.95);
+  background: rgb(var(--paper-rgb) / 0.95);
   box-shadow: 0 10px 30px rgb(16 35 58 / 0.28);
   text-align: center;
   animation: pop 0.3s ease-out;
