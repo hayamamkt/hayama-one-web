@@ -331,10 +331,11 @@ export class RideScene {
       if (m) this.spinners.push({ obj, axis: m[1] as 'x' | 'y' | 'z' });
     });
 
+    const lampScale = data.scale ?? 1; // 本島的路燈放大過，光也要照遠一點
     this.lamps = new LampPool(
-      data.lamps.map(([x, y, z]) => [x, y - 0.2, z]),
+      data.lamps.map(([x, y, z]) => [x, y - 0.2 * lampScale, z]),
       LAMP_LIGHTS,
-      7.5,
+      7.5 * lampScale,
     );
     this.scene.add(...this.lamps.objects);
     // 會動的海面蓋住整座島再多一圈（約 1 一格）
