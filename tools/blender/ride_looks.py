@@ -1,5 +1,5 @@
-"""換裝面板的穿搭小圖：每一套穿搭（src/app/core/site/ride-looks.json）算一張，加上男生的大頭照。
-輸出到 public/art/ride/looks/（WebP、透明背景）。女生是 VRoid 捏的角色，大頭照由 ride_vroid.py 拍。
+"""換裝面板的穿搭小圖：每一套穿搭（src/app/core/site/ride-looks.json）男生、女生各算一張，
+加上選男生、女生的兩張大頭照。輸出到 public/art/ride/looks/（WebP、透明背景）。
 
     python3 tools/blender/build_ride.py looks     （或 blender -b --factory-startup --python tools/blender/build_ride.py -- looks）
 
@@ -13,7 +13,7 @@ from ride_kit import ROOT, clear_scene
 
 LOOKS = json.loads((ROOT / "src" / "app" / "core" / "site" / "ride-looks.json").read_text())
 OUT = ROOT / "public" / "art" / "ride" / "looks"
-GENDERS = ("boy",)  # Blender 做的騎士只剩男生；女生換成 VRoid 角色（ride_vroid.py）
+GENDERS = ("girl", "boy")
 
 
 def paint(name, color):

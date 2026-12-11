@@ -17,37 +17,33 @@
     </div>
   </section>
 
-  @if (o.gender === 'boy') {
-    <section>
-      <h3>{{ w.looks }}</h3>
-      <div class="looks">
-        @for (id of looks; track id) {
-          <button
-            type="button"
-            class="look"
-            [attr.aria-pressed]="o.look === id"
-            (click)="set('look', id)"
-          >
-            <img [src]="lookImage(o.gender, id)" alt="" width="240" height="300" loading="lazy" />
-            <span>{{ w.lookNames[id] }}</span>
-          </button>
-        }
-      </div>
-    </section>
+  <section>
+    <h3>{{ w.looks }}</h3>
+    <div class="looks">
+      @for (id of looks; track id) {
+        <button
+          type="button"
+          class="look"
+          [attr.aria-pressed]="o.look === id"
+          (click)="set('look', id)"
+        >
+          <img [src]="lookImage(o.gender, id)" alt="" width="240" height="300" loading="lazy" />
+          <span>{{ w.lookNames[id] }}</span>
+        </button>
+      }
+    </div>
+  </section>
 
-    <section>
-      <h3>{{ w.hat }}</h3>
-      <div class="chips">
-        @for (h of hats; track h) {
-          <button type="button" [attr.aria-pressed]="o.hat === h" (click)="set('hat', h)">
-            {{ w.hats[h] }}
-          </button>
-        }
-      </div>
-    </section>
-  } @else {
-    <p class="note">{{ w.girlNote }}</p>
-  }
+  <section>
+    <h3>{{ w.hat }}</h3>
+    <div class="chips">
+      @for (h of hats; track h) {
+        <button type="button" [attr.aria-pressed]="o.hat === h" (click)="set('hat', h)">
+          {{ w.hats[h] }}
+        </button>
+      }
+    </div>
+  </section>
 
   <section>
     <h3>{{ w.bike }}</h3>

@@ -400,8 +400,6 @@ export const ja: Dict = {
       close: 'できた',
       gender: '女の子か男の子',
       genders: { girl: '女の子', boy: '男の子' },
-      girlNote:
-        '女の子の服は VRoid Studio で着せたものなので、コーデと帽子は今のところ男の子だけです。',
       looks: 'コーデ',
       lookNames: {
         campus: '白スウェット',

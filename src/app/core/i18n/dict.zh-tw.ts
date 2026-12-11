@@ -384,7 +384,6 @@ export const zhTW = {
       close: '換好了',
       gender: '男生或女生',
       genders: { girl: '女生', boy: '男生' },
-      girlNote: '她的衣服是在 VRoid Studio 裡穿好的，換穿搭和帽子目前只有男生可以。',
       looks: '穿搭',
       lookNames: {
         campus: '白色大學T',
