@@ -188,23 +188,33 @@
   background: var(--paper);
   box-shadow: 0 12px 32px rgb(16 35 58 / 0.3);
 }
+/* 卡片最底下一行：左邊入口按鈕，右邊上一棟／下一棟 */
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  /* 靠底對齊、至少一顆入口按鈕高：有沒有入口按鈕、要不要折行，箭頭都貼在卡片底部同一個位置 */
+  align-items: flex-end;
+  min-height: 44px;
+  gap: 10px;
+  margin-top: 14px;
+}
 .stepper {
-  position: absolute;
-  right: 16px;
-  top: 16px;
   display: flex;
   gap: 6px;
+  margin-left: auto;
 }
 .stepper button {
   width: 36px;
   height: 36px;
   border: 2px solid var(--ink);
+  display: grid;
+  place-items: center;
+  padding: 0;
   border-radius: 50%;
   background: transparent;
   color: var(--ink);
-  font-size: 20px;
-  font-weight: 900;
-  line-height: 1;
+  font-size: 18px;
+  cursor: pointer;
 }
 .stepper button:hover {
   background: var(--ink);

@@ -22,7 +22,6 @@ import type { Building } from '../../core/site/island';
       display: inline-flex;
       align-items: center;
       min-height: 44px;
-      margin-top: 14px;
       padding: 0 18px;
       border-radius: 999px;
       background: var(--siroll-500);

@@ -21,6 +21,7 @@ import {
   type RideMode,
   rideProgress,
 } from '../../core/site/ride';
+import { Icon } from '../../shared/icon';
 import { Journal } from '../../shared/journal/journal';
 import { Menu } from '../../shared/menu/menu';
 import { Music } from '../../shared/music/music';
@@ -56,6 +57,7 @@ import { ThemeButton } from '../../shared/theme/theme-button';
     Journal,
     MusicButton,
     NowPlaying,
+    Icon,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './island.html',

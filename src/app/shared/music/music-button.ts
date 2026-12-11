@@ -1,10 +1,12 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { I18n } from '../../core/i18n/i18n';
+import { Icon } from '../icon';
 import { Music } from './music';
 
-/** 音樂鈕：沒在播是 ♪，播放中是會跳的等化器 */
+/** 音樂鈕：沒在播是音符，播放中是會跳的等化器 */
 @Component({
   selector: 'app-music-button',
+  imports: [Icon],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { style: 'display: contents' },
   template: `
@@ -18,7 +20,7 @@ import { Music } from './music';
       [title]="label"
       (click)="music.toggle()"
     >
-      <span class="note" aria-hidden="true">♪</span>
+      <app-icon class="note" name="note" />
       <span class="eq" aria-hidden="true"><i></i><i></i><i></i></span>
     </button>
   `,

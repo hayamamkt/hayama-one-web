@@ -1,10 +1,12 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { I18n } from '../../core/i18n/i18n';
 import { Theme } from '../../core/theme/theme';
+import { Icon } from '../icon';
 
-/** 淺色／深色主題的切換鈕 ◐：跟手帳 📔、音樂 ♪ 一樣大的圓鈕 */
+/** 淺色／深色主題的切換鈕（半黑半白的圓）：跟手帳、音樂一樣大的圓鈕 */
 @Component({
   selector: 'app-theme-button',
+  imports: [Icon],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { style: 'display: contents' },
   template: `
@@ -17,7 +19,7 @@ import { Theme } from '../../core/theme/theme';
       [title]="label"
       (click)="theme.toggle()"
     >
-      <span aria-hidden="true">◐</span>
+      <app-icon name="contrast" />
     </button>
   `,
   styles: `
@@ -38,8 +40,7 @@ import { Theme } from '../../core/theme/theme';
       background: var(--paper);
     }
     /* 深色時半邊亮的那側換過來，看得出現在是哪一邊 */
-    .theme[aria-pressed='true'] span {
-      display: inline-block;
+    .theme[aria-pressed='true'] app-icon {
       transform: scaleX(-1);
     }
   `,
