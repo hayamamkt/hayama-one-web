@@ -46,6 +46,7 @@
     <app-menu #menu class="buttons">
       @if (state() === 'ready') {
         <button
+          round
           type="button"
           class="dress"
           [attr.aria-label]="r.wardrobe.open"
@@ -53,13 +54,13 @@
           [attr.aria-pressed]="!!showcase()"
           (click)="toggleWardrobe(); menu.close()"
         >
-          👕
+          <app-icon name="shirt" />
         </button>
       }
-      <app-journal />
-      <app-sfx-button />
-      <app-music-button />
-      <app-theme-button />
+      <app-journal round />
+      <app-sfx-button round />
+      <app-music-button round />
+      <app-theme-button round />
     </app-menu>
     @if (state() === 'ready' && phase() !== 'sailing') {
       <p class="speed" aria-live="off">

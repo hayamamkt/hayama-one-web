@@ -1,7 +1,7 @@
 @let r = i18n.t().ride;
 @let j = r.journal;
 <button type="button" class="open" [attr.aria-label]="j.title" [title]="j.title" (click)="open()">
-  <span aria-hidden="true">📔</span>
+  <app-icon name="book" />
 </button>
 
 <dialog #dialog class="journal" [attr.aria-label]="j.title" (click)="backdrop($event)">

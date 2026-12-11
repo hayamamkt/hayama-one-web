@@ -34,6 +34,7 @@ import {
   rideProgress,
   type RideSpot,
 } from '../../core/site/ride';
+import { Icon } from '../../shared/icon';
 import { Journal } from '../../shared/journal/journal';
 import { Menu } from '../../shared/menu/menu';
 import { Music } from '../../shared/music/music';
@@ -69,7 +70,7 @@ import { ThemeButton } from '../../shared/theme/theme-button';
  * 就開往同一座島，畫面上掛著要打敗的時間。還沒吃完就回到碼頭，可以掉頭繼續找或重新開始。
  *
  * 騎到打卡點：車子停下來，畫面變成取景框，看清楚景色再按快門。白光一閃，照片合成明信片，
- * 收進旅行手帳（右上角 📔），左下角跳出一張小明信片。拍過的打卡點不會硬停，快到時問要不要再拍一張。
+ * 收進旅行手帳（右上角的書本鈕），左下角跳出一張小明信片。拍過的打卡點不會硬停，快到時問要不要再拍一張。
  *
  * 換裝（右上角 👕）：選男生女生，帽子、上衣、褲子、鞋子和車子各自挑款式、挑顏色，記在瀏覽器，下次出海還是這一身。
  *
@@ -89,6 +90,7 @@ import { ThemeButton } from '../../shared/theme/theme-button';
     NowPlaying,
     SfxButton,
     Wardrobe,
+    Icon,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './ride.html',

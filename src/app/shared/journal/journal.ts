@@ -22,9 +22,10 @@ import {
   type RideIsland,
   type RideSpot,
 } from '../../core/site/ride';
+import { Icon } from '../icon';
 
 /**
- * 旅行手帳：📔 按鈕＋打開來的對話框。騎腳踏車拍到的明信片，每座島一頁（本島在最前面）；
+ * 旅行手帳：書本圓鈕＋打開來的對話框。騎腳踏車拍到的明信片，每座島一頁（本島在最前面）；
  * 沒拍到的位置是問號，還沒去過的島連名字都是問號，讓人想再出海。隱藏景點沒拍到之前連名字都不告訴你。
  * 點一張明信片放大，可以「寄給朋友」：手機用分享選單（LINE、IG），不支援分享檔案的瀏覽器就存成圖片。
  * 那座島有最佳紀錄的話，分享的網址順便變成挑戰連結。
@@ -32,6 +33,7 @@ import {
  */
 @Component({
   selector: 'app-journal',
+  imports: [Icon],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './journal.html',
   styleUrl: './journal.css',

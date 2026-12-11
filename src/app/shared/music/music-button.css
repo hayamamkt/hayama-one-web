@@ -1,4 +1,4 @@
-/* 跟旅行手帳的 📔 一樣大的圓鈕 */
+/* 跟旅行手帳一樣大的圓鈕 */
 .music {
   width: var(--round-button, 42px);
   height: var(--round-button, 42px);
@@ -8,8 +8,11 @@
   border-radius: 999px;
   background: rgb(var(--paper-rgb) / 0.92);
   color: var(--ink);
-  font-size: 18px;
-  font-weight: 700;
+  font-size: 20px;
+  cursor: pointer;
+}
+.music:not(.playing):hover {
+  background: var(--paper);
 }
 .music.playing {
   background: var(--ink);

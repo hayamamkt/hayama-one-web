@@ -63,9 +63,9 @@
   <!-- 右上角：按鈕一排（手機收成 ☰），下面是正在播的歌、小地圖 -->
   <div class="controls">
     <app-menu class="buttons">
-      <app-journal />
-      <app-music-button />
-      <app-theme-button />
+      <app-journal round />
+      <app-music-button round />
+      <app-theme-button round />
       <div class="mood" role="group" [attr.aria-label]="t.island.mood">
         <button type="button" [attr.aria-pressed]="!night()" (click)="night.set(false)">
           {{ t.island.day }}
@@ -90,11 +90,8 @@
   </div>
 
   @let b = selected();
+  <!-- 卡片釘在左下角，高度隨內容變：上一棟／下一棟放在最底下那行，換建築、換語言都不會跑位 -->
   <section #card id="building-card" class="card" aria-live="polite">
-    <div class="stepper">
-      <button type="button" (click)="step(-1)" [attr.aria-label]="t.island.prev">‹</button>
-      <button type="button" (click)="step(1)" [attr.aria-label]="t.island.next">›</button>
-    </div>
     @if (b) {
       @let c = t.island.buildings[b.id];
       <p class="status">{{ c.status }}</p>
@@ -113,18 +110,30 @@
       } @else {
         <p class="desc">{{ c.desc }}</p>
       }
-      <app-island-enter
-        [building]="b"
-        [night]="night()"
-        [sailable]="sailable()"
-        (sail)="sail()"
-        (need)="select('bike')"
-      />
     } @else {
       <p class="status">{{ t.island.welcome.status }}</p>
       <h2>{{ t.site.name }}</h2>
       <p class="desc">{{ t.island.welcome.desc }}</p>
     }
+    <div class="foot">
+      @if (b) {
+        <app-island-enter
+          [building]="b"
+          [night]="night()"
+          [sailable]="sailable()"
+          (sail)="sail()"
+          (need)="select('bike')"
+        />
+      }
+      <div class="stepper">
+        <button type="button" (click)="step(-1)" [attr.aria-label]="t.island.prev">
+          <app-icon name="prev" />
+        </button>
+        <button type="button" (click)="step(1)" [attr.aria-label]="t.island.next">
+          <app-icon name="next" />
+        </button>
+      </div>
+    </div>
   </section>
 
   <nav class="sr-only" [attr.aria-label]="t.island.allPlaces">
