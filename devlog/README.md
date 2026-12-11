@@ -21,7 +21,7 @@
 2. 收集從那之後的材料：`devlog/` 的筆記、合併進 main 的 PR 與 commit
 3. 沒有新材料就什麼都不做
 4. 有的話，寫成 `content/news/<slug>/index.zh-tw.md`，開 PR 當草稿。葉山合併 PR 才算發布，網站會自動部署
-5. 英文、日文翻譯由隔天早上的 Site 排程自動補上
+5. 英文、日文翻譯由隔天早上的 Claude 排程任務補上（台北時間 6:30 左右，翻好開 PR）。GitHub Actions 的 Site 流程不負責翻譯，日誌裡的「沒有 ANTHROPIC_API_KEY，略過翻譯」是正常的，不用補 secret
 
 ### 文章格式
 
