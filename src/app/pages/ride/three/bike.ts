@@ -95,6 +95,7 @@ export class Bike {
     }
     this.basket = part('bike_basket');
     // 車頭燈：往前下方照
+    this.lamp.visible = false; // 晚上才開（setNight）
     this.lamp.position.set(0, 0.85, 0.45);
     this.lamp.target.position.set(0, 0, 8);
     this.tilt.add(this.lamp, this.lamp.target);
@@ -136,6 +137,7 @@ export class Bike {
 
   setNight(night: boolean): void {
     this.lamp.intensity = night ? 18 : 0;
+    this.lamp.visible = night; // 白天車燈不亮，連算都不用算
   }
 
   private pose(): void {

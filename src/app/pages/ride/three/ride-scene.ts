@@ -12,7 +12,6 @@ import {
   type Object3D,
   PCFShadowMap,
   PerspectiveCamera,
-  PointLight,
   Scene,
   Shape,
   SRGBColorSpace,
@@ -22,6 +21,7 @@ import {
 } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { LampPool } from '../../../shared/three/lamp-pool';
 import { LIGHT, Look } from '../../../shared/three/look';
 import { PHOTO_H, PHOTO_W } from '../postcard';
 import type { Outfit } from '../../../core/site/outfit';
@@ -178,6 +178,10 @@ const SPIN = 0.9;
 const BOAT_DECK = 0.3;
 /** 腳踏車的原點在輪子底下；路面帶子比路點高一點點 */
 const ROAD_LIFT = 0.1;
+/** 路燈真的打光的只有離鏡頭最近的這幾根（見 LampPool） */
+const LAMP_LIGHTS = 6;
+/** 畫面解析度最多是螢幕像素的幾倍：Retina 上 2 倍要畫 4 倍像素，1.5 倍肉眼幾乎分不出來 */
+const MAX_PIXEL_RATIO = 1.5;
 
 export class RideScene {
   private readonly renderer: WebGLRenderer;
@@ -187,7 +191,7 @@ export class RideScene {
   private readonly hemi = new HemisphereLight();
   private readonly sun = new DirectionalLight();
   private readonly look = new Look();
-  private readonly lamps: PointLight[] = [];
+  private lamps: LampPool | null = null;
   private sea: Sea | null = null;
   private deep = new Color('#2f97c2');
 
@@ -254,7 +258,7 @@ export class RideScene {
       antialias: true,
       powerPreference: 'high-performance',
     });
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, MAX_PIXEL_RATIO));
     this.renderer.outputColorSpace = SRGBColorSpace;
     this.renderer.toneMapping = ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.05;
@@ -327,12 +331,12 @@ export class RideScene {
       if (m) this.spinners.push({ obj, axis: m[1] as 'x' | 'y' | 'z' });
     });
 
-    for (const [x, y, z] of data.lamps) {
-      const light = new PointLight('#ffc76e', 0, 7.5, 2);
-      light.position.set(x, y - 0.2, z);
-      this.lamps.push(light);
-      this.scene.add(light);
-    }
+    this.lamps = new LampPool(
+      data.lamps.map(([x, y, z]) => [x, y - 0.2, z]),
+      LAMP_LIGHTS,
+      7.5,
+    );
+    this.scene.add(...this.lamps.objects);
     // 會動的海面蓋住整座島再多一圈（約 1 一格）
     const reach = Math.max(...data.outline.map(([x, z]) => Math.max(Math.abs(x), Math.abs(z))));
     const size = Math.max(170, Math.ceil(2 * (reach + 20)));
@@ -564,6 +568,7 @@ export class RideScene {
     this.bobBoat(t, animate);
     this.animateStars(t, dt, animate);
     this.followCamera(dt);
+    this.lamps?.follow(this.camera.position.x, this.camera.position.z);
     if (this.snapping) this.snap(this.snapping);
     else this.renderer.render(this.scene, this.camera);
   };
@@ -1037,7 +1042,7 @@ export class RideScene {
   private applyMood(): void {
     this.look.apply(this.night, this.hemi, this.sun);
     const lamp = LIGHT[this.night ? 'night' : 'day'].lamp;
-    this.lamps.forEach((p) => (p.intensity = lamp));
+    this.lamps?.setIntensity(lamp);
     this.starLook.emissiveIntensity = this.night ? 1.4 : 0.5; // 晚上星星亮一點
     this.bike?.setNight(this.night);
     if (!this.sea) return;
