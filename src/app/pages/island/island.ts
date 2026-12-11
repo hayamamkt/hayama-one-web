@@ -3,9 +3,12 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  DestroyRef,
   effect,
+  ElementRef,
   inject,
   signal,
+  viewChild,
 } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { I18n } from '../../core/i18n/i18n';
@@ -90,6 +93,10 @@ export class IslandPage {
     () => BUILDINGS.find((b) => b.id === this.selectedId()) ?? null,
   );
 
+  /** 底下的卡片蓋住畫面多高（px）：3D 島選到建築時把它放在卡片上面那塊的正中間 */
+  protected readonly cover = signal(0);
+  private readonly card = viewChild.required<ElementRef<HTMLElement>>('card');
+
   constructor() {
     const seo = inject(Seo);
     effect(() => seo.set({ path: '' }));
@@ -104,6 +111,20 @@ export class IslandPage {
     const music = inject(Music);
     effect(() => music.setNight(this.night()));
     afterNextRender(() => this.homeDone.set(rideProgress.done(HOME_ISLAND)));
+    // 卡片的高度會跟著內容變（換一棟建築、換語言），視窗大小也會變：都重新量
+    const destroyRef = inject(DestroyRef);
+    afterNextRender(() => {
+      const card = this.card().nativeElement;
+      const measure = () =>
+        this.cover.set(Math.max(0, innerHeight - card.getBoundingClientRect().top));
+      const observer = new ResizeObserver(measure);
+      observer.observe(card);
+      addEventListener('resize', measure);
+      destroyRef.onDestroy(() => {
+        observer.disconnect();
+        removeEventListener('resize', measure);
+      });
+    });
   }
 
   /**

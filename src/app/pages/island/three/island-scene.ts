@@ -108,6 +108,10 @@ const SCARECROW_HEIGHT = 2.4;
 /** 選到建築時鏡頭拉近：離建築最多這麼遠（選取圈半徑的倍數），但不會比 FOCUS_MIN 更近 */
 const FOCUS_BY_RING = 14;
 const FOCUS_MIN = 40;
+/** 直向畫面上面的標題和按鈕大約佔多高（畫面高度的比例）：看的中心往下讓一半 */
+const TOP_BAR = 0.14;
+/** 鏡頭平移時，離最遠的建築再多留這麼遠（建築才點得到、看得到正中間） */
+const PAN_MARGIN = 4;
 /**
  * 出海的航線：船停在碼頭旁邊、離棧板不到半格，原地掉頭船頭船尾都會掃到碼頭。
  * 所以先照原本的船頭方向直直開 DEPART_CLEAR（船尾過了碼頭末端），再用一段弧線慢慢轉向外海
@@ -147,6 +151,12 @@ export class IslandScene {
   private reach = 1;
   private scale = 1;
   private readonly home = new Vector3(0, HOME_Y, 0.4);
+  /** 看的點最多能離 home 多遠：至少原本的 PAN_LIMIT，而且每棟建築都要搆得到 */
+  private panLimit = PAN_LIMIT;
+  /** 直向畫面底下被卡片蓋住幾 px（頁面告訴我們）；選到建築時，看的中心往上挪到卡片上面那塊的正中間。
+   * coverNow 每一格慢慢追上目標，鏡頭不會跳一下 */
+  private cover = 0;
+  private coverNow = 0;
   private boatY = 0;
   /** 小帆船停在碼頭的位置和方向（出海開走之後，回到首頁要放回來） */
   private boatHome: { x: number; z: number; yaw: number } | null = null;
@@ -373,6 +383,12 @@ export class IslandScene {
     this.applyMood();
   }
 
+  /** 頁面底下被卡片蓋住幾 px（直向畫面才用得到） */
+  setCover(px: number): void {
+    this.cover = Math.max(0, px);
+    this.dirty = true;
+  }
+
   /** 選了某棟：圈起來，鏡頭把它移到畫面正中間。null 是取消選取：收起圈圈，鏡頭留在原地 */
   setSelected(id: BuildingId | null): void {
     if (id === this.selected) return;
@@ -403,9 +419,7 @@ export class IslandScene {
     // 橫向能看到整座島；直向寬度不夠，退後一些、允許左右裁切
     const fit = (FIT_HALF * this.reach) / (Math.tan((FOV * Math.PI) / 360) * aspect);
     const distance = Math.min(DISTANCE.max * this.reach, Math.max(DISTANCE.min * this.reach, fit));
-    // 直向時上面有標題和按鈕、下面有卡片：把畫面往下挪一點，塔頂的標籤才不會被蓋住
-    if (aspect < 1) this.camera.setViewOffset(w, h, 0, -h * 0.07, w, h);
-    else this.camera.clearViewOffset();
+    this.applyViewOffset();
     this.controls.minDistance = 20;
     this.controls.maxDistance = distance * 1.25;
     const offset = this.camera.position.clone().sub(this.controls.target).setLength(distance);
@@ -435,6 +449,36 @@ export class IslandScene {
     this.renderer.dispose();
   }
 
+  /**
+   * 直向畫面：上面有標題和按鈕、下面有卡片，「正中間」是兩者之間那一塊的中間。
+   * 沒選建築時只讓開上面（看整座島，卡片只是歡迎詞）；選了建築，連卡片蓋住的部分也讓開
+   */
+  private applyViewOffset(): void {
+    const { clientWidth: w, clientHeight: h } = this.canvas;
+    if (!w || !h) return;
+    if (w >= h) {
+      this.camera.clearViewOffset();
+    } else {
+      this.camera.setViewOffset(w, h, 0, (this.coverNow - h * TOP_BAR) / 2, w, h);
+    }
+    this.camera.updateProjectionMatrix();
+  }
+
+  /** coverNow 追上目標（選了建築才算卡片），有變就重新設 view offset；回傳有沒有變 */
+  private easeCover(dt: number): boolean {
+    const portrait = this.canvas.clientWidth < this.canvas.clientHeight;
+    const goal = portrait && this.selected ? this.cover : 0;
+    const gap = goal - this.coverNow;
+    if (Math.abs(gap) < 0.5) {
+      if (gap === 0) return false;
+      this.coverNow = goal;
+    } else {
+      this.coverNow += this.opts.reducedMotion ? gap : gap * Math.min(1, dt * 5);
+    }
+    this.applyViewOffset();
+    return true;
+  }
+
   // ---------------------------------------------------------------- 每一格
 
   private readonly tick = (time: number): void => {
@@ -451,6 +495,7 @@ export class IslandScene {
       if (f.t === 1) this.flight = null;
     }
     if (this.departure) this.sailAway(dt);
+    if (this.easeCover(dt)) this.dirty = true;
     const moved = this.controls.update();
 
     const t = this.timer.getElapsed();
@@ -587,6 +632,10 @@ export class IslandScene {
       HOME_Y * this.scale,
       (Math.min(...zs) + Math.max(...zs)) / 2 + HOME_AHEAD * this.reach,
     );
+    const reachable = Object.values(data.buildings).map(
+      (b) => Math.hypot(b.x - this.home.x, b.z - this.home.z) + PAN_MARGIN,
+    );
+    this.panLimit = Math.max(PAN_LIMIT * this.reach, ...reachable);
     if (!this.flight && !this.selected) {
       const offset = this.camera.position.clone().sub(this.controls.target);
       this.controls.target.copy(this.home);
@@ -612,7 +661,7 @@ export class IslandScene {
     const dx = t.x - this.home.x;
     const dz = t.z - this.home.z;
     const len = Math.hypot(dx, dz);
-    const limit = PAN_LIMIT * this.reach;
+    const limit = this.panLimit;
     if (len > limit) {
       const k = limit / len - 1;
       this.moveTarget(new Vector3(dx * k, 0, dz * k));

@@ -12,6 +12,7 @@
         [class.on]="mode() === '3d'"
         [night]="night()"
         [selected]="selectedId()"
+        [cover]="cover()"
         [depart]="sailing()"
         (departed)="setOff()"
         (pick)="select($event)"
@@ -89,7 +90,7 @@
   </div>
 
   @let b = selected();
-  <section id="building-card" class="card" aria-live="polite">
+  <section #card id="building-card" class="card" aria-live="polite">
     <div class="stepper">
       <button type="button" (click)="step(-1)" [attr.aria-label]="t.island.prev">‹</button>
       <button type="button" (click)="step(1)" [attr.aria-label]="t.island.next">›</button>

@@ -48,6 +48,8 @@ export class Island3d {
   readonly selected = input<BuildingId | null>(null);
   /** 出海：變成 true 時小帆船開走，開遠了送出 departed */
   readonly depart = input(false);
+  /** 畫面底下被卡片蓋住幾 px：直向畫面選到建築時，鏡頭把它放在卡片上面那塊的正中間 */
+  readonly cover = input(0);
 
   /** 點到建築送出它的 id；點到空地送出 null（取消選取） */
   readonly pick = output<BuildingId | null>();
@@ -83,6 +85,7 @@ export class Island3d {
         this.scene = scene;
         scene.setNight(this.night());
         scene.setSelected(this.selected());
+        scene.setCover(this.cover());
         scene.resume(handlers);
         watchSize(scene, canvas);
         this.ready.emit(data);
@@ -100,6 +103,7 @@ export class Island3d {
         }));
         scene.setNight(this.night());
         scene.setSelected(this.selected());
+        scene.setCover(this.cover());
         const data = await scene.load();
         if (this.scene !== scene) return; // 載入途中元件已經被拆掉
         warm = { scene, canvas, data };
@@ -120,6 +124,10 @@ export class Island3d {
     effect(() => {
       const id = this.selected();
       this.scene?.setSelected(id);
+    });
+    effect(() => {
+      const px = this.cover();
+      this.scene?.setCover(px);
     });
     effect(() => {
       if (!this.depart()) return;
