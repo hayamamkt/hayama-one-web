@@ -36,10 +36,42 @@ def bones():
 
 def turn(pb, axis, deg):
     """把一根骨頭繞世界座標的軸轉 deg 度（以骨頭的頭為中心），子骨頭跟著一起轉"""
+    rotate(pb, Matrix.Rotation(math.radians(deg), 4, axis))
+
+
+def rotate(pb, rot):
+    """把一根骨頭（以它的頭為中心）套上世界座標的旋轉 rot（4×4），子骨頭跟著一起轉"""
     m = pb.matrix.copy()
     head = m.to_translation()
-    pb.matrix = Matrix.Translation(head) @ Matrix.Rotation(math.radians(deg), 4, axis) @ Matrix.Translation(-head) @ m
+    pb.matrix = Matrix.Translation(head) @ rot @ Matrix.Translation(-head) @ m
     bpy.context.view_layer.update()
+
+
+def grip(pb, s, center):
+    """一隻手握住把手：手掌朝前下方蓋在把手上，四根手指往掌心彎、包住把手，大拇指從下面扣住。
+    center 是握把的中心（Blender 座標）；手腕先由 IK 放到 wrist_at(center)"""
+    hand = pb[f"J_Bip_{s}_Hand"]
+    wrist = hand.head
+    # 手掌的方向（手腕 → 中指根部）轉到「往前、稍微往下」
+    now = (pb[f"J_Bip_{s}_Middle1"].head - wrist).normalized()
+    rotate(hand, now.rotation_difference(FINGERS).to_matrix().to_4x4())
+    # 手指往掌心彎：繞「手指方向 × 掌心方向」這條軸，每一節彎一點
+    curl = FINGERS.cross(PALM).normalized()
+    for f in ("Index", "Middle", "Ring", "Little"):
+        for k, deg in ((1, 45), (2, 60), (3, 45)):
+            turn(pb[f"J_Bip_{s}_{f}{k}"], curl, deg)
+    for k, deg in ((1, 20), (2, 25), (3, 25)):  # 大拇指：往下扣一點
+        turn(pb[f"J_Bip_{s}_Thumb{k}"], curl, deg)
+
+
+# 握把手時，手指朝前（-y）稍微往下；掌心朝下（跟手指垂直）
+FINGERS = Vector((0, -1, -0.45)).normalized()
+PALM = (Vector((0, 0, -1)) - FINGERS * FINGERS.dot(Vector((0, 0, -1)))).normalized()
+
+
+def wrist_at(center):
+    """手掌蓋在握把上時，手腕在哪：握把中心往上（手掌的厚度＋握把的半徑），再沿著手指往回退半個手掌"""
+    return Vector(center) - PALM * 0.045 - FINGERS * 0.05
 
 
 def reach(arm, side, target):
@@ -69,29 +101,28 @@ def pose_on_bike():
     # 背往前傾、頭抬起來看前面（世界座標的 x 軸；正的角度讓上面往前 -y 倒）。
     # VRoid 的手臂比較短，背要傾到 40° 左右手才摸得到把手
     x = Vector((1, 0, 0))
-    turn(pb["J_Bip_C_Spine"], x, 18)
-    turn(pb["J_Bip_C_Chest"], x, 14)
-    turn(pb["J_Bip_C_UpperChest"], x, 8)
-    turn(pb["J_Bip_C_Neck"], x, -24)
-    turn(pb["J_Bip_C_Head"], x, -12)
-    # 雙手握住把手
+    turn(pb["J_Bip_C_Spine"], x, 20)
+    turn(pb["J_Bip_C_Chest"], x, 16)
+    turn(pb["J_Bip_C_UpperChest"], x, 10)
+    turn(pb["J_Bip_C_Neck"], x, -28)
+    turn(pb["J_Bip_C_Head"], x, -14)
+    # 肩膀往前推（繞垂直的 z 軸，左右相反），手才伸得到把手
+    z = Vector((0, 0, 1))
+    turn(pb["J_Bip_L_Shoulder"], z, -30)
+    turn(pb["J_Bip_R_Shoulder"], z, 30)
+    # 雙手握住把手：先用 IK 把手腕放好，再擺手掌、彎手指
     gx, gz, gy = GRIP
-    for s in (1, -1):
-        reach(arm, s, B(s * gx, gz - 0.02, gy + 0.02))
+    centers = {s: Vector(B(s * gx, gz, gy)) for s in (1, -1)}
+    for s, c in centers.items():
+        reach(arm, s, wrist_at(c))
     bpy.context.view_layer.update()
     bpy.ops.pose.select_all(action="SELECT")
     bpy.ops.pose.visual_transform_apply()
     for b in pb:
         for c in list(b.constraints):
             b.constraints.remove(c)
-    # 手指微微彎起來握著把手（每節繞自己的 x 軸彎一點）
-    for s in "LR":
-        for f in ("Index", "Middle", "Ring", "Little"):
-            for k in (1, 2, 3):
-                p = pb[f"J_Bip_{s}_{f}{k}"]
-                p.rotation_mode = "XYZ"
-                p.rotation_euler.rotate_axis("Z", math.radians(-35 if s == "L" else 35))
-    bpy.context.view_layer.update()
+    for s, c in centers.items():
+        grip(pb, "L" if s > 0 else "R", c)
     bpy.ops.object.mode_set(mode="OBJECT")
     return arm
 
