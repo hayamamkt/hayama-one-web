@@ -1063,7 +1063,7 @@ for bid, (x, z, y) in anchors.items():
     empty(f"anchor_{bid}", x, z, y)
 
 export("island", OUT_DIR)
-isl.write_json("home", OUTLINE, BOAT, [])
+isl.write_json("home", OUTLINE, BOAT, lamp_positions, scale=K)
 
 r2 = lambda v: round(v, 2)
 SIMPLE = 6  # 小地圖畫的路：每 6 點取一點就夠了

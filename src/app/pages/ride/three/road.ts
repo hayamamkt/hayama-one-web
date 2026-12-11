@@ -56,6 +56,8 @@ export interface RideData {
   lamps: [number, number, number][];
   /** 打卡點（明信片） */
   spots: SpotData[];
+  /** 路燈放大了幾倍（本島是 2）：燈光照多遠跟著放大。沒有就是 1 */
+  scale?: number;
 }
 
 export const START_NODE = 'dock';

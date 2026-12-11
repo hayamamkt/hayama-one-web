@@ -477,8 +477,9 @@ class Island:
                 self.blocked += [(ax + (bx - ax) * k / n, az + (bz - az) * k / n, 2.5)
                                  for k in range(n + 1) if k / n <= until]
 
-    def write_json(self, name, outline, boat, lamps):
-        """網站要用的資料：海岸線（畫海）、路網（騎車）、船停的位置、會亮的燈、打卡點"""
+    def write_json(self, name, outline, boat, lamps, scale=1):
+        """網站要用的資料：海岸線（畫海）、路網（騎車）、船停的位置、會亮的燈、打卡點。
+        scale 是路燈放大了幾倍（本島是 K）：網站照它算燈光照多遠，1 就不寫"""
         r2 = lambda v: round(v, 2)
         data = {
             "outline": [[r2(x), r2(z)] for x, z in outline],
@@ -490,6 +491,8 @@ class Island:
             "lamps": [[r2(v) for v in lamp] for lamp in lamps],
             "spots": [{k: [r2(c) for c in v] if isinstance(v, list) else v for k, v in sp.items()} for sp in self.spots],
         }
+        if scale != 1:
+            data["scale"] = scale
         (OUT_DIR / f"{name}.json").write_text(json.dumps(data, ensure_ascii=False))
         print("RIDE BUILT", name, {e["id"]: len(e["pts"]) for e in data["edges"]})
 
