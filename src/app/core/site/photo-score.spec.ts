@@ -30,6 +30,17 @@ describe('scorePhoto', () => {
     expect(r.comment).toBe('great');
   });
 
+  it('站在最佳拍照點拍那個景點：多加分，評語揭曉', () => {
+    const r = scorePhoto(shot([spot()], { best: ['room'] }));
+    expect(r.score).toBe(95);
+    expect(keys(shot([spot()], { best: ['room'] }))).toContain('best');
+    expect(r.comment).toBe('best');
+  });
+
+  it('最佳拍照點是別的景點的：不加分', () => {
+    expect(keys(shot([spot()], { best: ['plaza'] }))).not.toContain('best');
+  });
+
   it('什麼都沒拍到：分數很低', () => {
     const r = scorePhoto(shot([]));
     expect(r.score).toBeLessThan(20);

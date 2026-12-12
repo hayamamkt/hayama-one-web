@@ -99,3 +99,11 @@ input[type='range'] {
     grid-template-columns: 5.5em 1fr;
   }
 }
+
+/* 成績單：照片當初的評分 */
+.sheet {
+  margin: 4px 0 12px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: rgb(var(--ink-rgb) / 0.05);
+}

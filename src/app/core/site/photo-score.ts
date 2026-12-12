@@ -36,6 +36,10 @@ export interface PhotoFacts {
   pitch: number;
   /** 鏡頭的方向跟太陽差幾度（0 是正對著太陽） */
   sun: number;
+  /** 站在哪些景點的最佳拍照點附近（景點的 id；不告訴玩家，拍到才揭曉） */
+  best?: string[];
+  /** 史萊姆大量發生中 */
+  rush?: boolean;
 }
 
 /** 一條評語：哪一種、加減幾分 */
@@ -62,6 +66,8 @@ export type NoteKey =
   | 'cameo'
   | 'slimeStar'
   | 'crowd'
+  | 'best'
+  | 'rush'
   | 'mimic';
 
 /** 評語的種類（字典裡每種有好幾句） */
@@ -73,6 +79,7 @@ export type CommentKey =
   | 'cut'
   | 'backlit'
   | 'tilt'
+  | 'best'
   | 'cameo'
   | 'great'
   | 'good'
@@ -136,6 +143,8 @@ export function scorePhoto(facts: PhotoFacts): PhotoScore {
     else add('offbeat', Math.max(0, 12 - 40 * (Math.min(third, center) - AIM)));
     // 被擋住
     if (main.visible < 0.65) add('blocked', -(1 - main.visible) * 30);
+    // 站在這個景點的最佳拍照點拍它
+    if (main.kind === 'spot' && main.id && facts.best?.includes(main.id)) add('best', 10);
   }
 
   // 角度、光線
@@ -149,6 +158,8 @@ export function scorePhoto(facts: PhotoFacts): PhotoScore {
   else if (slimes.length) add('cameo', 8);
   if (seen.filter((s) => s.kind === 'spot').length >= 2) add('crowd', 6);
   if (seen.some((s) => s.kind === 'mimic')) add('mimic', 25);
+  // 大量發生時拍到史萊姆：稀有印章
+  if (facts.rush && slimes.length) add('rush', 10);
 
   const total = notes.reduce((n, note) => n + note.points, 0);
   const score = Math.max(0, Math.min(100, Math.round(total)));
@@ -163,7 +174,7 @@ function presence(s: Subject): number {
   return s.area * s.visible * (1 - s.cut * 0.5) * STAR_POWER[s.kind];
 }
 
-/** 照最值得講的事挑評語：寶箱怪 > 沒拍到 > 各種毛病 > 史萊姆亂入 > 照分數講好話 */
+/** 照最值得講的事挑評語：寶箱怪 > 沒拍到 > 各種毛病 > 最佳拍照點 > 史萊姆亂入 > 照分數講好話 */
 function pickComment(notes: Note[], score: number): CommentKey {
   const has = (key: NoteKey) => notes.some((n) => n.key === key);
   if (has('mimic')) return 'mimic';
@@ -173,6 +184,7 @@ function pickComment(notes: Note[], score: number): CommentKey {
   if (has('cut')) return 'cut';
   if (has('backlit')) return 'backlit';
   if (has('sky') || has('ground')) return 'tilt';
+  if (has('best')) return 'best';
   if (has('cameo') || has('slimeStar')) return 'cameo';
   if (score >= 85) return 'great';
   if (score >= 60) return 'good';

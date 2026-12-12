@@ -11,6 +11,7 @@
         [island]="current"
         [mode]="mode()"
         [night]="night()"
+        [slimeRush]="slimeRush"
         [outfit]="outfit()"
         [showcase]="showcase()"
         (progress)="progress.set($event)"
@@ -85,6 +86,9 @@
         </p>
       }
     }
+    @if (slimeRush && state() === 'ready' && phase() !== 'sailing') {
+      <p class="speed rush">🟢 {{ r.rush }}</p>
+    }
     <app-now-playing />
   </div>
 
@@ -106,7 +110,6 @@
       }
       @case ('photo') {
         <app-ride-camera
-          [touch]="touch()"
           [asking]="askLeave()"
           (shutter)="shutter()"
           (zoom)="zoom($event)"
@@ -197,81 +200,108 @@
       @default {
         @if (!mode()) {
           <app-ride-modes class="docked" aria-live="polite" (chosen)="chooseMode($event)" />
+        } @else if (!briefed()) {
+          <app-ride-guide
+            class="docked"
+            aria-live="polite"
+            [mode]="mode()!"
+            [touch]="touch()"
+            (go)="briefed.set(true)"
+          />
         }
-        @let f = fork();
-        @if (f && mode()) {
-          <div class="fork" role="group" [attr.aria-label]="r.fork">
-            <p class="note">{{ r.fork }}</p>
-            <div class="signs">
-              @for (o of f.options; track $index) {
+        <!-- 看完出發前的說明才開始騎：岔路、📷、踩踏板的按鈕這時才出來 -->
+        @if (mode() && briefed()) {
+          @let f = fork();
+          @if (f && mode()) {
+            <div class="fork" role="group" [attr.aria-label]="r.fork">
+              <p class="note">{{ r.fork }}</p>
+              <div class="signs">
+                @for (o of f.options; track $index) {
+                  <button
+                    type="button"
+                    class="sign"
+                    [attr.aria-pressed]="$index === f.selected"
+                    (pointerdown)="choose($index)"
+                    (click)="choose($index)"
+                  >
+                    @if (mode() === 'challenge' && !touch()) {
+                      <kbd>{{ $index + 1 }}</kbd>
+                    }
+                    {{ arrow(o.turn) }} {{ r.roads[o.name] }}
+                    @if (o.stars) {
+                      <small>⭐{{ o.stars }}</small>
+                    }
+                  </button>
+                }
+              </div>
+            </div>
+          }
+          @let res = result();
+          @if (res && finished()) {
+            <section class="finish" aria-live="polite">
+              <h2>{{ r.timer.done }}</h2>
+              <p class="lap">
+                {{ r.timer.lap }} <b>{{ formatTime(res.seconds) }}</b>
+              </p>
+              @if (res.record) {
+                <p class="record">🏆 {{ r.timer.newBest }}</p>
+              } @else if (res.best) {
+                <p>{{ r.timer.best }} {{ formatTime(res.best) }}</p>
+              }
+              @let target = challenge();
+              @if (target) {
+                <p class="versus" [class.win]="res.seconds < target">
+                  {{
+                    (res.seconds < target ? r.timer.win : r.timer.lose).replace(
+                      '{diff}',
+                      diff(res.seconds, target)
+                    )
+                  }}
+                </p>
+              }
+              <div class="actions">
+                <button type="button" class="pill primary" (click)="sendChallenge(res.seconds)">
+                  {{ r.timer.challenge }} 🏁
+                </button>
+                <button type="button" class="pill" (click)="finished.set(false)">
+                  {{ r.timer.close }}
+                </button>
+              </div>
+              @if (copied()) {
+                <p class="copied" role="status">{{ r.timer.copied }}</p>
+              }
+            </section>
+          }
+          @if (canPhoto() && mode() === 'tour') {
+            <button type="button" class="pill snap" (click)="enterPhoto()">
+              📷 {{ r.photo.open }} <kbd class="key">C</kbd>
+            </button>
+          }
+          @if (mode() === 'challenge') {
+            <app-ride-rhythm [rhythm]="rhythm()" />
+            @if (touch()) {
+              <div class="pads feet">
+                <button type="button" class="pad foot-pad" (pointerdown)="stroke('L')">
+                  {{ r.rhythm.left }}
+                </button>
                 <button
                   type="button"
-                  class="sign"
-                  [attr.aria-pressed]="$index === f.selected"
-                  (pointerdown)="choose($index)"
-                  (click)="choose($index)"
+                  class="pad brake"
+                  (pointerdown)="brake(true)"
+                  (pointerup)="brake(false)"
+                  (pointerleave)="brake(false)"
+                  (pointercancel)="brake(false)"
                 >
-                  @if (mode() === 'challenge' && !touch()) {
-                    <kbd>{{ $index + 1 }}</kbd>
-                  }
-                  {{ arrow(o.turn) }} {{ r.roads[o.name] }}
-                  @if (o.stars) {
-                    <small>⭐{{ o.stars }}</small>
-                  }
+                  {{ r.brake }}
                 </button>
-              }
-            </div>
-          </div>
-        }
-        @let res = result();
-        @if (res && finished()) {
-          <section class="finish" aria-live="polite">
-            <h2>{{ r.timer.done }}</h2>
-            <p class="lap">
-              {{ r.timer.lap }} <b>{{ formatTime(res.seconds) }}</b>
-            </p>
-            @if (res.record) {
-              <p class="record">🏆 {{ r.timer.newBest }}</p>
-            } @else if (res.best) {
-              <p>{{ r.timer.best }} {{ formatTime(res.best) }}</p>
+                <button type="button" class="pad foot-pad" (pointerdown)="stroke('R')">
+                  {{ r.rhythm.right }}
+                </button>
+              </div>
             }
-            @let target = challenge();
-            @if (target) {
-              <p class="versus" [class.win]="res.seconds < target">
-                {{
-                  (res.seconds < target ? r.timer.win : r.timer.lose).replace(
-                    '{diff}',
-                    diff(res.seconds, target)
-                  )
-                }}
-              </p>
-            }
-            <div class="actions">
-              <button type="button" class="pill primary" (click)="sendChallenge(res.seconds)">
-                {{ r.timer.challenge }} 🏁
-              </button>
-              <button type="button" class="pill" (click)="finished.set(false)">
-                {{ r.timer.close }}
-              </button>
-            </div>
-            @if (copied()) {
-              <p class="copied" role="status">{{ r.timer.copied }}</p>
-            }
-          </section>
-        }
-        @if (canPhoto() && mode() === 'tour') {
-          <button type="button" class="pill snap" (click)="enterPhoto()">
-            📷 {{ r.photo.open }}
-          </button>
-        }
-        @if (mode() === 'challenge') {
-          <app-ride-rhythm [rhythm]="rhythm()" />
-          <p class="hint">{{ touch() ? r.hintChallengeTouch : r.hintChallengeKeys }}</p>
-          @if (touch()) {
-            <div class="pads feet">
-              <button type="button" class="pad foot-pad" (pointerdown)="stroke('L')">
-                {{ r.rhythm.left }}
-              </button>
+          }
+          @if (touch() && mode() === 'tour') {
+            <div class="pads">
               <button
                 type="button"
                 class="pad brake"
@@ -282,37 +312,18 @@
               >
                 {{ r.brake }}
               </button>
-              <button type="button" class="pad foot-pad" (pointerdown)="stroke('R')">
-                {{ r.rhythm.right }}
+              <button
+                type="button"
+                class="pad"
+                (pointerdown)="pedal(true)"
+                (pointerup)="pedal(false)"
+                (pointerleave)="pedal(false)"
+                (pointercancel)="pedal(false)"
+              >
+                {{ r.pedal }}
               </button>
             </div>
           }
-        } @else if (mode() === 'tour') {
-          <p class="hint">{{ touch() ? r.hintTouch : r.hintKeys }}</p>
-        }
-        @if (touch() && mode() === 'tour') {
-          <div class="pads">
-            <button
-              type="button"
-              class="pad brake"
-              (pointerdown)="brake(true)"
-              (pointerup)="brake(false)"
-              (pointerleave)="brake(false)"
-              (pointercancel)="brake(false)"
-            >
-              {{ r.brake }}
-            </button>
-            <button
-              type="button"
-              class="pad"
-              (pointerdown)="pedal(true)"
-              (pointerup)="pedal(false)"
-              (pointerleave)="pedal(false)"
-              (pointercancel)="pedal(false)"
-            >
-              {{ r.pedal }}
-            </button>
-          </div>
         }
       }
     }

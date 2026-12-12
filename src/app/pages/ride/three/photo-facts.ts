@@ -1,4 +1,4 @@
-import { Box3, type Object3D, type PerspectiveCamera, Raycaster, Vector3 } from 'three';
+import { Box3, Mesh, type Object3D, type PerspectiveCamera, Raycaster, Vector3 } from 'three';
 import type { Subject, SubjectKind } from '../../../core/site/photo-score';
 
 /**
@@ -35,7 +35,6 @@ const FAR = 220;
 
 const ray = new Raycaster();
 const v = new Vector3();
-const corner = new Vector3();
 const center = new Vector3();
 const size = new Vector3();
 const right = new Vector3();
@@ -61,19 +60,15 @@ export function measure(
     c.box.getCenter(center);
     if (center.distanceTo(eye) > FAR) continue;
     if (toPhoto(center).behind) continue; // 在背後
-    // 外框八個角投影到照片上，框起來
+    // 投影到照片上框起來：有自己物件的（史萊姆、寶箱怪）用網格上的點，貼著外形；
+    // 只有外框的（景點）用外框的八個角。圓圓的東西用外框的角會框得太大，靠近照片邊就被誤判成切掉
     let u0 = Infinity,
       u1 = -Infinity,
       v0 = Infinity,
       v1 = -Infinity;
     let behind = false;
-    for (let i = 0; i < 8; i++) {
-      corner.set(
-        i & 1 ? c.box.max.x : c.box.min.x,
-        i & 2 ? c.box.max.y : c.box.min.y,
-        i & 4 ? c.box.max.z : c.box.min.z,
-      );
-      const p = toPhoto(corner);
+    for (const q of outline(c)) {
+      const p = toPhoto(q);
       if (p.behind) behind = true;
       u0 = Math.min(u0, p.u);
       u1 = Math.max(u1, p.u);
@@ -133,6 +128,38 @@ function visibility(
     if (!hit || hit.distance > dist - radius * 0.8) clear++;
   }
   return shot ? clear / shot : 1;
+}
+
+/** 最多取幾個網格上的點（夠框出外形就好） */
+const OUTLINE_POINTS = 240;
+
+/** 東西在世界座標的輪廓點：有物件就取看得見的網格頂點，沒有就用外框的八個角 */
+function outline(c: Candidate): Vector3[] {
+  const points: Vector3[] = [];
+  if (c.self) {
+    c.self.updateWorldMatrix(true, true);
+    const meshes: Mesh[] = [];
+    c.self.traverseVisible((o) => {
+      if (o instanceof Mesh && o.geometry.attributes['position']) meshes.push(o);
+    });
+    const total = meshes.reduce((n, m) => n + m.geometry.attributes['position'].count, 0);
+    const step = Math.max(1, Math.ceil(total / OUTLINE_POINTS));
+    for (const m of meshes) {
+      const pos = m.geometry.attributes['position'];
+      for (let i = 0; i < pos.count; i += step)
+        points.push(new Vector3().fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld));
+    }
+  }
+  if (points.length) return points;
+  for (let i = 0; i < 8; i++)
+    points.push(
+      new Vector3(
+        i & 1 ? c.box.max.x : c.box.min.x,
+        i & 2 ? c.box.max.y : c.box.min.y,
+        i & 4 ? c.box.max.z : c.box.min.z,
+      ),
+    );
+  return points;
 }
 
 function owns(root: Object3D | undefined, obj: Object3D): boolean {

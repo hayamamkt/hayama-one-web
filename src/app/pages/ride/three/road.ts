@@ -43,6 +43,8 @@ export interface SpotData {
   look: [number, number, number];
   /** 上下視角（度）；沒給就用預設的 */
   fov?: number;
+  /** 最佳拍照點（不告訴玩家）：在這附近停下來拍這個景點，評分多加分 */
+  best?: [number, number, number];
 }
 
 export interface RideData {
@@ -56,6 +58,8 @@ export interface RideData {
   lamps: [number, number, number][];
   /** 打卡點（明信片） */
   spots: SpotData[];
+  /** 寶箱怪蹲的地方（本島山洞裡）：箱底的位置、正面朝向（洞口那邊） */
+  mimic?: { at: [number, number, number]; facing: [number, number] };
   /** 路燈放大了幾倍（本島是 2）：燈光照多遠跟著放大。沒有就是 1 */
   scale?: number;
 }

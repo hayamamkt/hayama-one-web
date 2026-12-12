@@ -103,6 +103,8 @@ export interface RideSceneOptions {
   /** 開場搭小帆船從外海開進來（本島不用，直接從碼頭出發） */
   sail: boolean;
   reducedMotion: boolean;
+  /** 史萊姆大量發生中 */
+  slimeRush?: boolean;
   onProgress?: (ratio: number) => void;
   onPhase: (phase: RidePhase) => void;
   /** 前面有岔路時送出選項；過了路口送出 null */
@@ -168,6 +170,8 @@ const STILL = 0.05;
 const FOOT_DOWN = 0.3;
 /** 寶箱在照片裡至少要看得到這麼多（照片面積比例），寶箱怪才會醒 */
 const MIMIC_SEEN = 0.002;
+/** 離最佳拍照點多近（公尺）算站在那裡：沿著路前後各幾步，不用停得很準 */
+const BEST_R = 4;
 /** 寶箱怪跳出來後幾秒才拍（剛落在洞口、張嘴的那一下） */
 const MIMIC_SNAP = 0.5;
 /** 星星：浮在路面上多高、騎到多近就吃掉、吃掉時彈一下的時間 */
@@ -225,8 +229,7 @@ export class RideScene {
   private island: Object3D[] = [];
   /** 島上跳來跳去的史萊姆（載不到就沒有） */
   private slimes: RideSlimes | null = null;
-  /** 山洞裡的寶箱和寶箱怪（只有本島有） */
-  private chest: Object3D | null = null;
+  /** 山洞裡的寶箱怪（只有本島有） */
   private mimic: Mimic | null = null;
   /** 寶箱怪跳出來了，等牠撲到洞口張嘴才真的拍（照片裡是牠撲過來的樣子） */
   private waitMimic = false;
@@ -350,8 +353,8 @@ export class RideScene {
     this.spots = data.spots ?? [];
     this.island = [root, plants.scene];
     // 史萊姆：等路網和地形都好了才找得到出現的地方；慢一點載好也沒關係，先開始騎
-    this.loadMimic(root);
-    void RideSlimes.load(this.net, [root]).then((slimes) => {
+    this.loadMimic(data);
+    void RideSlimes.load(this.net, [root], this.opts.slimeRush).then((slimes) => {
       if (!slimes || this.disposed) return;
       this.slimes = slimes;
       this.scene.add(...slimes.objects);
@@ -474,9 +477,8 @@ export class RideScene {
    */
   shutter(): void {
     if (this.phase !== 'photo' || this.waitMimic) return;
-    const chest = this.chestCandidate();
-    if (this.mimic && chest) {
-      const [seen] = measure(this.camera, this.crop(), [chest], this.island);
+    if (this.mimic && !this.mimic.awake) {
+      const [seen] = measure(this.camera, this.crop(), [this.mimic.candidate()], this.island);
       if (seen && seen.area * seen.visible >= MIMIC_SEEN) {
         this.mimic.wake(this.camera.position);
         this.opts.onMimic?.();
@@ -940,10 +942,15 @@ export class RideScene {
       .drawImage(gl, (w - cropW) / 2, (h - cropH) / 2, cropW, cropH, 0, 0, PHOTO_W, PHOTO_H);
     const forward = new Vector3(0, 0, -1).applyQuaternion(this.camera.quaternion);
     const toSun = this.sun.position.clone().sub(this.sun.target.position).normalize();
+    const eye = this.camera.position;
     const facts: PhotoFacts = {
       subjects: measure(this.camera, crop, this.candidates(), this.island),
       pitch: MathUtils.radToDeg(this.view.pitch),
       sun: MathUtils.radToDeg(forward.angleTo(toSun)),
+      rush: this.slimes?.rush ?? false,
+      best: this.spots
+        .filter((s) => s.best && Math.hypot(s.best[0] - eye.x, s.best[2] - eye.z) < BEST_R)
+        .map((s) => s.id),
     };
     this.opts.onSnap?.(photo, facts);
   }
@@ -955,26 +962,12 @@ export class RideScene {
     return { w: cropW / w, h: (cropW * PHOTO_H) / PHOTO_W / h };
   }
 
-  /** 山洞裡的寶箱（寶箱怪跳出來時它就藏起來了） */
-  private chestCandidate(): Candidate | null {
-    if (!this.chest?.visible) return null;
-    return {
-      kind: 'chest',
-      id: 'chest',
-      box: new Box3().setFromObject(this.chest),
-      self: this.chest,
-    };
-  }
-
-  /** 本島的寶箱：寶箱怪往洞口（打卡點那邊）撲 */
-  private loadMimic(root: Object3D): void {
-    const chest = root.getObjectByName('chest');
-    const spot = this.spots.find((s) => s.id === 'chest');
-    if (!chest || !spot) return;
-    this.chest = chest;
-    const at = chest.getWorldPosition(new Vector3());
-    const facing = new Vector3(spot.at[0] - at.x, 0, spot.at[2] - at.z).normalize();
-    void Mimic.load(chest, facing).then((mimic) => {
+  /** 本島山洞裡蹲著的寶箱怪（平常蓋著蓋子，就是寶箱）：往洞口（打卡點那邊）撲 */
+  private loadMimic(data: RideData): void {
+    if (!data.mimic) return;
+    const { at, facing } = data.mimic;
+    const home = new Vector3(...at);
+    void Mimic.load(home, new Vector3(facing[0], 0, facing[1])).then((mimic) => {
       if (this.disposed) return;
       this.mimic = mimic;
       this.scene.add(mimic.root);
@@ -986,8 +979,8 @@ export class RideScene {
    * 那個視角剛好框住景點，景點大概就是那個框的一半大
    */
   private candidates(): Candidate[] {
-    // 寶箱是真的東西，用它自己的外框；跳出來之後換成寶箱怪
-    const spots = this.spots.filter((spot) => !(this.chest && spot.id === 'chest'));
+    // 寶箱是真的東西（寶箱怪），用牠自己的形狀量，不用景點的猜法
+    const spots = this.spots.filter((spot) => !(this.mimic && spot.id === 'chest'));
     const list: Candidate[] = spots.map((spot) => {
       const d = Math.hypot(...spot.cam.map((c, i) => c - spot.look[i]));
       const r = 0.55 * d * Math.tan(MathUtils.degToRad((spot.fov ?? 42) / 2));
@@ -998,8 +991,8 @@ export class RideScene {
         box: new Box3().setFromCenterAndSize(c, new Vector3(r, r, r).multiplyScalar(2)),
       };
     });
-    const chest = this.chestCandidate() ?? this.mimic?.candidate();
-    return [...list, ...(chest ? [chest] : []), ...(this.slimes?.candidates() ?? [])];
+    const mimic = this.mimic ? [this.mimic.candidate()] : [];
+    return [...list, ...mimic, ...(this.slimes?.candidates() ?? [])];
   }
 
   /** 腳踏車擺到路上：方向跟著路轉，上下坡抬頭低頭，轉彎時往內傾 */
@@ -1178,8 +1171,9 @@ export class RideScene {
       this.pinch = spread;
       return;
     }
-    // 拉近的時候轉慢一點，才對得準
-    const k = DRAG_TURN * (this.view.fov / FOV);
+    // 拉近的時候轉慢一點，才對得準。
+    // 滑鼠像轉頭：往右拖往右看、往上拖往上看；手指像推畫面（跟手機看全景照片一樣），方向相反
+    const k = DRAG_TURN * (this.view.fov / FOV) * (e.pointerType === 'mouse' ? -1 : 1);
     this.view.yaw += dx * k;
     this.view.pitch = MathUtils.clamp(this.view.pitch + dy * k, -PITCH_MAX, PITCH_MAX);
   };

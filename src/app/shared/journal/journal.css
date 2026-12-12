@@ -222,6 +222,25 @@ h3 small {
   position: relative;
   flex: 0 0 140px;
 }
+.roll .peek {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  cursor: pointer;
+}
+.roll .peek[aria-pressed='true'] {
+  outline: 3px solid var(--link);
+  outline-offset: 2px;
+}
+.roll .sheet {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: rgb(var(--ink-rgb) / 0.05);
+}
 .roll img {
   display: block;
   width: 100%;

@@ -47,6 +47,8 @@ export class Ride3d {
   /** 玩法（null 是還沒選，腳踏車停著） */
   readonly mode = input<RideMode | null>(null);
   readonly night = input(false);
+  /** 史萊姆大量發生中（出發時決定，騎到一半不會變） */
+  readonly slimeRush = input(false);
   readonly outfit = input.required<Outfit>();
   /** 換裝面板打開時，騎士要讓出畫面的哪一邊 */
   readonly showcase = input<Showcase | null>(null);
@@ -87,6 +89,7 @@ export class Ride3d {
           model: rideModel(island),
           sail: island !== HOME_ISLAND,
           reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
+          slimeRush: this.slimeRush(),
           onProgress: (r) => this.progress.emit(r),
           onPhase: (p) => this.phase.emit(p),
           onFork: (f) => this.fork.emit(f),

@@ -1,6 +1,11 @@
 @let s = i18n.t().ride.score;
 @let sh = shot();
-<img [src]="sh.photo.url" alt="" />
+<div class="pic">
+  <img [src]="sh.photo.url" alt="" />
+  @if (sh.photo.stamp; as st) {
+    <app-stamp class="stamp" [stamp]="st" [taken]="sh.photo.taken" />
+  }
+</div>
 <div class="body">
   <p class="score">
     <b>{{ sh.result.score }}</b> {{ s.points }}
@@ -21,8 +26,14 @@
   </ul>
   <p class="line">「{{ sh.line }}」</p>
   <div class="row">
-    <button type="button" class="pill primary" (click)="paste.emit()">📔 {{ s.paste }}</button>
-    <button type="button" class="pill" (click)="keep.emit()">{{ s.keep }}</button>
-    <button type="button" class="pill" (click)="discard.emit()">🗑 {{ s.discard }}</button>
+    <button type="button" class="pill primary" (click)="paste.emit()">
+      📔 {{ s.paste }} <kbd class="key">B</kbd>
+    </button>
+    <button type="button" class="pill" (click)="keep.emit()">
+      {{ s.keep }} <kbd class="key">K</kbd>
+    </button>
+    <button type="button" class="pill" (click)="discard.emit()">
+      🗑 {{ s.discard }} <kbd class="key">X</kbd>
+    </button>
   </div>
 </div>

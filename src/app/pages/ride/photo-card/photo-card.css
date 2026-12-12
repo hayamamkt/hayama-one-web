@@ -4,8 +4,8 @@
   left: 16px;
   top: 96px;
   z-index: 2;
-  width: 280px;
-  max-height: calc(100% - 220px);
+  width: 340px;
+  max-height: calc(100% - 180px);
   overflow: auto;
   padding: 12px;
   border-radius: 18px;
@@ -21,13 +21,22 @@
     transform: translateY(16px) scale(0.9);
   }
 }
+.pic {
+  position: relative;
+  rotate: -2deg;
+}
 img {
   display: block;
   width: 100%;
   border: 6px solid #fff;
   border-radius: 4px;
-  rotate: -2deg;
   box-shadow: 0 3px 10px rgb(0 0 0 / 0.2);
+}
+.stamp {
+  position: absolute;
+  right: 4px;
+  bottom: -6px;
+  font-size: 11px;
 }
 p {
   margin: 0;
@@ -80,12 +89,12 @@ li.minus b {
 .row {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 5px;
   margin-top: 10px;
 }
 .pill {
   min-height: 38px;
-  padding: 0 12px;
+  padding: 0 10px;
   border: 0;
   border-radius: 999px;
   background: var(--paper);

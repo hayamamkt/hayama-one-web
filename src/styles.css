@@ -140,3 +140,23 @@ img {
     clip-path: circle(150vmax at var(--vt-x, 50%) var(--vt-y, 50%));
   }
 }
+
+/* 桌機快速鍵的小鍵帽（按鈕上的 C、B、Enter……）：顏色跟著按鈕的字，深淺色都看得到；觸控裝置不顯示 */
+kbd.key {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.6em;
+  height: 1.6em;
+  margin-left: 4px;
+  padding: 0 0.35em;
+  border: 1px solid color-mix(in srgb, currentColor 40%, transparent);
+  border-radius: 5px;
+  background: color-mix(in srgb, currentColor 12%, transparent);
+  font: 700 0.75em/1 var(--font-latin);
+  vertical-align: 0.1em;
+}
+@media (pointer: coarse) {
+  kbd.key {
+    display: none;
+  }
+}

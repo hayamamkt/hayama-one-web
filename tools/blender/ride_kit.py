@@ -456,12 +456,14 @@ class Island:
             if worst < 2.5:
                 raise SystemExit(f"路 {eid} 太靠近海邊（離岸 {worst:.1f}）")
 
-    def spot(self, sid, focus, at, cam=None, back=7.0, side=2.5, up=2.4, aim=0.6, clear=True, fov=None):
+    def spot(self, sid, focus, at, cam=None, back=7.0, side=2.5, up=2.4, aim=0.6, clear=True, fov=None, best=None):
         """打卡點：騎到路上離 at 最近的那一點，網站就從明信片鏡頭拍一張。
         focus 是地標要入鏡的那一點 (x, y, z)。鏡頭預設在打卡點離地標的另一邊：再往後 back、往旁邊 side；
         也可以直接給 cam (x, z)。鏡頭比路面（或底下的地面）高 up，看著地標和腳踏車之間（aim 越大越靠地標）。
         clear：鏡頭到腳踏車、腳踏車到地標的視線上不種樹（要在種樹之前呼叫）。
-        fov：上下視角（度），遠遠拍的時候縮小，像用望遠鏡頭；沒給就用網站預設的"""
+        fov：上下視角（度），遠遠拍的時候縮小，像用望遠鏡頭；沒給就用網站預設的。
+        best：最佳拍照點 (x, z)，不告訴玩家。騎到路上離它最近那一點停下來拍這個景點，評分會多加分；
+        那一點到地標的視線上也不種樹"""
         _, x, y, z = min((math.hypot(px - at[0], pz - at[1]), px, py, pz)
                          for pts in self.road.values() for px, py, pz in pts)
         if cam is None:
@@ -470,16 +472,24 @@ class Island:
             cam = (x + ux * back - uz * side, z + uz * back + ux * side)
         cy = max(y, self.height(*cam)) + up
         look = [f * aim + b * (1 - aim) for f, b in zip(focus, (x, y + 1.0, z))]
-        self.spots.append({"id": sid, "at": [x, y, z], "cam": [cam[0], cy, cam[1]], "look": look, **({"fov": fov} if fov else {})})
+        spot = {"id": sid, "at": [x, y, z], "cam": [cam[0], cy, cam[1]], "look": look, **({"fov": fov} if fov else {})}
+        lines = [((cam[0], cam[1]), (x, z), 1.0), ((x, z), (focus[0], focus[2]), 0.85)]
+        if best:
+            _, bx, by, bz = min((math.hypot(px - best[0], pz - best[1]), px, py, pz)
+                                for pts in self.road.values() for px, py, pz in pts)
+            spot["best"] = [bx, by, bz]
+            lines.append(((bx, bz), (focus[0], focus[2]), 0.85))
+        self.spots.append(spot)
         if clear:
-            for (ax, az), (bx, bz), until in (((cam[0], cam[1]), (x, z), 1.0), ((x, z), (focus[0], focus[2]), 0.85)):
+            for (ax, az), (bx, bz), until in lines:
                 n = max(1, int(math.hypot(bx - ax, bz - az) / 2.5))
                 self.blocked += [(ax + (bx - ax) * k / n, az + (bz - az) * k / n, 2.5)
                                  for k in range(n + 1) if k / n <= until]
 
-    def write_json(self, name, outline, boat, lamps, scale=1):
+    def write_json(self, name, outline, boat, lamps, scale=1, mimic=None):
         """網站要用的資料：海岸線（畫海）、路網（騎車）、船停的位置、會亮的燈、打卡點。
-        scale 是路燈放大了幾倍（本島是 K）：網站照它算燈光照多遠，1 就不寫"""
+        scale 是路燈放大了幾倍（本島是 K）：網站照它算燈光照多遠，1 就不寫。
+        mimic 是寶箱怪蹲的地方 (x, y, z, 朝向 x, 朝向 z)：島上不放寶箱模型，網站直接放寶箱怪"""
         r2 = lambda v: round(v, 2)
         data = {
             "outline": [[r2(x), r2(z)] for x, z in outline],
@@ -493,6 +503,8 @@ class Island:
         }
         if scale != 1:
             data["scale"] = scale
+        if mimic:
+            data["mimic"] = {"at": [r2(v) for v in mimic[:3]], "facing": [r2(v) for v in mimic[3:]]}
         (OUT_DIR / f"{name}.json").write_text(json.dumps(data, ensure_ascii=False))
         print("RIDE BUILT", name, {e["id"]: len(e["pts"]) for e in data["edges"]})
 

@@ -7,9 +7,10 @@
   (pointerup)="up()"
   (pointercancel)="up()"
 >
-  <app-print [url]="photo().url" [print]="p" />
+  <app-print [url]="photo().url" [print]="p" [stamp]="photo().stamp" [taken]="photo().taken" />
 </div>
 <p class="drag">{{ j.drag }}</p>
+<app-score-sheet class="sheet" [photo]="photo()" />
 
 <div class="controls">
   <div class="field">

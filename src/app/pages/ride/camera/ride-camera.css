@@ -118,15 +118,6 @@
   font-weight: 900;
   box-shadow: 0 4px 14px rgb(16 35 58 / 0.25);
 }
-.hint {
-  margin: 0;
-  padding: 6px 14px;
-  border-radius: 12px;
-  background: rgb(var(--paper-rgb) / 0.8);
-  color: var(--ink);
-  font-size: 13px;
-  text-align: center;
-}
 
 /* 結束拍照嗎？ */
 .leave {

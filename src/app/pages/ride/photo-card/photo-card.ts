@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
 import { I18n } from '../../../core/i18n/i18n';
 import type { Photo } from '../../../core/site/photos';
+import { StampMark } from '../../../shared/journal/stamp';
 import type { PhotoScore } from '../../../core/site/photo-score';
 
 /** 剛拍好的一張：存好的照片、分數、挑好的那句評語 */
@@ -16,6 +17,7 @@ export interface Shot {
  */
 @Component({
   selector: 'app-photo-card',
+  imports: [StampMark],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { role: 'status', 'aria-live': 'polite' },
   templateUrl: './photo-card.html',

@@ -34,6 +34,8 @@ import {
 } from '../../core/site/ride';
 import { Icon } from '../../shared/icon';
 import { Journal } from '../../shared/journal/journal';
+import { isSlimeRush, RUSH_PARAM } from '../../core/site/slime-rush';
+import { RideGuide } from './guide/ride-guide';
 import { Menu } from '../../shared/menu/menu';
 import { Music } from '../../shared/music/music';
 import { MusicButton } from '../../shared/music/music-button';
@@ -88,6 +90,7 @@ import { ThemeButton } from '../../shared/theme/theme-button';
     PhotoCard,
     RideCamera,
     Journal,
+    RideGuide,
     MusicButton,
     NowPlaying,
     SfxButton,
@@ -97,6 +100,7 @@ import { ThemeButton } from '../../shared/theme/theme-button';
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './ride.html',
   styleUrl: './ride.css',
+  host: { '(document:keydown)': 'onShortcut($event)' },
 })
 export class RidePage {
   protected readonly i18n = inject(I18n);
@@ -118,6 +122,10 @@ export class RidePage {
   protected readonly night = signal(false);
   /** 玩法：挑戰連結一定是挑戰；網址沒指定就等騎的人選（null） */
   protected readonly mode = signal<RideMode | null>(null);
+  /** 看過出發前的教學說明了（這一趟頁面裡看一次就好） */
+  protected readonly briefed = signal(false);
+  /** 史萊姆大量發生中（進來的時候決定） */
+  protected readonly slimeRush: boolean;
   /** 這座島完成過哪幾種玩法（瀏覽器記得）、這次剛把本島逛完（小帆船可以出海了） */
   protected readonly done = signal<RideMode[]>([]);
   protected readonly unlocked = signal(false);
@@ -181,6 +189,7 @@ export class RidePage {
       });
     });
     const query = inject(ActivatedRoute).snapshot.queryParamMap;
+    this.slimeRush = isSlimeRush(query.get(RUSH_PARAM));
     this.mode.set(this.challenge() ? 'challenge' : parseMode(query.get(MODE_PARAM)));
     afterNextRender(() => {
       const island = this.island();
@@ -229,6 +238,51 @@ export class RidePage {
   protected toggleWardrobe(): void {
     if (this.showcase()) return this.showcase.set(null);
     this.showcase.set(matchMedia('(max-width: 640px)').matches ? 'bottom' : 'side');
+  }
+
+  // ---------------------------------------------------------------- 桌機的快速鍵
+
+  private readonly journal = viewChild(Journal);
+
+  /**
+   * 拍照相關的快速鍵（騎車、轉頭的按鍵在 ride-scene）：
+   * C 停下來拍照；B 打開照片書；評分卡在的時候 B 貼進照片書、K 先收著、X 丟掉；
+   * 問「結束拍照嗎？」的時候 Enter（Y）結束出發、Esc（N）繼續拍。
+   * 這裡比場景早收到按鍵（document 比 window 先），用掉的就不往下傳，免得 Enter 又按了快門
+   */
+  protected onShortcut(e: KeyboardEvent): void {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if ((e.target as HTMLElement | null)?.closest('input, textarea, select, dialog')) return;
+    if (e.repeat && !this.briefing()) return;
+    const act = this.shortcut(e.code);
+    if (!act) return;
+    e.preventDefault();
+    e.stopPropagation();
+    act();
+  }
+
+  /** 出發前的說明正開著 */
+  private briefing(): boolean {
+    const phase = this.phase();
+    return !!this.mode() && !this.briefed() && phase !== 'sailing' && phase !== 'docked';
+  }
+
+  private shortcut(code: string): (() => void) | null {
+    // 出發前的說明還開著：Enter 出發，其他鍵（空白鍵、方向鍵）先不給場景，免得還沒看完車就跑了
+    if (this.briefing()) return code === 'Enter' ? () => this.briefed.set(true) : () => {};
+    if (this.askLeave()) {
+      if (code === 'Enter' || code === 'KeyY') return () => this.leavePhoto();
+      if (code === 'Escape' || code === 'KeyN') return () => this.askLeave.set(false);
+    }
+    if (this.shot() && !this.showcase()) {
+      if (code === 'KeyB') return () => this.keepShot(true);
+      if (code === 'KeyK') return () => this.keepShot(false);
+      if (code === 'KeyX' || code === 'Delete') return () => this.discardShot();
+    }
+    if (code === 'KeyC' && this.canPhoto() && this.mode() === 'tour' && this.phase() !== 'photo')
+      return () => this.enterPhoto();
+    if (code === 'KeyB') return () => this.journal()?.show();
+    return null;
   }
 
   // ---------------------------------------------------------------- 拍照
@@ -289,6 +343,7 @@ export class RidePage {
         notes: result.notes,
         comment: result.comment,
         subject,
+        stamp: result.notes.some((n) => n.key === 'rush') ? 'slimeRush' : null,
       });
       const lines = this.i18n.t().ride.score.comments[result.comment];
       this.shot.set({ photo: saved, result, line: pickLine(lines, taken) });

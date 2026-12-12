@@ -10,7 +10,6 @@ import {
 } from '@angular/core';
 import { I18n } from '../../core/i18n/i18n';
 import { ORIGIN } from '../../core/i18n/langs';
-import { pickLine } from '../../core/site/photo-score';
 import { type Photo, Photos, type Print } from '../../core/site/photos';
 import {
   bestRuns,
@@ -25,6 +24,7 @@ import {
   type RideSpot,
 } from '../../core/site/ride';
 import { Icon } from '../icon';
+import { ScoreSheet } from './score-sheet';
 import { PrintView } from './print';
 import { PrintEditor } from './print-editor';
 
@@ -38,7 +38,7 @@ import { PrintEditor } from './print-editor';
  */
 @Component({
   selector: 'app-journal',
-  imports: [Icon, PrintView, PrintEditor],
+  imports: [Icon, PrintView, PrintEditor, ScoreSheet],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './journal.html',
   styleUrl: './journal.css',
@@ -58,6 +58,8 @@ export class Journal {
   protected readonly open = signal<RideIsland>('home');
   /** 正在調整的照片（id） */
   protected readonly editing = signal<string | null>(null);
+  /** 底片匣裡點開看評分的那張 */
+  protected readonly peek = signal<string | null>(null);
   /** 每座島的最佳紀錄（打開時讀） */
   protected readonly best = signal<Partial<Record<RideIsland, number>>>({});
   /** 這個瀏覽器能不能把圖片丟進分享選單（不能就改成存檔） */
@@ -90,7 +92,8 @@ export class Journal {
     }));
   });
 
-  protected show(): void {
+  /** 打開照片書（也給騎車頁的快速鍵 B 用） */
+  show(): void {
     void this.photos.load();
     this.best.set(bestRuns.all());
     this.canShare.set(
@@ -122,12 +125,6 @@ export class Journal {
     if (!this.known(island)) return;
     this.open.set(island);
     this.editing.set(null);
-  }
-
-  /** 底片匣裡那張照片的評語 */
-  protected line(photo: Photo): string {
-    if (!photo.comment) return '';
-    return pickLine(this.i18n.t().ride.score.comments[photo.comment], photo.taken);
   }
 
   protected paste(photo: Photo): Promise<void> {

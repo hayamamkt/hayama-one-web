@@ -1,5 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import type { Print } from '../../core/site/photos';
+import type { Stamp } from '../../core/site/slime-rush';
+import { StampMark } from './stamp';
 
 /**
  * 貼在照片書裡的一張照片：白邊、裁成 frame 的形狀、歪 rotate 度。
@@ -8,17 +10,23 @@ import type { Print } from '../../core/site/photos';
  */
 @Component({
   selector: 'app-print',
+  imports: [StampMark],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     '[class]': 'print().frame',
     '[style.rotate.deg]': 'print().rotate',
   },
   template: `<div class="crop">
-    <img [src]="url()" [alt]="alt()" [style]="place()" draggable="false" />
-  </div>`,
+      <img [src]="url()" [alt]="alt()" [style]="place()" draggable="false" />
+    </div>
+    @if (stamp(); as s) {
+      <app-stamp class="stamp" [stamp]="s" [taken]="taken()" />
+    }`,
   styles: `
     :host {
+      position: relative;
       display: block;
+      container-type: inline-size;
       padding: 5%;
       padding-bottom: 9%;
       background: #fff;
@@ -36,6 +44,13 @@ import type { Print } from '../../core/site/photos';
     :host(.tall) .crop {
       aspect-ratio: 3 / 4;
     }
+    /* 印章蓋在右下角，壓到白邊上；大小跟著照片寬度 */
+    .stamp {
+      position: absolute;
+      right: 3%;
+      bottom: 2%;
+      font-size: 5cqi;
+    }
     img {
       display: block;
       width: 100%;
@@ -49,6 +64,8 @@ export class PrintView {
   readonly url = input.required<string>();
   readonly print = input.required<Print>();
   readonly alt = input('');
+  readonly stamp = input<Stamp | null>(null);
+  readonly taken = input(0);
 
   protected readonly place = computed(() => {
     const { x, y, zoom } = this.print();

@@ -1,3 +1,4 @@
+import type { Stamp } from './slime-rush';
 import { computed, Injectable, signal } from '@angular/core';
 import type { CommentKey, Note } from './photo-score';
 import { isRideIsland, RIDE_SPOTS, type RideIsland, type RideSpot } from './ride';
@@ -26,6 +27,8 @@ export interface Photo {
   comment: CommentKey | null;
   /** 主角：景點的 id、slime、mimic；什麼都沒拍到是 null */
   subject: string | null;
+  /** 蓋在照片上的印章（史萊姆大量發生時拍到史萊姆）；沒有是 null，以前存的照片也沒有這一欄 */
+  stamp: Stamp | null;
   /** 貼在書裡的樣子；還在底片匣是 null */
   book: Print | null;
 }
@@ -217,6 +220,7 @@ export class Photos {
       if (!isRideIsland(p.island) || next.has(p.id)) continue; // 這次頁面上剛改的比資料庫裡的新
       next.set(p.id, {
         ...p,
+        stamp: p.stamp ?? null,
         book: p.book && tidyPrint(p.book),
         url: URL.createObjectURL(p.image),
       });
@@ -254,6 +258,7 @@ export class Photos {
               notes: [],
               comment: null,
               subject: c.spot,
+              stamp: null,
               book: freshPrint(i, c.taken),
             };
             photos.put(photo, id);

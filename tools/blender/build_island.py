@@ -293,7 +293,7 @@ def behind(deg, f=0.5):
 
 # 崖下的山洞（隱藏景點）：北邊的崖腳往外鼓出一座岩洞，洞口朝北對著崖下小路，寶箱放在洞裡深處。
 # 首頁的鏡頭最低只壓到離地平線 28 度左右，洞口開得低、寶箱放得深，從首頁怎麼轉都看不進去；
-# 騎腳踏車經過時眼睛只有 1.5 高，才剛好從洞口看到裡面的寶箱（其實是寶箱怪，網站拍照時才跳出來）
+# 騎腳踏車經過時眼睛只有 1.5 高，才剛好從洞口看到裡面。洞裡沒放寶箱模型，網站直接放一隻蓋著蓋子的寶箱怪（write_json 的 mimic）
 CAVE_DEG = -95
 CAVE = behind(CAVE_DEG, 0.1)
 CAVE_FACING = (math.cos(math.radians(CAVE_DEG)), math.sin(math.radians(CAVE_DEG)))  # 洞口朝外（離開高台）
@@ -810,31 +810,6 @@ def build_cave(x, z, facing):
     return join([shell, floor, *rocks], "cave")
 
 
-def build_chest(x, z, yaw=0.0):
-    """洞裡的寶箱（隱藏景點，其實是寶箱怪）：木箱，蓋子半開，金幣滿出來；旁邊插一支小旗子。
-    yaw 是箱子正面轉向哪裡（網站座標，0 是朝 +z）"""
-    y = ground(x, z)
-    wood, band = mat("#A0703F"), mat("#5B4A3A", rough=0.5)
-    gold = mat("#FFD23F", "lamp_glow", rough=0.3, emission=0.2)
-    p = [box(x, z, y - 0.15, 1.1, 0.75, 0.6, wood, bevel=0.05)]
-    for dx in (-0.4, 0.4):
-        p.append(box(x + dx, z, y - 0.16, 0.1, 0.78, 0.63, band, bevel=0.02))
-    lid = box(x, z - 0.32, y + 0.45, 1.12, 0.1, 0.72, wood, tilt=math.radians(-62), bevel=0.04)
-    p.append(lid)
-    p.append(sphere(x, z, y + 0.42, 0.5, gold, scale=(0.95, 0.65, 0.25), seg=20))
-    for k in range(9):  # 滿出來的金幣
-        a = random.uniform(0, 2 * math.pi)
-        r = random.uniform(0.6, 1.1)
-        p.append(cyl(x + r * math.cos(a), z + r * math.sin(a) + 0.3, y - 0.02, 0.09, 0.03, gold, verts=14))
-    p += [cyl(x + 0.9, z + 0.5, y - 0.1, 0.03, 1.0, mat("#7F5530"), verts=8),
-          box(x + 1.08, z + 0.5, y + 0.68, 0.35, 0.03, 0.24, mat("#7B4DFF"), bevel=0.0)]
-    o = join(p, "chest")
-    set_origin(o, x, z, y)
-    o.rotation_euler.z = yaw
-    bpy.ops.object.transform_apply(location=False, rotation=True, scale=False)
-    return o
-
-
 def build_lamps(blocked):
     """沿著路每隔一段放路燈（左右輪流，擋到東西就換邊或跳過）。回傳位置給網站夜晚點燈用"""
     lamps, positions = [], []
@@ -1020,7 +995,6 @@ _, dock_lamp = build_dock(*DOCK)
 build_boat(*BOAT, name="bld_boat")
 anchors["boat"] = (BOAT[0], BOAT[1], 3.7)  # 桅杆頂再高一點
 build_cave(*CAVE, CAVE_FACING)
-build_chest(*CHEST, yaw=math.atan2(*CAVE_FACING))
 for i, (x, z, h) in enumerate(SUNFLOWERS):
     before = names()
     build_sunflower(i, x, z, h)
@@ -1029,18 +1003,25 @@ build_gull()
 
 # 打卡點（明信片）：從碼頭一上岸就看到葉山的部屋（鏡頭別再往左，左前方那棵樹會擋到）；骰子廣場和後面的階梯、高台；機庫和火箭（鏡頭放正後方，往左會被大樹擋住機庫）；
 # 高台上的電玩館、希戟羅之塔；最後是崖下小路上的寶箱（隱藏景點，練習用）
+# best 是每個景點的最佳拍照點（不告訴玩家，停在那附近拍會多加分）：在網站上把路上每一點、每種拉近都試拍、
+# 用評分程式打分數挑出來的。電玩館、希戟羅之塔原本的停車點太近，建築塞爆畫面，最佳點都要退遠一點：
+# 電玩館從高台西邊、塔從廣場那條路遠遠仰望；骰子廣場從上層高台往下俯瞰
 rx, rz = SPOTS["blog"]
 isl.spot("room", (rx, ground(rx, rz) + 2.6 * K, rz + 1.3 * K), (DOCK[0], NODES["gate"][1] + 6.0), back=6.0, side=1.5,
-         up=2.2, aim=0.6)
-isl.spot("plaza", (PLAZA[0], LEVEL_GRASS + 1.6 * K, PLAZA[1]), (11.0, 13.0), back=6.0, side=-2.0, up=2.6, aim=0.65)
+         up=2.2, aim=0.6, best=(-37.6, 41.6))
+isl.spot("plaza", (PLAZA[0], LEVEL_GRASS + 1.6 * K, PLAZA[1]), (11.0, 13.0), back=6.0, side=-2.0, up=2.6, aim=0.65,
+         best=(15.2, -23.0))
 hx, hz = SPOTS["ninmei"]
-isl.spot("hangar", (hx + 1.2 * K, ground(hx, hz) + 1.6 * K, hz), (hx + 2.0, 32.0), back=6.0, side=0.0, up=2.4, aim=0.6)
-isl.spot("arcade", (bx, by + 2.6 * K, bz), (bx + 2.0, -23.0), back=6.0, side=2.0, up=2.4, aim=0.6, fov=50)
+isl.spot("hangar", (hx + 1.2 * K, ground(hx, hz) + 1.6 * K, hz), (hx + 2.0, 32.0), back=6.0, side=0.0, up=2.4, aim=0.6,
+         best=(12.9, 34.5))
+isl.spot("arcade", (bx, by + 2.6 * K, bz), (bx + 2.0, -23.0), back=6.0, side=2.0, up=2.4, aim=0.6, fov=50,
+         best=(-36.2, -26.0))
 tx, tz = SPOTS["sigiroll"]
-isl.spot("tower", (tx, ground(tx, tz) + 4.2 * K, tz), (tx - 2.0, -23.0), back=8.0, side=-2.0, up=2.2, aim=0.6, fov=56)
+isl.spot("tower", (tx, ground(tx, tz) + 4.2 * K, tz), (tx - 2.0, -23.0), back=8.0, side=-2.0, up=2.2, aim=0.6, fov=56,
+         best=(33.0, 3.1))
 _mouth = (CAVE[0] + CAVE_FACING[0] * 8, CAVE[1] + CAVE_FACING[1] * 8)
 isl.spot("chest", (CHEST[0], ground(*CHEST) + 0.4, CHEST[1]), _mouth, cam=(_mouth[0] + CAVE_FACING[0] * 2,
-         _mouth[1] + CAVE_FACING[1] * 2), up=1.3, aim=0.8)
+         _mouth[1] + CAVE_FACING[1] * 2), up=1.3, aim=0.8, best=(-4.3, -64.0))
 
 # 不能種樹、放路燈的地方：每棟建築佔的地（外接圓再加一點）、稻草人的田、向日葵、史萊姆的路、階梯、大樹、寶箱
 isl.blocked += [(x, z, math.hypot(w, d) / 2 + 0.6 * K) for _, x, z, w, d in footprint_boxes()] + [
@@ -1119,7 +1100,8 @@ for bid, (x, z, y) in anchors.items():
     empty(f"anchor_{bid}", x, z, y)
 
 export("island", OUT_DIR)
-isl.write_json("home", OUTLINE, BOAT, lamp_positions, scale=K)
+isl.write_json("home", OUTLINE, BOAT, lamp_positions, scale=K,
+               mimic=(CHEST[0], ground(*CHEST), CHEST[1], *CAVE_FACING))
 
 r2 = lambda v: round(v, 2)
 SIMPLE = 6  # 小地圖畫的路：每 6 點取一點就夠了

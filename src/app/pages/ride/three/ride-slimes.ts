@@ -9,10 +9,13 @@ import type { RoadNet } from './road';
  *
  * 會出現的地方：沿著路每隔一段，往路的左邊或右邊走幾步，往下打一條射線找地面；
  * 地面跟路差太多（打到屋頂、掉進海裡）就不算。出現時挑離腳踏車不太遠、也不會貼在臉上的地方。
+ *
+ * 大量發生（rush）的時候：一次一大群，都擠在腳踏車附近，躲一下就又冒出來。
  */
 
-/** 島上同時有幾隻、多高（世界單位，1 大約 1.2 公尺） */
+/** 島上同時有幾隻（大量發生時幾隻）、多高（世界單位，1 大約 1.2 公尺） */
 const COUNT = 4;
+const RUSH_COUNT = 18;
 const HEIGHT = 1.1;
 /** 每隔多遠找一個可以出現的地方、離路邊幾步 */
 const STEP = 12;
@@ -20,9 +23,14 @@ const SIDE = [3.5, 6.5];
 /** 冒出來的地方：離腳踏車至少這麼遠、最多這麼遠（找不到就隨便） */
 const NEAR = 10;
 const FAR = 110;
-/** 逛多久、躲多久（秒） */
+/** 大量發生時：離腳踏車最近、最遠多遠，兩隻至少隔多遠（平常 8） */
+const RUSH_NEAR = 4;
+const RUSH_FAR = 30;
+const RUSH_GAP = 3.5;
+/** 逛多久、躲多久（秒）；大量發生時躲一下就又冒出來 */
 const STAY = [25, 50];
 const HIDE = [4, 14];
+const RUSH_HIDE = [1, 3];
 /** 冒出來、縮回去要幾秒；逛的時候離出生點最遠多遠、走多快 */
 const POP = 0.5;
 const ROAM = 2.5;
@@ -53,15 +61,17 @@ export class RideSlimes {
   private constructor(
     model: Object3D,
     private readonly spawns: Vector3[],
+    /** 史萊姆大量發生中 */
+    readonly rush: boolean,
   ) {
     this.scale = fitHeight(model, HEIGHT);
-    for (let i = 0; i < COUNT; i++) {
+    for (let i = 0; i < (rush ? RUSH_COUNT : COUNT); i++) {
       const root = i ? model.clone(true) : model;
       root.visible = false;
       this.slimes.push({
         root,
         state: 'hidden',
-        left: i * 3 + Math.random() * 3, // 剛上岸時一隻一隻冒出來
+        left: (rush ? 0.4 : 3) * i + Math.random() * 3, // 剛上岸時一隻一隻冒出來
         home: new Vector3(),
         at: new Vector3(),
         goal: new Vector3(),
@@ -72,11 +82,11 @@ export class RideSlimes {
   }
 
   /** 找好可以出現的地方、載入模型。找不到地方（或模型載不到）就是 null，島上沒有史萊姆 */
-  static async load(net: RoadNet, ground: Object3D[]): Promise<RideSlimes | null> {
-    const spawns = findSpawns(net, ground);
+  static async load(net: RoadNet, ground: Object3D[], rush = false): Promise<RideSlimes | null> {
+    const spawns = findSpawns(net, ground, rush ? 2 : 1);
     if (!spawns.length) return null;
     try {
-      return new RideSlimes(await loadMob('slime'), spawns);
+      return new RideSlimes(await loadMob('slime'), spawns, rush);
     } catch (err) {
       console.warn('史萊姆載不到', err);
       return null;
@@ -100,7 +110,7 @@ export class RideSlimes {
       if (s.state === 'up' && s.left <= 0) [s.state, s.left] = ['roam', rand(STAY)];
       else if (s.state === 'roam' && s.left <= 0) [s.state, s.left] = ['down', POP];
       else if (s.state === 'down' && s.left <= 0) {
-        [s.state, s.left] = ['hidden', rand(HIDE)];
+        [s.state, s.left] = ['hidden', rand(this.rush ? RUSH_HIDE : HIDE)];
         s.root.visible = false;
         continue;
       }
@@ -117,9 +127,12 @@ export class RideSlimes {
 
   private appear(s: Slime, bike: Vector3): void {
     const busy = this.slimes.filter((o) => o !== s && o.state !== 'hidden').map((o) => o.home);
+    const near = this.rush ? RUSH_NEAR : NEAR;
+    const far = this.rush ? RUSH_FAR : FAR;
+    const gap = this.rush ? RUSH_GAP : 8;
     const ok = this.spawns.filter((p) => {
       const d = p.distanceTo(bike);
-      return d > NEAR && d < FAR && busy.every((b) => b.distanceTo(p) > 8);
+      return d > near && d < far && busy.every((b) => b.distanceTo(p) > gap);
     });
     const pool = ok.length ? ok : this.spawns;
     s.home.copy(pool[Math.floor(Math.random() * pool.length)]);
@@ -166,13 +179,13 @@ export class RideSlimes {
   }
 }
 
-/** 沿著路找可以出現的地方 */
-function findSpawns(net: RoadNet, ground: Object3D[]): Vector3[] {
+/** 沿著路找可以出現的地方；dense 是每段路兩邊各找幾個（大量發生時多找一些） */
+function findSpawns(net: RoadNet, ground: Object3D[], dense: number): Vector3[] {
   const ray = new Raycaster();
   const down = new Vector3(0, -1, 0);
   const out: Vector3[] = [];
   for (const edge of net.edges) {
-    for (let s = STEP / 2; s < edge.length; s += STEP) {
+    for (let s = STEP / 2 / dense; s < edge.length; s += STEP / dense) {
       const [x, y, z] = edge.at(s);
       const [nx, , nz] = edge.at(Math.min(edge.length, s + 0.5));
       const len = Math.hypot(nx - x, nz - z) || 1;

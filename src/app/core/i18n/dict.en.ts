@@ -294,11 +294,43 @@ export const en: Dict = {
     speed: 'Speed',
     pedal: 'Pedal',
     brake: 'Brake',
-    hintKeys: 'Hold Space or ↑ to pedal · ↓ to brake · ← → to pick a road',
-    hintTouch: 'Hold the screen to pedal · tap a sign to pick a road',
-    hintChallengeKeys:
-      'Alternate feet: A/← and D/→. Steadier rhythm, faster bike · ↓ brake · 1 2 3 pick a road',
-    hintChallengeTouch: 'Left, right, keep the beat · tap a sign to turn',
+    stamp: { rare: 'RARE', slimeRush: 'Slime outbreak' },
+    rush: 'Slime outbreak!',
+    guide: {
+      title: 'Before you ride',
+      go: 'Ride',
+      ride: 'Riding',
+      photo: 'Photos',
+      book: 'Photo book',
+      tourKeys: ['Hold Space or ↑ to pedal, ↓ to brake', 'At a fork, press ← → to pick a road'],
+      tourTouch: [
+        'Hold “Pedal” at the bottom right to go, “Brake” on the left',
+        'At a fork, tap a sign to pick a road',
+      ],
+      challengeKeys: [
+        'Alternate feet: A/← and D/→. The steadier the rhythm, the faster you go',
+        '↓ brakes, 1 2 3 pick a road at a fork',
+        'Eat every star on the roads to finish',
+      ],
+      challengeTouch: [
+        'Tap the left and right buttons in turn. A steady beat is fast',
+        'The middle one brakes. Tap a sign to pick a road',
+        'Eat every star on the roads to finish',
+      ],
+      photoKeys: [
+        'When the bike stops, 📷 shows up. Press C to start',
+        'Drag the mouse or ← → to look around, R F to look up and down, wheel or + − to zoom',
+        'Space is the shutter, ↑ or Esc ends the photo stop',
+        'On the score card: B pastes into the photo book, K keeps it for later, X throws it away',
+      ],
+      photoTouch: [
+        'When the bike stops, 📷 shows up. Tap it to start',
+        'Drag to look around, pinch to zoom, tap the big round button to shoot',
+        'A score card pops up. Paste the ones you like into the photo book',
+      ],
+      bookKeys: 'Press B or 📔 at the top right to open the photo book',
+      bookTouch: '📔 in the menu is the photo book',
+    },
     modes: {
       title: 'How do you want to ride?',
       tour: {
@@ -362,6 +394,8 @@ export const en: Dict = {
         cameo: 'Slime photobomb',
         slimeStar: 'Slime takes the lead',
         crowd: 'Several sights at once',
+        best: 'The best photo spot!',
+        rush: 'Rare stamp: slime outbreak',
         mimic: 'You caught a Mimic!',
       },
       comments: {
@@ -404,6 +438,11 @@ export const en: Dict = {
           'Slime: "Am I in it? Am I in it?"',
           'The photobombing slime stole the show.',
           'The real star is that gooey blob.',
+        ],
+        best: [
+          'Congratulations, you found the photographer’s secret spot.',
+          'This is it! Postcards are shot from exactly here.',
+          'Even Hayama will quietly copy this angle.',
         ],
         great: [
           'Postcard material, right here!',
@@ -450,6 +489,8 @@ export const en: Dict = {
       send: 'Send to a friend',
       save: 'Save image',
       close: 'Close',
+      noScore: 'Moved over from the old postcards, so it has no score.',
+      peek: 'See the score',
       back: 'Back to the book',
       share: "Biking around Hayama's island, I took this one at {island}!",
     },
@@ -512,8 +553,6 @@ export const en: Dict = {
       forward: 'Ride on',
       zoomIn: 'Zoom in',
       zoomOut: 'Zoom out',
-      keys: 'Drag or ← → to look around・R F up and down・Wheel to zoom・Space shutter・↑ ride on',
-      touch: 'Drag to look around・Pinch to zoom',
       leave: 'Done taking photos?',
       leaveYes: 'Yes, ride on',
       leaveNo: 'Keep shooting',

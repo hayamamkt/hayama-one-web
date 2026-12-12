@@ -15,6 +15,7 @@ import {
   tidyPrint,
   ZOOM_MAX,
 } from '../../core/site/photos';
+import { ScoreSheet } from './score-sheet';
 import { PrintView } from './print';
 
 /**
@@ -23,7 +24,7 @@ import { PrintView } from './print';
  */
 @Component({
   selector: 'app-print-editor',
-  imports: [PrintView],
+  imports: [PrintView, ScoreSheet],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './print-editor.html',
   styleUrl: './print-editor.css',

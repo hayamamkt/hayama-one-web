@@ -26,7 +26,7 @@ import type { Candidate } from './photo-facts';
  * 沒播動畫時蓋子是開的，所以照寬度縮放（跟島上的寶箱一樣寬），不照高度。
  * 載不到的話，用程式拼一隻代打的：木箱身體、會開合的蓋子、兩排牙齒、舌頭、發光的眼睛。
  *
- * 流程：sleep（藏著，只看得到島上原本的寶箱）→ jump（蓋子大開，往鏡頭撲過來）→
+ * 流程：sleep（蓋著蓋子，看起來就是個寶箱）→ jump（蓋子大開，往鏡頭撲過來）→
  * out（在洞口張嘴咬咬咬、看著鏡頭）→ back（退回去，變回寶箱）→ sleep。
  */
 type State = 'sleep' | 'jump' | 'out' | 'back';
@@ -55,15 +55,14 @@ export class Mimic {
   private playing: AnimationAction | null = null;
 
   private constructor(
-    private readonly chest: Object3D,
     readonly root: Object3D,
-    /** 會開合的蓋子（代打的才有；美術的模型就整隻一起動） */
+    /** 會開合的蓋子（代打的才有；美術的模型靠動畫開合） */
     private readonly lid: Object3D | null,
+    home: Vector3,
     facing: Vector3,
   ) {
-    chest.getWorldPosition(this.home); // 寶箱的原點在箱底的地面上（build_island.py 的 build_chest）
+    this.home.copy(home);
     this.yaw = Math.atan2(facing.x, facing.z);
-    root.visible = false;
     root.position.copy(this.home);
     root.rotation.y = this.yaw;
     const animations = root.children[0]?.animations ?? [];
@@ -71,10 +70,11 @@ export class Mimic {
       this.mixer = new AnimationMixer(root);
       for (const clip of animations) this.clips.set(clip.name, this.mixer.clipAction(clip));
     }
+    this.sleep();
   }
 
-  /** chest 是島上的寶箱；facing 是洞口的方向（箱子正面朝那邊） */
-  static async load(chest: Object3D, facing: Vector3): Promise<Mimic> {
+  /** home 是箱底在地上的位置；facing 是洞口的方向（箱子正面朝那邊） */
+  static async load(home: Vector3, facing: Vector3): Promise<Mimic> {
     try {
       const model = await loadMob('mimic');
       model.scale.setScalar(WIDTH / new Box3().setFromObject(model).getSize(new Vector3()).x);
@@ -82,10 +82,10 @@ export class Mimic {
       model.position.y = -new Box3().setFromObject(model).min.y;
       const root = new Group();
       root.add(model);
-      return new Mimic(chest, root, null, facing);
+      return new Mimic(root, null, home, facing);
     } catch {
       const { root, lid } = standIn(); // 美術的模型還沒來
-      return new Mimic(chest, root, lid, facing);
+      return new Mimic(root, lid, home, facing);
     }
   }
 
@@ -102,8 +102,6 @@ export class Mimic {
     const dir = eye.clone().sub(this.home).setY(0);
     const reach = Math.min(LUNGE, Math.max(0, dir.length() - 2));
     this.toward.copy(this.home).addScaledVector(dir.normalize(), reach);
-    this.chest.visible = false;
-    this.root.visible = true;
     this.play('attack', false);
   }
 
@@ -120,14 +118,19 @@ export class Mimic {
     this.playing = next;
   }
 
-  /** 拍照時入鏡的候選：跳出來了才是寶箱怪 */
-  candidate(): Candidate | null {
-    if (!this.awake) return null;
-    return { kind: 'mimic', box: new Box3().setFromObject(this.root), self: this.root };
+  /** 拍照時入鏡的候選：睡著時是寶箱（隱藏景點），跳出來了才是寶箱怪 */
+  candidate(): Candidate {
+    const box = new Box3().setFromObject(this.root);
+    return this.awake
+      ? { kind: 'mimic', box, self: this.root }
+      : { kind: 'chest', id: 'chest', box, self: this.root };
   }
 
   update(t: number, dt: number, eye: Vector3 | null): void {
-    if (this.state === 'sleep') return;
+    if (this.state === 'sleep') {
+      this.mixer?.update(dt);
+      return;
+    }
     this.left -= dt;
     this.since += dt;
     if (this.left <= 0) {
@@ -174,13 +177,12 @@ export class Mimic {
   }
 
   private sleep(): void {
+    // 睡著就是一個普通的寶箱：蓋子蓋著不動（美術模型放 idle；代打的把蓋子闔上）
     this.state = 'sleep';
-    this.playing?.stop();
-    this.playing = null;
-    this.root.visible = false;
     this.root.position.copy(this.home);
     this.root.rotation.y = this.yaw;
-    this.chest.visible = true;
+    if (this.lid) this.lid.rotation.x = 0;
+    this.play('idle', true);
   }
 }
 

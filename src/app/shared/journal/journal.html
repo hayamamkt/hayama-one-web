@@ -82,7 +82,12 @@
                   [attr.aria-label]="j.edit"
                   (click)="editing.set(photo.id)"
                 >
-                  <app-print [url]="photo.url" [print]="photo.book!" />
+                  <app-print
+                    [url]="photo.url"
+                    [print]="photo.book!"
+                    [stamp]="photo.stamp"
+                    [taken]="photo.taken"
+                  />
                 </button>
               } @else {
                 <span class="slot empty">{{ j.empty }}</span>
@@ -101,8 +106,16 @@
       @if (roll().length) {
         <ul>
           @for (photo of roll(); track photo.id) {
-            <li [title]="line(photo)">
-              <img [src]="photo.url" alt="" />
+            <li>
+              <button
+                type="button"
+                class="peek"
+                [attr.aria-label]="j.peek"
+                [attr.aria-pressed]="peek() === photo.id"
+                (click)="peek.set(peek() === photo.id ? null : photo.id)"
+              >
+                <img [src]="photo.url" alt="" />
+              </button>
               @if (photo.score !== null) {
                 <b class="badge">{{ photo.score }}</b>
               }
@@ -122,6 +135,11 @@
             </li>
           }
         </ul>
+        @for (photo of roll(); track photo.id) {
+          @if (peek() === photo.id) {
+            <app-score-sheet class="sheet" [photo]="photo" />
+          }
+        }
       } @else {
         <p class="desc">{{ j.rollEmpty }}</p>
       }

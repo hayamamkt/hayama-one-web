@@ -15,7 +15,6 @@ import { I18n } from '../../../core/i18n/i18n';
 export class RideCamera {
   protected readonly i18n = inject(I18n);
   /** 觸控螢幕：提示不一樣 */
-  readonly touch = input(false);
   /** 正在問要不要結束拍照 */
   readonly asking = input(false);
 

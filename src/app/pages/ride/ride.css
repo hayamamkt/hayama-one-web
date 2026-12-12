@@ -28,7 +28,6 @@
 .title,
 .speed,
 .note,
-.hint,
 .docked {
   background: rgb(var(--paper-rgb) / 0.92);
   box-shadow: 0 6px 20px rgb(16 35 58 / 0.2);
@@ -122,6 +121,12 @@
   font-family: var(--font-latin);
   font-size: 13px;
 }
+/* 史萊姆大量發生中的牌子 */
+.speed.rush {
+  font-family: inherit;
+  font-weight: 800;
+  color: var(--link);
+}
 .speed b {
   display: inline-block;
   min-width: 2ch;
@@ -199,17 +204,6 @@
   background: var(--siroll-600);
 }
 
-.hint {
-  position: absolute;
-  left: 20px;
-  bottom: 20px;
-  max-width: calc(100% - 200px);
-  margin: 0;
-  padding: 6px 14px;
-  border-radius: 12px;
-  font-size: 13px;
-}
-
 /* 觸控：右下角的踩踏板、煞車 */
 .pads {
   position: absolute;
@@ -240,12 +234,6 @@
   height: 64px;
   background: #3a3f4a;
   font-size: 13px;
-}
-@media (pointer: coarse) {
-  .hint {
-    bottom: 132px;
-    max-width: calc(100% - 40px);
-  }
 }
 
 /* 回到碼頭：正中間一張卡 */
@@ -380,10 +368,10 @@
   translate: -50% 0;
   animation: pop 0.3s ease-out;
 }
-/* 觸控：提示在 132px，📷 放在提示上面 */
+/* 觸控：📷 放在右下角踩踏板、煞車的上面 */
 @media (pointer: coarse) {
   .snap {
-    bottom: 184px;
+    bottom: 132px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
