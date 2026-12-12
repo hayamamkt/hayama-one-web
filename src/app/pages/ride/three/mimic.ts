@@ -15,14 +15,15 @@ import {
   BoxGeometry,
   Vector3,
 } from 'three';
-import { fitHeight, loadMob } from '../../../shared/three/mob-loader';
+import { loadMob } from '../../../shared/three/mob-loader';
 import type { Candidate } from './photo-facts';
 
 /**
  * 寶箱怪：本島山洞裡的寶箱，被拍照時突然跳出來。
  *
- * 模型：/models/mobs/mimic.glb（從西羅那邊匯出，臉朝 +Z），帶 hop、attack 等動畫：
- * 撲出來、退回去放 hop，在洞口咬人放 attack。
+ * 模型：/models/mobs/mimic.glb（從西羅那邊匯出，臉朝 +Z），帶 idle、hop、attack、open_loop 四段動畫：
+ * 撲出來放 attack（打開撲過來再關上），接著在洞口放 open_loop（一直開著甩舌頭），退回去放 hop。
+ * 沒播動畫時蓋子是開的，所以照寬度縮放（跟島上的寶箱一樣寬），不照高度。
  * 載不到的話，用程式拼一隻代打的：木箱身體、會開合的蓋子、兩排牙齒、舌頭、發光的眼睛。
  *
  * 流程：sleep（藏著，只看得到島上原本的寶箱）→ jump（蓋子大開，往鏡頭撲過來）→
@@ -35,8 +36,8 @@ const JUMP = 0.35;
 const LUNGE = 3.5; // 跳到洞口外面（寶箱在洞裡深處）
 const OUT = 3.5;
 const BACK = 0.6;
-/** 美術的模型縮放到多高（島上的寶箱是真實大小，約 0.8 高） */
-const HEIGHT = 0.9;
+/** 美術的模型縮放到多寬（島上的寶箱寬 1.1） */
+const WIDTH = 1.1;
 
 export class Mimic {
   private state: State = 'sleep';
@@ -76,7 +77,7 @@ export class Mimic {
   static async load(chest: Object3D, facing: Vector3): Promise<Mimic> {
     try {
       const model = await loadMob('mimic');
-      fitHeight(model, HEIGHT);
+      model.scale.setScalar(WIDTH / new Box3().setFromObject(model).getSize(new Vector3()).x);
       // 原點不一定在箱底：包一層，讓箱底貼地
       model.position.y = -new Box3().setFromObject(model).min.y;
       const root = new Group();
@@ -103,7 +104,7 @@ export class Mimic {
     this.toward.copy(this.home).addScaledVector(dir.normalize(), reach);
     this.chest.visible = false;
     this.root.visible = true;
-    this.play('hop', false);
+    this.play('attack', false);
   }
 
   /** 換一段動畫（美術模型才有） */
@@ -132,12 +133,18 @@ export class Mimic {
     if (this.left <= 0) {
       if (this.state === 'jump') {
         [this.state, this.left] = ['out', OUT];
-        this.play('attack', true);
       } else if (this.state === 'out') {
         [this.state, this.left] = ['back', BACK];
         this.play('hop', false);
       } else return this.sleep();
     }
+    // attack 播完（clampWhenFinished 停在最後一格）就一直開著甩舌頭
+    if (
+      this.state === 'out' &&
+      this.playing?.getClip().name === 'attack' &&
+      !this.playing.isRunning()
+    )
+      this.play('open_loop', true);
     this.mixer?.update(dt);
     const r = this.root;
     let open: number;

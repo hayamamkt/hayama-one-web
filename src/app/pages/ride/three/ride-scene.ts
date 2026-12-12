@@ -169,7 +169,7 @@ const FOOT_DOWN = 0.3;
 /** 寶箱在照片裡至少要看得到這麼多（照片面積比例），寶箱怪才會醒 */
 const MIMIC_SEEN = 0.002;
 /** 寶箱怪跳出來後幾秒才拍（剛落在洞口、張嘴的那一下） */
-const MIMIC_SNAP = 0.7;
+const MIMIC_SNAP = 0.5;
 /** 星星：浮在路面上多高、騎到多近就吃掉、吃掉時彈一下的時間 */
 const STAR_UP = 1.25;
 const STAR_HIT = 1.6;
