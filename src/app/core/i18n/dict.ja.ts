@@ -308,7 +308,7 @@ export const ja: Dict = {
       hangar: 'ロケット格納庫',
       arcade: 'ゲームセンター',
       tower: 'シギロールの塔',
-      chest: '崖下の宝箱',
+      chest: '洞窟の宝箱',
       torii: '赤い鳥居',
       pagoda: '五重塔',
       lake_torii: '湖の鳥居',

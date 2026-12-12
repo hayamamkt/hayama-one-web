@@ -15,10 +15,12 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
  *
  * 模型的約定：原點在腳底、臉朝 +Z；名字以 Line 結尾的描邊外殼、以 Back 結尾的半透明外皮內壁，
  * 法線都朝內。這裡把材質換成 Lambert 並且只畫正面，描邊就會變成輪廓線、內壁會從外皮透出來。
+ * 模型帶的動畫放在回傳物件的 animations（沒有就是空的）。
  */
 export async function loadMob(name: string): Promise<Object3D> {
   const gltf = await new GLTFLoader().loadAsync(`/models/mobs/${name}.glb`);
   const root = gltf.scene;
+  root.animations = gltf.animations;
   const converted = new Map<Material, MeshLambertMaterial>();
   root.traverse((obj) => {
     if (!(obj instanceof Mesh)) return;

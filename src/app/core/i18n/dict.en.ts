@@ -325,7 +325,7 @@ export const en: Dict = {
       hangar: 'Rocket hangar',
       arcade: 'Arcade',
       tower: 'Sigiroll Tower',
-      chest: 'Treasure under the cliff',
+      chest: 'Treasure in the cave',
       torii: 'Red torii gate',
       pagoda: 'Five-story pagoda',
       lake_torii: 'Torii in the lake',

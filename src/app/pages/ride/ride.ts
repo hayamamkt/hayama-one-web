@@ -238,6 +238,11 @@ export class RidePage {
     this.ride()?.enterPhoto();
   }
 
+  /** 寶箱怪跳出來：喀喀喀 */
+  protected onMimic(): void {
+    this.sfx.play('chomp');
+  }
+
   /** 拍照時按「往前騎」：先問 */
   protected wantLeave(): void {
     this.askLeave.set(true);

@@ -33,6 +33,7 @@ import { Sea } from '../../../shared/three/sea';
 import type { RideMode } from '../../../core/site/ride';
 import { Bike } from './bike';
 import { RideSlimes } from './ride-slimes';
+import { Mimic } from './mimic';
 import {
   type Exit,
   type Place,
@@ -116,6 +117,8 @@ export interface RideSceneOptions {
   onCanPhoto?: (can: boolean) => void;
   /** 拍照時想往前騎：問騎的人要不要結束拍照 */
   onAskLeave?: () => void;
+  /** 寶箱被拍到，寶箱怪跳出來了 */
+  onMimic?: () => void;
   /** 按了快門拍到的照片（PHOTO_W × PHOTO_H），和量好的照片內容 */
   onSnap?: (photo: HTMLCanvasElement, facts: PhotoFacts) => void;
   /** 挑戰模式每踩一腳（或打滑）送出節奏 */
@@ -163,6 +166,10 @@ const DRAG_TURN = 0.005;
 /** 車子比這個慢就算停住，可以拍照；比 FOOT_DOWN 慢、又沒在踩，騎士就一腳踩地撐著 */
 const STILL = 0.05;
 const FOOT_DOWN = 0.3;
+/** 寶箱在照片裡至少要看得到這麼多（照片面積比例），寶箱怪才會醒 */
+const MIMIC_SEEN = 0.002;
+/** 寶箱怪跳出來後幾秒才拍（剛落在洞口、張嘴的那一下） */
+const MIMIC_SNAP = 0.7;
 /** 星星：浮在路面上多高、騎到多近就吃掉、吃掉時彈一下的時間 */
 const STAR_UP = 1.25;
 const STAR_HIT = 1.6;
@@ -218,6 +225,11 @@ export class RideScene {
   private island: Object3D[] = [];
   /** 島上跳來跳去的史萊姆（載不到就沒有） */
   private slimes: RideSlimes | null = null;
+  /** 山洞裡的寶箱和寶箱怪（只有本島有） */
+  private chest: Object3D | null = null;
+  private mimic: Mimic | null = null;
+  /** 寶箱怪跳出來了，等牠撲到洞口張嘴才真的拍（照片裡是牠撲過來的樣子） */
+  private waitMimic = false;
   /** 一般騎車時的上下視角（直向畫面比較寬） */
   private baseFov = FOV;
   /** 拍照的視線：左右（同 yaw 的算法）、上下（弧度，正是抬頭）、視角；turn、tilt 是按住方向鍵在轉 */
@@ -338,6 +350,7 @@ export class RideScene {
     this.spots = data.spots ?? [];
     this.island = [root, plants.scene];
     // 史萊姆：等路網和地形都好了才找得到出現的地方；慢一點載好也沒關係，先開始騎
+    this.loadMimic(root);
     void RideSlimes.load(this.net, [root]).then((slimes) => {
       if (!slimes || this.disposed) return;
       this.slimes = slimes;
@@ -445,6 +458,7 @@ export class RideScene {
   /** 結束拍照，鏡頭回到車後面（騎的人確定要走了） */
   leavePhoto(): void {
     if (this.phase !== 'photo') return;
+    this.waitMimic = false;
     this.view.turn = this.view.tilt = 0;
     this.touches.clear();
     if (this.bike) this.bike.root.visible = true;
@@ -454,9 +468,23 @@ export class RideScene {
     this.setPhase('riding');
   }
 
-  /** 按快門：這一格畫完就裁成照片 */
+  /**
+   * 按快門：這一格畫完就裁成照片。
+   * 寶箱在照片裡看得到的話，寶箱怪先跳出來，過一下下才拍
+   */
   shutter(): void {
-    if (this.phase === 'photo') this.snapping = true;
+    if (this.phase !== 'photo' || this.waitMimic) return;
+    const chest = this.chestCandidate();
+    if (this.mimic && chest) {
+      const [seen] = measure(this.camera, this.crop(), [chest], this.island);
+      if (seen && seen.area * seen.visible >= MIMIC_SEEN) {
+        this.mimic.wake(this.camera.position);
+        this.opts.onMimic?.();
+        this.waitMimic = true;
+        return;
+      }
+    }
+    this.snapping = true;
   }
 
   /** 拍照時拉近（正）拉遠（負），step 是幾度 */
@@ -617,14 +645,14 @@ export class RideScene {
       for (const s of this.spinners) s.obj.rotation[s.axis] = t * SPIN;
     }
     this.bobBoat(t, animate);
-    if (this.bike)
-      this.slimes?.update(
-        t,
-        dt,
-        this.bike.root.position,
-        this.phase === 'photo' ? this.camera.position : null,
-        animate,
-      );
+    const eye = this.phase === 'photo' ? this.camera.position : null;
+    if (this.bike) this.slimes?.update(t, dt, this.bike.root.position, eye, animate);
+    this.mimic?.update(t, dt, eye);
+    // 照寶箱怪自己的動畫時間算（畫面卡的時候牆上的時鐘會跑在牠前面）
+    if (this.waitMimic && (this.mimic?.since ?? Infinity) >= MIMIC_SNAP) {
+      this.waitMimic = false;
+      this.snapping = true;
+    }
     this.animateStars(t, dt, animate);
     this.followCamera(dt);
     this.lamps?.follow(this.camera.position.x, this.camera.position.z);
@@ -901,8 +929,9 @@ export class RideScene {
     this.snapping = false;
     const gl = this.renderer.domElement;
     const { width: w, height: h } = gl;
-    const cropW = Math.min(w, (h * PHOTO_W) / PHOTO_H);
-    const cropH = (cropW * PHOTO_H) / PHOTO_W;
+    const crop = this.crop();
+    const cropW = crop.w * w;
+    const cropH = crop.h * h;
     const photo = document.createElement('canvas');
     photo.width = PHOTO_W;
     photo.height = PHOTO_H;
@@ -912,16 +941,44 @@ export class RideScene {
     const forward = new Vector3(0, 0, -1).applyQuaternion(this.camera.quaternion);
     const toSun = this.sun.position.clone().sub(this.sun.target.position).normalize();
     const facts: PhotoFacts = {
-      subjects: measure(
-        this.camera,
-        { w: cropW / w, h: cropH / h },
-        this.candidates(),
-        this.island,
-      ),
+      subjects: measure(this.camera, crop, this.candidates(), this.island),
       pitch: MathUtils.radToDeg(this.view.pitch),
       sun: MathUtils.radToDeg(forward.angleTo(toSun)),
     };
     this.opts.onSnap?.(photo, facts);
+  }
+
+  /** 照片佔畫面寬、高的比例：正中間最大的那塊 3:2 */
+  private crop(): { w: number; h: number } {
+    const { width: w, height: h } = this.renderer.domElement;
+    const cropW = Math.min(w, (h * PHOTO_W) / PHOTO_H);
+    return { w: cropW / w, h: (cropW * PHOTO_H) / PHOTO_W / h };
+  }
+
+  /** 山洞裡的寶箱（寶箱怪跳出來時它就藏起來了） */
+  private chestCandidate(): Candidate | null {
+    if (!this.chest?.visible) return null;
+    return {
+      kind: 'chest',
+      id: 'chest',
+      box: new Box3().setFromObject(this.chest),
+      self: this.chest,
+    };
+  }
+
+  /** 本島的寶箱：寶箱怪往洞口（打卡點那邊）撲 */
+  private loadMimic(root: Object3D): void {
+    const chest = root.getObjectByName('chest');
+    const spot = this.spots.find((s) => s.id === 'chest');
+    if (!chest || !spot) return;
+    this.chest = chest;
+    const at = chest.getWorldPosition(new Vector3());
+    const facing = new Vector3(spot.at[0] - at.x, 0, spot.at[2] - at.z).normalize();
+    void Mimic.load(chest, facing).then((mimic) => {
+      if (this.disposed) return;
+      this.mimic = mimic;
+      this.scene.add(mimic.root);
+    });
   }
 
   /**
@@ -929,7 +986,9 @@ export class RideScene {
    * 那個視角剛好框住景點，景點大概就是那個框的一半大
    */
   private candidates(): Candidate[] {
-    const list: Candidate[] = this.spots.map((spot) => {
+    // 寶箱是真的東西，用它自己的外框；跳出來之後換成寶箱怪
+    const spots = this.spots.filter((spot) => !(this.chest && spot.id === 'chest'));
+    const list: Candidate[] = spots.map((spot) => {
       const d = Math.hypot(...spot.cam.map((c, i) => c - spot.look[i]));
       const r = 0.55 * d * Math.tan(MathUtils.degToRad((spot.fov ?? 42) / 2));
       const c = new Vector3(...spot.look);
@@ -939,7 +998,8 @@ export class RideScene {
         box: new Box3().setFromCenterAndSize(c, new Vector3(r, r, r).multiplyScalar(2)),
       };
     });
-    return [...list, ...(this.slimes?.candidates() ?? [])];
+    const chest = this.chestCandidate() ?? this.mimic?.candidate();
+    return [...list, ...(chest ? [chest] : []), ...(this.slimes?.candidates() ?? [])];
   }
 
   /** 腳踏車擺到路上：方向跟著路轉，上下坡抬頭低頭，轉彎時往內傾 */

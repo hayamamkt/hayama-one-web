@@ -291,7 +291,15 @@ def behind(deg, f=0.5):
             return TERRACE_C[0] + dx * m, TERRACE_C[1] + dz * m
 
 
-CHEST = behind(-78, 0.8)  # 崖下的寶箱（隱藏景點）：崖下小路再往海邊走幾步，北邊的海灘上
+# 崖下的山洞（隱藏景點）：北邊的崖腳往外鼓出一座岩洞，洞口朝北對著崖下小路，寶箱放在洞裡深處。
+# 首頁的鏡頭最低只壓到離地平線 28 度左右，洞口開得低、寶箱放得深，從首頁怎麼轉都看不進去；
+# 騎腳踏車經過時眼睛只有 1.5 高，才剛好從洞口看到裡面的寶箱（其實是寶箱怪，網站拍照時才跳出來）
+CAVE_DEG = -95
+CAVE = behind(CAVE_DEG, 0.1)
+CAVE_FACING = (math.cos(math.radians(CAVE_DEG)), math.sin(math.radians(CAVE_DEG)))  # 洞口朝外（離開高台）
+CAVE_R = (3.6, 2.8, 3.4)  # 寬（左右半徑）、高、深（前後半徑）
+CHEST_BACK = 1.6  # 寶箱比山洞中心再往裡面多少
+CHEST = (CAVE[0] - CAVE_FACING[0] * CHEST_BACK, CAVE[1] - CAVE_FACING[1] * CHEST_BACK)
 
 NODES = {
     "gate": (DOCK[0], 31.0),     # 葉山的部屋門口：碼頭、海邊、樹下小路在這裡交會
@@ -354,6 +362,8 @@ def draw_plan(path):
     d.ellipse([at(bx - br, bz - br), at(bx + br, bz + br)], outline="#2F6A4C", width=2)
     d.line([at(x, z) for x, z in SLIME_LOOP + SLIME_LOOP[:1]], fill="#FF5FA2", width=2)
     d.rectangle([at(DOCK[0] - 1, DOCK[1]), at(DOCK[0] + 1, DOCK[2])], fill="#B98E5E")
+    cw = max(CAVE_R[0], CAVE_R[2])
+    d.ellipse([at(CAVE[0] - cw, CAVE[1] - cw), at(CAVE[0] + cw, CAVE[1] + cw)], fill="#B07448")
     d.ellipse([at(CHEST[0] - 1, CHEST[1] - 1), at(CHEST[0] + 1, CHEST[1] + 1)], fill="#FFD23F")
     d.ellipse([at(BIKE[0] - 0.6, BIKE[1] - 0.6), at(BIKE[0] + 0.6, BIKE[1] + 0.6)], fill="#7B4DFF")
     for sp in isl.spots:
@@ -762,8 +772,47 @@ def build_gull():
     return body
 
 
-def build_chest(x, z):
-    """崖下的寶箱（隱藏景點）：半埋在沙裡的木箱，蓋子半開，金幣滿出來；旁邊插一支小旗子"""
+def build_cave(x, z, facing):
+    """山洞：半個橢圓球的岩殼（有厚度），朝 facing 那一邊開一個拱形的洞口；底邊埋進地裡。
+    洞裡鋪一圈暗色的地面，洞口兩邊放幾顆大石頭"""
+    rx, ry, rz = CAVE_R
+    fx, fz = facing
+    sx, sz = -fz, fx  # 洞口的右手邊
+    y0 = ground(x, z)
+    mouth_half, mouth_h = math.radians(40), 1.55  # 洞口左右各開幾度、拱頂多高（再高，主頁從低角度就看得到寶箱）
+    nt, nphi = 48, 12
+    phis = [-0.15 + (math.pi / 2 + 0.15) * j / nphi for j in range(nphi + 1)]
+    verts = []
+    for j, phi in enumerate(phis):
+        for i in range(nt):
+            th = 2 * math.pi * i / nt
+            cphi = math.cos(phi)
+            px, py, pz = rz * cphi * math.cos(th), ry * math.sin(phi), rx * cphi * math.sin(th)
+            bump = 1 + 0.08 * noise.noise(Vector((px * 0.6, py * 0.6, pz * 0.6))) if j < nphi else 1
+            verts.append((x + (fx * px + sx * pz) * bump, z + (fz * px + sz * pz) * bump, y0 + py * bump))
+    faces = []
+    for j in range(nphi):
+        for i in range(nt):
+            th = 2 * math.pi * (i + 0.5) / nt
+            th = th - 2 * math.pi if th > math.pi else th
+            h = ry * math.sin((phis[j] + phis[j + 1]) / 2)
+            # 洞口：正前方 ±mouth_half、拱形的高度以下不蓋
+            if abs(th) < mouth_half and h < mouth_h * math.sqrt(max(0.0, 1 - (th / mouth_half) ** 2)):
+                continue
+            a, b = j * nt + i, j * nt + (i + 1) % nt
+            faces.append((a, b, b + nt, a + nt))
+    shell = mesh_obj(verts, faces, mat("#B07448", "cave_rock"), solidify=0.45, angle=35)
+    floor = cyl(x, z, y0 - 0.12, min(rx, rz) - 0.5, 0.16, mat("#5E4A3A", "cave_floor"), verts=32)
+    rocks = [blob(x + fx * (rz + 0.2) + sx * k * 2.6, z + fz * (rz + 0.2) + sz * k * 2.6, y0 + 0.2, 0.7,
+                  mat("#A86C43"), bump=0.25, scale=(1.2, 1.0, 0.8)) for k in (-1, 1)]
+    rocks.append(blob(x - fx * 0.5 + sx * (rx + 0.3), z - fz * 0.5 + sz * (rx + 0.3), y0 + 0.4, 0.9,
+                      mat("#A86C43"), bump=0.25))
+    return join([shell, floor, *rocks], "cave")
+
+
+def build_chest(x, z, yaw=0.0):
+    """洞裡的寶箱（隱藏景點，其實是寶箱怪）：木箱，蓋子半開，金幣滿出來；旁邊插一支小旗子。
+    yaw 是箱子正面轉向哪裡（網站座標，0 是朝 +z）"""
     y = ground(x, z)
     wood, band = mat("#A0703F"), mat("#5B4A3A", rough=0.5)
     gold = mat("#FFD23F", "lamp_glow", rough=0.3, emission=0.2)
@@ -777,9 +826,13 @@ def build_chest(x, z):
         a = random.uniform(0, 2 * math.pi)
         r = random.uniform(0.6, 1.1)
         p.append(cyl(x + r * math.cos(a), z + r * math.sin(a) + 0.3, y - 0.02, 0.09, 0.03, gold, verts=14))
-    p += [cyl(x + 0.9, z + 0.5, y - 0.1, 0.03, 1.4, mat("#7F5530"), verts=8),
-          box(x + 1.08, z + 0.5, y + 1.05, 0.35, 0.03, 0.24, mat("#7B4DFF"), bevel=0.0)]
-    return join(p, "chest")
+    p += [cyl(x + 0.9, z + 0.5, y - 0.1, 0.03, 1.0, mat("#7F5530"), verts=8),
+          box(x + 1.08, z + 0.5, y + 0.68, 0.35, 0.03, 0.24, mat("#7B4DFF"), bevel=0.0)]
+    o = join(p, "chest")
+    set_origin(o, x, z, y)
+    o.rotation_euler.z = yaw
+    bpy.ops.object.transform_apply(location=False, rotation=True, scale=False)
+    return o
 
 
 def build_lamps(blocked):
@@ -966,7 +1019,8 @@ grow_since(before, (OLD_PLAZA[0], OLD_PLAZA[1], LEVEL_GRASS), (PLAZA[0], PLAZA[1
 _, dock_lamp = build_dock(*DOCK)
 build_boat(*BOAT, name="bld_boat")
 anchors["boat"] = (BOAT[0], BOAT[1], 3.7)  # 桅杆頂再高一點
-build_chest(*CHEST)
+build_cave(*CAVE, CAVE_FACING)
+build_chest(*CHEST, yaw=math.atan2(*CAVE_FACING))
 for i, (x, z, h) in enumerate(SUNFLOWERS):
     before = names()
     build_sunflower(i, x, z, h)
@@ -984,13 +1038,15 @@ isl.spot("hangar", (hx + 1.2 * K, ground(hx, hz) + 1.6 * K, hz), (hx + 2.0, 32.0
 isl.spot("arcade", (bx, by + 2.6 * K, bz), (bx + 2.0, -23.0), back=6.0, side=2.0, up=2.4, aim=0.6, fov=50)
 tx, tz = SPOTS["sigiroll"]
 isl.spot("tower", (tx, ground(tx, tz) + 4.2 * K, tz), (tx - 2.0, -23.0), back=8.0, side=-2.0, up=2.2, aim=0.6, fov=56)
-isl.spot("chest", (CHEST[0], ground(*CHEST) + 0.4, CHEST[1]), CHEST, back=4.5, side=2.0, up=1.8, aim=0.7)
+_mouth = (CAVE[0] + CAVE_FACING[0] * 8, CAVE[1] + CAVE_FACING[1] * 8)
+isl.spot("chest", (CHEST[0], ground(*CHEST) + 0.4, CHEST[1]), _mouth, cam=(_mouth[0] + CAVE_FACING[0] * 2,
+         _mouth[1] + CAVE_FACING[1] * 2), up=1.3, aim=0.8)
 
 # 不能種樹、放路燈的地方：每棟建築佔的地（外接圓再加一點）、稻草人的田、向日葵、史萊姆的路、階梯、大樹、寶箱
 isl.blocked += [(x, z, math.hypot(w, d) / 2 + 0.6 * K) for _, x, z, w, d in footprint_boxes()] + [
     (gx, gz, math.hypot(w, d) / 2 + 0.4 * K) for gx, gz, w, d in GARDENS.values()] + [
     (x, z, 0.5 * K) for x, z, _ in SUNFLOWERS] + [(0, (STAIRS[2] + STAIRS[3]) / 2, 1.6 * K), BIG_TREE,
-                                                  (*CHEST, 3.0), (*BIKE, 1.5 * K)]
+                                                  (*CAVE, max(CAVE_R) + 2.0), (*BIKE, 1.5 * K)]
 _, lamp_positions = build_lamps(isl.blocked + [(x, z, SLIME_ROOM) for x, z in SLIME_PATH])
 lamp_positions.append(tuple(round(v, 2) for v in dock_lamp))
 

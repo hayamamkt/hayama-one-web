@@ -292,7 +292,7 @@ export const zhTW = {
       hangar: '火箭機庫',
       arcade: '電玩館',
       tower: '希戟羅之塔',
-      chest: '崖下的寶箱',
+      chest: '山洞裡的寶箱',
       torii: '紅色鳥居',
       pagoda: '五重塔',
       lake_torii: '湖中鳥居',
