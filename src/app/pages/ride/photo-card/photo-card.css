@@ -1,0 +1,126 @@
+/* 評分卡：畫面左邊，拍照時不擋住取景框正中間 */
+:host {
+  position: absolute;
+  left: 16px;
+  top: 96px;
+  z-index: 2;
+  width: 280px;
+  max-height: calc(100% - 220px);
+  overflow: auto;
+  padding: 12px;
+  border-radius: 18px;
+  background: rgb(var(--paper-rgb) / 0.97);
+  color: var(--ink);
+  font-size: 14px;
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.25);
+  animation: pop 0.45s cubic-bezier(0.2, 1.4, 0.4, 1);
+}
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.9);
+  }
+}
+img {
+  display: block;
+  width: 100%;
+  border: 6px solid #fff;
+  border-radius: 4px;
+  rotate: -2deg;
+  box-shadow: 0 3px 10px rgb(0 0 0 / 0.2);
+}
+p {
+  margin: 0;
+}
+.score {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin-top: 10px;
+  font-weight: 800;
+}
+.score b {
+  font-size: 34px;
+  line-height: 1;
+  color: var(--link);
+}
+.stars {
+  margin-left: auto;
+  color: #f2a33b;
+  font-size: 18px;
+  letter-spacing: 1px;
+}
+.subject {
+  margin-top: 4px;
+  font-weight: 700;
+}
+ul {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+li {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 3px 0;
+  border-bottom: 1px dashed rgb(var(--ink-rgb) / 0.15);
+}
+li b {
+  color: #2e9e5b;
+}
+li.minus b {
+  color: #d9483b;
+}
+.line {
+  margin-top: 8px;
+  font-weight: 700;
+  font-style: italic;
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+.pill {
+  min-height: 38px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 800;
+  box-shadow: 0 3px 10px rgb(16 35 58 / 0.18);
+}
+.pill.primary {
+  background: var(--siroll-500);
+  color: #fff;
+}
+
+/* 手機：上面一排，照片縮小放左邊 */
+@media (max-width: 640px) {
+  :host {
+    left: 8px;
+    right: 8px;
+    top: 112px;
+    width: auto;
+    display: grid;
+    grid-template-columns: 96px 1fr;
+    gap: 10px;
+    max-height: calc(100% - 300px);
+    font-size: 13px;
+  }
+  .score {
+    margin-top: 0;
+  }
+  .score b {
+    font-size: 26px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :host {
+    animation: none;
+  }
+}

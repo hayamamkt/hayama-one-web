@@ -1,0 +1,28 @@
+@let s = i18n.t().ride.score;
+@let sh = shot();
+<img [src]="sh.photo.url" alt="" />
+<div class="body">
+  <p class="score">
+    <b>{{ sh.result.score }}</b> {{ s.points }}
+    <span class="stars" [attr.aria-label]="sh.result.stars + '/5'">{{
+      stars(sh.result.stars)
+    }}</span>
+  </p>
+  @if (subject(); as name) {
+    <p class="subject">📍 {{ name }}</p>
+  }
+  <ul>
+    @for (n of notes(); track n.key) {
+      <li [class.minus]="n.points < 0">
+        <span>{{ s.notes[n.key] }}</span>
+        <b>{{ n.points > 0 ? '+' : '' }}{{ n.points }}</b>
+      </li>
+    }
+  </ul>
+  <p class="line">「{{ sh.line }}」</p>
+  <div class="row">
+    <button type="button" class="pill primary" (click)="paste.emit()">📔 {{ s.paste }}</button>
+    <button type="button" class="pill" (click)="keep.emit()">{{ s.keep }}</button>
+    <button type="button" class="pill" (click)="discard.emit()">🗑 {{ s.discard }}</button>
+  </div>
+</div>

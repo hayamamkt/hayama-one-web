@@ -13,7 +13,8 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { I18n } from '../../core/i18n/i18n';
 import { Seo } from '../../core/seo/seo';
-import { postcardKey, Postcards } from '../../core/site/postcards';
+import { Photos } from '../../core/site/photos';
+import { pickLine, type PhotoFacts, scorePhoto } from '../../core/site/photo-score';
 import { ORIGIN } from '../../core/i18n/langs';
 import {
   bestRuns,
@@ -28,11 +29,8 @@ import {
   parseChallenge,
   parseMode,
   pickIsland,
-  RIDE_SPOTS,
-  RIDE_STAMPS,
   type RideMode,
   rideProgress,
-  type RideSpot,
 } from '../../core/site/ride';
 import { Icon } from '../../shared/icon';
 import { Journal } from '../../shared/journal/journal';
@@ -43,7 +41,8 @@ import { NowPlaying } from '../../shared/music/now-playing';
 import { Sfx } from '../../shared/sfx/sfx';
 import { SfxButton } from '../../shared/sfx/sfx-button';
 import { type Outfit, outfitMemory } from '../../core/site/outfit';
-import { composePostcard } from './postcard';
+import { PhotoCard, type Shot } from './photo-card/photo-card';
+import { RideCamera } from './camera/ride-camera';
 import { Ride3d } from './three/ride-3d';
 import type { Foot, Fork, Rhythm, RidePhase, Showcase } from './three/ride-scene';
 import { RideModes } from './modes/ride-modes';
@@ -58,7 +57,7 @@ import { ThemeButton } from '../../shared/theme/theme-button';
  * 只能白天騎（首頁天黑了就不給牽車、不給出海），這裡沒有日夜切換。
  *
  * 兩種玩法：一上岸先選（網址有 ?mode= 或挑戰連結就直接開始）。
- * - 逛島：按住踩踏板，騎到打卡點拍明信片；騎回碼頭就算逛完一圈
+ * - 逛島：按住踩踏板，停下來拍照；騎回碼頭就算逛完一圈
  * - 挑戰：吃星星比時間；左右腳輪流踩（A／← 和 D／→，手機是兩顆按鈕），節奏越穩越快
  * 本島兩種都完成過，首頁的小帆船才會出海（rideProgress）。
  *
@@ -69,8 +68,9 @@ import { ThemeButton } from '../../shared/theme/theme-button';
  * 比最佳紀錄（記在瀏覽器）；可以把成績做成挑戰連結丟給朋友，朋友打開 /ride/<島>/?challenge=…
  * 就開往同一座島，畫面上掛著要打敗的時間。還沒吃完就回到碼頭，可以掉頭繼續找或重新開始。
  *
- * 騎到打卡點：車子停下來，畫面變成取景框，看清楚景色再按快門。白光一閃，照片合成明信片，
- * 收進旅行手帳（右上角的書本鈕），左下角跳出一張小明信片。拍過的打卡點不會硬停，快到時問要不要再拍一張。
+ * 拍照（逛島）：車子停住時出現 📷，按下去鏡頭換成騎士的眼睛，可以轉一圈、抬頭低頭、拉近拉遠，
+ * 但不能移動；想往前騎會先問「結束拍照嗎？」。按快門白光一閃，電腦幫照片打分數、講一句評語
+ * （photo-score.ts），照片先放進照片書的底片匣（右上角 📔），想留的當場貼進書裡，拍壞的丟掉。
  *
  * 換裝（右上角 👕）：選男生女生，帽子、上衣、褲子、鞋子和車子各自挑款式、挑顏色，記在瀏覽器，下次出海還是這一身。
  *
@@ -85,6 +85,8 @@ import { ThemeButton } from '../../shared/theme/theme-button';
     Ride3d,
     RideModes,
     RideRhythm,
+    PhotoCard,
+    RideCamera,
     Journal,
     MusicButton,
     NowPlaying,
@@ -127,22 +129,14 @@ export class RidePage {
   protected readonly phase = signal<RidePhase>('sailing');
   protected readonly fork = signal<Fork | null>(null);
   protected readonly speed = signal(0);
-  /** 停在哪個打卡點取景、前面有哪個拍過的打卡點可以再拍 */
-  protected readonly framing = signal<RideSpot | null>(null);
-  protected readonly spotAhead = signal<RideSpot | null>(null);
-  /** 手帳裡已經有明信片的打卡點 */
-  protected readonly taken = computed(() => {
-    const island = this.island();
-    if (!island) return [];
-    const cards = this.postcards.cards();
-    return RIDE_SPOTS[island].filter((spot) => cards.has(postcardKey(island, spot)));
-  });
+  /** 車子停住了，可以按 📷 */
+  protected readonly canPhoto = signal(false);
+  /** 拍照時想往前騎：正在問要不要結束拍照 */
+  protected readonly askLeave = signal(false);
   /** 每拍一張加一，畫面用它重播白光一閃 */
   protected readonly flash = signal(0);
-  /** 剛拍到的明信片（左下角秀幾秒） */
-  protected readonly snapped = signal<{ url: string; spot: RideSpot; retake: boolean } | null>(
-    null,
-  );
+  /** 剛拍的照片和分數（評分卡）；貼了、丟了、收起來就是 null */
+  protected readonly shot = signal<Shot | null>(null);
   /** 這一趟騎了幾秒、吃了幾顆星星 */
   protected readonly lapTime = signal(0);
   protected readonly stars = signal({ got: 0, total: 0 });
@@ -170,13 +164,8 @@ export class RidePage {
     return island ? this.i18n.t().ride.islands[island] : '';
   });
   private readonly ride = viewChild(Ride3d);
-  private readonly postcards = inject(Postcards);
+  private readonly photos = inject(Photos);
   private readonly sfx = inject(Sfx);
-  private readonly spotIds = computed(() => {
-    const island = this.island();
-    return island ? (RIDE_SPOTS[island] as readonly string[]) : [];
-  });
-  private snapTimer: ReturnType<typeof setTimeout> | undefined;
   private finishTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor() {
@@ -198,8 +187,8 @@ export class RidePage {
       if (island) {
         this.done.set(rideProgress.done(island));
         if (island !== HOME_ISLAND) lastIsland.set(island);
-        this.postcards.markVisited(island);
-        void this.postcards.load();
+        this.photos.markVisited(island);
+        void this.photos.load();
         return;
       }
       const next = pickIsland(lastIsland.get());
@@ -242,52 +231,79 @@ export class RidePage {
     this.showcase.set(matchMedia('(max-width: 640px)').matches ? 'bottom' : 'side');
   }
 
-  /** 騎到打卡點：一閃、合成明信片、收進手帳 */
-  protected async onSnap({ spot, photo }: { spot: string; photo: HTMLCanvasElement }) {
-    const island = this.island();
-    if (!island || !(RIDE_SPOTS[island] as readonly string[]).includes(spot)) return;
-    const id = spot as RideSpot;
-    const r = this.i18n.t().ride;
-    const retake = this.postcards.cards().has(postcardKey(island, id));
-    this.flash.update((n) => n + 1);
-    this.sfx.play('shutter');
-    try {
-      const image = await composePostcard(photo, {
-        place: r.spots[id],
-        island: r.islands[island],
-        stamp: RIDE_STAMPS[island].icon,
-        tint: RIDE_STAMPS[island].tint,
-        date: new Date(),
-      });
-      await this.postcards.save(island, id, image);
-    } catch (err) {
-      console.warn('明信片做不出來', err);
-      return;
-    }
-    const card = this.postcards.cards().get(postcardKey(island, id));
-    if (!card) return;
-    this.snapped.set({ url: card.url, spot: id, retake });
-    this.sfx.play('card');
-    clearTimeout(this.snapTimer);
-    this.snapTimer = setTimeout(() => this.snapped.set(null), 3500);
+  // ---------------------------------------------------------------- 拍照
+
+  protected enterPhoto(): void {
+    this.shot.set(null);
+    this.ride()?.enterPhoto();
   }
 
-  /** 場景送來的打卡點 id：這座島的才收 */
-  protected asSpot(id: string | null): RideSpot | null {
-    return id && this.spotIds().includes(id) ? (id as RideSpot) : null;
+  /** 拍照時按「往前騎」：先問 */
+  protected wantLeave(): void {
+    this.askLeave.set(true);
+  }
+
+  protected leavePhoto(): void {
+    this.askLeave.set(false);
+    this.shot.set(null);
+    this.ride()?.leavePhoto();
   }
 
   protected shutter(): void {
+    this.askLeave.set(false);
     this.ride()?.shutter();
   }
 
-  protected skipPhoto(): void {
-    this.ride()?.skipPhoto();
+  protected zoom(step: number): void {
+    this.ride()?.zoom(step);
   }
 
-  protected wantPhoto(spot: RideSpot): void {
-    this.spotAhead.set(null);
-    this.ride()?.wantPhoto(spot);
+  /** 按了快門：一閃、打分數、放進底片匣，畫面跳出評分卡 */
+  protected async onSnap({ photo, facts }: { photo: HTMLCanvasElement; facts: PhotoFacts }) {
+    const island = this.island();
+    if (!island) return;
+    this.flash.update((n) => n + 1);
+    this.sfx.play('shutter');
+    const result = scorePhoto(facts);
+    const main = result.main;
+    const subject = main ? (main.kind === 'spot' ? (main.id ?? null) : main.kind) : null;
+    // 拍到景點（寶箱、寶箱怪都算拍到寶箱）
+    for (const s of facts.subjects) {
+      if (s.area * s.visible < 0.004) continue;
+      if (s.kind === 'spot' && s.id) this.photos.markFound(island, s.id);
+      if (s.kind === 'chest' || s.kind === 'mimic') this.photos.markFound(island, 'chest');
+    }
+    try {
+      const image = await toJpeg(photo);
+      const taken = Date.now();
+      const saved = await this.photos.add({
+        island,
+        taken,
+        image,
+        score: result.score,
+        notes: result.notes,
+        comment: result.comment,
+        subject,
+      });
+      const lines = this.i18n.t().ride.score.comments[result.comment];
+      this.shot.set({ photo: saved, result, line: pickLine(lines, taken) });
+      this.sfx.play('card');
+    } catch (err) {
+      console.warn('照片存不下來', err);
+    }
+  }
+
+  /** 評分卡：貼進照片書，或先收在底片匣 */
+  protected async keepShot(paste: boolean): Promise<void> {
+    const shot = this.shot();
+    this.shot.set(null);
+    if (shot && paste) await this.photos.paste(shot.photo.id);
+  }
+
+  protected async discardShot(): Promise<void> {
+    const shot = this.shot();
+    this.shot.set(null);
+    if (shot) await this.photos.discard(shot.photo.id);
   }
 
   /** 場景送來的計時：吃完全部星星時記成績 */
@@ -373,6 +389,7 @@ export class RidePage {
   protected onPhase(phase: RidePhase): void {
     const from = this.phase();
     if (phase === 'riding' && from !== 'photo') this.sfx.play('bell'); // 拍完照繼續騎不算
+    if (phase !== 'photo') this.askLeave.set(false);
     // 逛島騎回碼頭：逛完一圈（碼頭是死路，回得來就是繞了一圈）
     if (phase === 'docked' && this.mode() === 'tour') this.complete('tour');
     this.phase.set(phase);
@@ -401,4 +418,15 @@ export class RidePage {
     if (turn < -0.35) return '→';
     return '↑';
   }
+}
+
+/** 照片存成 JPEG */
+function toJpeg(canvas: HTMLCanvasElement): Promise<Blob> {
+  return new Promise((resolve, reject) =>
+    canvas.toBlob(
+      (b) => (b ? resolve(b) : reject(new Error('照片轉不成 JPEG'))),
+      'image/jpeg',
+      0.86,
+    ),
+  );
 }

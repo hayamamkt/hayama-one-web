@@ -1,0 +1,62 @@
+@let j = i18n.t().ride.journal;
+@let p = print();
+<div
+  class="stage"
+  (pointerdown)="down($event)"
+  (pointermove)="moveDrag($event)"
+  (pointerup)="up()"
+  (pointercancel)="up()"
+>
+  <app-print [url]="photo().url" [print]="p" />
+</div>
+<p class="drag">{{ j.drag }}</p>
+
+<div class="controls">
+  <div class="field">
+    <span>{{ j.frame }}</span>
+    <div class="chips">
+      @for (f of frames; track f) {
+        <button type="button" [attr.aria-pressed]="p.frame === f" (click)="setFrame(f)">
+          {{ j.frames[f] }}
+        </button>
+      }
+    </div>
+  </div>
+  <label class="field">
+    <span>{{ j.zoom }}</span>
+    <input
+      type="range"
+      min="1"
+      [max]="zoomMax"
+      step="0.05"
+      [value]="p.zoom"
+      (input)="set({ zoom: num($event) })"
+    />
+  </label>
+  <label class="field">
+    <span>{{ j.rotate }} {{ p.rotate }}°</span>
+    <input
+      type="range"
+      min="-180"
+      max="180"
+      step="1"
+      [value]="p.rotate"
+      (input)="set({ rotate: num($event) })"
+    />
+  </label>
+  <div class="chips">
+    <button type="button" (click)="turn()">↻ {{ j.turn }}</button>
+    <button type="button" (click)="reset()">{{ j.reset }}</button>
+    <button type="button" [disabled]="first()" (click)="move.emit(-1)">← {{ j.earlier }}</button>
+    <button type="button" [disabled]="last()" (click)="move.emit(1)">{{ j.later }} →</button>
+  </div>
+</div>
+
+<div class="row">
+  <button type="button" class="pill" (click)="unpaste.emit()">{{ j.unpaste }}</button>
+  <button type="button" class="pill" (click)="discard.emit()">🗑 {{ j.discard }}</button>
+  <button type="button" class="pill" (click)="send.emit()">
+    {{ canShare() ? j.send : j.save }} 📮
+  </button>
+  <button type="button" class="pill primary" (click)="done.emit()">{{ j.done }}</button>
+</div>

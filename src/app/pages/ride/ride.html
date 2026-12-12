@@ -13,13 +13,12 @@
         [night]="night()"
         [outfit]="outfit()"
         [showcase]="showcase()"
-        [taken]="taken()"
         (progress)="progress.set($event)"
         (phase)="onPhase($event)"
         (fork)="onFork($event)"
         (speed)="speed.set($event)"
-        (photo)="framing.set(asSpot($event))"
-        (spotAhead)="spotAhead.set(asSpot($event))"
+        (canPhoto)="canPhoto.set($event)"
+        (askLeave)="wantLeave()"
         (snap)="onSnap($event)"
         (lap)="onLap($event)"
         (stars)="onStars($event)"
@@ -57,7 +56,7 @@
           <app-icon name="shirt" />
         </button>
       }
-      <app-journal round />
+      <app-journal round [island]="island()" />
       <app-sfx-button round />
       <app-music-button round />
       <app-theme-button round />
@@ -105,27 +104,15 @@
         </div>
       }
       @case ('photo') {
-        @let spot = framing();
-        <div class="viewfinder" aria-hidden="true"></div>
-        <div class="camera" role="group" [attr.aria-label]="r.photo.title">
-          @if (spot) {
-            <p class="note">📷 {{ r.spots[spot] }}</p>
-          }
-          <div class="shots">
-            <button type="button" class="pill" (click)="skipPhoto()">{{ r.photo.skip }}</button>
-            <button
-              type="button"
-              class="shutter"
-              [attr.aria-label]="r.photo.shutter"
-              (click)="shutter()"
-            >
-              <span aria-hidden="true"></span>
-            </button>
-          </div>
-          @if (!touch()) {
-            <p class="hint">{{ r.photo.keys }}</p>
-          }
-        </div>
+        <app-ride-camera
+          [touch]="touch()"
+          [asking]="askLeave()"
+          (shutter)="shutter()"
+          (zoom)="zoom($event)"
+          (forward)="wantLeave()"
+          (leave)="leavePhoto()"
+          (stay)="askLeave.set(false)"
+        />
       }
       @case ('docked') {
         <section class="docked" aria-live="polite">
@@ -271,15 +258,9 @@
             }
           </section>
         }
-        @let again = spotAhead();
-        @if (again) {
-          <button
-            type="button"
-            class="pill again"
-            (pointerdown)="wantPhoto(again)"
-            (click)="wantPhoto(again)"
-          >
-            📷 {{ r.photo.again.replace('{spot}', r.spots[again]) }}
+        @if (canPhoto() && mode() === 'tour') {
+          <button type="button" class="pill snap" (click)="enterPhoto()">
+            📷 {{ r.photo.open }}
           </button>
         }
         @if (mode() === 'challenge') {
@@ -367,15 +348,14 @@
       <div class="flash" aria-hidden="true"></div>
     }
   }
-  @let got = snapped();
-  @if (got) {
-    <p class="snapped" role="status">
-      <img [src]="got.url" alt="" />
-      <span>
-        <b>{{ got.retake ? r.postcard.retake : r.postcard.got }}</b>
-        {{ r.spots[got.spot] }}
-      </span>
-    </p>
+  @let sh = shot();
+  @if (sh && !showcase()) {
+    <app-photo-card
+      [shot]="sh"
+      (paste)="keepShot(true)"
+      (keep)="keepShot(false)"
+      (discard)="discardShot()"
+    />
   }
 
   <p class="sr-only">{{ r.description }}</p>

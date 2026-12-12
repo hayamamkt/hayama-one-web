@@ -1,0 +1,101 @@
+:host {
+  display: block;
+}
+/* 照片放在灰色的桌面上，可以拖曳。照片的寬度照形狀和桌面的高度算（cqh），換成直的也不會超出去 */
+.stage {
+  display: grid;
+  place-items: center;
+  height: min(46vh, 360px);
+  border-radius: 14px;
+  background: rgb(var(--ink-rgb) / 0.06);
+  container-type: size;
+  touch-action: none;
+  cursor: grab;
+  overflow: hidden;
+}
+.stage:active {
+  cursor: grabbing;
+}
+app-print {
+  width: min(86cqw, 100cqh);
+}
+app-print.square {
+  width: min(86cqw, 68cqh);
+}
+app-print.tall {
+  width: min(86cqw, 52cqh);
+}
+.drag {
+  margin: 6px 0 12px;
+  color: rgb(var(--ink-rgb) / 0.6);
+  font-size: 13px;
+  text-align: center;
+}
+.controls {
+  display: grid;
+  gap: 10px;
+}
+.field {
+  display: grid;
+  grid-template-columns: 7em 1fr;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+  font-weight: 700;
+}
+input[type='range'] {
+  width: 100%;
+  accent-color: var(--siroll-500);
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.chips button {
+  min-height: 36px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: rgb(var(--ink-rgb) / 0.08);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.chips button[aria-pressed='true'] {
+  background: var(--siroll-500);
+  color: #fff;
+}
+.chips button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
+.pill {
+  min-height: 42px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 999px;
+  background: rgb(var(--ink-rgb) / 0.08);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.pill.primary {
+  background: var(--siroll-500);
+  color: #fff;
+}
+@media (max-width: 480px) {
+  .field {
+    grid-template-columns: 5.5em 1fr;
+  }
+}

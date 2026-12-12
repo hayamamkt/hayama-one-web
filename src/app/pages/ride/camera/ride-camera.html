@@ -1,0 +1,33 @@
+@let p = i18n.t().ride.photo;
+<div class="viewfinder" aria-hidden="true"></div>
+<div class="camera" role="group" [attr.aria-label]="p.title">
+  <div class="shots">
+    <button type="button" class="pill" (click)="forward.emit()">🚲 {{ p.forward }}</button>
+    <button type="button" class="shutter" [attr.aria-label]="p.shutter" (click)="shutter.emit()">
+      <span aria-hidden="true"></span>
+    </button>
+    <div class="zoom">
+      <button
+        type="button"
+        [attr.aria-label]="p.zoomOut"
+        [title]="p.zoomOut"
+        (click)="zoom.emit(-6)"
+      >
+        −
+      </button>
+      <button type="button" [attr.aria-label]="p.zoomIn" [title]="p.zoomIn" (click)="zoom.emit(6)">
+        +
+      </button>
+    </div>
+  </div>
+  <p class="hint">{{ touch() ? p.touch : p.keys }}</p>
+</div>
+@if (asking()) {
+  <section class="leave" role="alertdialog" aria-modal="false" [attr.aria-label]="p.leave">
+    <h2>{{ p.leave }}</h2>
+    <div class="row">
+      <button type="button" class="pill" (click)="stay.emit()">{{ p.leaveNo }}</button>
+      <button type="button" class="pill primary" (click)="leave.emit()">{{ p.leaveYes }} 🚲</button>
+    </div>
+  </section>
+}

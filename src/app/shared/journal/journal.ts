@@ -4,12 +4,14 @@ import {
   ElementRef,
   computed,
   inject,
+  input,
   signal,
   viewChild,
 } from '@angular/core';
 import { I18n } from '../../core/i18n/i18n';
 import { ORIGIN } from '../../core/i18n/langs';
-import { type Postcard, postcardKey, Postcards } from '../../core/site/postcards';
+import { pickLine } from '../../core/site/photo-score';
+import { type Photo, Photos, type Print } from '../../core/site/photos';
 import {
   bestRuns,
   CHALLENGE_PARAM,
@@ -23,47 +25,80 @@ import {
   type RideSpot,
 } from '../../core/site/ride';
 import { Icon } from '../icon';
+import { PrintView } from './print';
+import { PrintEditor } from './print-editor';
 
 /**
- * 旅行手帳：書本圓鈕＋打開來的對話框。騎腳踏車拍到的明信片，每座島一頁（本島在最前面）；
- * 沒拍到的位置是問號，還沒去過的島連名字都是問號，讓人想再出海。隱藏景點沒拍到之前連名字都不告訴你。
- * 點一張明信片放大，可以「寄給朋友」：手機用分享選單（LINE、IG），不支援分享檔案的瀏覽器就存成圖片。
- * 那座島有最佳紀錄的話，分享的網址順便變成挑戰連結。
- * 首頁和騎車頁都放一顆。
+ * 照片書：書本圓鈕＋打開來的對話框。首頁和騎車頁都放一顆。
+ *
+ * 一座島一本（上面一排是書架，還沒去過的島是問號），一開始都是空白的。
+ * 打開一本：上面是這座島拍到過的景點（隱藏景點沒拍到之前連名字都不說），
+ * 中間是一頁頁貼好的照片（一頁兩張，最後總有空位），下面是底片匣：拍了還沒貼的照片和分數，可以貼上或丟掉。
+ * 點書裡的照片可以調整（print-editor.ts）、寄給朋友。
  */
 @Component({
   selector: 'app-journal',
-  imports: [Icon],
+  imports: [Icon, PrintView, PrintEditor],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './journal.html',
   styleUrl: './journal.css',
 })
 export class Journal {
   protected readonly i18n = inject(I18n);
-  private readonly postcards = inject(Postcards);
+  private readonly photos = inject(Photos);
   private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
 
+  /** 一打開就翻到哪座島（騎車頁就是正在騎的那座） */
+  readonly island = input<RideIsland | null>(null);
+
   protected readonly islands = RIDE_ISLANDS;
-  protected readonly spots = RIDE_SPOTS;
   protected readonly stamps = RIDE_STAMPS;
-  protected readonly viewing = signal<Postcard | null>(null);
-  /** 每座島的最佳紀錄（打開手帳時讀） */
-  protected readonly best = signal<Partial<Record<RideIsland, number>>>({});
   protected readonly formatTime = formatTime;
+  /** 翻開的是哪一本 */
+  protected readonly open = signal<RideIsland>('home');
+  /** 正在調整的照片（id） */
+  protected readonly editing = signal<string | null>(null);
+  /** 每座島的最佳紀錄（打開時讀） */
+  protected readonly best = signal<Partial<Record<RideIsland, number>>>({});
   /** 這個瀏覽器能不能把圖片丟進分享選單（不能就改成存檔） */
   protected readonly canShare = signal(false);
+  protected readonly count = this.photos.pasted;
 
-  protected readonly total = Object.values(RIDE_SPOTS).reduce((n, list) => n + list.length, 0);
-  protected readonly count = computed(() => this.postcards.cards().size);
+  /** photos.book、roll 讀的是 signal，跟著照片變 */
+  protected readonly book = computed(() => this.photos.book(this.open()));
+  protected readonly roll = computed(() => this.photos.roll(this.open()));
+  /** 一頁兩張；最後總要留空位給下一張 */
+  protected readonly pages = computed(() => {
+    const list = this.book();
+    const pages: (Photo | null)[][] = [];
+    for (let i = 0; i < list.length + 1; i += 2) pages.push([list[i] ?? null, list[i + 1] ?? null]);
+    return pages;
+  });
+  protected readonly edited = computed(() => {
+    const id = this.editing();
+    const book = this.book();
+    const i = book.findIndex((p) => p.id === id);
+    return i < 0 ? null : { photo: book[i], first: i === 0, last: i === book.length - 1 };
+  });
+  protected readonly spots = computed(() => {
+    const island = this.open();
+    const found = this.photos.found()[island] ?? [];
+    return RIDE_SPOTS[island].map((spot: RideSpot) => ({
+      spot,
+      found: found.includes(spot),
+      hidden: HIDDEN_SPOTS.includes(spot),
+    }));
+  });
 
-  protected open(): void {
-    void this.postcards.load();
+  protected show(): void {
+    void this.photos.load();
     this.best.set(bestRuns.all());
     this.canShare.set(
       typeof navigator.canShare === 'function' &&
         navigator.canShare({ files: [new File([''], 'test.jpg', { type: 'image/jpeg' })] }),
     );
-    this.viewing.set(null);
+    this.open.set(this.island() ?? 'home');
+    this.editing.set(null);
     this.dialog().nativeElement.showModal();
   }
 
@@ -76,32 +111,55 @@ export class Journal {
     if (e.target === this.dialog().nativeElement) this.close();
   }
 
-  /** 隱藏景點：沒拍到之前只寫「隱藏景點」，不告訴你在哪 */
-  protected hidden(spot: RideSpot): boolean {
-    return HIDDEN_SPOTS.includes(spot);
-  }
-
-  protected card(island: RideIsland, spot: RideSpot): Postcard | undefined {
-    return this.postcards.cards().get(postcardKey(island, spot));
-  }
-
   protected known(island: RideIsland): boolean {
     return (
-      this.postcards.visited().has(island) ||
-      RIDE_SPOTS[island].some((spot) => this.card(island, spot))
+      this.photos.visited().has(island) ||
+      [...this.photos.all().values()].some((p) => p.island === island)
     );
   }
 
-  protected async send(card: Postcard): Promise<void> {
+  protected pick(island: RideIsland): void {
+    if (!this.known(island)) return;
+    this.open.set(island);
+    this.editing.set(null);
+  }
+
+  /** 底片匣裡那張照片的評語 */
+  protected line(photo: Photo): string {
+    if (!photo.comment) return '';
+    return pickLine(this.i18n.t().ride.score.comments[photo.comment], photo.taken);
+  }
+
+  protected paste(photo: Photo): Promise<void> {
+    return this.photos.paste(photo.id);
+  }
+
+  protected async discard(photo: Photo): Promise<void> {
+    if (this.editing() === photo.id) this.editing.set(null);
+    await this.photos.discard(photo.id);
+  }
+
+  protected async unpaste(photo: Photo): Promise<void> {
+    this.editing.set(null);
+    await this.photos.unpaste(photo.id);
+  }
+
+  protected changed(photo: Photo, print: Print): Promise<void> {
+    return this.photos.update(photo.id, print);
+  }
+
+  protected move(photo: Photo, step: -1 | 1): Promise<void> {
+    return this.photos.move(photo.id, step);
+  }
+
+  protected async send(photo: Photo): Promise<void> {
     const r = this.i18n.t().ride;
-    const name = `hayama-${card.island}-${card.spot}.jpg`;
-    const file = new File([card.image], name, { type: card.image.type || 'image/jpeg' });
+    const name = `hayama-${photo.island}-${photo.taken}.jpg`;
+    const file = new File([photo.image], name, { type: photo.image.type || 'image/jpeg' });
     if (this.canShare()) {
-      const best = this.best()[card.island];
-      let text = r.journal.share
-        .replace('{island}', r.islands[card.island])
-        .replace('{place}', r.spots[card.spot]);
-      let url = `${ORIGIN}/${this.i18n.lang()}/ride/${card.island}/`;
+      const best = this.best()[photo.island];
+      let text = r.journal.share.replace('{island}', r.islands[photo.island]);
+      let url = `${ORIGIN}/${this.i18n.lang()}/ride/${photo.island}/`;
       if (best) {
         text += ' ' + r.timer.journalShare.replace('{time}', formatTime(best));
         url += `?${CHALLENGE_PARAM}=${challengeValue(best)}`;
@@ -114,7 +172,7 @@ export class Journal {
       return;
     }
     const a = document.createElement('a');
-    a.href = card.url;
+    a.href = photo.url;
     a.download = name;
     a.click();
   }

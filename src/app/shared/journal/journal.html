@@ -1,62 +1,130 @@
 @let r = i18n.t().ride;
 @let j = r.journal;
-<button type="button" class="open" [attr.aria-label]="j.title" [title]="j.title" (click)="open()">
+<button type="button" class="open" [attr.aria-label]="j.title" [title]="j.title" (click)="show()">
   <app-icon name="book" />
 </button>
 
 <dialog #dialog class="journal" [attr.aria-label]="j.title" (click)="backdrop($event)">
-  @let v = viewing();
-  @if (v) {
-    <figure class="big">
-      <img [src]="v.url" [alt]="r.spots[v.spot] + '・' + r.islands[v.island]" />
-    </figure>
-    <div class="row">
-      <button type="button" class="pill" (click)="viewing.set(null)">← {{ j.back }}</button>
-      <button type="button" class="pill primary" (click)="send(v)">
-        {{ canShare() ? j.send : j.save }} 📮
+  @let ed = edited();
+  @if (ed) {
+    <header>
+      <h2>{{ j.edit }}</h2>
+      <button type="button" class="close" [attr.aria-label]="j.back" (click)="editing.set(null)">
+        ×
       </button>
-    </div>
+    </header>
+    <app-print-editor
+      [photo]="ed.photo"
+      [first]="ed.first"
+      [last]="ed.last"
+      [canShare]="canShare()"
+      (changed)="changed(ed.photo, $event)"
+      (move)="move(ed.photo, $event)"
+      (unpaste)="unpaste(ed.photo)"
+      (discard)="discard(ed.photo)"
+      (send)="send(ed.photo)"
+      (done)="editing.set(null)"
+    />
   } @else {
     <header>
       <h2>{{ j.title }}</h2>
       <p class="count">
-        {{ j.count }} <b>{{ count() }}</b> / {{ total }}
+        {{ j.count }} <b>{{ count() }}</b>
       </p>
       <button type="button" class="close" [attr.aria-label]="j.close" (click)="close()">×</button>
     </header>
     <p class="desc">{{ j.desc }}</p>
-    @for (island of islands; track island) {
-      @let seen = known(island);
-      <section class="page" [class.unknown]="!seen">
-        <h3>
+
+    <nav class="shelf" [attr.aria-label]="j.title">
+      @for (island of islands; track island) {
+        @let seen = known(island);
+        <button
+          type="button"
+          class="cover"
+          [class.unknown]="!seen"
+          [style.--tint]="stamps[island].tint"
+          [attr.aria-pressed]="open() === island"
+          [disabled]="!seen"
+          (click)="pick(island)"
+        >
           <span class="stamp" aria-hidden="true">{{ stamps[island].icon }}</span>
-          {{ seen ? r.islands[island] : j.unknown }}
-          @let lap = best()[island];
-          @if (lap) {
-            <small class="best"
-              >⏱ {{ r.timer.journalBest.replace('{time}', formatTime(lap)) }}</small
-            >
-          }
-        </h3>
-        <ul>
-          @for (spot of spots[island]; track spot) {
-            @let c = card(island, spot);
-            <li>
-              @if (c) {
-                <button type="button" class="card" (click)="viewing.set(c)">
-                  <img [src]="c.url" alt="" />
-                  <span>{{ r.spots[spot] }}</span>
+          <span>{{ seen ? r.islands[island] : '？？？' }}</span>
+        </button>
+      }
+    </nav>
+
+    @let island = open();
+    <section class="book">
+      <h3>
+        {{ r.islands[island] }}
+        @let lap = best()[island];
+        @if (lap) {
+          <small class="best">⏱ {{ r.timer.journalBest.replace('{time}', formatTime(lap)) }}</small>
+        }
+      </h3>
+      <p class="spots">
+        <span class="label">{{ j.spots }}</span>
+        @for (s of spots(); track s.spot) {
+          <span class="spot" [class.found]="s.found">
+            {{ s.found ? '✓ ' + r.spots[s.spot] : s.hidden ? '？ ' + j.hidden : r.spots[s.spot] }}
+          </span>
+        }
+      </p>
+
+      <ol class="pages">
+        @for (page of pages(); track $index) {
+          <li class="page">
+            @for (photo of page; track $index) {
+              @if (photo) {
+                <button
+                  type="button"
+                  class="slot"
+                  [attr.aria-label]="j.edit"
+                  (click)="editing.set(photo.id)"
+                >
+                  <app-print [url]="photo.url" [print]="photo.book!" />
                 </button>
               } @else {
-                <div class="slot">
-                  <span class="q" aria-hidden="true">?</span>
-                  <span>{{ hidden(spot) ? j.hidden : seen ? j.missing : '？？？' }}</span>
-                </div>
+                <span class="slot empty">{{ j.empty }}</span>
               }
+            }
+            <small class="no">{{ j.page.replace('{n}', '' + ($index + 1)) }}</small>
+          </li>
+        }
+      </ol>
+    </section>
+
+    <section class="roll">
+      <h3>
+        🎞 {{ j.roll }} <small>{{ roll().length }}</small>
+      </h3>
+      @if (roll().length) {
+        <ul>
+          @for (photo of roll(); track photo.id) {
+            <li [title]="line(photo)">
+              <img [src]="photo.url" alt="" />
+              @if (photo.score !== null) {
+                <b class="badge">{{ photo.score }}</b>
+              }
+              <div class="acts">
+                <button type="button" class="mini primary" (click)="paste(photo)">
+                  {{ j.paste }}
+                </button>
+                <button
+                  type="button"
+                  class="mini"
+                  [attr.aria-label]="j.discard"
+                  (click)="discard(photo)"
+                >
+                  🗑
+                </button>
+              </div>
             </li>
           }
         </ul>
-      </section>
-    }
+      } @else {
+        <p class="desc">{{ j.rollEmpty }}</p>
+      }
+    </section>
   }
 </dialog>

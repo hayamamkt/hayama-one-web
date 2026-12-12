@@ -10,6 +10,7 @@ import {
   output,
 } from '@angular/core';
 import type { Outfit } from '../../../core/site/outfit';
+import type { PhotoFacts } from '../../../core/site/photo-score';
 import { HOME_ISLAND, type RideIsland, type RideMode, rideModel } from '../../../core/site/ride';
 import {
   type Foot,
@@ -49,8 +50,6 @@ export class Ride3d {
   readonly outfit = input.required<Outfit>();
   /** 換裝面板打開時，騎士要讓出畫面的哪一邊 */
   readonly showcase = input<Showcase | null>(null);
-  /** 拍過的打卡點：騎到不會硬停，改問要不要再拍一張 */
-  readonly taken = input<readonly string[]>([]);
 
   readonly progress = output<number>();
   readonly phase = output<RidePhase>();
@@ -60,14 +59,14 @@ export class Ride3d {
   readonly lap = output<{ seconds: number; done: boolean }>();
   /** 吃了幾顆星星、一共幾顆 */
   readonly stars = output<{ got: number; total: number }>();
-  /** 停在打卡點取景（null 是拍完或不拍了） */
-  readonly photo = output<string | null>();
-  /** 前面有拍過的打卡點，可以再拍一張（null 是沒有） */
-  readonly spotAhead = output<string | null>();
+  /** 現在能不能拍照（逛島、車子停住了） */
+  readonly canPhoto = output<boolean>();
+  /** 拍照時想往前騎：問要不要結束拍照 */
+  readonly askLeave = output<void>();
   /** 挑戰模式的節奏 */
   readonly rhythm = output<Rhythm>();
   /** 按快門拍到的照片 */
-  readonly snap = output<{ spot: string; photo: HTMLCanvasElement }>();
+  readonly snap = output<{ photo: HTMLCanvasElement; facts: PhotoFacts }>();
   /** 模型載好、開始畫了 */
   readonly ready = output<void>();
   readonly failed = output<void>();
@@ -92,15 +91,14 @@ export class Ride3d {
           onSpeed: (kmh) => this.speed.emit(kmh),
           onLap: (seconds, done) => this.lap.emit({ seconds, done }),
           onStars: (got, total) => this.stars.emit({ got, total }),
-          onPhoto: (spot) => this.photo.emit(spot),
-          onSpotAhead: (spot) => this.spotAhead.emit(spot),
-          onSnap: (spot, photo) => this.snap.emit({ spot, photo }),
+          onCanPhoto: (can) => this.canPhoto.emit(can),
+          onAskLeave: () => this.askLeave.emit(),
+          onSnap: (photo, facts) => this.snap.emit({ photo, facts }),
           onRhythm: (r) => this.rhythm.emit(r),
         }));
         scene.setMode(this.mode());
         scene.setNight(this.night());
         scene.setOutfit(this.outfit());
-        scene.setTaken(this.taken());
         await scene.load();
         if (this.scene !== scene) return; // 載入途中已經離開這頁
         const observer = new ResizeObserver(() => scene.resize());
@@ -119,10 +117,6 @@ export class Ride3d {
     effect(() => {
       const outfit = this.outfit();
       this.scene?.setOutfit(outfit);
-    });
-    effect(() => {
-      const taken = this.taken();
-      this.scene?.setTaken(taken);
     });
     effect(() => {
       const mode = this.showcase();
@@ -163,12 +157,16 @@ export class Ride3d {
     this.scene?.shutter();
   }
 
-  skipPhoto(): void {
-    this.scene?.skipPhoto();
+  enterPhoto(): void {
+    this.scene?.enterPhoto();
   }
 
-  wantPhoto(spot: string): void {
-    this.scene?.wantPhoto(spot);
+  leavePhoto(): void {
+    this.scene?.leavePhoto();
+  }
+
+  zoom(step: number): void {
+    this.scene?.zoom(step);
   }
 
   /** 從碼頭再出發：fresh 是重新開始（星星擺回去），不然是繼續找 */

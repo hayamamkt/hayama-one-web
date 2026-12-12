@@ -1,7 +1,9 @@
 import {
   ACESFilmicToneMapping,
+  Box3,
   Color,
   DirectionalLight,
+  Euler,
   ExtrudeGeometry,
   Fog,
   HemisphereLight,
@@ -12,6 +14,7 @@ import {
   type Object3D,
   PCFShadowMap,
   PerspectiveCamera,
+  Quaternion,
   Scene,
   Shape,
   SRGBColorSpace,
@@ -19,17 +22,17 @@ import {
   Vector3,
   WebGLRenderer,
 } from 'three';
+import type { PhotoFacts } from '../../../core/site/photo-score';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { LampPool } from '../../../shared/three/lamp-pool';
 import { LIGHT, Look } from '../../../shared/three/look';
-import { PHOTO_H, PHOTO_W } from '../postcard';
+import { type Candidate, measure, PHOTO_H, PHOTO_W } from './photo-facts';
 import type { Outfit } from '../../../core/site/outfit';
 import { Sea } from '../../../shared/three/sea';
 import type { RideMode } from '../../../core/site/ride';
 import { Bike } from './bike';
 import {
-  type Edge,
   type Exit,
   type Place,
   type RideData,
@@ -48,11 +51,11 @@ import {
  * - sailing  小帆船載著腳踏車從外海開進碼頭，霧慢慢散開（點一下或按鍵可以跳過）；本島（sail: false）直接從碼頭出發
  * - landing  腳踏車從船上跳到碼頭
  * - riding   沿路騎：按住踩踏板，上坡變慢、下坡變快；到了岔路選左或右
- * - photo    停在打卡點拍照：鏡頭轉到明信片的角度，看清楚景色再按快門（或不拍了）
+ * - photo    停下來拍照：鏡頭換成騎士的眼睛，可以左右轉一圈、抬頭低頭、拉近拉遠，但不能移動
  * - docked   騎回碼頭停好，等騎的人決定回家、繼續找星星，還是再騎一圈
  *
  * 兩種玩法（setMode）：還沒選之前腳踏車停在碼頭不會動。
- * - tour       逛島：按住踩踏板，騎到打卡點停下來拍照；路上沒有星星、不計時
+ * - tour       逛島：按住踩踏板，停下來就能拍照；路上沒有星星、不計時
  * - challenge  挑戰：踩踏板要左右腳輪流（stroke），節奏越穩越快、同一隻腳連踩會打滑；不停下來拍照
  *
  * 星星挑戰：路上擺了一顆顆星星（starPlaces），騎過去就吃掉。從腳踏車開始動算起，吃完最後一顆為止；
@@ -60,9 +63,11 @@ import {
  * 可以掉頭繼續找（星星還在）或重新開始。用場景自己的時間（每格最多算 0.1 秒），
  * 裝置卡卡的時候車子走得慢、時間也算得少，對誰都公平。
  *
- * 打卡點：還沒拍過的，騎近了會自己慢下來、剛好停在點上，進入 photo；拍過的不會硬停，
- * 快到時告訴畫面（onSpotAhead），騎的人按「再拍一張」才停。按快門那一格改從明信片鏡頭畫，
- * 畫完馬上把畫面裁成明信片的照片交出去（onSnap）。拍照時不計時。
+ * 拍照（只有逛島）：車子停住時告訴畫面可以拍（onCanPhoto），騎的人按 📷 才進入 photo（enterPhoto）。
+ * 拖曳畫面（或方向鍵）轉頭，滾輪（或兩指）拉近拉遠。想往前騎（↑、W、Esc）時不直接走，
+ * 先問畫面（onAskLeave），騎的人確定了才 leavePhoto。按快門那一格畫完，馬上把畫面正中間裁成
+ * 3:2 的照片，再量照片裡有什麼（photo-facts.ts），一起交出去（onSnap）打分數。
+ * 打卡點（景點）不會再硬停，只是拍照時的「主角」。
  *
  * 換裝（setShowcase）：車子煞停，鏡頭繞到騎士的斜前方，讓人看得到自己換了什麼；計時暫停。
  */
@@ -106,12 +111,12 @@ export interface RideSceneOptions {
   onLap?: (seconds: number, done: boolean) => void;
   /** 吃了幾顆星星、一共幾顆 */
   onStars?: (got: number, total: number) => void;
-  /** 停在打卡點、鏡頭對著哪一個（null 是拍完或不拍了） */
-  onPhoto?: (spot: string | null) => void;
-  /** 前面不遠有拍過的打卡點，可以再停下來拍一張（null 是沒有） */
-  onSpotAhead?: (spot: string | null) => void;
-  /** 按了快門拍到的照片（PHOTO_W × PHOTO_H） */
-  onSnap?: (spot: string, photo: HTMLCanvasElement) => void;
+  /** 現在能不能拍照（逛島、車子停住了） */
+  onCanPhoto?: (can: boolean) => void;
+  /** 拍照時想往前騎：問騎的人要不要結束拍照 */
+  onAskLeave?: () => void;
+  /** 按了快門拍到的照片（PHOTO_W × PHOTO_H），和量好的照片內容 */
+  onSnap?: (photo: HTMLCanvasElement, facts: PhotoFacts) => void;
   /** 挑戰模式每踩一腳（或打滑）送出節奏 */
   onRhythm?: (rhythm: Rhythm) => void;
 }
@@ -146,12 +151,16 @@ const VOYAGE_TIME = 7.5;
 /** 船從多遠的海上開過來 */
 const VOYAGE_FROM = 58;
 const HOP_TIME = 0.9;
-/** 明信片鏡頭的上下視角；離開打卡點多遠之後，再經過會再停一次 */
-const POSTCARD_FOV = 42;
-const SPOT_REARM = 20;
-/** 停到打卡點的減速度；拍過的打卡點在前面多遠以內，畫面上出現「再拍一張」 */
-const SPOT_BRAKE = 3;
-const SPOT_AHEAD = 30;
+/** 拍照：眼睛離車子的原點多高；抬頭低頭最多幾度；拉近拉遠的視角範圍（度） */
+const EYE = 1.5;
+const PITCH_MAX = MathUtils.degToRad(70);
+const ZOOM_MIN = 18;
+const ZOOM_MAX = 60;
+/** 按住方向鍵轉頭的速度（弧度／秒）；拖曳一個像素轉幾弧度 */
+const TURN = 1.6;
+const DRAG_TURN = 0.005;
+/** 車子比這個慢就算停住，可以拍照 */
+const STILL = 0.05;
 /** 星星：浮在路面上多高、騎到多近就吃掉、吃掉時彈一下的時間 */
 const STAR_UP = 1.25;
 const STAR_HIT = 1.6;
@@ -201,17 +210,21 @@ export class RideScene {
   private boatHome = new Vector3();
   /** 名字是 spin_<軸>_… 的物件：繞自己原點的那個軸一直轉 */
   private spinners: { obj: Object3D; axis: 'x' | 'y' | 'z' }[] = [];
-  /** 打卡點（見 Spot） */
-  private spots: Spot[] = [];
-  /** 拍過的打卡點（不會硬停） */
-  private taken = new Set<string>();
-  /** 正在取景的打卡點（photo）、這一格要按快門的打卡點 */
-  private framing: Spot | null = null;
-  private snapping: SpotData | null = null;
-  private lastAhead: string | null = null;
-  /** 一般騎車時的上下視角（直向畫面比較寬），拍照時鏡頭慢慢縮放到明信片的視角 */
+  /** 打卡點（景點）：拍照時的主角 */
+  private spots: SpotData[] = [];
+  /** 島的模型（拍照時量有沒有被擋住） */
+  private island: Object3D[] = [];
+  /** 一般騎車時的上下視角（直向畫面比較寬） */
   private baseFov = FOV;
-  private readonly postcardCam = new PerspectiveCamera(POSTCARD_FOV, 1, 0.3, 900);
+  /** 拍照的視線：左右（同 yaw 的算法）、上下（弧度，正是抬頭）、視角；turn、tilt 是按住方向鍵在轉 */
+  private view = { yaw: 0, pitch: 0, fov: FOV, turn: 0, tilt: 0 };
+  /** 這一格要按快門 */
+  private snapping = false;
+  private canPhoto = false;
+  /** 拍照時按在畫面上的手指（拖曳轉頭、兩指縮放） */
+  private touches = new Map<number, { x: number; y: number }>();
+  private pinch = 0;
+  private readonly lookQuat = new Quaternion();
 
   private phase: RidePhase = 'sailing';
   private phaseTime = 0;
@@ -280,6 +293,8 @@ export class RideScene {
     this.scene.add(this.hemi, this.sun, this.sun.target);
 
     canvas.addEventListener('pointerdown', this.onPointerDown);
+    canvas.addEventListener('wheel', this.onWheel, { passive: false });
+    window.addEventListener('pointermove', this.onPointerMove);
     window.addEventListener('pointerup', this.onPointerUp);
     window.addEventListener('pointercancel', this.onPointerUp);
     window.addEventListener('keydown', this.onKey);
@@ -316,10 +331,8 @@ export class RideScene {
     this.look.adopt(plants.scene);
     this.scene.add(root, plants.scene);
     this.net = new RoadNet(data);
-    this.spots = (data.spots ?? []).map((spot) => {
-      const { edge, s } = this.net!.locate(spot.at[0], spot.at[2]);
-      return { data: spot, edge, s, armed: true, want: false };
-    });
+    this.spots = data.spots ?? [];
+    this.island = [root, plants.scene];
     this.bike = bike;
     if (this.outfit) bike.setOutfit(this.outfit);
     this.placeStars();
@@ -378,7 +391,7 @@ export class RideScene {
     this.pedaling = { key: false, pointer: false, button: false };
     this.rhythm = { foot: null, at: 0, gap: 0, combo: 0 };
     if (this.net) this.resetRun();
-    if (mode !== 'tour' && this.phase === 'photo') this.endPhoto();
+    if (mode !== 'tour' && this.phase === 'photo') this.leavePhoto();
   }
 
   /**
@@ -408,25 +421,42 @@ export class RideScene {
     this.opts.onRhythm?.({ next: foot === 'L' ? 'R' : 'L', combo: r.combo, slip: false });
   }
 
-  /** 拍過的打卡點（手帳裡已經有明信片的） */
-  setTaken(spots: readonly string[]): void {
-    this.taken = new Set(spots);
+  /** 按 📷：車子停住了才能拍。鏡頭換成騎士的眼睛，先看著車頭的方向 */
+  enterPhoto(): void {
+    if (!this.canPhoto || !this.bike) return;
+    this.setCanPhoto(false);
+    this.view = { yaw: this.yaw, pitch: 0, fov: this.baseFov, turn: 0, tilt: 0 };
+    this.pedaling = { key: false, pointer: false, button: false };
+    this.braking = false;
+    this.bike.root.visible = false; // 騎士自己拿著相機，不會入鏡
+    this.setPhase('photo');
   }
 
-  /** 「再拍一張」：前面那個拍過的打卡點也停下來 */
-  wantPhoto(id: string): void {
-    const spot = this.spots.find((s) => s.data.id === id);
-    if (spot) spot.want = true;
+  /** 結束拍照，鏡頭回到車後面（騎的人確定要走了） */
+  leavePhoto(): void {
+    if (this.phase !== 'photo') return;
+    this.view.turn = this.view.tilt = 0;
+    this.touches.clear();
+    if (this.bike) this.bike.root.visible = true;
+    // 跟拍鏡頭從眼睛看出去的地方接著轉回來，才不會猛然一跳
+    const forward = new Vector3(0, 0, -1).applyQuaternion(this.camera.quaternion);
+    this.camTarget.copy(this.camera.position).addScaledVector(forward, 5);
+    this.setPhase('riding');
   }
 
-  /** 按快門：下一格從明信片鏡頭拍下來 */
+  /** 按快門：這一格畫完就裁成照片 */
   shutter(): void {
-    if (this.phase === 'photo' && this.framing) this.snapping = this.framing.data;
+    if (this.phase === 'photo') this.snapping = true;
   }
 
-  /** 不拍了：繼續騎 */
-  skipPhoto(): void {
-    if (this.phase === 'photo') this.endPhoto();
+  /** 拍照時拉近（正）拉遠（負），step 是幾度 */
+  zoom(step: number): void {
+    if (this.phase !== 'photo') return;
+    this.view.fov = MathUtils.clamp(
+      this.view.fov - step,
+      ZOOM_MIN,
+      Math.max(ZOOM_MAX, this.baseFov),
+    );
   }
 
   /** 畫面上的踩踏板按鈕 */
@@ -473,7 +503,7 @@ export class RideScene {
     this.camera.aspect = w / h;
     // 直向畫面左右比較窄：視角放寬一點，才看得到路
     this.baseFov = w < h ? FOV + 12 : FOV;
-    this.camera.fov = this.framing ? this.framedFov(this.framing.data) : this.baseFov;
+    this.camera.fov = this.phase === 'photo' ? this.view.fov : this.baseFov;
     this.camera.updateProjectionMatrix();
   }
 
@@ -481,6 +511,8 @@ export class RideScene {
     this.disposed = true;
     this.renderer.setAnimationLoop(null);
     this.canvas.removeEventListener('pointerdown', this.onPointerDown);
+    this.canvas.removeEventListener('wheel', this.onWheel);
+    window.removeEventListener('pointermove', this.onPointerMove);
     window.removeEventListener('pointerup', this.onPointerUp);
     window.removeEventListener('pointercancel', this.onPointerUp);
     window.removeEventListener('keydown', this.onKey);
@@ -507,7 +539,14 @@ export class RideScene {
       this.resetRun();
     this.phase = phase;
     this.phaseTime = 0;
+    if (phase !== 'riding') this.setCanPhoto(false);
     this.opts.onPhase(phase);
+  }
+
+  private setCanPhoto(can: boolean): void {
+    if (can === this.canPhoto) return;
+    this.canPhoto = can;
+    this.opts.onCanPhoto?.(can);
   }
 
   /** 腳踏車放上船，船停到外海 */
@@ -559,6 +598,7 @@ export class RideScene {
     if (this.phase === 'sailing') this.sail();
     else if (this.phase === 'landing') this.land();
     else if (this.phase === 'riding') this.ride(dt);
+    else if (this.phase === 'photo') this.lookAround(dt);
     this.standStill(dt);
 
     if (animate) {
@@ -570,8 +610,8 @@ export class RideScene {
     this.animateStars(t, dt, animate);
     this.followCamera(dt);
     this.lamps?.follow(this.camera.position.x, this.camera.position.z);
-    if (this.snapping) this.snap(this.snapping);
-    else this.renderer.render(this.scene, this.camera);
+    this.renderer.render(this.scene, this.camera);
+    if (this.snapping) this.snap();
   };
 
   private sail(): void {
@@ -634,21 +674,13 @@ export class RideScene {
     const remaining = net.remaining(place);
     const deadEnd = net.exits(ahead, place).length === 0;
     if (deadEnd) this.speed = Math.min(this.speed, Math.sqrt(2 * DOCK_BRAKE * remaining) + 0.05);
-    // 前面有要停的打卡點：慢慢煞車，剛好停在點上
-    const stop = this.spotAhead();
-    const stopping = stop && (stop.spot.want || !this.taken.has(stop.spot.data.id)) ? stop : null;
-    if (stopping) {
-      const cap = Math.sqrt(2 * SPOT_BRAKE * Math.max(0, stopping.r)) + 0.05;
-      this.speed = Math.min(this.speed, cap);
-    }
 
     const ds = this.speed * dt;
     this.advance(ds);
     bike.roll(ds, pedal && (this.mode === 'challenge' || this.speed < V_PEDAL));
     this.placeBike(dt);
     this.watchFork();
-    this.watchSpots();
-    if (stopping && this.distanceTo(stopping.spot) <= 0.05) return this.startPhoto(stopping.spot);
+    this.setCanPhoto(this.mode === 'tour' && !this.showcase && this.speed < STILL && !pedal);
 
     const kmh = Math.round(this.speed * KMH);
     if (kmh !== this.lastKmh) {
@@ -827,96 +859,67 @@ export class RideScene {
     });
   }
 
-  /** 前面（同一段路上、SPOT_AHEAD 以內）最近的打卡點，和還有多遠 */
-  private spotAhead(): { spot: Spot; r: number } | null {
-    if (this.mode !== 'tour') return null; // 挑戰時不停下來拍照
-    let best: { spot: Spot; r: number } | null = null;
-    for (const spot of this.spots) {
-      if (!spot.armed) continue;
-      const r = this.distanceTo(spot);
-      if (r > -0.05 && r < SPOT_AHEAD && (!best || r < best.r)) best = { spot, r };
-    }
-    return best;
+  // ---------------------------------------------------------------- 拍照
+
+  /** 按住方向鍵在轉頭、抬頭 */
+  private lookAround(dt: number): void {
+    const v = this.view;
+    v.yaw -= v.turn * TURN * dt;
+    v.pitch = MathUtils.clamp(v.pitch + v.tilt * TURN * 0.6 * dt, -PITCH_MAX, PITCH_MAX);
   }
 
-  /** 往前騎還要多遠才到這個打卡點；不在這段路上就是 -Infinity */
-  private distanceTo(spot: Spot): number {
-    const p = this.place!;
-    return spot.edge === p.edge ? (spot.s - p.s) * p.dir : -Infinity;
-  }
-
-  /** 離開打卡點夠遠了，下次經過可以再停；拍過的打卡點快到了，告訴畫面可以再拍一張 */
-  private watchSpots(): void {
-    const b = this.bike!.root.position;
-    for (const spot of this.spots) {
-      const [x, , z] = spot.data.at;
-      if (!spot.armed && Math.hypot(b.x - x, b.z - z) > SPOT_REARM) spot.armed = true;
-    }
-    const ahead = this.spotAhead()?.spot;
-    const id = ahead && this.taken.has(ahead.data.id) && !ahead.want ? ahead.data.id : null;
-    if (id !== this.lastAhead) {
-      this.lastAhead = id;
-      this.opts.onSpotAhead?.(id);
-    }
-  }
-
-  /** 停在打卡點：腳踏車擺正在點上，鏡頭慢慢轉到明信片的角度 */
-  private startPhoto(spot: Spot): void {
-    this.place = { ...this.place!, s: spot.s };
-    this.speed = 0;
-    this.placeBike(0);
-    this.opts.onSpeed((this.lastKmh = 0));
-    if (this.lastAhead) this.opts.onSpotAhead?.((this.lastAhead = null));
-    this.framing = spot;
-    this.setPhase('photo');
-    this.opts.onPhoto?.(spot.data.id);
-  }
-
-  /** 拍完（或不拍了）：這個打卡點要離開夠遠才會再停，鏡頭回到車後面 */
-  private endPhoto(): void {
-    const spot = this.framing;
-    if (spot) {
-      spot.armed = false;
-      spot.want = false;
-    }
-    this.framing = null;
-    this.opts.onPhoto?.(null);
-    this.setPhase('riding');
-  }
-
-  /** 主鏡頭要多大的上下視角，畫面裁成明信片的比例後，剛好是打卡點的視角 */
-  private framedFov(spot: SpotData): number {
-    const { width: w, height: h } = this.renderer.domElement;
-    const cropH = (Math.min(w, (h * PHOTO_W) / PHOTO_H) * PHOTO_H) / PHOTO_W;
-    const half = Math.tan(MathUtils.degToRad((spot.fov ?? POSTCARD_FOV) / 2)) * (h / cropH);
-    return MathUtils.radToDeg(2 * Math.atan(half));
+  /** 眼睛的位置：車子的原點往上 EYE */
+  private eye(out: Vector3): Vector3 {
+    return out.copy(this.bike!.root.position).setY(this.bike!.root.position.y + EYE);
   }
 
   /**
-   * 從打卡點的鏡頭畫一格，馬上裁成明信片的照片（同一格裡讀 canvas，不用 preserveDrawingBuffer）。
-   * 畫面比明信片寬就裁左右；比較窄（手機直向）就裁上下，視角放大到裁完剛好是打卡點的視角
+   * 按快門：剛畫好的這一格，把正中間 3:2 那一塊裁成照片（同一格裡讀 canvas，不用 preserveDrawingBuffer）。
+   * 畫面比照片寬就裁左右，比較窄（手機直向）就裁上下；畫面上的取景框就是這一塊
    */
-  private snap(spot: SpotData): void {
-    this.snapping = null;
+  private snap(): void {
+    this.snapping = false;
     const gl = this.renderer.domElement;
     const { width: w, height: h } = gl;
     const cropW = Math.min(w, (h * PHOTO_W) / PHOTO_H);
     const cropH = (cropW * PHOTO_H) / PHOTO_W;
-    const cam = this.postcardCam;
-    cam.aspect = w / h;
-    cam.fov = this.framedFov(spot);
-    cam.updateProjectionMatrix();
-    cam.position.set(...spot.cam);
-    cam.lookAt(...spot.look);
-    this.renderer.render(this.scene, cam);
     const photo = document.createElement('canvas');
     photo.width = PHOTO_W;
     photo.height = PHOTO_H;
     photo
       .getContext('2d')!
       .drawImage(gl, (w - cropW) / 2, (h - cropH) / 2, cropW, cropH, 0, 0, PHOTO_W, PHOTO_H);
-    this.opts.onSnap?.(spot.id, photo);
-    if (this.phase === 'photo') this.endPhoto();
+    const forward = new Vector3(0, 0, -1).applyQuaternion(this.camera.quaternion);
+    const toSun = this.sun.position.clone().sub(this.sun.target.position).normalize();
+    const facts: PhotoFacts = {
+      subjects: measure(
+        this.camera,
+        { w: cropW / w, h: cropH / h },
+        this.candidates(),
+        this.island,
+      ),
+      pitch: MathUtils.radToDeg(this.view.pitch),
+      sun: MathUtils.radToDeg(forward.angleTo(toSun)),
+    };
+    this.opts.onSnap?.(photo, facts);
+  }
+
+  /**
+   * 可能入鏡的東西。景點只有一個「看哪裡」的點（look）：用當初明信片的取景推回去，
+   * 那個視角剛好框住景點，景點大概就是那個框的一半大
+   */
+  private candidates(): Candidate[] {
+    const list: Candidate[] = this.spots.map((spot) => {
+      const d = Math.hypot(...spot.cam.map((c, i) => c - spot.look[i]));
+      const r = 0.55 * d * Math.tan(MathUtils.degToRad((spot.fov ?? 42) / 2));
+      const c = new Vector3(...spot.look);
+      return {
+        kind: 'spot',
+        id: spot.id,
+        box: new Box3().setFromCenterAndSize(c, new Vector3(r, r, r).multiplyScalar(2)),
+      };
+    });
+    return list;
   }
 
   /** 腳踏車擺到路上：方向跟著路轉，上下坡抬頭低頭，轉彎時往內傾 */
@@ -978,11 +981,6 @@ export class RideScene {
     const fx = Math.sin(this.yaw);
     const fz = Math.cos(this.yaw);
     if (this.showcase) return this.showcaseCamera(b, fx, fz, pos, look);
-    if (this.phase === 'photo' && this.framing) {
-      pos.set(...this.framing.data.cam);
-      look.set(...this.framing.data.look);
-      return;
-    }
     // 畫面的右邊是車身的 -x
     pos.set(
       b.x - fx * CAM_BACK - fz * CAM_RIGHT,
@@ -1008,21 +1006,38 @@ export class RideScene {
 
   private followCamera(dt: number): void {
     if (!this.bike) return;
+    if (this.phase === 'photo') return this.eyeCamera(dt);
     const pos = new Vector3();
     const look = new Vector3();
     this.desiredCamera(pos, look);
-    const photo = this.phase === 'photo';
-    const k = 1 - Math.exp(-dt * (this.phase === 'sailing' ? 6 : photo ? 2.4 : 3.2));
+    const k = 1 - Math.exp(-dt * (this.phase === 'sailing' ? 6 : 3.2));
     this.camera.position.lerp(pos, k);
-    this.camTarget.lerp(look, 1 - Math.exp(-dt * (photo ? 2.4 : 6)));
+    this.camTarget.lerp(look, 1 - Math.exp(-dt * 6));
     this.camera.lookAt(this.camTarget);
-    // 拍照時慢慢縮放到明信片的視角，拍完再放回來
-    const fov = this.framing ? this.framedFov(this.framing.data) : this.baseFov;
-    if (Math.abs(this.camera.fov - fov) > 0.01) {
-      this.camera.fov += (fov - this.camera.fov) * k;
-      this.camera.updateProjectionMatrix();
-    }
-    // 陰影跟著車走
+    this.zoomTo(this.baseFov, k);
+    this.followSun();
+  }
+
+  /** 拍照：鏡頭飛到騎士的眼睛，朝著 view 的方向看 */
+  private eyeCamera(dt: number): void {
+    const k = 1 - Math.exp(-dt * 7);
+    this.camera.position.lerp(this.eye(new Vector3()), k);
+    this.lookQuat.setFromEuler(EYE_EULER.set(this.view.pitch, this.view.yaw + Math.PI, 0, 'YXZ'));
+    this.camera.quaternion.slerp(this.lookQuat, 1 - Math.exp(-dt * 12));
+    this.zoomTo(this.view.fov, 1 - Math.exp(-dt * 10));
+    this.followSun();
+  }
+
+  /** 視角慢慢變到 fov */
+  private zoomTo(fov: number, k: number): void {
+    if (Math.abs(this.camera.fov - fov) < 0.01) return;
+    this.camera.fov += (fov - this.camera.fov) * k;
+    this.camera.updateProjectionMatrix();
+  }
+
+  /** 陰影跟著車走 */
+  private followSun(): void {
+    if (!this.bike) return;
     const c =
       this.phase === 'sailing' && this.boat
         ? this.boat.position
@@ -1061,26 +1076,106 @@ export class RideScene {
 
   private readonly onPointerDown = (e: PointerEvent): void => {
     if (this.phase === 'sailing') return this.skipIntro();
+    if (this.phase === 'photo') {
+      this.touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      this.pinch = this.spread();
+      return;
+    }
     if (e.button === 0 && this.mode === 'tour') this.pedaling.pointer = true;
   };
 
-  private readonly onPointerUp = (): void => {
-    this.pedaling.pointer = false;
+  /** 拍照時：一根手指（滑鼠）拖曳轉頭，兩根手指捏合縮放 */
+  private readonly onPointerMove = (e: PointerEvent): void => {
+    const last = this.touches.get(e.pointerId);
+    if (!last || this.phase !== 'photo') return;
+    const dx = e.clientX - last.x;
+    const dy = e.clientY - last.y;
+    last.x = e.clientX;
+    last.y = e.clientY;
+    if (this.touches.size >= 2) {
+      const spread = this.spread();
+      if (this.pinch) this.zoom((spread - this.pinch) * 0.08);
+      this.pinch = spread;
+      return;
+    }
+    // 拉近的時候轉慢一點，才對得準
+    const k = DRAG_TURN * (this.view.fov / FOV);
+    this.view.yaw += dx * k;
+    this.view.pitch = MathUtils.clamp(this.view.pitch + dy * k, -PITCH_MAX, PITCH_MAX);
   };
+
+  private readonly onPointerUp = (e: PointerEvent): void => {
+    this.pedaling.pointer = false;
+    this.touches.delete(e.pointerId);
+    this.pinch = this.spread();
+  };
+
+  /** 兩根手指之間多遠（不到兩根是 0） */
+  private spread(): number {
+    const [a, b] = [...this.touches.values()];
+    return a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0;
+  }
+
+  private readonly onWheel = (e: WheelEvent): void => {
+    if (this.phase !== 'photo') return;
+    e.preventDefault();
+    this.zoom(-Math.sign(e.deltaY) * 3);
+  };
+
+  /**
+   * 拍照時的按鍵：空白鍵、Enter 按快門；←→（A D）轉頭、R F 抬頭低頭、+ - 拉近拉遠；
+   * ↑、W、Esc 是想往前騎：問要不要結束拍照
+   */
+  private photoKey(e: KeyboardEvent, down: boolean): boolean {
+    const v = this.view;
+    switch (e.code) {
+      case 'Space':
+      case 'Enter':
+        // 一路按著空白鍵騎進來的話，鍵盤自動連發的不算，要放開再按一次才拍
+        if (down && !e.repeat) this.shutter();
+        return true;
+      case 'ArrowUp':
+      case 'KeyW':
+      case 'Escape':
+        if (down && !e.repeat) this.opts.onAskLeave?.();
+        return true;
+      case 'ArrowLeft':
+      case 'KeyA':
+        v.turn = down ? -1 : v.turn === -1 ? 0 : v.turn;
+        return true;
+      case 'ArrowRight':
+      case 'KeyD':
+        v.turn = down ? 1 : v.turn === 1 ? 0 : v.turn;
+        return true;
+      case 'KeyR':
+        v.tilt = down ? 1 : v.tilt === 1 ? 0 : v.tilt;
+        return true;
+      case 'KeyF':
+        v.tilt = down ? -1 : v.tilt === -1 ? 0 : v.tilt;
+        return true;
+      case 'Equal':
+      case 'NumpadAdd':
+        if (down) this.zoom(4);
+        return true;
+      case 'Minus':
+      case 'NumpadSubtract':
+        if (down) this.zoom(-4);
+        return true;
+      default:
+        return false;
+    }
+  }
 
   private readonly onKey = (e: KeyboardEvent): void => {
     const down = e.type === 'keydown';
     const target = e.target as HTMLElement | null;
     if (target?.closest('input, textarea, select')) return;
-    if (this.phase === 'photo' && down) {
-      // 拍照：空白鍵、Enter 按快門，Esc 不拍了（焦點在按鈕上時讓按鈕自己處理）。
-      // 放開按鍵照常往下走：取景時放開空白鍵，拍完才不會一直踩著
-      // 一路按著空白鍵騎進來的話，鍵盤自動連發的不算，要放開再按一次才拍
-      if (e.repeat || target?.closest('button, a')) return;
-      if (e.code === 'Space' || e.code === 'Enter') this.shutter();
-      else if (e.code === 'Escape') this.skipPhoto();
-      else return;
-      e.preventDefault();
+    if (this.phase === 'photo') {
+      // 焦點在按鈕上時，空白鍵、Enter 讓按鈕自己處理；放開按鍵也要處理（不然會一直轉）
+      this.pedaling.key = false;
+      if (down && target?.closest('button, a') && (e.code === 'Space' || e.code === 'Enter'))
+        return;
+      if (this.photoKey(e, down)) e.preventDefault();
       return;
     }
     const challenge = this.mode === 'challenge';
@@ -1123,6 +1218,8 @@ export class RideScene {
   private readonly onBlur = (): void => {
     this.pedaling = { key: false, pointer: false, button: false };
     this.braking = false;
+    this.view.turn = this.view.tilt = 0;
+    this.touches.clear();
   };
 }
 
@@ -1135,18 +1232,6 @@ interface Star {
   pop: number;
 }
 
-/**
- * 打卡點：在哪段路的哪裡；armed 是「離開夠遠了，下次經過可以再停」，
- * want 是拍過了、但騎的人按了「再拍一張」
- */
-interface Spot {
-  data: SpotData;
-  edge: Edge;
-  /** 在 edge 上離 a 端多遠 */
-  s: number;
-  armed: boolean;
-  want: boolean;
-}
-
 const MIST = new Color('#dfe9ef');
+const EYE_EULER = new Euler();
 const SUN_OFFSET = new Vector3(-16, 30, 14);
