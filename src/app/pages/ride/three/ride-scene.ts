@@ -32,6 +32,7 @@ import type { Outfit } from '../../../core/site/outfit';
 import { Sea } from '../../../shared/three/sea';
 import type { RideMode } from '../../../core/site/ride';
 import { Bike } from './bike';
+import { RideSlimes } from './ride-slimes';
 import {
   type Exit,
   type Place,
@@ -159,8 +160,9 @@ const ZOOM_MAX = 60;
 /** 按住方向鍵轉頭的速度（弧度／秒）；拖曳一個像素轉幾弧度 */
 const TURN = 1.6;
 const DRAG_TURN = 0.005;
-/** 車子比這個慢就算停住，可以拍照 */
+/** 車子比這個慢就算停住，可以拍照；比 FOOT_DOWN 慢、又沒在踩，騎士就一腳踩地撐著 */
 const STILL = 0.05;
+const FOOT_DOWN = 0.3;
 /** 星星：浮在路面上多高、騎到多近就吃掉、吃掉時彈一下的時間 */
 const STAR_UP = 1.25;
 const STAR_HIT = 1.6;
@@ -214,6 +216,8 @@ export class RideScene {
   private spots: SpotData[] = [];
   /** 島的模型（拍照時量有沒有被擋住） */
   private island: Object3D[] = [];
+  /** 島上跳來跳去的史萊姆（載不到就沒有） */
+  private slimes: RideSlimes | null = null;
   /** 一般騎車時的上下視角（直向畫面比較寬） */
   private baseFov = FOV;
   /** 拍照的視線：左右（同 yaw 的算法）、上下（弧度，正是抬頭）、視角；turn、tilt 是按住方向鍵在轉 */
@@ -333,6 +337,12 @@ export class RideScene {
     this.net = new RoadNet(data);
     this.spots = data.spots ?? [];
     this.island = [root, plants.scene];
+    // 史萊姆：等路網和地形都好了才找得到出現的地方；慢一點載好也沒關係，先開始騎
+    void RideSlimes.load(this.net, [root]).then((slimes) => {
+      if (!slimes || this.disposed) return;
+      this.slimes = slimes;
+      this.scene.add(...slimes.objects);
+    });
     this.bike = bike;
     if (this.outfit) bike.setOutfit(this.outfit);
     this.placeStars();
@@ -607,6 +617,14 @@ export class RideScene {
       for (const s of this.spinners) s.obj.rotation[s.axis] = t * SPIN;
     }
     this.bobBoat(t, animate);
+    if (this.bike)
+      this.slimes?.update(
+        t,
+        dt,
+        this.bike.root.position,
+        this.phase === 'photo' ? this.camera.position : null,
+        animate,
+      );
     this.animateStars(t, dt, animate);
     this.followCamera(dt);
     this.lamps?.follow(this.camera.position.x, this.camera.position.z);
@@ -668,6 +686,8 @@ export class RideScene {
       a += PUSH * Math.max(0, 1 - this.speed / V_PEDAL);
     if (this.braking || this.showcase) a -= BRAKE;
     this.speed = MathUtils.clamp(this.speed + a * dt, 0, V_MAX);
+    // 停住了、一隻腳已經踩在地上：撐著，不會被坡道拉著慢慢滑下去（才能好好拍照）
+    if (!pedal && this.speed < FOOT_DOWN && this.stand > 0.9) this.speed = 0;
 
     // 前面是死路（碼頭）：自動減速，剛好停在末端
     const ahead = net.nodeAhead(place);
@@ -919,7 +939,7 @@ export class RideScene {
         box: new Box3().setFromCenterAndSize(c, new Vector3(r, r, r).multiplyScalar(2)),
       };
     });
-    return list;
+    return [...list, ...(this.slimes?.candidates() ?? [])];
   }
 
   /** 腳踏車擺到路上：方向跟著路轉，上下坡抬頭低頭，轉彎時往內傾 */
@@ -943,10 +963,10 @@ export class RideScene {
     const pedal = this.isPedaling();
     const still =
       this.phase === 'sailing' ||
-      (this.phase === 'riding' && !!this.showcase && this.speed < 0.3) ||
+      (this.phase === 'riding' && !!this.showcase && this.speed < FOOT_DOWN) ||
       this.phase === 'docked' ||
       this.phase === 'photo' ||
-      (this.phase === 'riding' && this.speed < 0.3 && !pedal);
+      (this.phase === 'riding' && this.speed < FOOT_DOWN && !pedal);
     const k = still ? 1 : 0;
     this.stand += (k - this.stand) * (1 - Math.exp(-dt * (still ? 5 : 9)));
     if (Math.abs(this.stand - k) < 0.002) this.stand = k;

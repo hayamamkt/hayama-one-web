@@ -1,0 +1,200 @@
+import { Box3, MathUtils, type Object3D, Raycaster, Vector3 } from 'three';
+import { fitHeight, loadMob } from '../../../shared/three/mob-loader';
+import type { Candidate } from './photo-facts';
+import type { RoadNet } from './road';
+
+/**
+ * 騎車時島上的史萊姆：隨機在路邊冒出來，跳來跳去逛一陣子，再縮回地底，換個地方出現。
+ * 拍照時靠近的史萊姆會轉過來看鏡頭（入鏡加分，當主角也加分）。
+ *
+ * 會出現的地方：沿著路每隔一段，往路的左邊或右邊走幾步，往下打一條射線找地面；
+ * 地面跟路差太多（打到屋頂、掉進海裡）就不算。出現時挑離腳踏車不太遠、也不會貼在臉上的地方。
+ */
+
+/** 島上同時有幾隻、多高（世界單位，1 大約 1.2 公尺） */
+const COUNT = 4;
+const HEIGHT = 1.1;
+/** 每隔多遠找一個可以出現的地方、離路邊幾步 */
+const STEP = 12;
+const SIDE = [3.5, 6.5];
+/** 冒出來的地方：離腳踏車至少這麼遠、最多這麼遠（找不到就隨便） */
+const NEAR = 10;
+const FAR = 110;
+/** 逛多久、躲多久（秒） */
+const STAY = [25, 50];
+const HIDE = [4, 14];
+/** 冒出來、縮回去要幾秒；逛的時候離出生點最遠多遠、走多快 */
+const POP = 0.5;
+const ROAM = 2.5;
+const SPEED = 0.7;
+/** 拍照時多近的會轉過來看鏡頭 */
+const LOOK = 30;
+
+type State = 'hidden' | 'up' | 'roam' | 'down';
+
+interface Slime {
+  root: Object3D;
+  state: State;
+  /** 這個狀態還剩幾秒 */
+  left: number;
+  home: Vector3;
+  /** 逛到哪、往哪走 */
+  at: Vector3;
+  goal: Vector3;
+  heading: number;
+  /** 跳的節奏錯開 */
+  phase: number;
+}
+
+export class RideSlimes {
+  private readonly slimes: Slime[] = [];
+  private readonly scale: number;
+
+  private constructor(
+    model: Object3D,
+    private readonly spawns: Vector3[],
+  ) {
+    this.scale = fitHeight(model, HEIGHT);
+    for (let i = 0; i < COUNT; i++) {
+      const root = i ? model.clone(true) : model;
+      root.visible = false;
+      this.slimes.push({
+        root,
+        state: 'hidden',
+        left: i * 3 + Math.random() * 3, // 剛上岸時一隻一隻冒出來
+        home: new Vector3(),
+        at: new Vector3(),
+        goal: new Vector3(),
+        heading: 0,
+        phase: Math.random() * 10,
+      });
+    }
+  }
+
+  /** 找好可以出現的地方、載入模型。找不到地方（或模型載不到）就是 null，島上沒有史萊姆 */
+  static async load(net: RoadNet, ground: Object3D[]): Promise<RideSlimes | null> {
+    const spawns = findSpawns(net, ground);
+    if (!spawns.length) return null;
+    try {
+      return new RideSlimes(await loadMob('slime'), spawns);
+    } catch (err) {
+      console.warn('史萊姆載不到', err);
+      return null;
+    }
+  }
+
+  get objects(): Object3D[] {
+    return this.slimes.map((s) => s.root);
+  }
+
+  /**
+   * 每一格。bike 是腳踏車的位置（挑出現的地方用）；eye 是拍照時鏡頭的位置（null 是沒在拍）
+   */
+  update(t: number, dt: number, bike: Vector3, eye: Vector3 | null, animate: boolean): void {
+    for (const s of this.slimes) {
+      s.left -= dt;
+      if (s.state === 'hidden') {
+        if (s.left <= 0) this.appear(s, bike);
+        continue;
+      }
+      if (s.state === 'up' && s.left <= 0) [s.state, s.left] = ['roam', rand(STAY)];
+      else if (s.state === 'roam' && s.left <= 0) [s.state, s.left] = ['down', POP];
+      else if (s.state === 'down' && s.left <= 0) {
+        [s.state, s.left] = ['hidden', rand(HIDE)];
+        s.root.visible = false;
+        continue;
+      }
+      this.move(s, t, dt, eye, animate);
+    }
+  }
+
+  /** 拍照時入鏡的候選：看得到的史萊姆 */
+  candidates(): Candidate[] {
+    return this.slimes
+      .filter((s) => s.root.visible && s.state !== 'down')
+      .map((s) => ({ kind: 'slime', box: new Box3().setFromObject(s.root), self: s.root }));
+  }
+
+  private appear(s: Slime, bike: Vector3): void {
+    const busy = this.slimes.filter((o) => o !== s && o.state !== 'hidden').map((o) => o.home);
+    const ok = this.spawns.filter((p) => {
+      const d = p.distanceTo(bike);
+      return d > NEAR && d < FAR && busy.every((b) => b.distanceTo(p) > 8);
+    });
+    const pool = ok.length ? ok : this.spawns;
+    s.home.copy(pool[Math.floor(Math.random() * pool.length)]);
+    s.at.copy(s.home);
+    s.goal.copy(s.home);
+    s.heading = Math.random() * Math.PI * 2;
+    s.state = 'up';
+    s.left = POP;
+    s.root.visible = true;
+  }
+
+  private move(s: Slime, t: number, dt: number, eye: Vector3 | null, animate: boolean): void {
+    // 冒出來、縮回去：從地底長出來
+    const grow = s.state === 'up' ? 1 - s.left / POP : s.state === 'down' ? s.left / POP : 1;
+    const g = MathUtils.smoothstep(grow, 0, 1);
+    const watching = eye && s.at.distanceTo(eye) < LOOK;
+
+    if (animate && s.state === 'roam' && !watching) {
+      // 在出生點附近閒逛：走到目標就換一個
+      if (s.at.distanceTo(s.goal) < 0.2) {
+        const a = Math.random() * Math.PI * 2;
+        const r = Math.random() * ROAM;
+        s.goal.set(s.home.x + Math.cos(a) * r, s.home.y, s.home.z + Math.sin(a) * r);
+      }
+      const step = Math.min(SPEED * dt, s.at.distanceTo(s.goal));
+      const dir = s.goal.clone().sub(s.at).setY(0).normalize();
+      s.at.addScaledVector(dir, step);
+      s.heading = lerpAngle(s.heading, Math.atan2(dir.x, dir.z), 1 - Math.exp(-dt * 6));
+    }
+    if (watching) {
+      const face = Math.atan2(eye.x - s.at.x, eye.z - s.at.z);
+      s.heading = lerpAngle(s.heading, face, 1 - Math.exp(-dt * 5));
+    }
+
+    // 一跳一跳（看鏡頭時跳得比較開心）
+    const beat = animate ? Math.abs(Math.sin(t * (watching ? 4.5 : 3.2) + s.phase)) : 0;
+    const hop = beat * (watching ? 0.5 : 0.3) * g;
+    s.root.position.set(s.at.x, s.at.y + hop - (1 - g) * HEIGHT, s.at.z);
+    s.root.rotation.y = s.heading;
+    const squash = 1 - beat;
+    const wide = 1 + squash * 0.12;
+    const tall = 0.88 + (1 - squash) * 0.16;
+    s.root.scale.set(this.scale * wide * g, this.scale * tall * g, this.scale * wide * g);
+  }
+}
+
+/** 沿著路找可以出現的地方 */
+function findSpawns(net: RoadNet, ground: Object3D[]): Vector3[] {
+  const ray = new Raycaster();
+  const down = new Vector3(0, -1, 0);
+  const out: Vector3[] = [];
+  for (const edge of net.edges) {
+    for (let s = STEP / 2; s < edge.length; s += STEP) {
+      const [x, y, z] = edge.at(s);
+      const [nx, , nz] = edge.at(Math.min(edge.length, s + 0.5));
+      const len = Math.hypot(nx - x, nz - z) || 1;
+      const side = Math.random() < 0.5 ? -1 : 1;
+      const d = MathUtils.lerp(SIDE[0], SIDE[1], Math.random()) * side;
+      // 路的方向轉 90 度就是路邊
+      const px = x + (-(nz - z) / len) * d;
+      const pz = z + ((nx - x) / len) * d;
+      ray.set(new Vector3(px, y + 30, pz), down);
+      const hit = ray.intersectObjects(ground, true)[0];
+      if (!hit || Math.abs(hit.point.y - y) > 1.5) continue;
+      out.push(hit.point.clone());
+    }
+  }
+  return out;
+}
+
+function rand([lo, hi]: number[]): number {
+  return lo + Math.random() * (hi - lo);
+}
+
+function lerpAngle(a: number, b: number, k: number): number {
+  const d = Math.atan2(Math.sin(b - a), Math.cos(b - a));
+  return a + d * k;
+}
