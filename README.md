@@ -111,6 +111,7 @@ blender -b --factory-startup --python tools/blender/build_ride.py -- cape   # �
   - 樹、花、石頭、羊、向日葵這種一模一樣的東西，用 `template()` 做一個樣板、`scatter()` 撒成共用同一份網格的分身（物件名 `inst_*`），另外匯出成 `<島>.plants.glb`，gltfpack 用 `-mi` 轉成 GPU instancing（網站讀成 `InstancedMesh`）。其餘物件要保留名字（`-kn`），但 `-kn` 會讓 `-mi` 失效，所以才分兩個檔
   - 路網 `<島>.json`：`nodes` 是路口（`dock` 是起點也是終點，碼頭一律在島的南邊），`edges` 是兩個路口之間的路，沿路每 0.5 一點 `[x, y, z]`
   - 名字是 `spin_<軸>_…` 的物件（風車葉片、燈塔的燈）網站會讓它繞自己原點的那個軸一直轉
+  - 名字是 `thing_<名字>` 的物件（同一種好幾個就 `thing_<名字>_<編號>`），拍照時會被認出來當主角（`ride-scene.ts` 的 `findThings`）。字典還沒有它的評語就用通用的那組；要給它專屬的，把名字加進 `photo-score.ts` 的 `THINGS`，字典的 `ride.score.subjects`、`ride.score.comments` 各補一個名字、三句評語
   - 打卡點（明信片）用 `Island.spot()` 加：給地標要入鏡的點和路上大概的位置，算出打卡點、鏡頭位置、看的方向，寫進 `<島>.json` 的 `spots`；預設會讓視線上不種樹（要在種樹之前呼叫），遠遠拍的可以給比較小的 `fov`
   - 新增一座島：寫一支 `ride_<島>.py`（照著現有的三支）、加進 `build_ride.py` 的 `BUILDS`；網站這邊把名稱加進 `src/app/core/site/ride.ts` 的 `RIDE_ISLANDS`、字典的 `ride.islands`（新的路名加進 `ride.roads` 和 `road.ts` 的 `RoadName`）、`scripts/lib/site.mjs` 的 `STATIC_PAGES`，還有 `road.spec.ts` 的島清單；打卡點的 id 加進 `RIDE_SPOTS`、名稱加進字典的 `ride.spots`、郵票加進 `RIDE_STAMPS`
 - `src/app/pages/ride/three/road.ts`：路網的邏輯（在路上的哪裡、到路口能往哪去、左右怎麼排），有單元測試，用每座島真的路網資料測（碼頭只有一條路、沒有死路、至少一個岔路、坡度）

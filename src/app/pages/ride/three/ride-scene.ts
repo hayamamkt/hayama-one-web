@@ -235,7 +235,7 @@ export class RideScene {
   /** 景點在島上是哪幾個物件（json 的 parts） */
   private readonly spotParts = new Map<string, Object3D[]>();
   /** 島上有自己評語的東西（小帆船、腳踏車、每一朵向日葵） */
-  private things: { id: Thing; parts: Object3D[] }[] = [];
+  private things: { id: string; parts: Object3D[] }[] = [];
   /** 拍照評語要量的風景（地面、雲、樹、花、路燈） */
   private landscape: Landscape | null = null;
   /** 直的拍（照片 2:3）；不然是橫的（3:2） */
@@ -1391,23 +1391,30 @@ const EYE_EULER = new Euler();
 const SUN_OFFSET = new Vector3(-16, 30, 14);
 
 /**
- * 島上有自己評語的東西：照物件的名字認（Blender 蓋島時取的名字；碼頭每座島都有，叫 dock）。
- * 向日葵的花梗（sunflower_3）和花朵（sunflower_3_head）是分開的物件，算同一朵
+ * 島上的東西：照物件的名字認（Blender 蓋島時取的名字；碼頭每座島都有，叫 dock）。
+ * 向日葵的花梗（sunflower_3）和花朵（sunflower_3_head）是分開的物件，算同一朵。
+ * 表上沒有的，取名 thing_<名字>（同一種有好幾個就 thing_<名字>_<編號>）也會自動認出來：
+ * 字典裡有它的評語就講它的，沒有就先用通用的
  */
-const THINGS: [RegExp, Thing][] = [
+const THING_NAMES: [RegExp, Thing][] = [
   [/^(mob|bld)_boat$/, 'boat'],
   [/^bld_bike$/, 'bike'],
   [/^sunflower_\d+$/, 'sunflower'],
   [/^dock$/, 'dock'],
 ];
 
-function findThings(root: Object3D): { id: Thing; parts: Object3D[] }[] {
-  const found: { id: Thing; parts: Object3D[] }[] = [];
-  root.traverse((o) => {
-    const id = THINGS.find(([name]) => name.test(o.name))?.[1];
-    if (!id) return;
+const NAMED_THING = /^thing_([a-z0-9]+(?:_[a-z][a-z0-9]*)*)(?:_\d+)?$/;
+
+export function findThings(root: Object3D): { id: string; parts: Object3D[] }[] {
+  const found: { id: string; parts: Object3D[] }[] = [];
+  const visit = (o: Object3D) => {
+    const id =
+      THING_NAMES.find(([name]) => name.test(o.name))?.[1] ?? NAMED_THING.exec(o.name)?.[1];
+    // 認出來了就不往裡面找（模型有好幾種材質時，裡面的網格會叫 <名字>_1、<名字>_2）
+    if (!id) return o.children.forEach(visit);
     const head = root.getObjectByName(`${o.name}_head`);
     found.push({ id, parts: head ? [o, head] : [o] });
-  });
+  };
+  visit(root);
   return found;
 }

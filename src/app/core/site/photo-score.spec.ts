@@ -82,6 +82,10 @@ describe('scorePhoto', () => {
     }
   });
 
+  it('字典裡還沒有評語的東西（模型裡新加的 thing_<名字>）：用通用的評語', () => {
+    expect(scorePhoto(shot([spot({ kind: 'thing', id: 'mailbox' })])).comment).toBe('thing');
+  });
+
   it('最佳拍照點是別的景點的：不加分', () => {
     expect(keys(shot([spot()], { best: ['plaza'] }))).not.toContain('best');
   });

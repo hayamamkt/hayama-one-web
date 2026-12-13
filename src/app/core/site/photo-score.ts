@@ -14,12 +14,17 @@
 
 /**
  * 畫面裡可能出現的東西：景點、史萊姆、寶箱（還沒跳出來）、寶箱怪（跳出來了），
- * 還有島上有自己評語的東西（thing：小帆船、腳踏車、向日葵）
+ * 還有島上的東西（thing：小帆船、腳踏車、向日葵、碼頭，和模型裡取名 thing_<名字> 的東西）
  */
 export type SubjectKind = 'spot' | 'slime' | 'chest' | 'mimic' | 'thing';
 
 /** 有自己評語的東西（Subject.id） */
-export type Thing = 'boat' | 'bike' | 'sunflower' | 'dock';
+/**
+ * 有自己評語的東西（字典裡有它的名字和評語）。其他東西（模型裡新加的 thing_<名字>）
+ * 一樣會被認出來當主角，評語先用通用的那組（'thing'），名字顯示「沒見過的東西」
+ */
+export const THINGS = ['boat', 'bike', 'sunflower', 'dock'] as const;
+export type Thing = (typeof THINGS)[number];
 
 /** 一個入鏡的東西（座標都以照片為準，左上 0、右下 1） */
 export interface Subject {
@@ -106,6 +111,7 @@ export type NoteKey =
 export type CommentKey =
   | 'mimic'
   | Thing
+  | 'thing'
   | View
   | 'nothing'
   | 'tiny'
@@ -269,7 +275,7 @@ function pickComment(notes: Note[], score: number, main: Subject | null): Commen
   if (has('tiny')) return 'tiny';
   const talk = notes.find((n) => TALKS.has(n.key));
   if (talk) return talk.key as SpotTalk;
-  if (main?.kind === 'thing' && main.id) return main.id as Thing;
+  if (main?.kind === 'thing') return isThing(main.id) ? main.id : 'thing';
   if (has('blocked')) return 'blocked';
   if (has('cut')) return 'cut';
   if (has('backlit')) return 'backlit';
@@ -281,6 +287,11 @@ function pickComment(notes: Note[], score: number, main: Subject | null): Commen
   if (score >= 85) return 'great';
   if (score >= 60) return 'good';
   return 'meh';
+}
+
+/** 是不是有自己評語的東西 */
+export function isThing(id: string | undefined): id is Thing {
+  return (THINGS as readonly (string | undefined)[]).includes(id);
 }
 
 /** 從好幾句評語挑一句：同一張照片（同一個 seed）每次都挑到同一句 */
