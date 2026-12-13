@@ -1090,6 +1090,9 @@ isl.spot("tower", (tx, ground(tx, tz) + 4.2 * K, tz), (tx - 2.0, -23.0), back=8.
 lx, lz = SPOTS["lot"]
 isl.spot("lot", (lx, ground(lx, lz) + 1.4 * K, lz), (lx, lz + 8.0), back=6.0, side=1.5, up=2.2, aim=0.6,
          parts=["bld_lot"], width=3.0, best=(31.2, -23.9))
+nx, nz = SPOTS["news"]
+isl.spot("board", (nx, ground(nx, nz) + 1.0 * K, nz), (nx, nz + 8.0), back=5.0, side=1.5, up=2.0, aim=0.6,
+         parts=["bld_news"], width=2.0, best=(-16.2, 33.5))
 scx, scz, scy = scarecrow_at
 isl.spot("scarecrow", (scx, scy + 1.2 * K, scz), (scx, scz + 8.0), back=6.0, side=1.5, up=2.0, aim=0.6,
          parts=["field", "scarecrow"], width=4.0, best=(-28.1, 1.9))

@@ -67,6 +67,13 @@ describe('scorePhoto', () => {
     expect(keys(shot([spot(), spot({ id: 'lot', area: 0.02, x: 0.9 })]))).not.toContain('wip');
   });
 
+  it('拍公布欄：停下來看公告加分，評語講公告', () => {
+    const board = spot({ id: 'board' });
+    expect(keys(shot([board]))).toContain('notice');
+    expect(scorePhoto(shot([board])).comment).toBe('notice');
+    expect(keys(shot([board]))).not.toContain('wip');
+  });
+
   it('最佳拍照點是別的景點的：不加分', () => {
     expect(keys(shot([spot()], { best: ['plaza'] }))).not.toContain('best');
   });

@@ -359,6 +359,7 @@ export const en: Dict = {
       arcade: 'Arcade',
       tower: 'Sigiroll Tower',
       lot: 'The construction site',
+      board: 'The notice board',
       scarecrow: 'The scarecrow',
       chest: 'Treasure in the cave',
       torii: 'Red torii gate',
@@ -399,6 +400,7 @@ export const en: Dict = {
         crowd: 'Several sights at once',
         best: 'The best photo spot!',
         wip: 'Sneak peek at the site',
+        notice: 'Stopped to read the notices',
         rush: 'Rare stamp: slime outbreak',
         mimic: 'You caught a Mimic!',
         whole: 'The whole thing in frame',
@@ -449,6 +451,11 @@ export const en: Dict = {
           'Slime: "Am I in it? Am I in it?"',
           'The photobombing slime stole the show.',
           'The real star is that gooey blob.',
+        ],
+        notice: [
+          'Notice: watch out for slimes on this island. Especially when taking photos.',
+          "All the latest news is pinned here. You're the first reporter on the scene.",
+          "The notes are pinned crooked. Good thing your framing isn't.",
         ],
         wip: [
           'Under construction. Hard hat on before you press the shutter.',
