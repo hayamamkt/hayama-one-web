@@ -32,6 +32,7 @@ import { LIGHT, Look } from '../../../shared/three/look';
 import { LampPool } from '../../../shared/three/lamp-pool';
 import { fitHeight, loadMob } from '../../../shared/three/mob-loader';
 import { Sea } from '../../../shared/three/sea';
+import { Clouds } from '../../../shared/three/clouds';
 import { Slime } from './slime';
 import { Wind } from './wind';
 
@@ -131,6 +132,8 @@ const IDLE_FPS = 30;
 const SHADOW_EVERY = 3;
 /** 畫面解析度最多是螢幕像素的幾倍：Retina 上 2 倍要畫 4 倍像素，1.5 倍肉眼幾乎分不出來 */
 const MAX_PIXEL_RATIO = 1.5;
+/** 雲：幾朵、離島中心多遠、多高、多大（都是島半徑的倍數） */
+const CLOUDS = { count: 14, inner: 1.2, outer: 1.7, low: 0.12, high: 0.3, size: 0.06 };
 
 export class IslandScene {
   private readonly renderer: WebGLRenderer;
@@ -146,6 +149,7 @@ export class IslandScene {
   private neonLight: PointLight | null = null;
   private readonly look = new Look();
   private sea: Sea | null = null;
+  private clouds: Clouds | null = null;
   private ring: Mesh | null = null;
 
   private data: IslandData | null = null;
@@ -349,6 +353,17 @@ export class IslandScene {
     const sea = Math.ceil(70 * this.reach);
     this.sea = new Sea(data.outline, sea, Math.min(280, Math.ceil(175 * this.reach)));
     this.scene.add(this.sea.surface, this.sea.floor);
+    // 雲飄在島外的海上，從上面看下來不會擋到建築
+    const r = Math.max(...data.outline.map(([x, z]) => Math.hypot(x, z)));
+    this.clouds = new Clouds({
+      count: CLOUDS.count,
+      inner: r * CLOUDS.inner,
+      outer: r * CLOUDS.outer,
+      low: r * CLOUDS.low,
+      high: r * CLOUDS.high,
+      size: r * CLOUDS.size,
+    });
+    this.scene.add(this.clouds.root);
     this.buildRing();
     this.applyMood();
     this.placeRing(this.selected);
@@ -566,6 +581,7 @@ export class IslandScene {
 
   private animate(t: number, dt: number): void {
     this.sea?.update(t);
+    this.clouds?.update(t);
     this.wind.update(t);
     this.look.neon.update(t);
     const { dice, boat, walker } = this.mobs;
@@ -621,6 +637,7 @@ export class IslandScene {
     this.look.apply(this.night, this.hemi, this.sun);
     this.lamps?.setIntensity(LIGHT[this.night ? 'night' : 'day'].lamp);
     if (this.neonLight) this.neonLight.visible = this.night; // 白天霓虹不亮，連算都不用算
+    this.clouds?.setNight(this.night);
     this.renderer.shadowMap.needsUpdate = true;
     if (this.sea) {
       const deep = this.sea.paint(this.night);

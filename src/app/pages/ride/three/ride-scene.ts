@@ -30,6 +30,7 @@ import { LIGHT, Look } from '../../../shared/three/look';
 import { type Candidate, measure, PHOTO_H, PHOTO_W } from './photo-facts';
 import type { Outfit } from '../../../core/site/outfit';
 import { Sea } from '../../../shared/three/sea';
+import { Clouds } from '../../../shared/three/clouds';
 import type { RideMode } from '../../../core/site/ride';
 import { Bike } from './bike';
 import { RideSlimes } from './ride-slimes';
@@ -145,6 +146,8 @@ const DOCK_BRAKE = 2.2;
 /** 霧：從多遠開始、多遠完全看不見（島很大，遠處的海岸淡淡的就好） */
 const FOG_NEAR = 90;
 const FOG_FAR = 420;
+/** 雲：幾朵、離島中心多遠、多高、多大（都是島半徑的倍數） */
+const CLOUDS = { count: 14, inner: 2.8, outer: 4.2, low: 0.7, high: 1.2, size: 0.18 };
 
 // ---------------------------------------------------------------- 鏡頭
 
@@ -215,6 +218,7 @@ export class RideScene {
   private readonly look = new Look();
   private lamps: LampPool | null = null;
   private sea: Sea | null = null;
+  private clouds: Clouds | null = null;
   private deep = new Color('#2f97c2');
 
   private net: RoadNet | null = null;
@@ -382,6 +386,16 @@ export class RideScene {
     const size = Math.max(170, Math.ceil(2 * (reach + 20)));
     this.sea = new Sea(data.outline, size, size);
     this.scene.add(this.sea.surface, this.sea.floor);
+    // 雲在遠遠的海上：騎車抬頭看得到，霧也蓋不掉
+    this.clouds = new Clouds({
+      count: CLOUDS.count,
+      inner: reach * CLOUDS.inner,
+      outer: reach * CLOUDS.outer,
+      low: reach * CLOUDS.low,
+      high: reach * CLOUDS.high,
+      size: reach * CLOUDS.size,
+    });
+    this.scene.add(this.clouds.root);
 
     this.place = this.net.start();
     if (this.opts.reducedMotion || !this.opts.sail || !this.boat) this.startRiding();
@@ -643,6 +657,7 @@ export class RideScene {
 
     if (animate) {
       this.sea?.update(t);
+      this.clouds?.update(t);
       this.look.neon.update(t);
       for (const s of this.spinners) s.obj.rotation[s.axis] = t * SPIN;
     }
@@ -671,6 +686,7 @@ export class RideScene {
     fog.near = MathUtils.lerp(4, FOG_NEAR, clear);
     fog.far = MathUtils.lerp(30, FOG_FAR, clear);
     fog.color.copy(MIST).lerp(this.deep, clear);
+    this.clouds?.setOpacity(clear); // 霧散了才看得到雲
     if (k >= 1) {
       this.resetFog();
       // 腳踏車從船上跳下來：記下它現在在世界上的位置
@@ -1134,6 +1150,7 @@ export class RideScene {
     this.lamps?.setIntensity(lamp);
     this.starLook.emissiveIntensity = this.night ? 1.4 : 0.5; // 晚上星星亮一點
     this.bike?.setNight(this.night);
+    this.clouds?.setNight(this.night);
     if (!this.sea) return;
     this.deep = this.sea.paint(this.night);
     this.scene.background = this.deep.clone();
@@ -1143,6 +1160,7 @@ export class RideScene {
 
   private resetFog(): void {
     this.scene.fog = new Fog(this.deep.clone(), FOG_NEAR, FOG_FAR);
+    this.clouds?.setOpacity(1);
   }
 
   // ---------------------------------------------------------------- 操作
