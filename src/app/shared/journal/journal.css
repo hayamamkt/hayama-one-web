@@ -190,11 +190,11 @@ h3 small {
 }
 /*
  * 書頁的捲軸在這一層（直接捲 grid 會把每一頁壓扁）。
- * 最矮縮到 200px；再矮的畫面就讓整個對話框一起捲，不會壓到底片匣。
+ * 最矮縮到 120px（大概半頁，攤開評分表時也擠得下）；再矮的畫面就讓整個對話框一起捲，不會壓到底片匣。
  */
 .journal .leaves {
   flex: 1 1 auto;
-  min-height: 200px;
+  min-height: 120px;
   overflow-y: auto;
   overscroll-behavior: contain;
   /* 留點邊，照片放大的 hover 效果才不會被切到 */
@@ -269,8 +269,9 @@ h3 small {
   display: flex;
   gap: 10px;
   overflow-x: auto;
-  margin: 0;
-  padding: 0 0 6px;
+  /* 橫捲會把外框切掉：四周留出選中外框（3px＋間距 2px）的位子，再用負邊距拉回原位 */
+  margin: 0 -6px;
+  padding: 6px;
   list-style: none;
 }
 .roll li {
@@ -291,7 +292,10 @@ h3 small {
   outline-offset: 2px;
 }
 .roll .sheet {
-  margin-top: 10px;
+  /* 高度固定：分數、主角、五條加減分、評語剛好放得下，點哪張都不會一伸一縮 */
+  box-sizing: border-box;
+  height: 238px;
+  margin-top: 4px;
   padding: 10px 12px;
   border-radius: 8px;
   background: rgb(var(--ink-rgb) / 0.05);
@@ -317,7 +321,8 @@ h3 small {
 .acts {
   display: flex;
   gap: 4px;
-  margin-top: 4px;
+  /* 選中的外框往外凸 5px（3px 線＋2px 間距），再多留一點，才不會黏到下面的按鈕 */
+  margin-top: 10px;
 }
 .mini {
   flex: 1;
@@ -351,9 +356,6 @@ h3 small {
   }
   .pages {
     grid-template-columns: 1fr;
-  }
-  .journal .leaves {
-    min-height: 160px;
   }
   /* 底片匣小一點，中間的書頁多一點位子 */
   .roll li {

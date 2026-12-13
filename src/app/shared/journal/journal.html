@@ -152,7 +152,7 @@
         </ul>
         @for (photo of roll(); track photo.id) {
           @if (peek() === photo.id) {
-            <app-score-sheet class="sheet" [photo]="photo" />
+            <app-score-sheet class="sheet" [photo]="photo" fixed />
           }
         }
       } @else {
