@@ -76,17 +76,22 @@ export function measure(
       u1 = -Infinity,
       v0 = Infinity,
       v1 = -Infinity;
-    let behind = false;
-    for (const q of outline(c)) {
+    // 鏡頭後面的點投影出來會亂跳（左右上下顛倒），不拿來框；
+    // 有一部分在背後（站在它旁邊或裡面拍別的方向），那部分當作被切掉
+    const points = outline(c);
+    let behind = 0;
+    for (const q of points) {
       const p = toPhoto(q);
-      if (p.behind) behind = true;
+      if (p.behind) {
+        behind++;
+        continue;
+      }
       u0 = Math.min(u0, p.u);
       u1 = Math.max(u1, p.u);
       v0 = Math.min(v0, p.v);
       v1 = Math.max(v1, p.v);
     }
-    // 有一角跑到鏡頭後面：東西貼在臉上，當作塞滿整張照片又被切掉一大半
-    if (behind) [u0, u1, v0, v1] = [-1, 2, -1, 2];
+    if (behind === points.length) continue;
     const full = (u1 - u0) * (v1 - v0);
     const cu0 = Math.max(0, u0),
       cu1 = Math.min(1, u1),
@@ -99,7 +104,7 @@ export function measure(
       kind: c.kind,
       id: c.id,
       area: clipped * FILL,
-      cut: 1 - clipped / full,
+      cut: Math.max(1 - clipped / full, behind / points.length),
       x: (cu0 + cu1) / 2,
       y: (cv0 + cv1) / 2,
       visible: visibility(c, eye, occluders, toPhoto),

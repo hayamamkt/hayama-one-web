@@ -35,4 +35,19 @@ describe('measure', () => {
     expect(s.cut).toBe(0);
     expect(s.area).toBeGreaterThan(0);
   });
+
+  it('長長的建築在旁邊、有一截跨到鏡頭後面：不會變成塞滿整張的主角', () => {
+    // 從鏡頭左後方一路延伸到左前方的長條（像站在廣場邊拍別的方向）
+    const { camera } = setup(0);
+    const box = new Box3(new Vector3(-30, 0, -20), new Vector3(-8, 4, 15));
+    const [s] = measure(camera, { w: 1, h: 1 }, [{ kind: 'spot', id: 'side', box }], []);
+    // 以前只要有一角在背後，就當成塞滿整張（面積 0.7）
+    expect(s?.area ?? 0).toBeLessThan(0.3);
+  });
+
+  it('整個在鏡頭後面：拍不到', () => {
+    const { camera } = setup(0);
+    const box = new Box3().setFromCenterAndSize(new Vector3(0, 1.5, 10), new Vector3(4, 4, 4));
+    expect(measure(camera, { w: 1, h: 1 }, [{ kind: 'spot', id: 'back', box }], [])).toEqual([]);
+  });
 });
