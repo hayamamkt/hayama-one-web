@@ -25,6 +25,11 @@
   position: relative;
   rotate: -2deg;
 }
+/* 直的照片：窄一點，跟橫的照片差不多高，卡片才不會太長 */
+.pic.tall {
+  width: 44%;
+  margin: 0 auto;
+}
 img {
   display: block;
   width: 100%;
@@ -123,6 +128,9 @@ li.minus b {
   }
   .score {
     margin-top: 0;
+  }
+  .pic.tall {
+    width: 70%;
   }
   .score b {
     font-size: 26px;

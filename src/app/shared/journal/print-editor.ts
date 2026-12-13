@@ -66,7 +66,7 @@ export class PrintEditor {
   }
 
   protected reset(): void {
-    this.set({ frame: 'wide', zoom: 1, x: 0, y: 0, rotate: 0 });
+    this.set({ frame: this.photo().shape, zoom: 1, x: 0, y: 0, rotate: 0 });
   }
 
   protected num(e: Event): number {

@@ -245,8 +245,9 @@ h3 small {
   display: block;
   width: 100%;
   aspect-ratio: 3 / 2;
-  object-fit: cover;
+  object-fit: contain; /* 直的照片整張放進來，兩邊留底色 */
   border-radius: 4px;
+  background: rgb(var(--ink-rgb) / 0.08);
 }
 .badge {
   position: absolute;

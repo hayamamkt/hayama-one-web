@@ -1,6 +1,6 @@
 @let s = i18n.t().ride.score;
 @let sh = shot();
-<div class="pic">
+<div class="pic" [class.tall]="sh.photo.shape === 'tall'">
   <img [src]="sh.photo.url" alt="" />
   @if (sh.photo.stamp; as st) {
     <app-stamp class="stamp" [stamp]="st" [taken]="sh.photo.taken" />

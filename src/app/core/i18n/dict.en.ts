@@ -320,12 +320,13 @@ export const en: Dict = {
       photoKeys: [
         'When the bike stops, 📷 shows up. Press C to start',
         'Drag the mouse or ← → to look around, R F to look up and down, wheel or + − to zoom',
-        'Space is the shutter, ↑ or Esc ends the photo stop',
+        'Space is the shutter, V turns the camera portrait or landscape, ↑ or Esc ends the photo stop',
         'On the score card: B pastes into the photo book, K keeps it for later, X throws it away',
       ],
       photoTouch: [
         'When the bike stops, 📷 shows up. Tap it to start',
         'Drag to look around, pinch to zoom, tap the big round button to shoot',
+        'The rectangle button turns the camera portrait (great for tall towers)',
         'A score card pops up. Paste the ones you like into the photo book',
       ],
       bookKeys: 'Press B or 📔 at the top right to open the photo book',
@@ -397,6 +398,13 @@ export const en: Dict = {
         best: 'The best photo spot!',
         rush: 'Rare stamp: slime outbreak',
         mimic: 'You caught a Mimic!',
+        whole: 'The whole thing in frame',
+        flowers: 'Scenery: flowers',
+        lamps: 'Scenery: a street lamp',
+        trees: 'Scenery: trees',
+        sea: 'Scenery: the sea',
+        clouds: 'Scenery: clouds',
+        grass: 'Scenery: a meadow',
       },
       comments: {
         mimic: [
@@ -443,6 +451,46 @@ export const en: Dict = {
           'Congratulations, you found the photographer’s secret spot.',
           'This is it! Postcards are shot from exactly here.',
           'Even Hayama will quietly copy this angle.',
+        ],
+        whole: [
+          'Roof to doorstep, nothing missing. The architect wants a print.',
+          'That’s how you shoot a building: all of it.',
+          'The whole thing in frame. Real estate agents will try to hire you.',
+        ],
+        crowd: [
+          'Several sights in one shot. Very economical.',
+          'Is this the island’s family photo? Everyone showed up.',
+          'All the sights lined up. Let them fight over who’s the star.',
+        ],
+        flowers: [
+          'Crouching down for flowers. You’re a gentle soul.',
+          'The flowers tried hard, and so did you.',
+          'The bees will be jealous of this one.',
+        ],
+        lamps: [
+          'Street lamp: “Finally, someone noticed me.”',
+          'Who knew one lamp could tell a story?',
+          'It lights up at night, you know. Come back for another shot.',
+        ],
+        trees: [
+          'So many trees the fresh air is leaking out of the screen.',
+          'Lots of trees. The subject? Never mind, trees are cute too.',
+          'This would look great in a cabin in the woods.',
+        ],
+        sea: [
+          'Staring at the sea. I get it.',
+          'Blue sea, calm mind, average score.',
+          'Caption idea: “I want to go to the beach.”',
+        ],
+        clouds: [
+          'The clouds are the stars today. They rehearsed for ages.',
+          'That cloud looks like… what do you think?',
+          'People who photograph clouds are usually in a good mood.',
+        ],
+        grass: [
+          'A whole meadow. Perfect for lying down.',
+          'Grass: “I’m working hard at being green.”',
+          'Whoever mows this will feel very proud.',
         ],
         great: [
           'Postcard material, right here!',
@@ -556,6 +604,8 @@ export const en: Dict = {
       leave: 'Done taking photos?',
       leaveYes: 'Yes, ride on',
       leaveNo: 'Keep shooting',
+      tall: 'Shoot portrait',
+      wide: 'Shoot landscape',
     },
     sfx: 'Sound effects',
     wardrobe: {

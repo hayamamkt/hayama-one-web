@@ -45,6 +45,8 @@ export interface SpotData {
   fov?: number;
   /** 最佳拍照點（不告訴玩家）：在這附近停下來拍這個景點，評分多加分 */
   best?: [number, number, number];
+  /** 景點是島上哪幾個物件（名字）：照它們真正的形狀量照片拍到多少。沒有就用 cam、look 猜一個框 */
+  parts?: string[];
 }
 
 export interface RideData {
@@ -62,6 +64,11 @@ export interface RideData {
   mimic?: { at: [number, number, number]; facing: [number, number] };
   /** 路燈放大了幾倍（本島是 2）：燈光照多遠跟著放大。沒有就是 1 */
   scale?: number;
+  /** 拍照評語要用的風景：樹 [x, y, z, 樹冠半徑]、花 [x, y, z, 這一格幾朵] */
+  scenery?: {
+    trees: [number, number, number, number][];
+    flowers: [number, number, number, number][];
+  };
 }
 
 export const START_NODE = 'dock';

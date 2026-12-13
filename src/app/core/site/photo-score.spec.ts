@@ -22,17 +22,37 @@ const shot = (subjects: Subject[], over: Partial<PhotoFacts> = {}): PhotoFacts =
 const keys = (facts: PhotoFacts) => scorePhoto(facts).notes.map((n) => n.key);
 
 describe('scorePhoto', () => {
-  it('構圖剛好的景點拿高分，評語說好話', () => {
+  it('構圖剛好、整棟入鏡的景點拿高分，評語誇全貌', () => {
     const r = scorePhoto(shot([spot()]));
-    expect(r.score).toBe(85);
+    expect(r.score).toBe(95);
     expect(r.stars).toBe(5);
     expect(r.main?.id).toBe('room');
-    expect(r.comment).toBe('great');
+    expect(keys(shot([spot()]))).toContain('whole');
+    expect(r.comment).toBe('whole');
+  });
+
+  it('切掉一點點就沒有全貌，切多一點就扣分', () => {
+    expect(keys(shot([spot({ cut: 0.04 })]))).not.toContain('whole');
+    expect(keys(shot([spot({ cut: 0.04 })]))).not.toContain('cut');
+    expect(keys(shot([spot({ cut: 0.15 })]))).toContain('cut');
+    expect(scorePhoto(shot([spot({ cut: 0.15 })])).score).toBeLessThan(
+      scorePhoto(shot([spot()])).score - 15,
+    );
+  });
+
+  it('史萊姆整隻入鏡不算「全貌」（全貌是拍建築）', () => {
+    const slime: Subject = { kind: 'slime', area: 0.2, cut: 0, x: 1 / 3, y: 1 / 3, visible: 1 };
+    expect(keys(shot([slime]))).not.toContain('whole');
+  });
+
+  it('好幾棟一起拍：評語講全家福', () => {
+    const r = scorePhoto(shot([spot({ cut: 0.04 }), spot({ id: 'plaza', area: 0.05, x: 0.8 })]));
+    expect(r.comment).toBe('crowd');
   });
 
   it('站在最佳拍照點拍那個景點：多加分，評語揭曉', () => {
     const r = scorePhoto(shot([spot()], { best: ['room'] }));
-    expect(r.score).toBe(95);
+    expect(r.score).toBe(100);
     expect(keys(shot([spot()], { best: ['room'] }))).toContain('best');
     expect(r.comment).toBe('best');
   });
@@ -106,5 +126,46 @@ describe('starsOf、pickLine', () => {
     const lines = ['a', 'b', 'c'];
     expect(pickLine(lines, 7)).toBe(pickLine(lines, 7));
     expect(new Set([0, 1, 2].map((s) => pickLine(lines, s))).size).toBe(3);
+  });
+
+  describe('風景照', () => {
+    const none = { sea: 0, sky: 0, grass: 0, clouds: 0, trees: 0, flowers: 0, lamps: 0 };
+
+    it('沒有主角但拍到一大片海：當風景照，評語講海', () => {
+      const r = scorePhoto(shot([], { scenery: { ...none, sea: 0.5, sky: 0.5 } }));
+      expect(r.comment).toBe('sea');
+      expect(r.main).toBeNull();
+      expect(r.score).toBeGreaterThan(scorePhoto(shot([])).score);
+    });
+
+    it('近的、小的東西優先：花比後面的海先講', () => {
+      expect(scorePhoto(shot([], { scenery: { ...none, sea: 0.5, flowers: 30 } })).comment).toBe(
+        'flowers',
+      );
+      expect(scorePhoto(shot([], { scenery: { ...none, lamps: 1, grass: 0.6 } })).comment).toBe(
+        'lamps',
+      );
+      expect(scorePhoto(shot([], { scenery: { ...none, trees: 0.4, flowers: 20 } })).comment).toBe(
+        'trees',
+      );
+      expect(scorePhoto(shot([], { scenery: { ...none, clouds: 0.1, sky: 0.9 } })).comment).toBe(
+        'clouds',
+      );
+      expect(scorePhoto(shot([], { scenery: { ...none, grass: 0.6 } })).comment).toBe('grass');
+    });
+
+    it('遠方的景點小到看不見，畫面是一片海：還是風景照', () => {
+      const r = scorePhoto(shot([spot({ area: 0.008 })], { scenery: { ...none, sea: 0.6 } }));
+      expect(r.comment).toBe('sea');
+      expect(r.main).toBeNull();
+    });
+
+    it('有好好拍到景點：風景不搶戲', () => {
+      expect(scorePhoto(shot([spot()], { scenery: { ...none, sea: 0.5 } })).comment).toBe('whole');
+    });
+
+    it('風景都太少：還是什麼都沒拍到', () => {
+      expect(scorePhoto(shot([], { scenery: { ...none, sky: 1 } })).comment).toBe('nothing');
+    });
   });
 });

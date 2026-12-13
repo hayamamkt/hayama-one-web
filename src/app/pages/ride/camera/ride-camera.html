@@ -1,5 +1,5 @@
 @let p = i18n.t().ride.photo;
-<div class="viewfinder" aria-hidden="true"></div>
+<div class="viewfinder" [class.tall]="tall()" aria-hidden="true"></div>
 <div class="camera" role="group" [attr.aria-label]="p.title">
   <div class="shots">
     <button type="button" class="pill" (click)="forward.emit()">🚲 {{ p.forward }}</button>
@@ -7,6 +7,16 @@
       <span aria-hidden="true"></span>
     </button>
     <div class="zoom">
+      <button
+        type="button"
+        class="turn"
+        [class.tall]="tall()"
+        [attr.aria-label]="tall() ? p.wide : p.tall"
+        [title]="(tall() ? p.wide : p.tall) + ' (V)'"
+        (click)="turn.emit()"
+      >
+        <span aria-hidden="true"></span>
+      </button>
       <button
         type="button"
         [attr.aria-label]="p.zoomOut"

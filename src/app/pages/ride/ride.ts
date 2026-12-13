@@ -124,6 +124,8 @@ export class RidePage {
   protected readonly mode = signal<RideMode | null>(null);
   /** 看過出發前的教學說明了（這一趟頁面裡看一次就好） */
   protected readonly briefed = signal(false);
+  /** 相機直的拿（照片 2:3）；不然橫的（3:2） */
+  protected readonly tall = signal(false);
   /** 史萊姆大量發生中（進來的時候決定） */
   protected readonly slimeRush: boolean;
   /** 這座島完成過哪幾種玩法（瀏覽器記得）、這次剛把本島逛完（小帆船可以出海了） */
@@ -279,6 +281,7 @@ export class RidePage {
       if (code === 'KeyK') return () => this.keepShot(false);
       if (code === 'KeyX' || code === 'Delete') return () => this.discardShot();
     }
+    if (code === 'KeyV' && this.phase() === 'photo') return () => this.turnCamera();
     if (code === 'KeyC' && this.canPhoto() && this.mode() === 'tour' && this.phase() !== 'photo')
       return () => this.enterPhoto();
     if (code === 'KeyB') return () => this.journal()?.show();
@@ -317,6 +320,11 @@ export class RidePage {
     this.ride()?.zoom(step);
   }
 
+  /** 相機轉直、轉橫 */
+  protected turnCamera(): void {
+    this.tall.update((t) => !t);
+  }
+
   /** 按了快門：一閃、打分數、放進底片匣，畫面跳出評分卡 */
   protected async onSnap({ photo, facts }: { photo: HTMLCanvasElement; facts: PhotoFacts }) {
     const island = this.island();
@@ -344,6 +352,7 @@ export class RidePage {
         comment: result.comment,
         subject,
         stamp: result.notes.some((n) => n.key === 'rush') ? 'slimeRush' : null,
+        shape: photo.height > photo.width ? 'tall' : 'wide',
       });
       const lines = this.i18n.t().ride.score.comments[result.comment];
       this.shot.set({ photo: saved, result, line: pickLine(lines, taken) });

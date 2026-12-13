@@ -122,7 +122,7 @@ export class RideSlimes {
   candidates(): Candidate[] {
     return this.slimes
       .filter((s) => s.root.visible && s.state !== 'down')
-      .map((s) => ({ kind: 'slime', box: new Box3().setFromObject(s.root), self: s.root }));
+      .map((s) => ({ kind: 'slime', box: new Box3().setFromObject(s.root), parts: [s.root] }));
   }
 
   private appear(s: Slime, bike: Vector3): void {

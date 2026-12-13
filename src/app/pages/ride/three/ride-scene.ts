@@ -27,7 +27,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { LampPool } from '../../../shared/three/lamp-pool';
 import { LIGHT, Look } from '../../../shared/three/look';
-import { type Candidate, measure, PHOTO_H, PHOTO_W } from './photo-facts';
+import { type Candidate, type Landscape, measure, PHOTO_H, PHOTO_W, survey } from './photo-facts';
 import type { Outfit } from '../../../core/site/outfit';
 import { Sea } from '../../../shared/three/sea';
 import { Clouds } from '../../../shared/three/clouds';
@@ -229,6 +229,12 @@ export class RideScene {
   private spinners: { obj: Object3D; axis: 'x' | 'y' | 'z' }[] = [];
   /** 打卡點（景點）：拍照時的主角 */
   private spots: SpotData[] = [];
+  /** 景點在島上是哪幾個物件（json 的 parts） */
+  private readonly spotParts = new Map<string, Object3D[]>();
+  /** 拍照評語要量的風景（地面、雲、樹、花、路燈） */
+  private landscape: Landscape | null = null;
+  /** 直的拍（照片 2:3）；不然是橫的（3:2） */
+  private tall = false;
   /** 島的模型（拍照時量有沒有被擋住） */
   private island: Object3D[] = [];
   /** 島上跳來跳去的史萊姆（載不到就沒有） */
@@ -355,6 +361,10 @@ export class RideScene {
     this.scene.add(root, plants.scene);
     this.net = new RoadNet(data);
     this.spots = data.spots ?? [];
+    for (const spot of this.spots) {
+      const parts = (spot.parts ?? []).map((n) => root.getObjectByName(n)).filter((o) => !!o);
+      if (parts.length) this.spotParts.set(spot.id, parts);
+    }
     this.island = [root, plants.scene];
     // 史萊姆：等路網和地形都好了才找得到出現的地方；慢一點載好也沒關係，先開始騎
     this.loadMimic(data);
@@ -396,6 +406,13 @@ export class RideScene {
       size: reach * CLOUDS.size,
     });
     this.scene.add(this.clouds.root);
+    this.landscape = {
+      ground: ['terrain', 'roads'].map((n) => root.getObjectByName(n)).filter((o) => !!o),
+      clouds: this.clouds.root,
+      trees: data.scenery?.trees ?? [],
+      flowers: data.scenery?.flowers ?? [],
+      lamps: data.lamps,
+    };
 
     this.place = this.net.start();
     if (this.opts.reducedMotion || !this.opts.sail || !this.boat) this.startRiding();
@@ -951,16 +968,18 @@ export class RideScene {
     const cropW = crop.w * w;
     const cropH = crop.h * h;
     const photo = document.createElement('canvas');
-    photo.width = PHOTO_W;
-    photo.height = PHOTO_H;
+    const [pw, ph] = this.photoSize();
+    photo.width = pw;
+    photo.height = ph;
     photo
       .getContext('2d')!
-      .drawImage(gl, (w - cropW) / 2, (h - cropH) / 2, cropW, cropH, 0, 0, PHOTO_W, PHOTO_H);
+      .drawImage(gl, (w - cropW) / 2, (h - cropH) / 2, cropW, cropH, 0, 0, pw, ph);
     const forward = new Vector3(0, 0, -1).applyQuaternion(this.camera.quaternion);
     const toSun = this.sun.position.clone().sub(this.sun.target.position).normalize();
     const eye = this.camera.position;
     const facts: PhotoFacts = {
       subjects: measure(this.camera, crop, this.candidates(), this.island),
+      ...(this.landscape && { scenery: survey(this.camera, crop, this.landscape) }),
       pitch: MathUtils.radToDeg(this.view.pitch),
       sun: MathUtils.radToDeg(forward.angleTo(toSun)),
       rush: this.slimes?.rush ?? false,
@@ -971,11 +990,22 @@ export class RideScene {
     this.opts.onSnap?.(photo, facts);
   }
 
-  /** 照片佔畫面寬、高的比例：正中間最大的那塊 3:2 */
+  /** 直的拍或橫的拍 */
+  setTall(tall: boolean): void {
+    this.tall = tall;
+  }
+
+  /** 照片的寬、高：橫的 3:2，直的 2:3 */
+  private photoSize(): [number, number] {
+    return this.tall ? [PHOTO_H, PHOTO_W] : [PHOTO_W, PHOTO_H];
+  }
+
+  /** 照片佔畫面寬、高的比例：正中間最大的那塊 3:2（直的拍是 2:3） */
   private crop(): { w: number; h: number } {
     const { width: w, height: h } = this.renderer.domElement;
-    const cropW = Math.min(w, (h * PHOTO_W) / PHOTO_H);
-    return { w: cropW / w, h: (cropW * PHOTO_H) / PHOTO_W / h };
+    const [pw, ph] = this.photoSize();
+    const cropW = Math.min(w, (h * pw) / ph);
+    return { w: cropW / w, h: (cropW * ph) / pw / h };
   }
 
   /** 本島山洞裡蹲著的寶箱怪（平常蓋著蓋子，就是寶箱）：往洞口（打卡點那邊）撲 */
@@ -998,6 +1028,13 @@ export class RideScene {
     // 寶箱是真的東西（寶箱怪），用牠自己的形狀量，不用景點的猜法
     const spots = this.spots.filter((spot) => !(this.mimic && spot.id === 'chest'));
     const list: Candidate[] = spots.map((spot) => {
+      // 島上有這個景點的物件：照它們真正的形狀量（拍到全貌、被切掉多少才準）
+      const parts = this.spotParts.get(spot.id);
+      if (parts?.length) {
+        const box = new Box3();
+        for (const p of parts) box.expandByObject(p);
+        return { kind: 'spot', id: spot.id, box, parts };
+      }
       const d = Math.hypot(...spot.cam.map((c, i) => c - spot.look[i]));
       const r = 0.55 * d * Math.tan(MathUtils.degToRad((spot.fov ?? 42) / 2));
       const c = new Vector3(...spot.look);

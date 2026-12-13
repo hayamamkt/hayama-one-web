@@ -42,7 +42,7 @@ import { StampMark } from './stamp';
       aspect-ratio: 1;
     }
     :host(.tall) .crop {
-      aspect-ratio: 3 / 4;
+      aspect-ratio: 2 / 3;
     }
     /* 印章蓋在右下角，壓到白邊上；大小跟著照片寬度 */
     .stamp {

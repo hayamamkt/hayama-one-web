@@ -49,6 +49,8 @@ export class Ride3d {
   readonly night = input(false);
   /** 史萊姆大量發生中（出發時決定，騎到一半不會變） */
   readonly slimeRush = input(false);
+  /** 直的拍（照片 2:3） */
+  readonly tall = input(false);
   readonly outfit = input.required<Outfit>();
   /** 換裝面板打開時，騎士要讓出畫面的哪一邊 */
   readonly showcase = input<Showcase | null>(null);
@@ -105,6 +107,7 @@ export class Ride3d {
         scene.setMode(this.mode());
         scene.setNight(this.night());
         scene.setOutfit(this.outfit());
+        scene.setTall(this.tall());
         await scene.load();
         if (this.scene !== scene) return; // 載入途中已經離開這頁
         const observer = new ResizeObserver(() => scene.resize());
@@ -131,6 +134,10 @@ export class Ride3d {
     effect(() => {
       const mode = this.mode();
       this.scene?.setMode(mode);
+    });
+    effect(() => {
+      const tall = this.tall();
+      this.scene?.setTall(tall);
     });
     destroyRef.onDestroy(() => {
       this.scene?.dispose();

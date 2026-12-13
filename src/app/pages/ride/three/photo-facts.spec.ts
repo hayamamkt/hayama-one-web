@@ -10,7 +10,7 @@ function setup(x: number) {
   slime.position.set(x, 0.55, -6);
   slime.rotation.y = Math.PI / 4;
   slime.updateMatrixWorld();
-  const c: Candidate = { kind: 'slime', box: new Box3().setFromObject(slime), self: slime };
+  const c: Candidate = { kind: 'slime', box: new Box3().setFromObject(slime), parts: [slime] };
   return { camera, slime, c };
 }
 

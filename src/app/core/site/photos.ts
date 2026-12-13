@@ -29,9 +29,14 @@ export interface Photo {
   subject: string | null;
   /** 蓋在照片上的印章（史萊姆大量發生時拍到史萊姆）；沒有是 null，以前存的照片也沒有這一欄 */
   stamp: Stamp | null;
+  /** 照片本身是橫的（3:2）還是直的（2:3）；以前存的照片都是橫的 */
+  shape: Shape;
   /** 貼在書裡的樣子；還在底片匣是 null */
   book: Print | null;
 }
+
+/** 拍下來的照片是橫的還是直的 */
+export type Shape = 'wide' | 'tall';
 
 /** 照片裁成什麼形狀 */
 export const FRAMES = ['wide', 'square', 'tall'] as const;
@@ -52,10 +57,10 @@ export interface Print {
 
 export const ZOOM_MAX = 3;
 
-/** 剛貼上去的樣子：跟拍到的一樣，稍微歪一點點，比較像手貼的 */
-export const freshPrint = (order: number, seed: number): Print => ({
+/** 剛貼上去的樣子：跟拍到的一樣（直的照片用直的框），稍微歪一點點，比較像手貼的 */
+export const freshPrint = (order: number, seed: number, shape: Shape = 'wide'): Print => ({
   order,
-  frame: 'wide',
+  frame: shape,
   zoom: 1,
   x: 0,
   y: 0,
@@ -131,7 +136,7 @@ export class Photos {
     const photo = this.all().get(id);
     if (!photo || photo.book) return Promise.resolve();
     const last = this.book(photo.island).at(-1)?.book?.order ?? -1;
-    return this.update(id, freshPrint(last + 1, photo.taken));
+    return this.update(id, freshPrint(last + 1, photo.taken, photo.shape));
   }
 
   /** 從書上拿下來，放回底片匣 */
@@ -221,6 +226,7 @@ export class Photos {
       next.set(p.id, {
         ...p,
         stamp: p.stamp ?? null,
+        shape: p.shape === 'tall' ? 'tall' : 'wide',
         book: p.book && tidyPrint(p.book),
         url: URL.createObjectURL(p.image),
       });
@@ -259,6 +265,7 @@ export class Photos {
               comment: null,
               subject: c.spot,
               stamp: null,
+              shape: 'wide',
               book: freshPrint(i, c.taken),
             };
             photos.put(photo, id);

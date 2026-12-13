@@ -12,6 +12,7 @@
         [mode]="mode()"
         [night]="night()"
         [slimeRush]="slimeRush"
+        [tall]="tall()"
         [outfit]="outfit()"
         [showcase]="showcase()"
         (progress)="progress.set($event)"
@@ -111,6 +112,8 @@
       @case ('photo') {
         <app-ride-camera
           [asking]="askLeave()"
+          [tall]="tall()"
+          (turn)="turnCamera()"
           (shutter)="shutter()"
           (zoom)="zoom($event)"
           (forward)="wantLeave()"

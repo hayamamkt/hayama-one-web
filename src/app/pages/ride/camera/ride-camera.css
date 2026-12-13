@@ -11,6 +11,11 @@
   pointer-events: none;
   animation: fade 0.6s ease-out;
 }
+/* 直的拍：2:3，高度塞滿畫面 */
+.viewfinder.tall {
+  width: min(100%, calc(100dvh * 2 / 3));
+  aspect-ratio: 2 / 3;
+}
 /* 三分線：細細的，給構圖參考 */
 .viewfinder::before {
   content: '';
@@ -117,6 +122,25 @@
   font-size: 22px;
   font-weight: 900;
   box-shadow: 0 4px 14px rgb(16 35 58 / 0.25);
+}
+
+/* 轉直轉橫：按鈕上畫一個現在的相機方向（橫的長方形或直的長方形） */
+.zoom .turn {
+  display: grid;
+  place-items: center;
+}
+.turn span {
+  width: 20px;
+  height: 13px;
+  border: 2.5px solid currentColor;
+  border-radius: 3px;
+  transition:
+    width 0.2s,
+    height 0.2s;
+}
+.turn.tall span {
+  width: 13px;
+  height: 20px;
 }
 
 /* 結束拍照嗎？ */

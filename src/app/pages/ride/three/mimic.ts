@@ -122,8 +122,8 @@ export class Mimic {
   candidate(): Candidate {
     const box = new Box3().setFromObject(this.root);
     return this.awake
-      ? { kind: 'mimic', box, self: this.root }
-      : { kind: 'chest', id: 'chest', box, self: this.root };
+      ? { kind: 'mimic', box, parts: [this.root] }
+      : { kind: 'chest', id: 'chest', box, parts: [this.root] };
   }
 
   update(t: number, dt: number, eye: Vector3 | null): void {
