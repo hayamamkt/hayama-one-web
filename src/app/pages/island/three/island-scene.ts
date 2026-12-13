@@ -31,7 +31,7 @@ import { Gulls } from './gulls';
 import { LIGHT, Look } from '../../../shared/three/look';
 import { LampPool } from '../../../shared/three/lamp-pool';
 import { fitHeight, loadMob } from '../../../shared/three/mob-loader';
-import { Sea } from '../../../shared/three/sea';
+import { MOON, Sea } from '../../../shared/three/sea';
 import { Slime } from './slime';
 import { Wind } from './wind';
 
@@ -96,6 +96,9 @@ export interface IslandSceneOptions extends IslandSceneHandlers {
 
 const MODEL_URL = '/models/island';
 const FOV = 30;
+/** 白天太陽的位置（原本那座小島的尺寸，用的時候乘上 reach）；晚上的月亮見 placeSun */
+const SUN_DAY = new Vector3(-16, 30, 14);
+
 /** 原本那座小島海岸最遠的 x：島放大幾倍（reach）跟它比 */
 const BASE_REACH = 18.2;
 /** 以下是原本那座小島的尺寸，用的時候乘上 reach（地面）或 scale（建築）：
@@ -212,7 +215,7 @@ export class IslandScene {
     this.renderer.shadowMap.type = PCFShadowMap;
     this.renderer.shadowMap.autoUpdate = false; // 由 tick 決定什麼時候重畫陰影
 
-    this.sun.position.set(-16, 30, 14);
+    this.sun.position.copy(SUN_DAY);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
     this.sun.shadow.bias = -0.0006;
@@ -617,13 +620,24 @@ export class IslandScene {
     this.ring.geometry = new RingGeometry(b.r - 0.28, b.r, 48).rotateX(-Math.PI / 2);
   }
 
+  /**
+   * 白天太陽在島的左前方；晚上換成月亮，擺到島的後面（跟海上那條月光同一個方向），
+   * 影子才會往鏡頭這邊倒，不會出現「天上兩個月亮」
+   */
+  private placeSun(): void {
+    const day = SUN_DAY.clone().multiplyScalar(this.reach);
+    if (this.night) this.sun.position.copy(MOON).multiplyScalar(day.length());
+    else this.sun.position.copy(day);
+  }
+
   private applyMood(): void {
+    this.placeSun();
     this.look.apply(this.night, this.hemi, this.sun);
     this.lamps?.setIntensity(LIGHT[this.night ? 'night' : 'day'].lamp);
     if (this.neonLight) this.neonLight.visible = this.night; // 白天霓虹不亮，連算都不用算
     this.renderer.shadowMap.needsUpdate = true;
     if (this.sea) {
-      const deep = this.sea.paint(this.night);
+      const deep = this.sea.paint(this.night).far;
       this.scene.background = deep;
       this.scene.fog = new Fog(deep.clone(), 90 * this.reach, 200 * this.reach);
     }
@@ -667,7 +681,7 @@ export class IslandScene {
       this.camera.position.copy(this.home).add(offset.multiplyScalar(this.reach));
     }
     const r = this.reach;
-    this.sun.position.set(-16 * r, 30 * r, 14 * r);
+    this.placeSun();
     Object.assign(this.sun.shadow.camera, {
       left: -22 * r,
       right: 22 * r,

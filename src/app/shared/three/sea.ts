@@ -5,36 +5,92 @@ import {
   MeshBasicMaterial,
   MeshStandardMaterial,
   PlaneGeometry,
+  Vector3,
 } from 'three';
 import { signedDistance, type XZ } from './geometry';
 
 /**
- * 海的顏色：[離海岸線多遠, 顏色, 不透明度]。淺的地方半透明，看得到水底的沙；
- * 最外圈淡出，接上沒打光的背景色，才不會看到一條交界線
+ * 海的顏色。ramp：[離海岸線多遠, 顏色, 不透明度]。淺的地方半透明，看得到水底的沙；
+ * 最外圈淡出，接上海底那一大片。far：更遠的外海，越遠越深，海才有層次（俯看的島拿它當背景和霧）。
+ * horizon：平平看出去的海平線，比外海亮（出海騎車拿它當天空和霧）。
+ * ripple：外海一小撇一小撇的波光；glade：晚上月亮在海面拖出來的那條光
  */
-const SEA_RAMP = {
-  day: [
-    [0.6, '#ffffff', 0.9],
-    [1.3, '#9be8dc', 0.55],
-    [4, '#5cc9d3', 0.78],
-    [9, '#3aa9cc', 1],
-    [13, '#2f97c2', 1],
-    [17, '#2f97c2', 0],
-  ],
-  night: [
-    [0.6, '#9fb8d8', 0.75],
-    [1.3, '#2f6f8c', 0.6],
-    [4, '#20506f', 0.85],
-    [9, '#183c5c', 1],
-    [13, '#132f4c', 1],
-    [17, '#132f4c', 0],
-  ],
+const SEA = {
+  day: {
+    ramp: [
+      [0.6, '#ffffff', 0.9],
+      [1.3, '#a6efe2', 0.55],
+      [4, '#4cd0d6', 0.8],
+      [9, '#2a9fd2', 1],
+      [13, '#1f88c8', 1],
+      [17, '#1f88c8', 0],
+    ],
+    far: '#13609f',
+    horizon: '#2f97c2',
+    foam: '#ffffff',
+    ripple: '#e4f8ff',
+    rippleAmount: 0.4,
+    glint: 0.8,
+    glade: 0,
+    selfLit: 0,
+  },
+  night: {
+    ramp: [
+      [0.6, '#cfe6ff', 0.85],
+      [1.3, '#3f93a8', 0.6],
+      [4, '#2a6d8e', 0.85],
+      [9, '#1f5580', 1],
+      [13, '#1b4a76', 1],
+      [17, '#1b4a76', 0],
+    ],
+    far: '#0d2a50',
+    horizon: '#1a3f63',
+    foam: '#d4e6ff',
+    ripple: '#bcd6ff',
+    rippleAmount: 0.45,
+    glint: 0.5,
+    glade: 1,
+    selfLit: 0.95,
+  },
 } as const;
+
+/**
+ * 晚上月亮的方向（從海面往月亮）：掛在島的後面，月光才會從畫面上方一路灑過來。
+ * 場景晚上的平行光也要擺在這個方向，影子才會跟海上的月光對得起來
+ */
+export const MOON = new Vector3(0.15, 0.55, -1).normalize();
+
+/**
+ * 外海的波光：把海面切成一格一格，每格放一撇扁扁的亮點，各自慢慢亮起、暗掉，整片緩緩往一邊漂。
+ * 兩種大小疊起來才不會看出格子。海面和海底那一大片共用，兩邊的波光才接得起來
+ */
+const RIPPLE_GLSL = `
+  float seaHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  float seaDash(vec2 p, float t, float cell) {
+    p = p / cell + vec2(t * 0.06, t * 0.02);
+    vec2 id = floor(p);
+    float h = seaHash(id);
+    float h2 = seaHash(id + 17.0);
+    vec2 d = fract(p) - 0.5 - (vec2(h, h2) - 0.5) * 0.5;
+    float life = pow(0.5 + 0.5 * sin(t * (0.5 + h * 0.7) + h2 * 6.283), 3.0);
+    float r = length(d * vec2(1.0, 4.0));
+    return (1.0 - smoothstep(0.08, 0.2, r)) * life * step(0.6, h2);
+  }
+  float seaRipple(vec2 p, float t) {
+    return max(seaDash(p, t, 2.4), seaDash(p + 7.3, t * 1.2, 4.1) * 0.8);
+  }
+  // 月光：從鏡頭看過去，海面反射剛好對到月亮的地方最亮
+  float seaGlade(vec3 world, vec3 moon) {
+    vec3 view = normalize(world - cameraPosition);
+    return pow(max(dot(reflect(view, vec3(0.0, 1.0, 0.0)), moon), 0.0), 40.0);
+  }
+`;
 
 /**
  * 海：島附近一張細的網格，頂點跟著時間起伏；更遠的地方交給海底那一大片、背景色和霧。
  * 四道不同方向、不同長短的浪疊在一起，離岸越遠浪越大；靠岸的地方有一條條白浪往沙灘推，
- * 岸邊的白邊跟著潮水一進一退。葉山的島和出海騎車的島共用
+ * 岸邊的白邊跟著潮水一進一退。外海越遠越深，上面一撇一撇的波光；晚上多一條月光。
+ * 葉山的島和出海騎車的島共用
  */
 export class Sea {
   /** 會動的海面 */
@@ -47,6 +103,16 @@ export class Sea {
   private readonly foam = { value: new Color('#ffffff') };
   /** 海面閃光的強度（晚上是月光，弱一點） */
   private readonly glint = { value: 0.8 };
+  /** 波光的顏色和多明顯 */
+  private readonly ripple = { value: new Color('#ffffff') };
+  private readonly rippleAmount = { value: 0.5 };
+  /** 晚上海面自己亮一點：不然吃了暗暗的月光，會比遠方不打光的那片暗一圈 */
+  private readonly selfLit = { value: 0 };
+  /** 月光那條路有多亮（白天 0） */
+  private readonly glade = { value: 0 };
+  /** 外海：從接上海面的地方，到很遠的地方 */
+  private readonly near = { value: new Color() };
+  private readonly far = { value: new Color() };
 
   /**
    * @param outline 海岸線
@@ -65,13 +131,20 @@ export class Sea {
     const material = new MeshStandardMaterial({
       vertexColors: true,
       transparent: true,
-      roughness: 0.3,
+      // 霧一點：太亮滑的話，浪的斜面會把月亮反射成一條條梳子狀的光，而且只在近海這圈才有，
+      // 到外海就被切掉。月光改由 seaGlade 自己畫，近海和外海才接得起來
+      roughness: 0.85,
       metalness: 0,
     });
     material.onBeforeCompile = (shader) => {
       shader.uniforms['uTime'] = this.time;
       shader.uniforms['uFoam'] = this.foam;
       shader.uniforms['uGlint'] = this.glint;
+      shader.uniforms['uRipple'] = this.ripple;
+      shader.uniforms['uRippleAmount'] = this.rippleAmount;
+      shader.uniforms['uSelfLit'] = this.selfLit;
+      shader.uniforms['uGlade'] = this.glade;
+      shader.uniforms['uMoon'] = { value: MOON };
       shader.vertexShader = shader.vertexShader
         .replace(
           '#include <common>',
@@ -80,6 +153,7 @@ export class Sea {
           attribute float aDist;
           varying float vDist;
           varying vec2 vXZ;
+          varying vec3 vWorld;
           // 一道浪：方向 d、波數 k、速度 w、高度 a。回傳 (高度, 對 x 的斜率, 對 z 的斜率)
           vec3 wave(vec2 p, vec2 d, float k, float w, float a) {
             float ph = dot(p, normalize(d)) * k + uTime * w;
@@ -104,7 +178,8 @@ export class Sea {
           `#include <begin_vertex>
           transformed.y += sw.x;
           vDist = aDist;
-          vXZ = position.xz;`,
+          vXZ = position.xz;
+          vWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;`,
         );
       shader.fragmentShader = shader.fragmentShader
         .replace(
@@ -113,8 +188,15 @@ export class Sea {
           uniform float uTime;
           uniform vec3 uFoam;
           uniform float uGlint;
+          uniform vec3 uRipple;
+          uniform float uRippleAmount;
+          uniform float uSelfLit;
+          uniform float uGlade;
+          uniform vec3 uMoon;
           varying float vDist;
-          varying vec2 vXZ;`,
+          varying vec2 vXZ;
+          varying vec3 vWorld;
+          ${RIPPLE_GLSL}`,
         )
         .replace(
           '#include <color_fragment>',
@@ -128,6 +210,11 @@ export class Sea {
           float tide = 0.55 + 0.4 * sin(uTime * 0.9 + vXZ.x * 0.25 + vXZ.y * 0.2);
           foam = max(foam, (1.0 - smoothstep(tide - 0.25, tide, vDist)) * 0.85);
           diffuseColor.rgb = mix(diffuseColor.rgb, uFoam, foam);
+          // 離岸一段距離才開始有波光
+          // 離岸一段距離才開始有波光；月光那條路上特別多（跟外海同一套算法）
+          float glade = seaGlade(vWorld, uMoon) * uGlade;
+          float rip = seaRipple(vXZ, uTime) * smoothstep(3.0, 8.0, vDist) * (uRippleAmount + glade * 2.0);
+          diffuseColor.rgb = mix(diffuseColor.rgb, uRipple, min(rip, 1.0));
           diffuseColor.a = max(diffuseColor.a, foam);`,
         )
         .replace(
@@ -138,16 +225,68 @@ export class Sea {
                                    * sin(vXZ.x * -0.8 + vXZ.y * 2.1 - uTime * 1.4)), 60.0);
           float patches = smoothstep(0.55, 1.0, sin(vXZ.x * 0.31 + vXZ.y * 0.23 + uTime * 0.25)
                                               * sin(vXZ.x * -0.19 + vXZ.y * 0.37 - uTime * 0.2));
-          totalEmissiveRadiance += uFoam * glint * patches * smoothstep(3.0, 7.0, vDist) * uGlint;`,
+          totalEmissiveRadiance += uFoam * glint * patches * smoothstep(3.0, 7.0, vDist) * uGlint;
+          totalEmissiveRadiance += diffuseColor.rgb * uSelfLit;
+          totalEmissiveRadiance += uRipple * seaGlade(vWorld, uMoon) * uGlade * 0.12;`,
         );
     };
     this.surface = new Mesh(geo, material);
     this.surface.receiveShadow = true;
 
-    this.floor = new Mesh(
-      new PlaneGeometry(1200, 1200).rotateX(-Math.PI / 2),
-      new MeshBasicMaterial(),
-    );
+    // 外海的漸層從海面淡出的地方開始，往外一路變深
+    const shore = Math.max(...outline.map(([x, z]) => Math.hypot(x, z)));
+    const floorMaterial = new MeshBasicMaterial();
+    floorMaterial.onBeforeCompile = (shader) => {
+      Object.assign(shader.uniforms, {
+        uTime: this.time,
+        uNear: this.near,
+        uFar: this.far,
+        uRipple: this.ripple,
+        uRippleAmount: this.rippleAmount,
+        uGlade: this.glade,
+        uMoon: { value: MOON },
+        uFrom: { value: shore + 12 },
+        uTo: { value: shore + 12 + size },
+      });
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vWorld;')
+        .replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>
+          vWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;`,
+        );
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          '#include <common>',
+          `#include <common>
+          uniform float uTime;
+          uniform vec3 uNear;
+          uniform vec3 uFar;
+          uniform vec3 uRipple;
+          uniform float uRippleAmount;
+          uniform float uGlade;
+          uniform vec3 uMoon;
+          uniform float uFrom;
+          uniform float uTo;
+          varying vec3 vWorld;
+          ${RIPPLE_GLSL}`,
+        )
+        .replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>
+          vec2 p = vWorld.xz;
+          float k = smoothstep(uFrom, uTo, length(p));
+          // 大片大片、慢慢飄的明暗，外海才不會像一張色紙
+          float swell = sin(p.x * 0.05 + uTime * 0.05) * sin(p.y * 0.07 - uTime * 0.04);
+          vec3 col = mix(uNear, uFar, k) * (1.0 + swell * 0.06);
+          // 月光：從鏡頭看過去，海面反射剛好對到月亮的地方最亮，波光也在那裡特別多
+          float glade = seaGlade(vWorld, uMoon) * uGlade;
+          col += uRipple * glade * 0.12;
+          float rip = seaRipple(p, uTime) * (uRippleAmount + glade * 2.0) * (1.0 - k * 0.6);
+          diffuseColor.rgb = mix(col, uRipple, min(rip, 1.0));`,
+        );
+    };
+    this.floor = new Mesh(new PlaneGeometry(1200, 1200).rotateX(-Math.PI / 2), floorMaterial);
     this.floor.position.y = -3;
   }
 
@@ -155,11 +294,10 @@ export class Sea {
     this.time.value = t;
   }
 
-  /** 依白天晚上重新上色。回傳外海的顏色：場景拿去當背景和霧的顏色 */
-  paint(night: boolean): Color {
-    const ramp = SEA_RAMP[night ? 'night' : 'day'].map(
-      ([d, c, a]) => [d, new Color(c), a] as const,
-    );
+  /** 依白天晚上重新上色。回傳外海和海平線的顏色，場景拿去當背景和霧 */
+  paint(night: boolean): { far: Color; horizon: Color } {
+    const look = SEA[night ? 'night' : 'day'];
+    const ramp = look.ramp.map(([d, c, a]) => [d, new Color(c), a] as const);
     const colors = this.surface.geometry.attributes['color'] as BufferAttribute;
     const c = new Color();
     for (let i = 0; i < this.dist.length; i++) {
@@ -174,10 +312,14 @@ export class Sea {
     }
     colors.needsUpdate = true;
 
-    this.foam.value.set(night ? '#a9c4e4' : '#ffffff');
-    this.glint.value = night ? 0.35 : 0.8;
-    const deep = ramp[ramp.length - 1][1];
-    this.floor.material.color.copy(deep);
-    return deep.clone();
+    this.foam.value.set(look.foam);
+    this.glint.value = look.glint;
+    this.ripple.value.set(look.ripple);
+    this.rippleAmount.value = look.rippleAmount;
+    this.glade.value = look.glade;
+    this.selfLit.value = look.selfLit;
+    this.near.value.copy(ramp[ramp.length - 1][1]);
+    this.far.value.set(look.far);
+    return { far: this.far.value.clone(), horizon: new Color(look.horizon) };
   }
 }
