@@ -321,7 +321,8 @@ h3 small {
 .acts {
   display: flex;
   gap: 4px;
-  margin-top: 4px;
+  /* 選中的外框往外凸 5px（3px 線＋2px 間距），再多留一點，才不會黏到下面的按鈕 */
+  margin-top: 10px;
 }
 .mini {
   flex: 1;
