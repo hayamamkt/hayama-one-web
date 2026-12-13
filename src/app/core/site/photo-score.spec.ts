@@ -74,12 +74,16 @@ describe('scorePhoto', () => {
     expect(keys(shot([board]))).not.toContain('wip');
   });
 
-  it('主角是小帆船、腳踏車、向日葵：評語講它，不算「全貌」（全貌是拍建築）', () => {
-    for (const id of ['boat', 'bike', 'sunflower']) {
+  it('主角是小帆船、腳踏車、向日葵、碼頭：評語講它，不算「全貌」（全貌是拍建築）', () => {
+    for (const id of ['boat', 'bike', 'sunflower', 'dock']) {
       const r = scorePhoto(shot([spot({ kind: 'thing', id })]));
       expect(r.comment).toBe(id);
       expect(r.notes.map((n) => n.key)).not.toContain('whole');
     }
+  });
+
+  it('字典裡還沒有評語的東西（模型裡新加的 thing_<名字>）：用通用的評語', () => {
+    expect(scorePhoto(shot([spot({ kind: 'thing', id: 'mailbox' })])).comment).toBe('thing');
   });
 
   it('最佳拍照點是別的景點的：不加分', () => {

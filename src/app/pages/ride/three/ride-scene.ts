@@ -22,7 +22,7 @@ import {
   Vector3,
   WebGLRenderer,
 } from 'three';
-import type { PhotoFacts, Thing } from '../../../core/site/photo-score';
+import type { PhotoFacts, Subject, Thing } from '../../../core/site/photo-score';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { LampPool } from '../../../shared/three/lamp-pool';
@@ -235,13 +235,11 @@ export class RideScene {
   /** 景點在島上是哪幾個物件（json 的 parts） */
   private readonly spotParts = new Map<string, Object3D[]>();
   /** 島上有自己評語的東西（小帆船、腳踏車、每一朵向日葵） */
-  private things: { id: Thing; parts: Object3D[] }[] = [];
+  private things: { id: string; parts: Object3D[] }[] = [];
   /** 拍照評語要量的風景（地面、雲、樹、花、路燈） */
   private landscape: Landscape | null = null;
   /** 直的拍（照片 2:3）；不然是橫的（3:2） */
   private tall = false;
-  /** 島的模型（拍照時量有沒有被擋住） */
-  private island: Object3D[] = [];
   /** 島上跳來跳去的史萊姆（載不到就沒有） */
   private slimes: RideSlimes | null = null;
   /** 山洞裡的寶箱怪（只有本島有） */
@@ -382,7 +380,6 @@ export class RideScene {
       if (parts.length) this.spotParts.set(spot.id, parts);
     }
     this.things = findThings(root);
-    this.island = [root, plants.scene];
     // 史萊姆：等路網和地形都好了才找得到出現的地方；慢一點載好也沒關係，先開始騎
     this.loadMimic(data);
     void RideSlimes.load(this.net, [root], this.opts.slimeRush).then((slimes) => {
@@ -425,6 +422,7 @@ export class RideScene {
     this.scene.add(this.clouds.root);
     this.landscape = {
       ground: ['terrain', 'roads'].map((n) => root.getObjectByName(n)).filter((o) => !!o),
+      solid: [root],
       clouds: this.clouds.root,
       trees: data.scenery?.trees ?? [],
       flowers: data.scenery?.flowers ?? [],
@@ -526,7 +524,7 @@ export class RideScene {
   shutter(): void {
     if (this.phase !== 'photo' || this.waitMimic) return;
     if (this.mimic && !this.mimic.awake) {
-      const [seen] = measure(this.camera, this.crop(), [this.mimic.candidate()], this.island);
+      const [seen] = this.measure([this.mimic.candidate()]);
       if (seen && seen.area * seen.visible >= MIMIC_SEEN) {
         this.mimic.wake(this.camera.position);
         this.opts.onMimic?.();
@@ -995,7 +993,7 @@ export class RideScene {
     const toSun = this.sun.position.clone().sub(this.sun.target.position).normalize();
     const eye = this.camera.position;
     const facts: PhotoFacts = {
-      subjects: measure(this.camera, crop, this.candidates(), this.island),
+      subjects: this.measure(this.candidates()),
       ...(this.landscape && { scenery: survey(this.camera, crop, this.landscape) }),
       pitch: MathUtils.radToDeg(this.view.pitch),
       sun: MathUtils.radToDeg(forward.angleTo(toSun)),
@@ -1015,6 +1013,18 @@ export class RideScene {
   /** 照片的寬、高：橫的 3:2，直的 2:3 */
   private photoSize(): [number, number] {
     return this.tall ? [PHOTO_H, PHOTO_W] : [PHOTO_W, PHOTO_H];
+  }
+
+  /** 量照片裡的東西（photo-facts.ts 的物件 ID 圖） */
+  private measure(candidates: Candidate[]): Subject[] {
+    return measure(
+      this.renderer,
+      this.scene,
+      this.camera,
+      this.crop(),
+      this.photoSize(),
+      candidates,
+    );
   }
 
   /** 照片佔畫面寬、高的比例：正中間最大的那塊 3:2（直的拍是 2:3） */
@@ -1047,11 +1057,7 @@ export class RideScene {
     const list: Candidate[] = spots.map((spot) => {
       // 島上有這個景點的物件：照它們真正的形狀量（拍到全貌、被切掉多少才準）
       const parts = this.spotParts.get(spot.id);
-      if (parts?.length) {
-        const box = new Box3();
-        for (const p of parts) box.expandByObject(p);
-        return { kind: 'spot', id: spot.id, box, parts };
-      }
+      if (parts?.length) return { kind: 'spot', id: spot.id, parts };
       const d = Math.hypot(...spot.cam.map((c, i) => c - spot.look[i]));
       const r = 0.55 * d * Math.tan(MathUtils.degToRad((spot.fov ?? 42) / 2));
       const c = new Vector3(...spot.look);
@@ -1062,11 +1068,7 @@ export class RideScene {
       };
     });
     // 東西會動（小帆船出海），每次照它現在的位置量
-    const things: Candidate[] = this.things.map(({ id, parts }) => {
-      const box = new Box3();
-      for (const p of parts) box.expandByObject(p);
-      return { kind: 'thing', id, box, parts };
-    });
+    const things: Candidate[] = this.things.map(({ id, parts }) => ({ kind: 'thing', id, parts }));
     const mimic = this.mimic ? [this.mimic.candidate()] : [];
     return [...list, ...things, ...mimic, ...(this.slimes?.candidates() ?? [])];
   }
@@ -1389,22 +1391,30 @@ const EYE_EULER = new Euler();
 const SUN_OFFSET = new Vector3(-16, 30, 14);
 
 /**
- * 島上有自己評語的東西：照物件的名字認（Blender 蓋島時取的名字）。
- * 向日葵的花梗（sunflower_3）和花朵（sunflower_3_head）是分開的物件，算同一朵
+ * 島上的東西：照物件的名字認（Blender 蓋島時取的名字；碼頭每座島都有，叫 dock）。
+ * 向日葵的花梗（sunflower_3）和花朵（sunflower_3_head）是分開的物件，算同一朵。
+ * 表上沒有的，取名 thing_<名字>（同一種有好幾個就 thing_<名字>_<編號>）也會自動認出來：
+ * 字典裡有它的評語就講它的，沒有就先用通用的
  */
-const THINGS: [RegExp, Thing][] = [
+const THING_NAMES: [RegExp, Thing][] = [
   [/^(mob|bld)_boat$/, 'boat'],
   [/^bld_bike$/, 'bike'],
   [/^sunflower_\d+$/, 'sunflower'],
+  [/^dock$/, 'dock'],
 ];
 
-function findThings(root: Object3D): { id: Thing; parts: Object3D[] }[] {
-  const found: { id: Thing; parts: Object3D[] }[] = [];
-  root.traverse((o) => {
-    const id = THINGS.find(([name]) => name.test(o.name))?.[1];
-    if (!id) return;
+const NAMED_THING = /^thing_([a-z0-9]+(?:_[a-z][a-z0-9]*)*)(?:_\d+)?$/;
+
+export function findThings(root: Object3D): { id: string; parts: Object3D[] }[] {
+  const found: { id: string; parts: Object3D[] }[] = [];
+  const visit = (o: Object3D) => {
+    const id =
+      THING_NAMES.find(([name]) => name.test(o.name))?.[1] ?? NAMED_THING.exec(o.name)?.[1];
+    // 認出來了就不往裡面找（模型有好幾種材質時，裡面的網格會叫 <名字>_1、<名字>_2）
+    if (!id) return o.children.forEach(visit);
     const head = root.getObjectByName(`${o.name}_head`);
     found.push({ id, parts: head ? [o, head] : [o] });
-  });
+  };
+  visit(root);
   return found;
 }

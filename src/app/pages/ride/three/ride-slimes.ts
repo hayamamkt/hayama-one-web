@@ -1,4 +1,4 @@
-import { Box3, MathUtils, type Object3D, Raycaster, Vector3 } from 'three';
+import { MathUtils, type Object3D, Raycaster, Vector3 } from 'three';
 import { fitHeight, loadMob } from '../../../shared/three/mob-loader';
 import type { Candidate } from './photo-facts';
 import type { RoadNet } from './road';
@@ -122,7 +122,7 @@ export class RideSlimes {
   candidates(): Candidate[] {
     return this.slimes
       .filter((s) => s.root.visible && s.state !== 'down')
-      .map((s) => ({ kind: 'slime', box: new Box3().setFromObject(s.root), parts: [s.root] }));
+      .map((s) => ({ kind: 'slime', parts: [s.root] }));
   }
 
   private appear(s: Slime, bike: Vector3): void {

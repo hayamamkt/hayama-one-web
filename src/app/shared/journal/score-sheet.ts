@@ -110,7 +110,7 @@ export class ScoreSheet {
     return (
       (r.spots as Record<string, string>)[id] ??
       (r.score.subjects as Record<string, string>)[id] ??
-      null
+      r.score.subjects.thing // 模型裡新加、字典還沒有名字的東西
     );
   });
 

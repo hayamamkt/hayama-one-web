@@ -14,6 +14,14 @@
 
 葉山的點子清單在 `devlog/ideas.md`。聊到新點子就往下加，做完或改方向就更新狀態。
 
+## 島上加新東西
+
+在 Blender 腳本（`tools/blender/`）幫島加新的東西時，主動照這個做，不用等葉山提醒：
+
+- 物件取名 `thing_<名字>`（同一種好幾個就 `thing_<名字>_<編號>`），拍照時才認得出來、能當主角
+- 問葉山要不要給它專屬評語（名字＋三句，三種語言）；要的話照 README 的模型命名規則補進 `photo-score.ts` 的 `THINGS` 和字典。沒空寫也沒關係，會先用通用評語
+- 已經有標籤的東西（`bld_*`、`dock`、`sunflower_<n>` 等）照舊，不用改名
+
 ## 先預覽，再合併
 
 推到 `claude/` 分支後，GitHub Actions 的 Preview 會把網站放到 Firebase 預覽網址（見 `.github/workflows/preview.yml`）。
