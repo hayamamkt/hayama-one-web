@@ -79,6 +79,11 @@ const RIPPLE_GLSL = `
   float seaRipple(vec2 p, float t) {
     return max(seaDash(p, t, 2.4), seaDash(p + 7.3, t * 1.2, 4.1) * 0.8);
   }
+  // 月光：從鏡頭看過去，海面反射剛好對到月亮的地方最亮
+  float seaGlade(vec3 world, vec3 moon) {
+    vec3 view = normalize(world - cameraPosition);
+    return pow(max(dot(reflect(view, vec3(0.0, 1.0, 0.0)), moon), 0.0), 40.0);
+  }
 `;
 
 /**
@@ -126,7 +131,9 @@ export class Sea {
     const material = new MeshStandardMaterial({
       vertexColors: true,
       transparent: true,
-      roughness: 0.3,
+      // 霧一點：太亮滑的話，浪的斜面會把月亮反射成一條條梳子狀的光，而且只在近海這圈才有，
+      // 到外海就被切掉。月光改由 seaGlade 自己畫，近海和外海才接得起來
+      roughness: 0.85,
       metalness: 0,
     });
     material.onBeforeCompile = (shader) => {
@@ -136,6 +143,8 @@ export class Sea {
       shader.uniforms['uRipple'] = this.ripple;
       shader.uniforms['uRippleAmount'] = this.rippleAmount;
       shader.uniforms['uSelfLit'] = this.selfLit;
+      shader.uniforms['uGlade'] = this.glade;
+      shader.uniforms['uMoon'] = { value: MOON };
       shader.vertexShader = shader.vertexShader
         .replace(
           '#include <common>',
@@ -144,6 +153,7 @@ export class Sea {
           attribute float aDist;
           varying float vDist;
           varying vec2 vXZ;
+          varying vec3 vWorld;
           // 一道浪：方向 d、波數 k、速度 w、高度 a。回傳 (高度, 對 x 的斜率, 對 z 的斜率)
           vec3 wave(vec2 p, vec2 d, float k, float w, float a) {
             float ph = dot(p, normalize(d)) * k + uTime * w;
@@ -168,7 +178,8 @@ export class Sea {
           `#include <begin_vertex>
           transformed.y += sw.x;
           vDist = aDist;
-          vXZ = position.xz;`,
+          vXZ = position.xz;
+          vWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;`,
         );
       shader.fragmentShader = shader.fragmentShader
         .replace(
@@ -180,8 +191,11 @@ export class Sea {
           uniform vec3 uRipple;
           uniform float uRippleAmount;
           uniform float uSelfLit;
+          uniform float uGlade;
+          uniform vec3 uMoon;
           varying float vDist;
           varying vec2 vXZ;
+          varying vec3 vWorld;
           ${RIPPLE_GLSL}`,
         )
         .replace(
@@ -197,8 +211,10 @@ export class Sea {
           foam = max(foam, (1.0 - smoothstep(tide - 0.25, tide, vDist)) * 0.85);
           diffuseColor.rgb = mix(diffuseColor.rgb, uFoam, foam);
           // 離岸一段距離才開始有波光
-          float rip = seaRipple(vXZ, uTime) * smoothstep(3.0, 8.0, vDist) * uRippleAmount;
-          diffuseColor.rgb = mix(diffuseColor.rgb, uRipple, rip);
+          // 離岸一段距離才開始有波光；月光那條路上特別多（跟外海同一套算法）
+          float glade = seaGlade(vWorld, uMoon) * uGlade;
+          float rip = seaRipple(vXZ, uTime) * smoothstep(3.0, 8.0, vDist) * (uRippleAmount + glade * 2.0);
+          diffuseColor.rgb = mix(diffuseColor.rgb, uRipple, min(rip, 1.0));
           diffuseColor.a = max(diffuseColor.a, foam);`,
         )
         .replace(
@@ -210,7 +226,8 @@ export class Sea {
           float patches = smoothstep(0.55, 1.0, sin(vXZ.x * 0.31 + vXZ.y * 0.23 + uTime * 0.25)
                                               * sin(vXZ.x * -0.19 + vXZ.y * 0.37 - uTime * 0.2));
           totalEmissiveRadiance += uFoam * glint * patches * smoothstep(3.0, 7.0, vDist) * uGlint;
-          totalEmissiveRadiance += diffuseColor.rgb * uSelfLit;`,
+          totalEmissiveRadiance += diffuseColor.rgb * uSelfLit;
+          totalEmissiveRadiance += uRipple * seaGlade(vWorld, uMoon) * uGlade * 0.12;`,
         );
     };
     this.surface = new Mesh(geo, material);
@@ -263,8 +280,7 @@ export class Sea {
           float swell = sin(p.x * 0.05 + uTime * 0.05) * sin(p.y * 0.07 - uTime * 0.04);
           vec3 col = mix(uNear, uFar, k) * (1.0 + swell * 0.06);
           // 月光：從鏡頭看過去，海面反射剛好對到月亮的地方最亮，波光也在那裡特別多
-          vec3 view = normalize(vWorld - cameraPosition);
-          float glade = pow(max(dot(reflect(view, vec3(0.0, 1.0, 0.0)), uMoon), 0.0), 40.0) * uGlade;
+          float glade = seaGlade(vWorld, uMoon) * uGlade;
           col += uRipple * glade * 0.12;
           float rip = seaRipple(p, uTime) * (uRippleAmount + glade * 2.0) * (1.0 - k * 0.6);
           diffuseColor.rgb = mix(col, uRipple, min(rip, 1.0));`,
