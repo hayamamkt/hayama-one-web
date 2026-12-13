@@ -23,6 +23,7 @@
 - mob_boat                  停在碼頭邊的小帆船（開場從海上開進來）
 - spin_<軸>_<名字>          會一直轉的東西（風車葉片、燈塔的燈），繞自己原點的 x/y/z 軸轉
 - terrain、lake             地形、湖面（不投影）
+- thing_<名字>              拍照時能當主角的東西（同一種好幾個加 _<編號>）；見 README
 - 材質 window / lamp_glow 晚上發光，lake 是湖水
 """
 import pathlib, sys

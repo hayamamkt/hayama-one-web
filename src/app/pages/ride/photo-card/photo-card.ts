@@ -37,7 +37,7 @@ export class PhotoCard {
     if (!main) return null;
     if (main.kind === 'spot') return (r.spots as Record<string, string>)[main.id ?? ''] ?? null;
     if (main.kind === 'thing')
-      return (r.score.subjects as Record<string, string>)[main.id ?? ''] ?? null;
+      return (r.score.subjects as Record<string, string>)[main.id ?? ''] ?? r.score.subjects.thing;
     return r.score.subjects[main.kind];
   });
 
