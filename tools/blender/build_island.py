@@ -27,6 +27,7 @@
 - sunflower_<n>  向日葵（花盤是子物件）、bigtree 大樹：網站讓它們跟著風擺
 - bld_breakout_walker  電玩館旁的機器人身體（原點在髖部），網站讓它呼吸、左右看
 - terrain        地形（不投影）；roads 是路面
+- thing_<名字>   拍照時能當主角的東西（同一種好幾個加 _<編號>）；沒有專屬評語就用通用的。見 README 的模型命名規則
 - 材質 window / window_warm / lamp_glow / robot_eye* 夜晚會發光；neon_<色碼> 是霓虹，白天不亮、晚上點亮並閃爍
 """
 import json, math, random, pathlib, sys
