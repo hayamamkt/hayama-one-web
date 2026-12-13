@@ -1,4 +1,11 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
+import {
+  booleanAttribute,
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  inject,
+  input,
+} from '@angular/core';
 import { I18n } from '../../core/i18n/i18n';
 import { pickLine, starsOf } from '../../core/site/photo-score';
 import type { Photo } from '../../core/site/photos';
@@ -6,10 +13,14 @@ import type { Photo } from '../../core/site/photos';
 /**
  * 成績單：照片書裡一張照片當初的評分。幾分幾顆星、主角、每一條加減分、那句評語（跟評分卡同一句）。
  * 以前的明信片搬過來的沒有分數，就說一聲。
+ *
+ * fixed：高度由外面決定（底片匣用），加減分有幾條都一樣高，條數太多就在清單裡捲；
+ * 不然點不同張照片，整個對話框會跟著一伸一縮。
  */
 @Component({
   selector: 'app-score-sheet',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { '[class.fixed]': 'fixed()' },
   template: `
     @let j = i18n.t().ride.journal;
     @let s = i18n.t().ride.score;
@@ -41,6 +52,15 @@ import type { Photo } from '../../core/site/photos';
     :host {
       display: block;
       font-size: 13px;
+    }
+    :host(.fixed) {
+      display: flex;
+      flex-direction: column;
+    }
+    :host(.fixed) ul {
+      flex: 1 1 0;
+      min-height: 0;
+      overflow-y: auto;
     }
     p {
       margin: 0;
@@ -96,6 +116,8 @@ import type { Photo } from '../../core/site/photos';
 export class ScoreSheet {
   protected readonly i18n = inject(I18n);
   readonly photo = input.required<Photo>();
+  /** 高度固定，由外面給 */
+  readonly fixed = input(false, { transform: booleanAttribute });
 
   protected readonly stars = computed(() => {
     const n = starsOf(this.photo().score ?? 0);
