@@ -34,6 +34,7 @@ import {
 } from '../../core/site/ride';
 import { Icon } from '../../shared/icon';
 import { Journal } from '../../shared/journal/journal';
+import { RIDER_PARAM, riderUrl } from '../../core/site/rider';
 import { isSlimeRush, RUSH_PARAM } from '../../core/site/slime-rush';
 import { RideGuide } from './guide/ride-guide';
 import { Menu } from '../../shared/menu/menu';
@@ -128,6 +129,8 @@ export class RidePage {
   protected readonly tall = signal(false);
   /** 史萊姆大量發生中（進來的時候決定） */
   protected readonly slimeRush: boolean;
+  /** 試別的騎士（?rider=girl）：模型網址，沒有就是原本的騎士 */
+  protected readonly rider: string | null;
   /** 這座島完成過哪幾種玩法（瀏覽器記得）、這次剛把本島逛完（小帆船可以出海了） */
   protected readonly done = signal<RideMode[]>([]);
   protected readonly unlocked = signal(false);
@@ -192,6 +195,7 @@ export class RidePage {
     });
     const query = inject(ActivatedRoute).snapshot.queryParamMap;
     this.slimeRush = isSlimeRush(query.get(RUSH_PARAM));
+    this.rider = riderUrl(query.get(RIDER_PARAM));
     this.mode.set(this.challenge() ? 'challenge' : parseMode(query.get(MODE_PARAM)));
     afterNextRender(() => {
       const island = this.island();

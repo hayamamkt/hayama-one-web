@@ -107,6 +107,8 @@ export interface RideSceneOptions {
   reducedMotion: boolean;
   /** 史萊姆大量發生中 */
   slimeRush?: boolean;
+  /** 試別的騎士：模型網址（?rider=，見 bike.ts 的 riderUrl） */
+  rider?: string | null;
   onProgress?: (ratio: number) => void;
   onPhase: (phase: RidePhase) => void;
   /** 前面有岔路時送出選項；過了路口送出 null */
@@ -354,7 +356,7 @@ export class RideScene {
         if (!r.ok) throw new Error(`${this.opts.island}.json ${r.status}`);
         return r.json() as Promise<RideData>;
       }),
-      Bike.load(this.look),
+      Bike.load(this.look, this.opts.rider),
       loadMob('scarecrow').catch((err: unknown) => {
         console.warn('稻草人載入失敗', err);
         return null;
