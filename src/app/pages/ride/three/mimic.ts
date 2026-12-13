@@ -120,10 +120,9 @@ export class Mimic {
 
   /** 拍照時入鏡的候選：睡著時是寶箱（隱藏景點），跳出來了才是寶箱怪 */
   candidate(): Candidate {
-    const box = new Box3().setFromObject(this.root);
     return this.awake
-      ? { kind: 'mimic', box, parts: [this.root] }
-      : { kind: 'chest', id: 'chest', box, parts: [this.root] };
+      ? { kind: 'mimic', parts: [this.root] }
+      : { kind: 'chest', id: 'chest', parts: [this.root] };
   }
 
   update(t: number, dt: number, eye: Vector3 | null): void {

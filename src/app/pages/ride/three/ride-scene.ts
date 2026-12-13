@@ -22,7 +22,7 @@ import {
   Vector3,
   WebGLRenderer,
 } from 'three';
-import type { PhotoFacts, Thing } from '../../../core/site/photo-score';
+import type { PhotoFacts, Subject, Thing } from '../../../core/site/photo-score';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { LampPool } from '../../../shared/three/lamp-pool';
@@ -240,8 +240,6 @@ export class RideScene {
   private landscape: Landscape | null = null;
   /** 直的拍（照片 2:3）；不然是橫的（3:2） */
   private tall = false;
-  /** 島的模型（拍照時量有沒有被擋住） */
-  private island: Object3D[] = [];
   /** 島上跳來跳去的史萊姆（載不到就沒有） */
   private slimes: RideSlimes | null = null;
   /** 山洞裡的寶箱怪（只有本島有） */
@@ -382,7 +380,6 @@ export class RideScene {
       if (parts.length) this.spotParts.set(spot.id, parts);
     }
     this.things = findThings(root);
-    this.island = [root, plants.scene];
     // 史萊姆：等路網和地形都好了才找得到出現的地方；慢一點載好也沒關係，先開始騎
     this.loadMimic(data);
     void RideSlimes.load(this.net, [root], this.opts.slimeRush).then((slimes) => {
@@ -526,7 +523,7 @@ export class RideScene {
   shutter(): void {
     if (this.phase !== 'photo' || this.waitMimic) return;
     if (this.mimic && !this.mimic.awake) {
-      const [seen] = measure(this.camera, this.crop(), [this.mimic.candidate()], this.island);
+      const [seen] = this.measure([this.mimic.candidate()]);
       if (seen && seen.area * seen.visible >= MIMIC_SEEN) {
         this.mimic.wake(this.camera.position);
         this.opts.onMimic?.();
@@ -995,7 +992,7 @@ export class RideScene {
     const toSun = this.sun.position.clone().sub(this.sun.target.position).normalize();
     const eye = this.camera.position;
     const facts: PhotoFacts = {
-      subjects: measure(this.camera, crop, this.candidates(), this.island),
+      subjects: this.measure(this.candidates()),
       ...(this.landscape && { scenery: survey(this.camera, crop, this.landscape) }),
       pitch: MathUtils.radToDeg(this.view.pitch),
       sun: MathUtils.radToDeg(forward.angleTo(toSun)),
@@ -1015,6 +1012,18 @@ export class RideScene {
   /** 照片的寬、高：橫的 3:2，直的 2:3 */
   private photoSize(): [number, number] {
     return this.tall ? [PHOTO_H, PHOTO_W] : [PHOTO_W, PHOTO_H];
+  }
+
+  /** 量照片裡的東西（photo-facts.ts 的物件 ID 圖） */
+  private measure(candidates: Candidate[]): Subject[] {
+    return measure(
+      this.renderer,
+      this.scene,
+      this.camera,
+      this.crop(),
+      this.photoSize(),
+      candidates,
+    );
   }
 
   /** 照片佔畫面寬、高的比例：正中間最大的那塊 3:2（直的拍是 2:3） */
@@ -1047,11 +1056,7 @@ export class RideScene {
     const list: Candidate[] = spots.map((spot) => {
       // 島上有這個景點的物件：照它們真正的形狀量（拍到全貌、被切掉多少才準）
       const parts = this.spotParts.get(spot.id);
-      if (parts?.length) {
-        const box = new Box3();
-        for (const p of parts) box.expandByObject(p);
-        return { kind: 'spot', id: spot.id, box, parts };
-      }
+      if (parts?.length) return { kind: 'spot', id: spot.id, parts };
       const d = Math.hypot(...spot.cam.map((c, i) => c - spot.look[i]));
       const r = 0.55 * d * Math.tan(MathUtils.degToRad((spot.fov ?? 42) / 2));
       const c = new Vector3(...spot.look);
@@ -1062,11 +1067,7 @@ export class RideScene {
       };
     });
     // 東西會動（小帆船出海），每次照它現在的位置量
-    const things: Candidate[] = this.things.map(({ id, parts }) => {
-      const box = new Box3();
-      for (const p of parts) box.expandByObject(p);
-      return { kind: 'thing', id, box, parts };
-    });
+    const things: Candidate[] = this.things.map(({ id, parts }) => ({ kind: 'thing', id, parts }));
     const mimic = this.mimic ? [this.mimic.candidate()] : [];
     return [...list, ...things, ...mimic, ...(this.slimes?.candidates() ?? [])];
   }
