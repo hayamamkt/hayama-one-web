@@ -623,7 +623,7 @@ export class IslandScene {
     if (this.neonLight) this.neonLight.visible = this.night; // 白天霓虹不亮，連算都不用算
     this.renderer.shadowMap.needsUpdate = true;
     if (this.sea) {
-      const deep = this.sea.paint(this.night);
+      const deep = this.sea.paint(this.night).far;
       this.scene.background = deep;
       this.scene.fog = new Fog(deep.clone(), 90 * this.reach, 200 * this.reach);
     }

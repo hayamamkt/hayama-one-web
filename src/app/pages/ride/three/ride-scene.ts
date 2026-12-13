@@ -1047,7 +1047,7 @@ export class RideScene {
     this.starLook.emissiveIntensity = this.night ? 1.4 : 0.5; // 晚上星星亮一點
     this.bike?.setNight(this.night);
     if (!this.sea) return;
-    this.deep = this.sea.paint(this.night);
+    this.deep = this.sea.paint(this.night).horizon;
     this.scene.background = this.deep.clone();
     if (this.phase === 'sailing' && this.scene.fog) return; // 航行中的霧由 sail() 管
     this.resetFog();
