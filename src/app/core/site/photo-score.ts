@@ -12,13 +12,19 @@
  * 最後挑一句評語（comment），在字典的 ride.score.comments 裡，一種情況有好幾句，用 seed 挑一句。
  */
 
-/** 畫面裡可能出現的東西：景點、史萊姆、寶箱（還沒跳出來）、寶箱怪（跳出來了） */
-export type SubjectKind = 'spot' | 'slime' | 'chest' | 'mimic';
+/**
+ * 畫面裡可能出現的東西：景點、史萊姆、寶箱（還沒跳出來）、寶箱怪（跳出來了），
+ * 還有島上有自己評語的東西（thing：小帆船、腳踏車、向日葵）
+ */
+export type SubjectKind = 'spot' | 'slime' | 'chest' | 'mimic' | 'thing';
+
+/** 有自己評語的東西（Subject.id） */
+export type Thing = 'boat' | 'bike' | 'sunflower';
 
 /** 一個入鏡的東西（座標都以照片為準，左上 0、右下 1） */
 export interface Subject {
   kind: SubjectKind;
-  /** 景點的 id（史萊姆、寶箱怪沒有） */
+  /** 景點、東西的 id（史萊姆、寶箱怪沒有） */
   id?: string;
   /** 看得到的部分佔照片面積的比例（0～1） */
   area: number;
@@ -99,6 +105,7 @@ export type NoteKey =
 /** 評語的種類（字典裡每種有好幾句） */
 export type CommentKey =
   | 'mimic'
+  | Thing
   | View
   | 'nothing'
   | 'tiny'
@@ -168,7 +175,13 @@ const SPOT_TALK: Record<string, SpotTalk> = { lot: 'wip', board: 'notice' };
 const TALKS = new Set<NoteKey>(Object.values(SPOT_TALK));
 
 /** 各種東西有多上鏡：同樣大小時誰當主角（寶箱怪最搶戲） */
-const STAR_POWER: Record<SubjectKind, number> = { mimic: 3, chest: 1.2, spot: 1, slime: 0.8 };
+const STAR_POWER: Record<SubjectKind, number> = {
+  mimic: 3,
+  chest: 1.2,
+  spot: 1,
+  thing: 1,
+  slime: 0.8,
+};
 
 export function scorePhoto(facts: PhotoFacts): PhotoScore {
   const seen = facts.subjects.filter((s) => s.area * s.visible >= SEEN);
@@ -227,7 +240,7 @@ export function scorePhoto(facts: PhotoFacts): PhotoScore {
 
   const total = notes.reduce((n, note) => n + note.points, 0);
   const score = Math.max(0, Math.min(100, Math.round(total)));
-  return { score, stars: starsOf(score), notes, main, comment: pickComment(notes, score) };
+  return { score, stars: starsOf(score), notes, main, comment: pickComment(notes, score, main) };
 }
 
 /** 0～100 分換成 0～5 顆星 */
@@ -245,9 +258,9 @@ function viewOf(s: Scenery): View | null {
 
 /**
  * 照最值得講的事挑評語：
- * 寶箱怪 > 風景照 > 沒拍到 > 太小 > 景點自己的話題（施工中、公布欄） > 其他毛病 > 最佳拍照點 > 全貌 > 好幾棟一起 > 史萊姆亂入 > 照分數講好話
+ * 寶箱怪 > 風景照 > 沒拍到 > 太小 > 景點自己的話題（施工中、公布欄） > 主角是哪種東西（帆船、腳踏車、向日葵） > 其他毛病 > 最佳拍照點 > 全貌 > 好幾棟一起 > 史萊姆亂入 > 照分數講好話
  */
-function pickComment(notes: Note[], score: number): CommentKey {
+function pickComment(notes: Note[], score: number, main: Subject | null): CommentKey {
   const has = (key: NoteKey) => notes.some((n) => n.key === key);
   if (has('mimic')) return 'mimic';
   const view = VIEWS.find(([key]) => has(key));
@@ -256,6 +269,7 @@ function pickComment(notes: Note[], score: number): CommentKey {
   if (has('tiny')) return 'tiny';
   const talk = notes.find((n) => TALKS.has(n.key));
   if (talk) return talk.key as SpotTalk;
+  if (main?.kind === 'thing' && main.id) return main.id as Thing;
   if (has('blocked')) return 'blocked';
   if (has('cut')) return 'cut';
   if (has('backlit')) return 'backlit';

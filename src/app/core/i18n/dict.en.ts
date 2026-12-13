@@ -379,7 +379,14 @@ export const en: Dict = {
       paste: 'Add to photo book',
       keep: 'Keep for later',
       discard: 'Toss it',
-      subjects: { slime: 'Slime', mimic: 'Mimic', chest: 'Chest' },
+      subjects: {
+        slime: 'Slime',
+        mimic: 'Mimic',
+        chest: 'Chest',
+        boat: 'Little sailboat',
+        bike: 'Bicycle',
+        sunflower: 'Sunflower',
+      },
       notes: {
         subject: 'Got a subject',
         nothing: 'Nothing in the shot',
@@ -416,6 +423,21 @@ export const en: Dict = {
           'Mimic: "I did not consent to this photo."',
           'That is not treasure. Those are teeth.',
           'Submit this one to Island Ghost Stories.',
+        ],
+        boat: [
+          'Little sailboat: "Great wind today. Shame I\'m tied to the shore."',
+          'This boat brought you to the island. Say thanks.',
+          'The sail looks crisp. The captain would approve.',
+        ],
+        bike: [
+          'Bicycle: "Take my picture, then take me for a ride."',
+          'Parked neatly. Even the kickstand is photogenic.',
+          'This bike has more miles on it than your film has shots.',
+        ],
+        sunflower: [
+          'Every sunflower faces the sun. This one turned to look at you.',
+          'So yellow. You just put summer in your camera.',
+          'The sunflower is taller than you. Remember to look up.',
         ],
         nothing: [
           'Very artistic. I have no idea what it is.',

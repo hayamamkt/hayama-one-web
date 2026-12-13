@@ -74,6 +74,14 @@ describe('scorePhoto', () => {
     expect(keys(shot([board]))).not.toContain('wip');
   });
 
+  it('主角是小帆船、腳踏車、向日葵：評語講它，不算「全貌」（全貌是拍建築）', () => {
+    for (const id of ['boat', 'bike', 'sunflower']) {
+      const r = scorePhoto(shot([spot({ kind: 'thing', id })]));
+      expect(r.comment).toBe(id);
+      expect(r.notes.map((n) => n.key)).not.toContain('whole');
+    }
+  });
+
   it('最佳拍照點是別的景點的：不加分', () => {
     expect(keys(shot([spot()], { best: ['plaza'] }))).not.toContain('best');
   });

@@ -30,12 +30,14 @@ export class PhotoCard {
   readonly keep = output<void>();
   readonly discard = output<void>();
 
-  /** 主角叫什麼：景點的名字，或史萊姆、寶箱怪 */
+  /** 主角叫什麼：景點的名字，或史萊姆、寶箱怪、小帆船… */
   protected readonly subject = computed(() => {
     const main = this.shot().result.main;
     const r = this.i18n.t().ride;
     if (!main) return null;
     if (main.kind === 'spot') return (r.spots as Record<string, string>)[main.id ?? ''] ?? null;
+    if (main.kind === 'thing')
+      return (r.score.subjects as Record<string, string>)[main.id ?? ''] ?? null;
     return r.score.subjects[main.kind];
   });
 

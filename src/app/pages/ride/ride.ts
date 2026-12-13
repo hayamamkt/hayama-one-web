@@ -333,7 +333,11 @@ export class RidePage {
     this.sfx.play('shutter');
     const result = scorePhoto(facts);
     const main = result.main;
-    const subject = main ? (main.kind === 'spot' ? (main.id ?? null) : main.kind) : null;
+    const subject = main
+      ? main.kind === 'spot' || main.kind === 'thing'
+        ? (main.id ?? null)
+        : main.kind
+      : null;
     // 拍到景點（寶箱、寶箱怪都算拍到寶箱）
     for (const s of facts.subjects) {
       if (s.area * s.visible < 0.004) continue;

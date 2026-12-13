@@ -22,7 +22,7 @@ import {
   Vector3,
   WebGLRenderer,
 } from 'three';
-import type { PhotoFacts } from '../../../core/site/photo-score';
+import type { PhotoFacts, Thing } from '../../../core/site/photo-score';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { LampPool } from '../../../shared/three/lamp-pool';
@@ -234,6 +234,8 @@ export class RideScene {
   private spots: SpotData[] = [];
   /** 景點在島上是哪幾個物件（json 的 parts） */
   private readonly spotParts = new Map<string, Object3D[]>();
+  /** 島上有自己評語的東西（小帆船、腳踏車、每一朵向日葵） */
+  private things: { id: Thing; parts: Object3D[] }[] = [];
   /** 拍照評語要量的風景（地面、雲、樹、花、路燈） */
   private landscape: Landscape | null = null;
   /** 直的拍（照片 2:3）；不然是橫的（3:2） */
@@ -379,6 +381,7 @@ export class RideScene {
       const parts = (spot.parts ?? []).map((n) => root.getObjectByName(n)).filter((o) => !!o);
       if (parts.length) this.spotParts.set(spot.id, parts);
     }
+    this.things = findThings(root);
     this.island = [root, plants.scene];
     // 史萊姆：等路網和地形都好了才找得到出現的地方；慢一點載好也沒關係，先開始騎
     this.loadMimic(data);
@@ -1058,8 +1061,14 @@ export class RideScene {
         box: new Box3().setFromCenterAndSize(c, new Vector3(r, r, r).multiplyScalar(2)),
       };
     });
+    // 東西會動（小帆船出海），每次照它現在的位置量
+    const things: Candidate[] = this.things.map(({ id, parts }) => {
+      const box = new Box3();
+      for (const p of parts) box.expandByObject(p);
+      return { kind: 'thing', id, box, parts };
+    });
     const mimic = this.mimic ? [this.mimic.candidate()] : [];
-    return [...list, ...mimic, ...(this.slimes?.candidates() ?? [])];
+    return [...list, ...things, ...mimic, ...(this.slimes?.candidates() ?? [])];
   }
 
   /** 腳踏車擺到路上：方向跟著路轉，上下坡抬頭低頭，轉彎時往內傾 */
@@ -1378,3 +1387,24 @@ interface Star {
 const MIST = new Color('#dfe9ef');
 const EYE_EULER = new Euler();
 const SUN_OFFSET = new Vector3(-16, 30, 14);
+
+/**
+ * 島上有自己評語的東西：照物件的名字認（Blender 蓋島時取的名字）。
+ * 向日葵的花梗（sunflower_3）和花朵（sunflower_3_head）是分開的物件，算同一朵
+ */
+const THINGS: [RegExp, Thing][] = [
+  [/^(mob|bld)_boat$/, 'boat'],
+  [/^bld_bike$/, 'bike'],
+  [/^sunflower_\d+$/, 'sunflower'],
+];
+
+function findThings(root: Object3D): { id: Thing; parts: Object3D[] }[] {
+  const found: { id: Thing; parts: Object3D[] }[] = [];
+  root.traverse((o) => {
+    const id = THINGS.find(([name]) => name.test(o.name))?.[1];
+    if (!id) return;
+    const head = root.getObjectByName(`${o.name}_head`);
+    found.push({ id, parts: head ? [o, head] : [o] });
+  });
+  return found;
+}
