@@ -61,6 +61,9 @@
         @if (lap) {
           <small class="best">⏱ {{ r.timer.journalBest.replace('{time}', formatTime(lap)) }}</small>
         }
+        <small class="fill" [class.full]="full()">
+          {{ j.fill.replace('{n}', '' + book().length).replace('{max}', '' + bookSize) }}
+        </small>
       </h3>
       <p class="spots">
         <span class="label">{{ j.spots }}</span>
@@ -71,32 +74,36 @@
         }
       </p>
 
-      <ol class="pages">
-        @for (page of pages(); track $index) {
-          <li class="page">
-            @for (photo of page; track $index) {
-              @if (photo) {
-                <button
-                  type="button"
-                  class="slot"
-                  [attr.aria-label]="j.edit"
-                  (click)="editing.set(photo.id)"
-                >
-                  <app-print
-                    [url]="photo.url"
-                    [print]="photo.book!"
-                    [stamp]="photo.stamp"
-                    [taken]="photo.taken"
-                  />
-                </button>
-              } @else {
-                <span class="slot empty">{{ j.empty }}</span>
+      <div #pagesList class="leaves">
+        <ol class="pages">
+          @for (page of pages(); track $index) {
+            <li class="page">
+              @for (photo of page; track $index) {
+                @if (photo) {
+                  <button
+                    type="button"
+                    class="slot"
+                    [attr.aria-label]="j.edit"
+                    (click)="editing.set(photo.id)"
+                  >
+                    <app-print
+                      [url]="photo.url"
+                      [print]="photo.book!"
+                      [stamp]="photo.stamp"
+                      [taken]="photo.taken"
+                    />
+                  </button>
+                } @else {
+                  <span class="slot empty">{{ j.empty }}</span>
+                }
               }
-            }
-            <small class="no">{{ j.page.replace('{n}', '' + ($index + 1)) }}</small>
-          </li>
-        }
-      </ol>
+              <small class="no">
+                {{ j.page.replace('{n}', '' + ($index + 1)).replace('{max}', '' + bookPages) }}
+              </small>
+            </li>
+          }
+        </ol>
+      </div>
     </section>
 
     <section class="roll">
@@ -104,6 +111,9 @@
         🎞 {{ j.roll }} <small>{{ roll().length }}</small>
       </h3>
       @if (roll().length) {
+        @if (full()) {
+          <p class="desc full-hint">{{ j.fullHint }}</p>
+        }
         <ul>
           @for (photo of roll(); track photo.id) {
             <li>
@@ -120,8 +130,13 @@
                 <b class="badge">{{ photo.score }}</b>
               }
               <div class="acts">
-                <button type="button" class="mini primary" (click)="paste(photo)">
-                  {{ j.paste }}
+                <button
+                  type="button"
+                  class="mini primary"
+                  [disabled]="full()"
+                  (click)="paste(photo)"
+                >
+                  {{ full() ? j.full : j.paste }}
                 </button>
                 <button
                   type="button"

@@ -1,4 +1,4 @@
-import { freshPrint, tidyPrint } from './photos';
+import { BOOK_SIZE, freshPrint, Photos, tidyPrint } from './photos';
 
 describe('照片書裡的一張', () => {
   it('剛貼上去：橫的、沒放大、稍微歪一點', () => {
@@ -24,5 +24,41 @@ describe('照片書裡的一張', () => {
   it('旋轉繞一圈回到原點', () => {
     expect(tidyPrint({ ...freshPrint(0, 0), rotate: 360 + 15 }).rotate).toBe(15);
     expect(tidyPrint({ ...freshPrint(0, 0), rotate: -190 }).rotate).toBe(170);
+  });
+});
+
+describe('照片書貼滿了', () => {
+  it(`一本最多 ${BOOK_SIZE} 張，再貼就留在底片匣`, async () => {
+    const make = URL.createObjectURL;
+    URL.createObjectURL = () => 'blob:test';
+    try {
+      const photos = new Photos();
+      const shot = (taken: number) =>
+        photos.add({
+          island: 'home',
+          taken,
+          image: new Blob(),
+          score: 50,
+          notes: [],
+          comment: null,
+          subject: null,
+          stamp: null,
+          shape: 'wide',
+        });
+      for (let i = 0; i < BOOK_SIZE; i++) await photos.paste((await shot(i)).id);
+      expect(photos.full('home')).toBe(true);
+
+      const extra = await shot(BOOK_SIZE);
+      await photos.paste(extra.id);
+      expect(photos.book('home').length).toBe(BOOK_SIZE);
+      expect(photos.roll('home').map((p) => p.id)).toEqual([extra.id]);
+
+      // 拿掉一張就又有位子
+      await photos.unpaste(photos.book('home')[0].id);
+      await photos.paste(extra.id);
+      expect(photos.all().get(extra.id)?.book).not.toBeNull();
+    } finally {
+      URL.createObjectURL = make;
+    }
   });
 });

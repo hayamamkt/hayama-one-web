@@ -378,6 +378,7 @@ export const en: Dict = {
       title: 'This photo',
       paste: 'Add to photo book',
       keep: 'Keep for later',
+      full: 'Photo book full',
       discard: 'Toss it',
       subjects: {
         slime: 'Slime',
@@ -565,9 +566,13 @@ export const en: Dict = {
       unknown: 'An island you have not visited',
       hidden: 'Hidden spot',
       spots: 'Sights captured',
-      page: 'Page {n}',
+      page: 'Page {n} / {max}',
       empty: 'Still empty',
       roll: 'Film roll',
+      fill: '{n} / {max} photos',
+      full: 'Book full',
+      fullHint:
+        'This book is full. To add a new one, open a photo in the book and take it out or toss it.',
       rollEmpty: 'The film roll is empty. Stop on a tour and tap 📷!',
       paste: 'Add',
       discard: 'Toss',

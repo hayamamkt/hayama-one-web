@@ -26,9 +26,13 @@
   </ul>
   <p class="line">「{{ sh.line }}」</p>
   <div class="row">
-    <button type="button" class="pill primary" (click)="paste.emit()">
-      📔 {{ s.paste }} <kbd class="key">B</kbd>
-    </button>
+    @if (full()) {
+      <button type="button" class="pill primary" disabled>📔 {{ s.full }}</button>
+    } @else {
+      <button type="button" class="pill primary" (click)="paste.emit()">
+        📔 {{ s.paste }} <kbd class="key">B</kbd>
+      </button>
+    }
     <button type="button" class="pill" (click)="keep.emit()">
       {{ s.keep }} <kbd class="key">K</kbd>
     </button>

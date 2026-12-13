@@ -366,7 +366,13 @@ export class RidePage {
     }
   }
 
-  /** 評分卡：貼進照片書，或先收在底片匣 */
+  /** 這座島的照片書貼滿了（評分卡的「貼進照片書」按不下去） */
+  protected readonly bookFull = computed(() => {
+    const island = this.island();
+    return !!island && this.photos.full(island);
+  });
+
+  /** 評分卡：貼進照片書，或先收在底片匣（書滿了按 B 也只是收著） */
   protected async keepShot(paste: boolean): Promise<void> {
     const shot = this.shot();
     this.shot.set(null);

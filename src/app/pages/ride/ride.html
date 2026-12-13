@@ -367,6 +367,7 @@
   @if (sh && !showcase()) {
     <app-photo-card
       [shot]="sh"
+      [full]="bookFull()"
       (paste)="keepShot(true)"
       (keep)="keepShot(false)"
       (discard)="discardShot()"
