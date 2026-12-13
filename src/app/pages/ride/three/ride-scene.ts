@@ -1212,7 +1212,7 @@ export class RideScene {
     this.bike?.setNight(this.night);
     this.clouds?.setNight(this.night);
     if (!this.sea) return;
-    this.deep = this.sea.paint(this.night);
+    this.deep = this.sea.paint(this.night).horizon;
     this.scene.background = this.deep.clone();
     if (this.phase === 'sailing' && this.scene.fog) return; // 航行中的霧由 sail() 管
     this.resetFog();
