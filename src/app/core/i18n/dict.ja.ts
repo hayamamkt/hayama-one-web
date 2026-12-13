@@ -341,6 +341,7 @@ export const ja: Dict = {
       hangar: 'ロケット格納庫',
       arcade: 'ゲームセンター',
       tower: 'シギロールの塔',
+      scarecrow: 'かかし',
       chest: '洞窟の宝箱',
       torii: '赤い鳥居',
       pagoda: '五重塔',
@@ -561,6 +562,7 @@ export const ja: Dict = {
       terrace: '高台の道',
       secret: '崖下の小道',
       grove: '大きな木の下',
+      scarecrow: 'かかしの小道',
     },
     docked: {
       title: '桟橋に戻ってきた',

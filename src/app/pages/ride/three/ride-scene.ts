@@ -31,6 +31,7 @@ import { type Candidate, type Landscape, measure, PHOTO_H, PHOTO_W, survey } fro
 import type { Outfit } from '../../../core/site/outfit';
 import { Sea } from '../../../shared/three/sea';
 import { Clouds } from '../../../shared/three/clouds';
+import { fitHeight, loadMob } from '../../../shared/three/mob-loader';
 import type { RideMode } from '../../../core/site/ride';
 import { Bike } from './bike';
 import { RideSlimes } from './ride-slimes';
@@ -152,6 +153,8 @@ const CLOUDS = { count: 14, inner: 2.8, outer: 4.2, low: 0.7, high: 1.2, size: 0
 // ---------------------------------------------------------------- 鏡頭
 
 const FOV = 50;
+/** 稻草人多高（跟葉山的島首頁一樣：大約一個半史萊姆高，再乘上島的建築放大倍數） */
+const SCARECROW_HEIGHT = 2.4;
 /** 斜後方跟拍：在車後多遠、多高、往右偏多少 */
 const CAM_BACK = 6.4;
 const CAM_UP = 2.9;
@@ -344,7 +347,7 @@ export class RideScene {
       if (total[0] && total[1])
         this.opts.onProgress?.((loaded[0] + loaded[1]) / (total[0] + total[1]));
     };
-    const [gltf, plants, data, bike] = await Promise.all([
+    const [gltf, plants, data, bike, scarecrow] = await Promise.all([
       loader.loadAsync(`${url}.glb`, progress(0)),
       loader.loadAsync(`${url}.plants.glb`, progress(1)),
       fetch(`/models/ride/${this.opts.island}.json`).then((r) => {
@@ -352,6 +355,10 @@ export class RideScene {
         return r.json() as Promise<RideData>;
       }),
       Bike.load(this.look),
+      loadMob('scarecrow').catch((err: unknown) => {
+        console.warn('稻草人載入失敗', err);
+        return null;
+      }),
     ]);
     if (this.disposed) return;
 
@@ -361,6 +368,13 @@ export class RideScene {
     this.scene.add(root, plants.scene);
     this.net = new RoadNet(data);
     this.spots = data.spots ?? [];
+    // 稻草人：放進島裡（取名 scarecrow），拍照時是景點的一部分，也會擋住後面的東西
+    if (scarecrow && data.scarecrow) {
+      fitHeight(scarecrow, SCARECROW_HEIGHT * (data.scale ?? 1));
+      scarecrow.position.set(...data.scarecrow);
+      scarecrow.name = 'scarecrow';
+      root.add(scarecrow);
+    }
     for (const spot of this.spots) {
       const parts = (spot.parts ?? []).map((n) => root.getObjectByName(n)).filter((o) => !!o);
       if (parts.length) this.spotParts.set(spot.id, parts);

@@ -323,6 +323,9 @@ EDGES = [
      [NODES["east"], (57.0, -6.0)] + [behind(d) for d in range(-5, -180, -15)] + [(-57.0, -6.0), NODES["west"]]),
     ("grove", "west", "gate", "trail", "grove",
      [NODES["west"], (-55.0, 10.0), (-52.0, 20.0), (-46.0, 27.5), NODES["gate"]]),
+    # 稻草人小路：從西邊穿過島的中間到海邊，經過稻草人的田（田在路的北邊，稻草人站在田後面）
+    ("scarecrow", "west", "beach", "trail", "scarecrow",
+     [NODES["west"], (-42.0, 0.3), (-31.0, 1.5), (-20.0, 4.0), (-12.0, 11.0), (-7.0, 21.0), NODES["beach"]]),
 ]
 
 isl = Island(natural, coast_dist, DOCK, NODES, EDGES)
@@ -1084,6 +1087,9 @@ isl.spot("arcade", (bx, by + 2.6 * K, bz), (bx + 2.0, -23.0), back=6.0, side=2.0
 tx, tz = SPOTS["sigiroll"]
 isl.spot("tower", (tx, ground(tx, tz) + 4.2 * K, tz), (tx - 2.0, -23.0), back=8.0, side=-2.0, up=2.2, aim=0.6, fov=56,
          best=(40.2, -26.6), parts=["bld_sigiroll", "bld_sigiroll_dice"], width=3.0)
+scx, scz, scy = scarecrow_at
+isl.spot("scarecrow", (scx, scy + 1.2 * K, scz), (scx, scz + 8.0), back=6.0, side=1.5, up=2.0, aim=0.6,
+         parts=["field", "scarecrow"], width=4.0, best=(-28.1, 1.9))
 _mouth = (CAVE[0] + CAVE_FACING[0] * 8, CAVE[1] + CAVE_FACING[1] * 8)
 isl.spot("chest", (CHEST[0], ground(*CHEST) + 0.4, CHEST[1]), _mouth, cam=(_mouth[0] + CAVE_FACING[0] * 2,
          _mouth[1] + CAVE_FACING[1] * 2), up=1.3, aim=0.8, best=(-4.3, -64.0))
@@ -1183,7 +1189,8 @@ for bid, (x, z, y) in anchors.items():
 
 export("island", OUT_DIR)
 isl.write_json("home", OUTLINE, BOAT, lamp_positions, scale=K,
-               mimic=(CHEST[0], ground(*CHEST), CHEST[1], *CAVE_FACING), scenery=SCENERY)
+               mimic=(CHEST[0], ground(*CHEST), CHEST[1], *CAVE_FACING), scenery=SCENERY,
+               scarecrow=(scarecrow_at[0], scarecrow_at[2], scarecrow_at[1]))
 
 r2 = lambda v: round(v, 2)
 SIMPLE = 6  # 小地圖畫的路：每 6 點取一點就夠了

@@ -323,6 +323,7 @@ export const zhTW = {
       hangar: '火箭機庫',
       arcade: '電玩館',
       tower: '希戟羅之塔',
+      scarecrow: '稻草人',
       chest: '山洞裡的寶箱',
       torii: '紅色鳥居',
       pagoda: '五重塔',
@@ -535,6 +536,7 @@ export const zhTW = {
       terrace: '高台大道',
       secret: '崖下小路',
       grove: '大樹下',
+      scarecrow: '稻草人小路',
     },
     docked: {
       title: '回到碼頭了',

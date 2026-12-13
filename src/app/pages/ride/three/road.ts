@@ -23,7 +23,8 @@ export type RoadName =
   | 'plaza'
   | 'terrace'
   | 'secret'
-  | 'grove';
+  | 'grove'
+  | 'scarecrow';
 
 export interface EdgeData {
   id: string;
@@ -64,6 +65,8 @@ export interface RideData {
   mimic?: { at: [number, number, number]; facing: [number, number] };
   /** 路燈放大了幾倍（本島是 2）：燈光照多遠跟著放大。沒有就是 1 */
   scale?: number;
+  /** 稻草人站的地方 [x, y, z]（本島）：放美術做的稻草人模型，也是拍照的景點 */
+  scarecrow?: [number, number, number];
   /** 拍照評語要用的風景：樹 [x, y, z, 樹冠半徑]、花 [x, y, z, 這一格幾朵] */
   scenery?: {
     trees: [number, number, number, number][];

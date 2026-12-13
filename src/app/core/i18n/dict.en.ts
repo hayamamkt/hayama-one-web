@@ -358,6 +358,7 @@ export const en: Dict = {
       hangar: 'Rocket hangar',
       arcade: 'Arcade',
       tower: 'Sigiroll Tower',
+      scarecrow: 'The scarecrow',
       chest: 'Treasure in the cave',
       torii: 'Red torii gate',
       pagoda: 'Five-story pagoda',
@@ -578,6 +579,7 @@ export const en: Dict = {
       terrace: 'Terrace road',
       secret: 'Under the cliff',
       grove: 'Under the big tree',
+      scarecrow: 'Scarecrow Lane',
     },
     docked: {
       title: 'Back at the pier',

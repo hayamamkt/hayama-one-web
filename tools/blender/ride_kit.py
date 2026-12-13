@@ -493,11 +493,12 @@ class Island:
                 self.blocked += [(ax + (bx - ax) * k / n, az + (bz - az) * k / n, 2.5)
                                  for k in range(n + 1) if k / n <= until]
 
-    def write_json(self, name, outline, boat, lamps, scale=1, mimic=None, scenery=None):
+    def write_json(self, name, outline, boat, lamps, scale=1, mimic=None, scenery=None, scarecrow=None):
         """網站要用的資料：海岸線（畫海）、路網（騎車）、船停的位置、會亮的燈、打卡點。
         scale 是路燈放大了幾倍（本島是 K）：網站照它算燈光照多遠，1 就不寫。
         mimic 是寶箱怪蹲的地方 (x, y, z, 朝向 x, 朝向 z)：島上不放寶箱模型，網站直接放寶箱怪。
-        scenery 是拍照評語要用的風景：樹 [x, y, z, 樹冠半徑]、花 [x, y, z, 這一格幾朵]"""
+        scenery 是拍照評語要用的風景：樹 [x, y, z, 樹冠半徑]、花 [x, y, z, 這一格幾朵]。
+        scarecrow 是稻草人站的地方 (x, y, z)：網站放美術做的稻草人模型"""
         r2 = lambda v: round(v, 2)
         data = {
             "outline": [[r2(x), r2(z)] for x, z in outline],
@@ -514,6 +515,8 @@ class Island:
             data["scale"] = scale
         if mimic:
             data["mimic"] = {"at": [r2(v) for v in mimic[:3]], "facing": [r2(v) for v in mimic[3:]]}
+        if scarecrow:
+            data["scarecrow"] = [r2(v) for v in scarecrow]
         if scenery:
             data["scenery"] = {k: [[r2(v) for v in row] for row in rows] for k, rows in scenery.items()}
         (OUT_DIR / f"{name}.json").write_text(json.dumps(data, ensure_ascii=False))
