@@ -57,6 +57,16 @@ describe('scorePhoto', () => {
     expect(r.comment).toBe('best');
   });
 
+  it('拍施工中的空地：搶先看工地加分，評語講施工（被切掉也一樣）', () => {
+    const lot = spot({ id: 'lot' });
+    expect(keys(shot([lot]))).toContain('wip');
+    expect(scorePhoto(shot([lot])).score).toBe(100);
+    expect(scorePhoto(shot([lot])).comment).toBe('wip');
+    expect(scorePhoto(shot([spot({ id: 'lot', cut: 0.2 })])).comment).toBe('wip');
+    // 空地只是背景小小的配角：不算
+    expect(keys(shot([spot(), spot({ id: 'lot', area: 0.02, x: 0.9 })]))).not.toContain('wip');
+  });
+
   it('最佳拍照點是別的景點的：不加分', () => {
     expect(keys(shot([spot()], { best: ['plaza'] }))).not.toContain('best');
   });

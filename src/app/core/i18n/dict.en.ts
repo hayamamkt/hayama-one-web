@@ -358,6 +358,7 @@ export const en: Dict = {
       hangar: 'Rocket hangar',
       arcade: 'Arcade',
       tower: 'Sigiroll Tower',
+      lot: 'The construction site',
       scarecrow: 'The scarecrow',
       chest: 'Treasure in the cave',
       torii: 'Red torii gate',
@@ -397,6 +398,7 @@ export const en: Dict = {
         slimeStar: 'Slime takes the lead',
         crowd: 'Several sights at once',
         best: 'The best photo spot!',
+        wip: 'Sneak peek at the site',
         rush: 'Rare stamp: slime outbreak',
         mimic: 'You caught a Mimic!',
         whole: 'The whole thing in frame',
@@ -447,6 +449,11 @@ export const en: Dict = {
           'Slime: "Am I in it? Am I in it?"',
           'The photobombing slime stole the show.',
           'The real star is that gooey blob.',
+        ],
+        wip: [
+          'Under construction. Hard hat on before you press the shutter.',
+          'Keep this one. Compare it once the building is done.',
+          'Builders: "Photos are fine. Just don\'t ask what we\'re building."',
         ],
         best: [
           'Congratulations, you found the photographer’s secret spot.',

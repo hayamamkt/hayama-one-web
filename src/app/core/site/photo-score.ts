@@ -90,6 +90,7 @@ export type NoteKey =
   | 'best'
   | 'rush'
   | 'mimic'
+  | 'wip'
   | View;
 
 /** 評語的種類（字典裡每種有好幾句） */
@@ -98,6 +99,7 @@ export type CommentKey =
   | View
   | 'nothing'
   | 'tiny'
+  | 'wip'
   | 'blocked'
   | 'cut'
   | 'backlit'
@@ -155,6 +157,9 @@ const THIRDS: [number, number][] = [
 ];
 const DIAG = Math.hypot(1, 1);
 
+/** 還在施工的景點（拍到它當主角：搶先看工地，評語也講施工） */
+const WIP_SPOTS: readonly string[] = ['lot'];
+
 /** 各種東西有多上鏡：同樣大小時誰當主角（寶箱怪最搶戲） */
 const STAR_POWER: Record<SubjectKind, number> = { mimic: 3, chest: 1.2, spot: 1, slime: 0.8 };
 
@@ -194,6 +199,8 @@ export function scorePhoto(facts: PhotoFacts): PhotoScore {
     if (main.visible < 0.65) add('blocked', -(1 - main.visible) * 30);
     // 站在這個景點的最佳拍照點拍它
     if (main.kind === 'spot' && main.id && facts.best?.includes(main.id)) add('best', 10);
+    // 施工中：搶先拍到還沒蓋好的樣子
+    if (main.kind === 'spot' && main.id && WIP_SPOTS.includes(main.id)) add('wip', 5);
   }
 
   // 角度、光線
@@ -230,7 +237,7 @@ function viewOf(s: Scenery): View | null {
 
 /**
  * 照最值得講的事挑評語：
- * 寶箱怪 > 風景照 > 沒拍到 > 各種毛病 > 最佳拍照點 > 全貌 > 好幾棟一起 > 史萊姆亂入 > 照分數講好話
+ * 寶箱怪 > 風景照 > 沒拍到 > 太小 > 施工中 > 其他毛病 > 最佳拍照點 > 全貌 > 好幾棟一起 > 史萊姆亂入 > 照分數講好話
  */
 function pickComment(notes: Note[], score: number): CommentKey {
   const has = (key: NoteKey) => notes.some((n) => n.key === key);
@@ -239,6 +246,7 @@ function pickComment(notes: Note[], score: number): CommentKey {
   if (view) return view[0];
   if (has('nothing')) return 'nothing';
   if (has('tiny')) return 'tiny';
+  if (has('wip')) return 'wip';
   if (has('blocked')) return 'blocked';
   if (has('cut')) return 'cut';
   if (has('backlit')) return 'backlit';
