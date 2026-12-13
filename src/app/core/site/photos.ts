@@ -9,7 +9,7 @@ import { isRideIsland, RIDE_SPOTS, type RideIsland, type RideSpot } from './ride
  *
  * 一張照片拍下來先放在「底片匣」（book 是 null），連同當下的分數和評語。
  * 想留的貼進那座島的照片書（paste），每張可以調裁切的形狀、放大縮小、移動、旋轉；拍壞的丟掉（discard）。
- * 一座島一本書，一開始都是空白的。
+ * 一座島一本書，一開始都是空白的。一本最多 BOOK_PAGES 頁、一頁兩張，滿了就要先拿掉一張才能再貼（不然大家會一直塞）。
  *
  * 以前的明信片（資料庫第 1 版）在打開第 2 版時搬過來，直接貼在書裡，沒有分數。
  */
@@ -56,6 +56,12 @@ export interface Print {
 }
 
 export const ZOOM_MAX = 3;
+
+/** 一本照片書幾頁、一頁幾張 */
+export const BOOK_PAGES = 20;
+export const PER_PAGE = 2;
+/** 一本最多貼幾張 */
+export const BOOK_SIZE = BOOK_PAGES * PER_PAGE;
 
 /** 剛貼上去的樣子：跟拍到的一樣（直的照片用直的框），稍微歪一點點，比較像手貼的 */
 export const freshPrint = (order: number, seed: number, shape: Shape = 'wide'): Print => ({
@@ -115,6 +121,11 @@ export class Photos {
       .sort((a, b) => a.book!.order - b.book!.order);
   }
 
+  /** 這座島的書貼滿了沒 */
+  full(island: RideIsland): boolean {
+    return this.book(island).length >= BOOK_SIZE;
+  }
+
   /** 這座島底片匣裡的照片，新的在前面 */
   roll(island: RideIsland): Photo[] {
     return [...this.all().values()]
@@ -131,10 +142,10 @@ export class Photos {
     return full;
   }
 
-  /** 貼進書的最後面 */
+  /** 貼進書的最後面；書滿了就不貼，留在底片匣 */
   paste(id: string): Promise<void> {
     const photo = this.all().get(id);
-    if (!photo || photo.book) return Promise.resolve();
+    if (!photo || photo.book || this.full(photo.island)) return Promise.resolve();
     const last = this.book(photo.island).at(-1)?.book?.order ?? -1;
     return this.update(id, freshPrint(last + 1, photo.taken, photo.shape));
   }

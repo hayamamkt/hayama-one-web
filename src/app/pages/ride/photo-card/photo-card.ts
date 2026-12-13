@@ -13,7 +13,7 @@ export interface Shot {
 
 /**
  * 評分卡：按完快門跳出來。小張的照片、幾分幾顆星、主角是誰、一條條加減分、一句毒舌評語。
- * 底下三顆：貼進照片書、先收著（留在底片匣）、丟掉。
+ * 底下三顆：貼進照片書（書滿了就按不下去）、先收著（留在底片匣）、丟掉。
  */
 @Component({
   selector: 'app-photo-card',
@@ -26,6 +26,8 @@ export interface Shot {
 export class PhotoCard {
   protected readonly i18n = inject(I18n);
   readonly shot = input.required<Shot>();
+  /** 這座島的照片書貼滿了 */
+  readonly full = input(false);
   readonly paste = output<void>();
   readonly keep = output<void>();
   readonly discard = output<void>();

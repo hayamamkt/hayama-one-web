@@ -112,6 +112,11 @@ li.minus b {
   background: var(--siroll-500);
   color: #fff;
 }
+.pill:disabled {
+  background: rgb(var(--ink-rgb) / 0.08);
+  color: rgb(var(--ink-rgb) / 0.45);
+  box-shadow: none;
+}
 
 /* 手機：上面一排，照片縮小放左邊 */
 @media (max-width: 640px) {

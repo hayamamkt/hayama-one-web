@@ -29,6 +29,19 @@
   color: var(--ink);
   box-shadow: 0 20px 60px rgb(0 0 0 / 0.3);
 }
+/*
+ * 打開時排成一直欄：標題、書架、底片匣固定，只有中間的書頁會捲。
+ * （沒打開的 dialog 要維持 display: none，所以只寫在 [open] 上）
+ * 畫面真的太矮、書頁縮到底了，才退回整個對話框一起捲。
+ */
+.journal[open] {
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+}
+.journal > * {
+  flex-shrink: 0;
+}
 .journal::backdrop {
   background: rgb(16 24 34 / 0.55); /* 遮罩深淺色都是暗的 */
   backdrop-filter: blur(2px);
@@ -134,6 +147,21 @@ h3 small {
   font-size: 13px;
   font-weight: 700;
 }
+/* 貼了幾張／最多幾張；有計時紀錄時跟在後面，沒有就自己靠右 */
+.fill {
+  font-family: var(--font-latin);
+  font-size: 13px;
+  font-weight: 700;
+}
+.fill {
+  margin-left: auto;
+}
+.best + .fill {
+  margin-left: 0;
+}
+.fill.full {
+  color: var(--siroll-500);
+}
 .spots {
   display: flex;
   flex-wrap: wrap;
@@ -156,6 +184,23 @@ h3 small {
   font-weight: 700;
 }
 
+/* 中間的書：拆開來直接排進對話框，只有書頁那層吃掉剩下的高度 */
+.journal > .book {
+  display: contents;
+}
+/*
+ * 書頁的捲軸在這一層（直接捲 grid 會把每一頁壓扁）。
+ * 最矮縮到 200px；再矮的畫面就讓整個對話框一起捲，不會壓到底片匣。
+ */
+.journal .leaves {
+  flex: 1 1 auto;
+  min-height: 200px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  /* 留點邊，照片放大的 hover 效果才不會被切到 */
+  margin: 0 -8px;
+  padding: 6px 8px;
+}
 /* 一頁兩張，像一本攤開的相簿 */
 .pages {
   display: grid;
@@ -209,7 +254,17 @@ h3 small {
   font-size: 11px;
 }
 
-/* 底片匣：橫向一排小照片，角落是分數 */
+/* 底片匣：橫向一排小照片，角落是分數；跟書頁之間畫一條線 */
+.roll {
+  margin-top: 4px;
+  border-top: 1px solid rgb(var(--ink-rgb) / 0.12);
+}
+.roll h3 {
+  margin-top: 12px;
+}
+.full-hint {
+  margin: 0 0 10px;
+}
 .roll ul {
   display: flex;
   gap: 10px;
@@ -283,6 +338,11 @@ h3 small {
   background: var(--siroll-500);
   color: #fff;
 }
+.mini:disabled {
+  background: rgb(var(--ink-rgb) / 0.08);
+  color: rgb(var(--ink-rgb) / 0.45);
+  cursor: default;
+}
 
 /* 手機：邊距縮小 */
 @media (max-width: 480px) {
@@ -291,5 +351,12 @@ h3 small {
   }
   .pages {
     grid-template-columns: 1fr;
+  }
+  .journal .leaves {
+    min-height: 160px;
+  }
+  /* 底片匣小一點，中間的書頁多一點位子 */
+  .roll li {
+    flex-basis: 110px;
   }
 }
