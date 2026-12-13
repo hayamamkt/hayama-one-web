@@ -422,6 +422,7 @@ export class RideScene {
     this.scene.add(this.clouds.root);
     this.landscape = {
       ground: ['terrain', 'roads'].map((n) => root.getObjectByName(n)).filter((o) => !!o),
+      solid: [root],
       clouds: this.clouds.root,
       trees: data.scenery?.trees ?? [],
       flowers: data.scenery?.flowers ?? [],
@@ -1390,13 +1391,14 @@ const EYE_EULER = new Euler();
 const SUN_OFFSET = new Vector3(-16, 30, 14);
 
 /**
- * 島上有自己評語的東西：照物件的名字認（Blender 蓋島時取的名字）。
+ * 島上有自己評語的東西：照物件的名字認（Blender 蓋島時取的名字；碼頭每座島都有，叫 dock）。
  * 向日葵的花梗（sunflower_3）和花朵（sunflower_3_head）是分開的物件，算同一朵
  */
 const THINGS: [RegExp, Thing][] = [
   [/^(mob|bld)_boat$/, 'boat'],
   [/^bld_bike$/, 'bike'],
   [/^sunflower_\d+$/, 'sunflower'],
+  [/^dock$/, 'dock'],
 ];
 
 function findThings(root: Object3D): { id: Thing; parts: Object3D[] }[] {

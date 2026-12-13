@@ -304,9 +304,10 @@ function owns(root: Object3D | undefined, obj: Object3D): boolean {
 
 // ---------------------------------------------------------------- 風景
 
-/** 量風景要用的東西：地面（地形、路）、雲；樹 [x, y, z, 樹冠半徑]、花 [x, y, z, 幾朵]、路燈 [x, y, z] */
+/** 量風景要用的東西：地面（地形、路）、會擋住視線的東西（整座島：碼頭、建築）、雲；樹 [x, y, z, 樹冠半徑]、花 [x, y, z, 幾朵]、路燈 [x, y, z] */
 export interface Landscape {
   ground: readonly Object3D[];
+  solid: readonly Object3D[];
   clouds: Object3D | null;
   trees: readonly (readonly number[])[];
   flowers: readonly (readonly number[])[];
@@ -326,6 +327,7 @@ const SEA = new Plane(new Vector3(0, 1, 0), 0);
 
 /**
  * 照片裡的風景：從照片上一格格打射線，看打到海、草地、雲，還是什麼都沒打到（天空）；
+ * 打到碼頭、建築這些不是風景的東西就不算（不然射線穿過碼頭的木板打到底下的海，會被當成拍大海）；
  * 樹、花、路燈太多太細，射線打不準，改用它們的位置投影到照片上數
  */
 export function survey(
@@ -337,7 +339,7 @@ export function survey(
   const eye = camera.getWorldPosition(new Vector3());
   const [cols, rows] = crop.w >= crop.h ? GRID : [GRID[1], GRID[0]];
   const tally = { sea: 0, sky: 0, grass: 0, clouds: 0 };
-  const targets = land.clouds ? [...land.ground, land.clouds] : [...land.ground];
+  const targets = [...land.solid, ...(land.clouds ? [land.clouds] : [])];
   const ndc = new Vector2();
   const onSea = new Vector3();
   for (let i = 0; i < cols; i++)
@@ -350,7 +352,8 @@ export function survey(
       if (hit && land.clouds && owns(land.clouds, hit.object)) tally.clouds++;
       else if (sea < (hit?.distance ?? Infinity) && sea < SKY_FAR) tally.sea++;
       else if (!hit) tally.sky++;
-      else if (isGrass(hit.object, hit.face?.a)) tally.grass++;
+      else if (land.ground.some((g) => owns(g, hit.object)) && isGrass(hit.object, hit.face?.a))
+        tally.grass++;
     }
   const n = cols * rows;
 

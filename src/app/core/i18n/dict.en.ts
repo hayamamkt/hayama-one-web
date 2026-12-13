@@ -386,6 +386,7 @@ export const en: Dict = {
         boat: 'Little sailboat',
         bike: 'Bicycle',
         sunflower: 'Sunflower',
+        dock: 'Pier',
       },
       notes: {
         subject: 'Got a subject',
@@ -438,6 +439,11 @@ export const en: Dict = {
           'Every sunflower faces the sun. This one turned to look at you.',
           'So yellow. You just put summer in your camera.',
           'The sunflower is taller than you. Remember to look up.',
+        ],
+        dock: [
+          'Pier: "Everyone walks all over me. You\'re the first to take my picture."',
+          'Plank after plank, perfectly lined up. Very satisfying.',
+          'Every trip to the island starts here. Page one of the story.',
         ],
         nothing: [
           'Very artistic. I have no idea what it is.',

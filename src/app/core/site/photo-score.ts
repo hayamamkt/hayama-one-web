@@ -19,7 +19,7 @@
 export type SubjectKind = 'spot' | 'slime' | 'chest' | 'mimic' | 'thing';
 
 /** 有自己評語的東西（Subject.id） */
-export type Thing = 'boat' | 'bike' | 'sunflower';
+export type Thing = 'boat' | 'bike' | 'sunflower' | 'dock';
 
 /** 一個入鏡的東西（座標都以照片為準，左上 0、右下 1） */
 export interface Subject {
@@ -258,7 +258,7 @@ function viewOf(s: Scenery): View | null {
 
 /**
  * 照最值得講的事挑評語：
- * 寶箱怪 > 風景照 > 沒拍到 > 太小 > 景點自己的話題（施工中、公布欄） > 主角是哪種東西（帆船、腳踏車、向日葵） > 其他毛病 > 最佳拍照點 > 全貌 > 好幾棟一起 > 史萊姆亂入 > 照分數講好話
+ * 寶箱怪 > 風景照 > 沒拍到 > 太小 > 景點自己的話題（施工中、公布欄） > 主角是哪種東西（帆船、腳踏車、向日葵、碼頭） > 其他毛病 > 最佳拍照點 > 全貌 > 好幾棟一起 > 史萊姆亂入 > 照分數講好話
  */
 function pickComment(notes: Note[], score: number, main: Subject | null): CommentKey {
   const has = (key: NoteKey) => notes.some((n) => n.key === key);
