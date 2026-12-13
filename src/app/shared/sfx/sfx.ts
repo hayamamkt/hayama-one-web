@@ -1,7 +1,8 @@
 import { Injectable, signal } from '@angular/core';
 
 /** 會發出的聲音 */
-export type Sound = 'star' | 'allStars' | 'record' | 'shutter' | 'choose' | 'bell' | 'card';
+export type Sound =
+  'star' | 'allStars' | 'record' | 'shutter' | 'choose' | 'bell' | 'card' | 'chomp';
 
 const KEY = 'hayama.sfx';
 const VOLUME = 0.35;
@@ -105,8 +106,13 @@ export class Sfx {
         }
         break;
       case 'card':
-        // 明信片收進手帳：紙「咻」一下
+        // 照片收進底片匣：紙「咻」一下
         this.burst(t, 0.22, 900, 0.35, 4000);
+        break;
+      case 'chomp':
+        // 寶箱怪跳出來：低吼往下滑，接著木頭蓋子喀喀喀咬三下
+        this.slide(220, 70, t, 0.45, 0.35);
+        for (let i = 0; i < 3; i++) this.burst(t + 0.18 + i * 0.13, 0.05, 600, 0.9);
         break;
     }
   }
@@ -137,6 +143,22 @@ export class Sfx {
     osc.frequency.value = freq;
     gain.gain.setValueAtTime(0.0001, at);
     gain.gain.exponentialRampToValueAtTime(peak, at + 0.005);
+    gain.gain.exponentialRampToValueAtTime(0.0001, at + length);
+    osc.connect(gain).connect(this.master!);
+    osc.start(at);
+    osc.stop(at + length + 0.02);
+  }
+
+  /** 一個滑音（鋸齒波，從 from 滑到 to）：低吼 */
+  private slide(from: number, to: number, at: number, length: number, peak: number): void {
+    const ctx = this.ctx!;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(from, at);
+    osc.frequency.exponentialRampToValueAtTime(to, at + length);
+    gain.gain.setValueAtTime(0.0001, at);
+    gain.gain.exponentialRampToValueAtTime(peak, at + 0.02);
     gain.gain.exponentialRampToValueAtTime(0.0001, at + length);
     osc.connect(gain).connect(this.master!);
     osc.start(at);

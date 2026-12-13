@@ -23,6 +23,8 @@ MOBS = {
     # 稻草人的描邊外殼原本有 22 萬個三角形（整個檔案 5MB 幾乎都是它），描邊用幾千個就夠
     # 格子布紋理 512 → 256：在島上稻草人只有一百多像素高
     "scarecrow": {"src": "scarecrow_game_look.glb", "decimate": {"ScarecrowOutline": 4000}, "texture": 256},
+    # 寶箱怪（本島山洞裡的寶箱）：有 idle、hop、attack、open_loop 四段動畫，原樣保留
+    "mimic": {"src": "mimic_game_look.glb"},
 }
 
 

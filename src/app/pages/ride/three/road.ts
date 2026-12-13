@@ -23,7 +23,8 @@ export type RoadName =
   | 'plaza'
   | 'terrace'
   | 'secret'
-  | 'grove';
+  | 'grove'
+  | 'scarecrow';
 
 export interface EdgeData {
   id: string;
@@ -43,6 +44,10 @@ export interface SpotData {
   look: [number, number, number];
   /** 上下視角（度）；沒給就用預設的 */
   fov?: number;
+  /** 最佳拍照點（不告訴玩家）：在這附近停下來拍這個景點，評分多加分 */
+  best?: [number, number, number];
+  /** 景點是島上哪幾個物件（名字）：照它們真正的形狀量照片拍到多少。沒有就用 cam、look 猜一個框 */
+  parts?: string[];
 }
 
 export interface RideData {
@@ -56,8 +61,17 @@ export interface RideData {
   lamps: [number, number, number][];
   /** 打卡點（明信片） */
   spots: SpotData[];
+  /** 寶箱怪蹲的地方（本島山洞裡）：箱底的位置、正面朝向（洞口那邊） */
+  mimic?: { at: [number, number, number]; facing: [number, number] };
   /** 路燈放大了幾倍（本島是 2）：燈光照多遠跟著放大。沒有就是 1 */
   scale?: number;
+  /** 稻草人站的地方 [x, y, z]（本島）：放美術做的稻草人模型，也是拍照的景點 */
+  scarecrow?: [number, number, number];
+  /** 拍照評語要用的風景：樹 [x, y, z, 樹冠半徑]、花 [x, y, z, 這一格幾朵] */
+  scenery?: {
+    trees: [number, number, number, number][];
+    flowers: [number, number, number, number][];
+  };
 }
 
 export const START_NODE = 'dock';

@@ -40,7 +40,7 @@ from common import B, hex_rgba  # noqa: E402
 from kit import (blob, box, bush, cyl, empty, finish, join, leaf, mat, mesh_obj, pine_tree, round_tree, set_origin,  # noqa: E402
                  sphere, text, tube)
 from harbor import build_boat, build_dock  # noqa: E402
-from ride_kit import (ROAD_W, Island, Spacing, clear_scene, export, flower_templates, mix, rock_templates,  # noqa: E402
+from ride_kit import (ROAD_W, Island, Spacing, clear_scene, export, face_up, flower_templates, mix, rock_templates,  # noqa: E402
                       scatter, smoothstep, template, tree_templates)
 import arcade  # noqa: E402
 import room  # noqa: E402
@@ -291,7 +291,15 @@ def behind(deg, f=0.5):
             return TERRACE_C[0] + dx * m, TERRACE_C[1] + dz * m
 
 
-CHEST = behind(-78, 0.8)  # 崖下的寶箱（隱藏景點）：崖下小路再往海邊走幾步，北邊的海灘上
+# 崖下的山洞（隱藏景點）：北邊的崖腳往外鼓出一座岩洞，洞口朝北對著崖下小路，寶箱放在洞裡深處。
+# 首頁的鏡頭最低只壓到離地平線 28 度左右，洞口開得低、寶箱放得深，從首頁怎麼轉都看不進去；
+# 騎腳踏車經過時眼睛只有 1.5 高，才剛好從洞口看到裡面。洞裡沒放寶箱模型，網站直接放一隻蓋著蓋子的寶箱怪（write_json 的 mimic）
+CAVE_DEG = -95
+CAVE = behind(CAVE_DEG, 0.1)
+CAVE_FACING = (math.cos(math.radians(CAVE_DEG)), math.sin(math.radians(CAVE_DEG)))  # 洞口朝外（離開高台）
+CAVE_R = (3.6, 2.8, 3.4)  # 寬（左右半徑）、高、深（前後半徑）
+CHEST_BACK = 1.6  # 寶箱比山洞中心再往裡面多少
+CHEST = (CAVE[0] - CAVE_FACING[0] * CHEST_BACK, CAVE[1] - CAVE_FACING[1] * CHEST_BACK)
 
 NODES = {
     "gate": (DOCK[0], 31.0),     # 葉山的部屋門口：碼頭、海邊、樹下小路在這裡交會
@@ -315,6 +323,9 @@ EDGES = [
      [NODES["east"], (57.0, -6.0)] + [behind(d) for d in range(-5, -180, -15)] + [(-57.0, -6.0), NODES["west"]]),
     ("grove", "west", "gate", "trail", "grove",
      [NODES["west"], (-55.0, 10.0), (-52.0, 20.0), (-46.0, 27.5), NODES["gate"]]),
+    # 稻草人小路：從西邊穿過島的中間到海邊，經過稻草人的田（田在路的北邊，稻草人站在田後面）
+    ("scarecrow", "west", "beach", "trail", "scarecrow",
+     [NODES["west"], (-42.0, 0.3), (-31.0, 1.5), (-20.0, 4.0), (-12.0, 11.0), (-7.0, 21.0), NODES["beach"]]),
 ]
 
 isl = Island(natural, coast_dist, DOCK, NODES, EDGES)
@@ -354,6 +365,8 @@ def draw_plan(path):
     d.ellipse([at(bx - br, bz - br), at(bx + br, bz + br)], outline="#2F6A4C", width=2)
     d.line([at(x, z) for x, z in SLIME_LOOP + SLIME_LOOP[:1]], fill="#FF5FA2", width=2)
     d.rectangle([at(DOCK[0] - 1, DOCK[1]), at(DOCK[0] + 1, DOCK[2])], fill="#B98E5E")
+    cw = max(CAVE_R[0], CAVE_R[2])
+    d.ellipse([at(CAVE[0] - cw, CAVE[1] - cw), at(CAVE[0] + cw, CAVE[1] + cw)], fill="#B07448")
     d.ellipse([at(CHEST[0] - 1, CHEST[1] - 1), at(CHEST[0] + 1, CHEST[1] + 1)], fill="#FFD23F")
     d.ellipse([at(BIKE[0] - 0.6, BIKE[1] - 0.6), at(BIKE[0] + 0.6, BIKE[1] + 0.6)], fill="#7B4DFF")
     for sp in isl.spots:
@@ -384,7 +397,6 @@ def door(bid, dz):
 # 步道：建築門口接到路上（只是地上畫一條沙色的路，不能騎）
 FOOT = [[door("blog", 2.2), (DOCK[0], NODES["gate"][1] - 2.0)],
         [door("news", 0.4), road_point(*door("news", 0.4))],
-        [door("ninmei", 2.4), road_point(*door("ninmei", 2.4))],
         [door("breakout", 1.7), road_point(*door("breakout", 1.7))],
         [door("sigiroll", 1.9), road_point(*door("sigiroll", 1.9))],
         [(PLAZA[0], PLAZA[1] - PLAZA_R + 0.5), (0.0, STAIRS[3] - 0.3)],
@@ -614,6 +626,68 @@ def build_hangar(x, z):
     return join(p, "bld_ninmei"), (x + 0.6, z, y + 3.4)
 
 
+# 起飛跑道：機庫門口往前一小段滑行道，接到一條東西向的跑道（在機庫和南邊的路中間）
+RUNWAY_Z = 23.4           # 跑道中線
+RUNWAY_X = (12.5, 39.0)   # 跑道兩端
+RUNWAY_W = 3.4            # 跑道寬
+TAXI_W = 3.0              # 滑行道寬
+
+
+def frange(a, b, step):
+    """a 到 b（含）每 step 一個"""
+    n = max(1, int(round((b - a) / step)))
+    return [a + (b - a) * k / n for k in range(n + 1)]
+
+
+def drape(x0, x1, z0, z1, material, lift=0.06, step=1.0):
+    """貼著地面鋪的一片長方形（x0～x1、z0～z1）：每 step 一格，跟著地形起伏"""
+    nx = max(1, int(math.ceil((x1 - x0) / step)))
+    nz = max(1, int(math.ceil((z1 - z0) / step)))
+    verts = [(x0 + (x1 - x0) * i / nx, z0 + (z1 - z0) * j / nz,
+              ground(x0 + (x1 - x0) * i / nx, z0 + (z1 - z0) * j / nz) + lift)
+             for j in range(nz + 1) for i in range(nx + 1)]
+    faces = [(j * (nx + 1) + i, j * (nx + 1) + i + 1, (j + 1) * (nx + 1) + i + 1, (j + 1) * (nx + 1) + i)
+             for j in range(nz) for i in range(nx)]
+    return face_up(mesh_obj(verts, faces, material, angle=80))
+
+
+def build_runway():
+    """機庫前的起飛跑道：柏油、白色中線和兩端的斑馬線、兩邊的跑道燈（晚上會亮）、尾端的風向袋"""
+    asphalt, white = mat("#4E545E", rough=0.95), mat("#F4F1EA", rough=0.8)
+    hx, hz = SPOTS["ninmei"]
+    front = hz + 2.3 * K  # 機庫正面
+    x0, x1 = RUNWAY_X
+    z0, z1 = RUNWAY_Z - RUNWAY_W / 2, RUNWAY_Z + RUNWAY_W / 2
+    p = [drape(x0, x1, z0, z1, asphalt),
+         drape(hx - TAXI_W / 2, hx + TAXI_W / 2, front - 0.2, z0 + 0.1, asphalt, lift=0.055)]
+    # 中線：一段一段的虛線
+    x = x0 + 4.0
+    while x + 1.4 < x1 - 4.0:
+        p.append(drape(x, x + 1.4, RUNWAY_Z - 0.09, RUNWAY_Z + 0.09, white, lift=0.075, step=1.4))
+        x += 2.8
+    # 兩端的斑馬線（起飛的地方）
+    for xs in (x0 + 0.6, x1 - 2.4):
+        for k in range(5):
+            zc = z0 + 0.45 + k * (RUNWAY_W - 0.9) / 4
+            p.append(drape(xs, xs + 1.8, zc - 0.12, zc + 0.12, white, lift=0.075, step=1.8))
+    # 跑道燈：兩邊每 3.2 一盞，白天是小小的黃燈罩，晚上發光
+    glow = mat("#FFD27A", "lamp_glow", rough=0.3, emission=0.2)
+    base = mat("#3A3F4A", rough=0.5)
+    x = x0 + 0.8
+    while x < x1:
+        for zc in (z0 - 0.25, z1 + 0.25):
+            y = ground(x, zc)
+            p += [cyl(x, zc, y, 0.07, 0.22, base, verts=10), sphere(x, zc, y + 0.27, 0.1, glow, seg=10)]
+        x += 3.2
+    # 風向袋：跑道東端外面
+    wx, wz = x1 + 1.4, z0 - 1.2
+    wy = ground(wx, wz)
+    orange = mat("#FF8A3D", rough=0.6)
+    p += [cyl(wx, wz, wy, 0.06, 3.2, mat("#D9DDE2", rough=0.5), verts=10),
+          cyl(wx - 0.55, wz, wy + 2.55, 0.28, 1.1, orange, r2=0.14, verts=16, rot=(0, math.pi / 2, 0))]
+    return join(p, "runway")
+
+
 def build_lot(x, z):
     """施工中：圍籬、木頭鷹架、問號看板（還沒公開的下一個）"""
     y = ground(x, z)
@@ -762,24 +836,42 @@ def build_gull():
     return body
 
 
-def build_chest(x, z):
-    """崖下的寶箱（隱藏景點）：半埋在沙裡的木箱，蓋子半開，金幣滿出來；旁邊插一支小旗子"""
-    y = ground(x, z)
-    wood, band = mat("#A0703F"), mat("#5B4A3A", rough=0.5)
-    gold = mat("#FFD23F", "lamp_glow", rough=0.3, emission=0.2)
-    p = [box(x, z, y - 0.15, 1.1, 0.75, 0.6, wood, bevel=0.05)]
-    for dx in (-0.4, 0.4):
-        p.append(box(x + dx, z, y - 0.16, 0.1, 0.78, 0.63, band, bevel=0.02))
-    lid = box(x, z - 0.32, y + 0.45, 1.12, 0.1, 0.72, wood, tilt=math.radians(-62), bevel=0.04)
-    p.append(lid)
-    p.append(sphere(x, z, y + 0.42, 0.5, gold, scale=(0.95, 0.65, 0.25), seg=20))
-    for k in range(9):  # 滿出來的金幣
-        a = random.uniform(0, 2 * math.pi)
-        r = random.uniform(0.6, 1.1)
-        p.append(cyl(x + r * math.cos(a), z + r * math.sin(a) + 0.3, y - 0.02, 0.09, 0.03, gold, verts=14))
-    p += [cyl(x + 0.9, z + 0.5, y - 0.1, 0.03, 1.4, mat("#7F5530"), verts=8),
-          box(x + 1.08, z + 0.5, y + 1.05, 0.35, 0.03, 0.24, mat("#7B4DFF"), bevel=0.0)]
-    return join(p, "chest")
+def build_cave(x, z, facing):
+    """山洞：半個橢圓球的岩殼（有厚度），朝 facing 那一邊開一個拱形的洞口；底邊埋進地裡。
+    洞裡鋪一圈暗色的地面，洞口兩邊放幾顆大石頭"""
+    rx, ry, rz = CAVE_R
+    fx, fz = facing
+    sx, sz = -fz, fx  # 洞口的右手邊
+    y0 = ground(x, z)
+    mouth_half, mouth_h = math.radians(40), 1.55  # 洞口左右各開幾度、拱頂多高（再高，主頁從低角度就看得到寶箱）
+    nt, nphi = 48, 12
+    phis = [-0.15 + (math.pi / 2 + 0.15) * j / nphi for j in range(nphi + 1)]
+    verts = []
+    for j, phi in enumerate(phis):
+        for i in range(nt):
+            th = 2 * math.pi * i / nt
+            cphi = math.cos(phi)
+            px, py, pz = rz * cphi * math.cos(th), ry * math.sin(phi), rx * cphi * math.sin(th)
+            bump = 1 + 0.08 * noise.noise(Vector((px * 0.6, py * 0.6, pz * 0.6))) if j < nphi else 1
+            verts.append((x + (fx * px + sx * pz) * bump, z + (fz * px + sz * pz) * bump, y0 + py * bump))
+    faces = []
+    for j in range(nphi):
+        for i in range(nt):
+            th = 2 * math.pi * (i + 0.5) / nt
+            th = th - 2 * math.pi if th > math.pi else th
+            h = ry * math.sin((phis[j] + phis[j + 1]) / 2)
+            # 洞口：正前方 ±mouth_half、拱形的高度以下不蓋
+            if abs(th) < mouth_half and h < mouth_h * math.sqrt(max(0.0, 1 - (th / mouth_half) ** 2)):
+                continue
+            a, b = j * nt + i, j * nt + (i + 1) % nt
+            faces.append((a, b, b + nt, a + nt))
+    shell = mesh_obj(verts, faces, mat("#B07448", "cave_rock"), solidify=0.45, angle=35)
+    floor = cyl(x, z, y0 - 0.12, min(rx, rz) - 0.5, 0.16, mat("#5E4A3A", "cave_floor"), verts=32)
+    rocks = [blob(x + fx * (rz + 0.2) + sx * k * 2.6, z + fz * (rz + 0.2) + sz * k * 2.6, y0 + 0.2, 0.7,
+                  mat("#A86C43"), bump=0.25, scale=(1.2, 1.0, 0.8)) for k in (-1, 1)]
+    rocks.append(blob(x - fx * 0.5 + sx * (rx + 0.3), z - fz * 0.5 + sz * (rx + 0.3), y0 + 0.4, 0.9,
+                      mat("#A86C43"), bump=0.25))
+    return join([shell, floor, *rocks], "cave")
 
 
 def build_lamps(blocked):
@@ -953,6 +1045,7 @@ x, z = SPOTS["blog"]
 _, a = build_grown(room.build_room, x, z, ground(x, z))
 anchors["blog"] = grown(a, (x, z, ground(x, z)))
 room.build_big_tree(BIG_TREE[0], BIG_TREE[1], ground(*BIG_TREE[:2]), BIG_TREE_SCALE)
+build_runway()
 bike, _ = room.build_bike(*BIKE, ground(*BIKE))
 bike.scale = bike.scale * K
 bike.rotation_euler.z = math.radians(70)  # 斜斜停著，從首頁的鏡頭看得到側面
@@ -966,7 +1059,7 @@ grow_since(before, (OLD_PLAZA[0], OLD_PLAZA[1], LEVEL_GRASS), (PLAZA[0], PLAZA[1
 _, dock_lamp = build_dock(*DOCK)
 build_boat(*BOAT, name="bld_boat")
 anchors["boat"] = (BOAT[0], BOAT[1], 3.7)  # 桅杆頂再高一點
-build_chest(*CHEST)
+build_cave(*CAVE, CAVE_FACING)
 for i, (x, z, h) in enumerate(SUNFLOWERS):
     before = names()
     build_sunflower(i, x, z, h)
@@ -975,28 +1068,59 @@ build_gull()
 
 # 打卡點（明信片）：從碼頭一上岸就看到葉山的部屋（鏡頭別再往左，左前方那棵樹會擋到）；骰子廣場和後面的階梯、高台；機庫和火箭（鏡頭放正後方，往左會被大樹擋住機庫）；
 # 高台上的電玩館、希戟羅之塔；最後是崖下小路上的寶箱（隱藏景點，練習用）
+# best 是每個景點的最佳拍照點（不告訴玩家，停在那附近拍會多加分）：在網站上把路上每一點、每種拉近、
+# 橫的直的都試拍，用評分程式打分數，同分挑最近的（主角最大）。條件是整棟拍得進來（全貌）：
+# 葉山的部屋連後面的大樹一起，從碼頭的棧道看過去；機庫隔著跑道從南邊的海邊路看；骰子廣場從上層高台往下俯瞰；
+# 電玩館從高台西邊；希戟羅之塔從高台東邊斜斜看正面。parts 是景點的物件（網站照真正的形狀量），
+# width 是景點的半寬：最佳點往景點左右兩邊的視線上也不種樹
 rx, rz = SPOTS["blog"]
 isl.spot("room", (rx, ground(rx, rz) + 2.6 * K, rz + 1.3 * K), (DOCK[0], NODES["gate"][1] + 6.0), back=6.0, side=1.5,
-         up=2.2, aim=0.6)
-isl.spot("plaza", (PLAZA[0], LEVEL_GRASS + 1.6 * K, PLAZA[1]), (11.0, 13.0), back=6.0, side=-2.0, up=2.6, aim=0.65)
+         up=2.2, aim=0.6, best=(-37.6, 34.6),
+         parts=["bld_blog", "bigtree"], width=6.0)
+isl.spot("plaza", (PLAZA[0], LEVEL_GRASS + 1.6 * K, PLAZA[1]), (11.0, 13.0), back=6.0, side=-2.0, up=2.6, aim=0.65,
+         best=(12.2, -22.8), parts=["plaza"], width=4.0)
 hx, hz = SPOTS["ninmei"]
-isl.spot("hangar", (hx + 1.2 * K, ground(hx, hz) + 1.6 * K, hz), (hx + 2.0, 32.0), back=6.0, side=0.0, up=2.4, aim=0.6)
-isl.spot("arcade", (bx, by + 2.6 * K, bz), (bx + 2.0, -23.0), back=6.0, side=2.0, up=2.4, aim=0.6, fov=50)
+isl.spot("hangar", (hx + 1.2 * K, ground(hx, hz) + 1.6 * K, hz), (hx + 2.0, 32.0), back=6.0, side=0.0, up=2.4, aim=0.6,
+         best=(31.2, 29.8), parts=["bld_ninmei"], width=5.0)
+isl.spot("arcade", (bx, by + 2.6 * K, bz), (bx + 2.0, -23.0), back=6.0, side=2.0, up=2.4, aim=0.6, fov=50,
+         best=(-36.2, -26.0), parts=["bld_breakout", "bld_breakout_walker"], width=4.0)
 tx, tz = SPOTS["sigiroll"]
-isl.spot("tower", (tx, ground(tx, tz) + 4.2 * K, tz), (tx - 2.0, -23.0), back=8.0, side=-2.0, up=2.2, aim=0.6, fov=56)
-isl.spot("chest", (CHEST[0], ground(*CHEST) + 0.4, CHEST[1]), CHEST, back=4.5, side=2.0, up=1.8, aim=0.7)
+isl.spot("tower", (tx, ground(tx, tz) + 4.2 * K, tz), (tx - 2.0, -23.0), back=8.0, side=-2.0, up=2.2, aim=0.6, fov=56,
+         best=(40.2, -26.6), parts=["bld_sigiroll", "bld_sigiroll_dice"], width=3.0)
+lx, lz = SPOTS["lot"]
+isl.spot("lot", (lx, ground(lx, lz) + 1.4 * K, lz), (lx, lz + 8.0), back=6.0, side=1.5, up=2.2, aim=0.6,
+         parts=["bld_lot"], width=3.0, best=(31.2, -23.9))
+nx, nz = SPOTS["news"]
+isl.spot("board", (nx, ground(nx, nz) + 1.0 * K, nz), (nx, nz + 8.0), back=5.0, side=1.5, up=2.0, aim=0.6,
+         parts=["bld_news"], width=2.0, best=(-16.2, 33.5))
+scx, scz, scy = scarecrow_at
+isl.spot("scarecrow", (scx, scy + 1.2 * K, scz), (scx, scz + 8.0), back=6.0, side=1.5, up=2.0, aim=0.6,
+         parts=["field", "scarecrow"], width=4.0, best=(-28.1, 1.9))
+_mouth = (CAVE[0] + CAVE_FACING[0] * 8, CAVE[1] + CAVE_FACING[1] * 8)
+isl.spot("chest", (CHEST[0], ground(*CHEST) + 0.4, CHEST[1]), _mouth, cam=(_mouth[0] + CAVE_FACING[0] * 2,
+         _mouth[1] + CAVE_FACING[1] * 2), up=1.3, aim=0.8, best=(-4.3, -64.0))
 
 # 不能種樹、放路燈的地方：每棟建築佔的地（外接圓再加一點）、稻草人的田、向日葵、史萊姆的路、階梯、大樹、寶箱
 isl.blocked += [(x, z, math.hypot(w, d) / 2 + 0.6 * K) for _, x, z, w, d in footprint_boxes()] + [
     (gx, gz, math.hypot(w, d) / 2 + 0.4 * K) for gx, gz, w, d in GARDENS.values()] + [
     (x, z, 0.5 * K) for x, z, _ in SUNFLOWERS] + [(0, (STAIRS[2] + STAIRS[3]) / 2, 1.6 * K), BIG_TREE,
-                                                  (*CHEST, 3.0), (*BIKE, 1.5 * K)]
+                                                  (*CAVE, max(CAVE_R) + 2.0), (*BIKE, 1.5 * K)]
+# 跑道和滑行道上也不種樹、不放路燈（跑道燈另外有）
+isl.blocked += [(x, z, RUNWAY_W / 2 + 1.2) for x in frange(RUNWAY_X[0] - 1.0, RUNWAY_X[1] + 2.5, 1.5)
+                for z in (RUNWAY_Z,)] + [(SPOTS["ninmei"][0], z, TAXI_W / 2 + 0.8) for z in frange(18.0, RUNWAY_Z, 1.5)]
+print("RUNWAY 離路最近", round(min(isl.nearest_road(x, z, 2)[0] for x in frange(*RUNWAY_X, 1.0)
+                                 for z in (RUNWAY_Z - RUNWAY_W / 2, RUNWAY_Z + RUNWAY_W / 2)), 2))
 _, lamp_positions = build_lamps(isl.blocked + [(x, z, SLIME_ROOM) for x, z in SLIME_PATH])
 lamp_positions.append(tuple(round(v, 2) for v in dock_lamp))
 
 
 LEAF = ["#7CC07A", "#6DB46E", "#8CCB7F", "#5FA866"]
 BLOSSOM = ["#E9B7C8", "#D9A6E6", "#F2C9B8"]  # 粉色、淡紫：呼應希戟羅紫
+
+
+# 拍照時網站要知道畫面裡有幾棵樹、幾朵花：樹記樹冠的位置和大小，花太多了，每一格記一個數量
+SCENERY = {"trees": [], "flowers": []}
+FLOWER_CELL = 3.0
 
 
 def build_nature():
@@ -1030,7 +1154,9 @@ def build_nature():
         roll = random.random()
         tpl = random.choice(pines if back and roll < 0.6 or roll < 0.2 else blossom if roll < 0.34 else leafy_)
         room_.add(x, z, 1.3 * K)
-        plants.append((tpl, x, z, ground(x, z), random.uniform(0.85, 1.25) * K, random.uniform(0, 6.3)))
+        sc = random.uniform(0.85, 1.25) * K
+        plants.append((tpl, x, z, ground(x, z), sc, random.uniform(0, 6.3)))
+        SCENERY["trees"].append([x, ground(x, z) + 1.6 * sc, z, 0.95 * sc])  # 樹冠中心、半徑
         trees += 1
     shrubs = [template(bush(0, 0, 0.15, 0.5, n=3, colors=["#5FA866", "#6DB46E", "#7CC07A"])) for _ in range(3)]
     for _ in range(600):
@@ -1038,11 +1164,14 @@ def build_nature():
         if free(x, z, 0.6) and room_.ok(x, z, 0.8):
             room_.add(x, z, 0.8)
             plants.append((random.choice(shrubs), x, z, ground(x, z), random.uniform(0.8, 1.2) * K, random.uniform(0, 6.3)))
+    beds = {}  # 花：每 FLOWER_CELL 一格算有幾朵
     flowers = flower_templates(["#F7A1B5", "#FFE27A", "#FFFFFF", "#C9A8FF"])
     for _ in range(9000):
         x, z = random.uniform(-72, 72), random.uniform(-78, 56)
         if free(x, z, 0.05):
             plants.append((random.choice(flowers), x, z, ground(x, z), random.uniform(1.2, 1.6), random.uniform(0, 6.3)))
+            cell = (round(x / FLOWER_CELL), round(z / FLOWER_CELL))
+            beds[cell] = beds.get(cell, 0) + 1
     rocks = rock_templates(["#B9B4AA", "#A39E95"])
     for k in range(110):
         a = random.uniform(0, 2 * math.pi)
@@ -1054,6 +1183,8 @@ def build_nature():
         if abs(x - DOCK[0]) < 5 and z > 0 or math.hypot(x - BOAT[0], z - BOAT[1]) < 4:
             continue
         plants.append((random.choice(rocks), x, z, ground(x, z), random.uniform(0.25, 0.6) * K, random.uniform(0, 6.3)))
+    SCENERY["flowers"] = [[cx * FLOWER_CELL, ground(cx * FLOWER_CELL, cz * FLOWER_CELL), cz * FLOWER_CELL, n]
+                          for (cx, cz), n in beds.items()]
     scatter(plants, "plant")
     print("NATURE", {"trees": trees, "plants": len(plants)})
 
@@ -1063,7 +1194,9 @@ for bid, (x, z, y) in anchors.items():
     empty(f"anchor_{bid}", x, z, y)
 
 export("island", OUT_DIR)
-isl.write_json("home", OUTLINE, BOAT, lamp_positions, scale=K)
+isl.write_json("home", OUTLINE, BOAT, lamp_positions, scale=K,
+               mimic=(CHEST[0], ground(*CHEST), CHEST[1], *CAVE_FACING), scenery=SCENERY,
+               scarecrow=(scarecrow_at[0], scarecrow_at[2], scarecrow_at[1]))
 
 r2 = lambda v: round(v, 2)
 SIMPLE = 6  # 小地圖畫的路：每 6 點取一點就夠了
