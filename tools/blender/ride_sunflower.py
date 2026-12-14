@@ -259,10 +259,11 @@ def build():
     join(village, "village")
 
     # 打卡點（明信片）：風車；從南邊低低地看花田（向日葵都朝南）；紅色穀倉
-    isl.spot("windmill", (WINDMILL[0], wy + 6.0, WINDMILL[1]), WINDMILL, back=12.0, up=2.6, aim=0.5)
+    isl.spot("windmill", (WINDMILL[0], wy + 6.0, WINDMILL[1]), WINDMILL, back=12.0, up=2.6, aim=0.5,
+             parts=["windmill", "spin_z_windmill"])
     field = P(-13.0, 15.0)
     isl.spot("field", (field[0], h(*field) + 1.0, field[1]), P(-12.0, 24.5), back=5.0, up=1.8, aim=0.7, clear=False)
-    isl.spot("barn", (BARN[0], by + 4.0, BARN[1]), P(33.0, 4.0), back=8.0, up=2.6, aim=0.55)
+    isl.spot("barn", (BARN[0], by + 4.0, BARN[1]), P(33.0, 4.0), back=8.0, up=2.6, aim=0.55, parts=["barn"])
 
     def wet(x, z):
         return pond_e(x, z) < 1.4

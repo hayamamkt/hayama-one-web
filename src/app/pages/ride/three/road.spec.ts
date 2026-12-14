@@ -14,6 +14,8 @@ const ISLANDS: Record<(typeof RIDE_ISLANDS)[number], RideData> = {
   sunflower: sunflower as unknown as RideData,
 };
 const net = new RoadNet(ISLANDS.fuji);
+/** 一大片風景的景點：沒有單一物件可以量（寶箱由寶箱怪自己量） */
+const SCENERY_SPOTS = new Set(['station', 'cliff', 'village', 'field', 'chest']);
 
 describe('每座島的路網', () => {
   for (const island of RIDE_ISLANDS) {
@@ -114,6 +116,15 @@ describe('每座島的路網', () => {
       it('路的名字字典裡都有', () => {
         const names = Object.keys(zhTW.ride.roads);
         for (const e of data.edges) expect(names).toContain(e.name);
+      });
+
+      // 沒標 parts 的景點，拍照時只能用明信片的視線猜一個方框，常常跟真正的東西錯開，
+      // 整座拍進去還會被說「主角被切掉一塊」。只有一大片風景（沒有單一物件）才可以不標
+      it('有實體的景點都標了是哪幾個物件（parts）', () => {
+        for (const spot of data.spots ?? []) {
+          if (SCENERY_SPOTS.has(spot.id)) continue;
+          expect(spot.parts?.length, spot.id).toBeGreaterThan(0);
+        }
       });
     });
   }
