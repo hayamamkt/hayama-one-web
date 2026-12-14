@@ -94,10 +94,15 @@
   <section #card id="building-card" class="card" aria-live="polite">
     @if (b) {
       @let c = t.island.buildings[b.id];
-      <p class="status">{{ c.status }}</p>
+      <p class="status">
+        {{ b.id === 'boat' && !seaOpen ? t.island.gate.soonStatus : c.status }}
+      </p>
       <p class="label">{{ c.label }}</p>
       <h2>{{ c.title }}</h2>
-      @if (b.id === 'boat' && !sailable() && !night()) {
+      @if (b.id === 'boat' && !seaOpen) {
+        <!-- 小帆船還沒營業：先騎本島 -->
+        <p class="desc">{{ t.island.gate.soonDesc }}</p>
+      } @else if (b.id === 'boat' && !sailable() && !night()) {
         <!-- 本島還沒逛完：告訴人要先做什麼，做了哪些 -->
         <p class="desc">{{ t.island.gate.lockedDesc }}</p>
         <ul class="checklist">

@@ -38,6 +38,10 @@ export const en: Dict = {
       desc: 'Tap a building to see what is inside, or use the arrows to tour them one by one. Tap empty ground to deselect.',
     },
     gate: {
+      soon: '⛵ The sailboat opens soon!',
+      soonStatus: 'Opening soon',
+      soonDesc:
+        'The sailboat is still trimming its sails before it can take you to other islands. Grab the bike by the door and ride around the home island first!',
       night: "🌙 It's dark out. Come back in the daytime to set sail",
       locked: '🔒 Explore the home island first',
       lockedDesc:

@@ -42,6 +42,9 @@ export const zhTW = {
     },
     /** 騎腳踏車和小帆船：晚上不能騎、本島還沒逛完不能出海 */
     gate: {
+      soon: '⛵ 小帆船即將營業！',
+      soonStatus: '即將營業',
+      soonDesc: '小帆船正在整理船帆、準備載你去別的島。先牽門口的腳踏車在本島騎一圈吧！',
       night: '🌙 天黑了，白天再出海',
       locked: '🔒 請先逛完本島',
       lockedDesc:

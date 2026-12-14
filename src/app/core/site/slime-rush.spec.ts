@@ -1,8 +1,7 @@
 import { isSlimeRush } from './slime-rush';
 
 /** 台北時間的某個時刻（UTC+8） */
-const taipei = (hour: number, minute = 0) =>
-  new Date(Date.UTC(2026, 11, 14, hour - 8, minute));
+const taipei = (hour: number, minute = 0) => new Date(Date.UTC(2026, 11, 14, hour - 8, minute));
 
 describe('史萊姆大量發生', () => {
   it('台北時間晚上 8 點到 9 點之間會發生', () => {

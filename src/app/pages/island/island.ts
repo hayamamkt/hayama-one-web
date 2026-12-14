@@ -20,6 +20,7 @@ import {
   RIDE_MODES,
   type RideMode,
   rideProgress,
+  SEA_OPEN,
 } from '../../core/site/ride';
 import { Icon } from '../../shared/icon';
 import { Journal } from '../../shared/journal/journal';
@@ -75,6 +76,8 @@ export class IslandPage {
   protected readonly homeDone = signal<RideMode[]>([]);
   protected readonly sailable = computed(() => canSail(this.homeDone()));
   protected readonly modes = RIDE_MODES;
+  /** 小帆船營業了沒：還沒的話卡片寫「即將營業」 */
+  protected readonly seaOpen = SEA_OPEN;
 
   /** 出海中：小帆船正在開走，畫面上的東西先收起來 */
   protected readonly sailing = signal(false);
@@ -134,7 +137,7 @@ export class IslandPage {
    * （騎車頁的開場是船從外海開進新的島）。沒有 3D 就直接換頁
    */
   protected sail(): void {
-    if (this.sailing() || this.night() || !this.sailable()) return;
+    if (!SEA_OPEN || this.sailing() || this.night() || !this.sailable()) return;
     this.sailing.set(true);
     if (this.mode() !== '3d') void this.setOff();
   }
