@@ -219,10 +219,11 @@ def build():
     isl.blocked += [(*pagoda, 4.5), (*hut, 2.4), (*torii, 3.4), (*boat, 2.0)]
 
     # 打卡點（明信片）：鳥居後面就是富士山；沿著環山公路看五重塔；湖裡的鳥居；從五合目往下看樹海和海
-    isl.spot("torii", (torii[0], h(*torii) + 3.5, torii[1]), (torii[0], torii[1] + 11.0))
+    isl.spot("torii", (torii[0], h(*torii) + 3.5, torii[1]), (torii[0], torii[1] + 11.0), parts=["torii"])
     isl.spot("pagoda", (pagoda[0], h(*pagoda) + 5.0, pagoda[1]), ring_pt(D(30)), cam=ring_pt(D(26.5), RING_R - 5),
-             up=2.6, aim=0.55)
-    isl.spot("lake_torii", (lake_torii[0], LAKE_Y + 3.0, lake_torii[1]), lake_torii, up=3.2, aim=0.6)
+             up=2.6, aim=0.55, parts=["pagoda"])
+    isl.spot("lake_torii", (lake_torii[0], LAKE_Y + 3.0, lake_torii[1]), lake_torii, up=3.2, aim=0.6,
+             parts=["lake_torii"])
     at5 = ring_pt(D(104), 47 * K)
     below = ring_pt(D(104), 125 * K)  # 五合目往下看：山腳的樹海和海
     isl.spot("station", (below[0], 2.0, below[1]), at5, back=7.0, side=2.5, up=2.4, aim=0.15)
