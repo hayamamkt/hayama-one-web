@@ -51,6 +51,7 @@ import { RideModes } from './modes/ride-modes';
 import { RideRhythm } from './rhythm/ride-rhythm';
 import { Wardrobe } from './wardrobe/wardrobe';
 import { ThemeButton } from '../../shared/theme/theme-button';
+import { islandMemory } from '../island/island-memory';
 
 /**
  * 騎腳踏車：首頁點門口的腳踏車騎本島（/ride/home/），點小帆船出海去別的島。
@@ -118,8 +119,8 @@ export class RidePage {
     this.route.queryParamMap.pipe(map((q) => parseChallenge(q.get(CHALLENGE_PARAM)))),
     { requireSync: true },
   );
-  /** 只能白天騎 */
-  protected readonly night = signal(false);
+  /** 晚上騎：跟著首頁的白天／晚上（晚上只能騎本島，小帆船要等白天才出海） */
+  protected readonly night = signal(islandMemory.night);
   /** 玩法：挑戰連結一定是挑戰；網址沒指定就等騎的人選（null） */
   protected readonly mode = signal<RideMode | null>(null);
   /** 看過出發前的教學說明了（這一趟頁面裡看一次就好） */
@@ -205,7 +206,7 @@ export class RidePage {
       const next = pickIsland(lastIsland.get());
       void router.navigate(['/', this.i18n.lang(), 'ride', next], { replaceUrl: true });
     });
-    // 背景音樂跟首頁同一套：從首頁開著音樂出海，換頁也不會斷（騎車只在白天，放白天的歌）
+    // 背景音樂跟首頁同一套：從首頁開著音樂出海，換頁也不會斷（晚上騎就放晚上的歌）
     const music = inject(Music);
     effect(() => music.setNight(this.night()));
     if (typeof matchMedia !== 'undefined') this.touch.set(matchMedia('(pointer: coarse)').matches);

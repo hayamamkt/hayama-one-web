@@ -38,7 +38,7 @@ export const en: Dict = {
       desc: 'Tap a building to see what is inside, or use the arrows to tour them one by one. Tap empty ground to deselect.',
     },
     gate: {
-      night: "🌙 It's dark out. Come back in the daytime to ride",
+      night: "🌙 It's dark out. Come back in the daytime to set sail",
       locked: '🔒 Explore the home island first',
       lockedDesc:
         "The sailboat waits until you've ridden around the home island: do one Explore lap back to the pier and clear one Challenge by eating every star. Then you can set sail.",
