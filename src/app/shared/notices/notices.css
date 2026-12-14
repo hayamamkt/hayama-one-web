@@ -1,0 +1,138 @@
+:host {
+  display: contents;
+}
+
+/* 跟旅行手帳、音樂鈕一樣大的圓鈕 */
+.open {
+  position: relative;
+  width: var(--round-button, 42px);
+  height: var(--round-button, 42px);
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 999px;
+  background: rgb(var(--paper-rgb) / 0.92);
+  color: var(--ink);
+  font-size: 20px;
+  cursor: pointer;
+}
+.open:hover {
+  background: var(--paper);
+}
+.open[aria-expanded='true'] {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+/* 還沒看過的公告：右上角的 N 小圓。外圈描一圈底色，深色、淺色主題都跟圓鈕分得開 */
+.dot {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  background: var(--siroll-500);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1;
+  box-shadow: 0 0 0 2px rgb(var(--paper-rgb));
+}
+
+/* 往下掉的小卡：對齊外面那個有定位的祖先（首頁的 .bar）的右緣 */
+.card {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 20;
+  width: min(340px, calc(100vw - 24px));
+  max-height: min(75vh, 560px);
+  /* 標題、底下那行固定，只有列表會捲 */
+  display: flex;
+  flex-direction: column;
+  padding: 16px 18px;
+  border: 1px solid rgb(var(--ink-rgb) / 0.12);
+  border-radius: 20px;
+  background: var(--paper);
+  color: var(--ink);
+  text-align: left;
+  box-shadow: 0 10px 30px rgb(16 35 58 / 0.25);
+  animation: drop 0.18s ease-out;
+}
+@keyframes drop {
+  from {
+    opacity: 0;
+    translate: 0 -6px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .card {
+    animation: none;
+  }
+}
+
+h2 {
+  margin: 0 0 8px;
+  font-size: 17px;
+}
+ol {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+li {
+  padding: 10px 0;
+  border-top: 1px solid rgb(var(--ink-rgb) / 0.12);
+}
+li:first-child {
+  border-top: 0;
+  padding-top: 4px;
+}
+.meta {
+  margin: 0 0 4px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: rgb(var(--ink-rgb) / 0.6);
+}
+.fresh {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--siroll-500);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+}
+.text,
+li a {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--ink);
+}
+li a {
+  text-decoration: underline;
+  text-decoration-color: rgb(var(--ink-rgb) / 0.3);
+  text-underline-offset: 3px;
+}
+li a:hover {
+  text-decoration-color: currentColor;
+}
+.more {
+  display: block;
+  margin-top: 6px;
+  padding-top: 10px;
+  border-top: 1px solid rgb(var(--ink-rgb) / 0.12);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--link);
+  text-decoration: none;
+}

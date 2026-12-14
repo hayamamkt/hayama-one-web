@@ -24,6 +24,13 @@ export const en: Dict = {
     language: 'Language',
     external: '(opens in a new tab)',
   },
+  notices: {
+    title: 'Notices',
+    open: 'Read notices',
+    unseen: 'New notices',
+    fresh: 'New',
+    more: 'Dev logs are in News',
+  },
   island: {
     mood: 'Time on the island',
     day: 'Day',

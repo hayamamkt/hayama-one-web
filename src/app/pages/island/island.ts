@@ -25,6 +25,7 @@ import {
 import { Icon } from '../../shared/icon';
 import { Journal } from '../../shared/journal/journal';
 import { Menu } from '../../shared/menu/menu';
+import { Notices } from '../../shared/notices/notices';
 import { Music } from '../../shared/music/music';
 import { MusicButton } from '../../shared/music/music-button';
 import { NowPlaying } from '../../shared/music/now-playing';
@@ -48,6 +49,7 @@ import { ThemeButton } from '../../shared/theme/theme-button';
   imports: [
     ThemeButton,
     Menu,
+    Notices,
     RouterLink,
     IslandArt,
     Island3d,

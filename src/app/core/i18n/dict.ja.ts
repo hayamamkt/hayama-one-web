@@ -24,6 +24,13 @@ export const ja: Dict = {
     language: '言語',
     external: '（新しいタブで開きます）',
   },
+  notices: {
+    title: 'お知らせ',
+    open: 'お知らせを見る',
+    unseen: '新しいお知らせあり',
+    fresh: '新着',
+    more: '開発日誌は最新情報へ',
+  },
   island: {
     mood: '島の時間',
     day: '昼',

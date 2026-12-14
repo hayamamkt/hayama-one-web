@@ -25,6 +25,14 @@ export const zhTW = {
     language: '語言',
     external: '（另開新視窗）',
   },
+  /** 右上角的公告鈕（內容在 core/site/notices.ts） */
+  notices: {
+    title: '公告',
+    open: '看公告',
+    unseen: '有新公告',
+    fresh: '新',
+    more: '開發日誌在最新消息',
+  },
   island: {
     mood: '島上的時間',
     day: '白天',
