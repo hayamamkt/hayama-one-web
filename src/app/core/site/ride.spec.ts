@@ -3,12 +3,14 @@ import {
   challengeValue,
   formatTime,
   HOME_ISLAND,
+  isOpenIsland,
   parseChallenge,
   parseMode,
   pickIsland,
   RIDE_ISLANDS,
   rideProgress,
   SEA_ISLANDS,
+  SEA_OPEN,
 } from './ride';
 
 describe('pickIsland', () => {
@@ -44,6 +46,11 @@ describe('兩種玩法和出海', () => {
     expect(rideProgress.finish(HOME_ISLAND, 'tour')).toBe(false); // 第二次不算第一次完成
     expect(rideProgress.finish(HOME_ISLAND, 'challenge')).toBe(true);
     expect(canSail()).toBe(true);
+  });
+
+  it('小帆船還沒營業：只有本島去得了；營業了每座島都去得了', () => {
+    expect(isOpenIsland(HOME_ISLAND)).toBe(true);
+    for (const island of SEA_ISLANDS) expect(isOpenIsland(island)).toBe(SEA_OPEN);
   });
 
   it('別的島完成了不算本島', () => {

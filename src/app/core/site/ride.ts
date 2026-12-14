@@ -10,10 +10,20 @@ export type RideIsland = (typeof RIDE_ISLANDS)[number];
 /** 本島：門口牽腳踏車就能騎，不用搭船 */
 export const HOME_ISLAND = 'home' satisfies RideIsland;
 
+/**
+ * 小帆船營業了沒。false：離島全部先關起來，只開放本島的腳踏車——
+ * 首頁的小帆船寫「即將營業」、騎車頁不給出海的按鈕、直接打離島或 /ride/ 的網址都導回首頁。
+ * 離島整理好了，改成 true 就全部打開
+ */
+export const SEA_OPEN: boolean = false;
+
 /** 搭小帆船出海才到得了的島（出海時從這裡面抽） */
 export const SEA_ISLANDS = RIDE_ISLANDS.filter(
   (island): island is Exclude<RideIsland, 'home'> => island !== HOME_ISLAND,
 );
+
+/** 這座島現在去得了嗎：本島隨時都能騎，離島要等小帆船營業 */
+export const isOpenIsland = (island: RideIsland): boolean => SEA_OPEN || island === HOME_ISLAND;
 
 /** 每座島的模型放在哪（不含副檔名；另外還有 .plants.glb） */
 export const rideModel = (island: RideIsland): string =>

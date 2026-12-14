@@ -11,8 +11,8 @@ import { signedDistance, type XZ } from './geometry';
 
 /**
  * 海的顏色。ramp：[離海岸線多遠, 顏色, 不透明度]。淺的地方半透明，看得到水底的沙；
- * 最外圈淡出，接上海底那一大片。far：更遠的外海，越遠越深，海才有層次（俯看的島拿它當背景和霧）。
- * horizon：平平看出去的海平線，比外海亮（出海騎車拿它當天空和霧）。
+ * 最外圈淡出，接上海底那一大片。far：更遠的外海，越遠越深，海才有層次（俯看的島拿它當背景和霧；
+ * 出海騎車拿它接天空在地平線以下那半）。
  * ripple：外海一小撇一小撇的波光；glade：晚上月亮在海面拖出來的那條光
  */
 const SEA = {
@@ -26,7 +26,6 @@ const SEA = {
       [17, '#1f88c8', 0],
     ],
     far: '#13609f',
-    horizon: '#2f97c2',
     foam: '#ffffff',
     ripple: '#e4f8ff',
     rippleAmount: 0.4,
@@ -44,7 +43,6 @@ const SEA = {
       [17, '#1b4a76', 0],
     ],
     far: '#0d2a50',
-    horizon: '#1a3f63',
     foam: '#d4e6ff',
     ripple: '#bcd6ff',
     rippleAmount: 0.45,
@@ -87,6 +85,24 @@ const RIPPLE_GLSL = `
 `;
 
 /**
+ * 遠方（片段著色器的最後一步，取代 three 的 fog_fragment）：
+ * 斜斜看出去的海面映著天光，越貼近海平線越亮；霧最多只吃掉 uHaze 成，海才一直比天空深一階
+ */
+const DISTANCE_GLSL = `
+  vec3 seaView = normalize(vWorld - cameraPosition);
+  float seaSheen = pow(1.0 - abs(seaView.y), 8.0) * uSheen;
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, uSky, seaSheen);
+  #ifdef USE_FOG
+    #ifdef FOG_EXP2
+      float fogFactor = 1.0 - exp(-fogDensity * fogDensity * vFogDepth * vFogDepth);
+    #else
+      float fogFactor = smoothstep(fogNear, fogFar, vFogDepth);
+    #endif
+    gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, fogFactor * uHaze);
+  #endif
+`;
+
+/**
  * 海：島附近一張細的網格，頂點跟著時間起伏；更遠的地方交給海底那一大片、背景色和霧。
  * 四道不同方向、不同長短的浪疊在一起，離岸越遠浪越大；靠岸的地方有一條條白浪往沙灘推，
  * 岸邊的白邊跟著潮水一進一退。外海越遠越深，上面一撇一撇的波光；晚上多一條月光。
@@ -113,6 +129,11 @@ export class Sea {
   /** 外海：從接上海面的地方，到很遠的地方 */
   private readonly near = { value: new Color() };
   private readonly far = { value: new Color() };
+  /** 霧最多吃掉遠方幾成（1 是全部吃掉） */
+  private readonly haze = { value: 1 };
+  /** 映在海面上的天光：顏色、多明顯（0 是沒有） */
+  private readonly sky = { value: new Color() };
+  private readonly sheen = { value: 0 };
 
   /**
    * @param outline 海岸線
@@ -145,6 +166,9 @@ export class Sea {
       shader.uniforms['uSelfLit'] = this.selfLit;
       shader.uniforms['uGlade'] = this.glade;
       shader.uniforms['uMoon'] = { value: MOON };
+      shader.uniforms['uHaze'] = this.haze;
+      shader.uniforms['uSky'] = this.sky;
+      shader.uniforms['uSheen'] = this.sheen;
       shader.vertexShader = shader.vertexShader
         .replace(
           '#include <common>',
@@ -193,11 +217,15 @@ export class Sea {
           uniform float uSelfLit;
           uniform float uGlade;
           uniform vec3 uMoon;
+          uniform float uHaze;
+          uniform vec3 uSky;
+          uniform float uSheen;
           varying float vDist;
           varying vec2 vXZ;
           varying vec3 vWorld;
           ${RIPPLE_GLSL}`,
         )
+        .replace('#include <fog_fragment>', DISTANCE_GLSL)
         .replace(
           '#include <color_fragment>',
           `#include <color_fragment>
@@ -247,6 +275,9 @@ export class Sea {
         uMoon: { value: MOON },
         uFrom: { value: shore + 12 },
         uTo: { value: shore + 12 + size },
+        uHaze: this.haze,
+        uSky: this.sky,
+        uSheen: this.sheen,
       });
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nvarying vec3 vWorld;')
@@ -268,9 +299,13 @@ export class Sea {
           uniform vec3 uMoon;
           uniform float uFrom;
           uniform float uTo;
+          uniform float uHaze;
+          uniform vec3 uSky;
+          uniform float uSheen;
           varying vec3 vWorld;
           ${RIPPLE_GLSL}`,
         )
+        .replace('#include <fog_fragment>', DISTANCE_GLSL)
         .replace(
           '#include <color_fragment>',
           `#include <color_fragment>
@@ -290,12 +325,24 @@ export class Sea {
     this.floor.position.y = -3;
   }
 
+  /**
+   * 遠方的樣子（出海騎車平平看出去才需要；葉山的島是俯看，維持預設）。
+   * @param haze 霧最多吃掉遠方幾成
+   * @param sky 映在海面上的天光顏色
+   * @param sheen 天光多明顯（0 是沒有）
+   */
+  setDistance(haze: number, sky: Color, sheen: number): void {
+    this.haze.value = haze;
+    this.sky.value.copy(sky);
+    this.sheen.value = sheen;
+  }
+
   update(t: number): void {
     this.time.value = t;
   }
 
-  /** 依白天晚上重新上色。回傳外海和海平線的顏色，場景拿去當背景和霧 */
-  paint(night: boolean): { far: Color; horizon: Color } {
+  /** 依白天晚上重新上色。回傳外海最遠處的顏色，場景拿去當背景和霧 */
+  paint(night: boolean): { far: Color } {
     const look = SEA[night ? 'night' : 'day'];
     const ramp = look.ramp.map(([d, c, a]) => [d, new Color(c), a] as const);
     const colors = this.surface.geometry.attributes['color'] as BufferAttribute;
@@ -320,6 +367,6 @@ export class Sea {
     this.selfLit.value = look.selfLit;
     this.near.value.copy(ramp[ramp.length - 1][1]);
     this.far.value.set(look.far);
-    return { far: this.far.value.clone(), horizon: new Color(look.horizon) };
+    return { far: this.far.value.clone() };
   }
 }

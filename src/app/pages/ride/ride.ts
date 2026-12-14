@@ -31,6 +31,7 @@ import {
   pickIsland,
   type RideMode,
   rideProgress,
+  SEA_OPEN,
 } from '../../core/site/ride';
 import { Icon } from '../../shared/icon';
 import { Journal } from '../../shared/journal/journal';
@@ -51,6 +52,7 @@ import { RideModes } from './modes/ride-modes';
 import { RideRhythm } from './rhythm/ride-rhythm';
 import { Wardrobe } from './wardrobe/wardrobe';
 import { ThemeButton } from '../../shared/theme/theme-button';
+import { islandMemory } from '../island/island-memory';
 
 /**
  * 騎腳踏車：首頁點門口的腳踏車騎本島（/ride/home/），點小帆船出海去別的島。
@@ -118,8 +120,8 @@ export class RidePage {
     this.route.queryParamMap.pipe(map((q) => parseChallenge(q.get(CHALLENGE_PARAM)))),
     { requireSync: true },
   );
-  /** 只能白天騎 */
-  protected readonly night = signal(false);
+  /** 晚上騎：跟著首頁的白天／晚上（晚上只能騎本島，小帆船要等白天才出海） */
+  protected readonly night = signal(islandMemory.night);
   /** 玩法：挑戰連結一定是挑戰；網址沒指定就等騎的人選（null） */
   protected readonly mode = signal<RideMode | null>(null);
   /** 看過出發前的教學說明了（這一趟頁面裡看一次就好） */
@@ -162,6 +164,8 @@ export class RidePage {
   protected readonly copied = signal(false);
   protected readonly formatTime = formatTime;
   protected readonly canSail = canSail;
+  /** 小帆船營業了沒：還沒的話碼頭不給出海的按鈕 */
+  protected readonly seaOpen = SEA_OPEN;
   /** 騎士的這一身（伺服器端讀不到瀏覽器的紀錄，就是預設的那一套） */
   protected readonly outfit = signal<Outfit>(outfitMemory.get());
   /** 換裝面板開著：騎士讓出畫面的哪一邊（窄螢幕面板在下面） */
@@ -205,7 +209,7 @@ export class RidePage {
       const next = pickIsland(lastIsland.get());
       void router.navigate(['/', this.i18n.lang(), 'ride', next], { replaceUrl: true });
     });
-    // 背景音樂跟首頁同一套：從首頁開著音樂出海，換頁也不會斷（騎車只在白天，放白天的歌）
+    // 背景音樂跟首頁同一套：從首頁開著音樂出海，換頁也不會斷（晚上騎就放晚上的歌）
     const music = inject(Music);
     effect(() => music.setNight(this.night()));
     if (typeof matchMedia !== 'undefined') this.touch.set(matchMedia('(pointer: coarse)').matches);
@@ -229,7 +233,10 @@ export class RidePage {
     const before = canSail(this.done());
     rideProgress.finish(island, mode);
     this.done.set(rideProgress.done(island));
-    if (island === HOME_ISLAND && !before && canSail(this.done())) this.unlocked.set(true);
+    // 小帆船還沒營業就不說「可以出海了」
+    if (SEA_OPEN && island === HOME_ISLAND && !before && canSail(this.done())) {
+      this.unlocked.set(true);
+    }
   }
 
   /** 挑戰模式踩一腳（畫面上的左右腳按鈕） */

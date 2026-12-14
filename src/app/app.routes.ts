@@ -1,17 +1,33 @@
-import { Routes } from '@angular/router';
+import { Route, Routes } from '@angular/router';
 import { newsIndexResolver, newsPostResolver } from './core/content/news.resolvers';
 import { DEFAULT_LANG } from './core/i18n/langs';
 import { langMatch, langResolver } from './core/i18n/lang.routing';
-import { isRideIsland } from './core/site/ride';
+import { isOpenIsland, isRideIsland, SEA_ISLANDS, SEA_OPEN } from './core/site/ride';
 import { IslandPage } from './pages/island/island';
+
+/** 還沒開放的離島 */
+const CLOSED_ISLANDS = SEA_ISLANDS.filter((island) => !isOpenIsland(island));
 
 /**
  * 網址結構：/<lang>/、/<lang>/games/<slug>/、/<lang>/news/、/<lang>/news/<slug>/、/<lang>/ride/<島>/
  * （/<lang>/ride/ 是出海：瀏覽器在這裡抽一座島再換到那座島的網址）
  * 首頁直接載入，其餘頁面都是延遲載入。
+ * 小帆船還沒營業（SEA_OPEN = false）時，/<lang>/ride/ 和離島的網址都導回首頁，只留本島。
  */
 export const routes: Routes = [
   { path: '', pathMatch: 'full', redirectTo: DEFAULT_LANG },
+  // 小帆船還沒營業：出海（抽島）和離島的網址（書籤、分享、挑戰連結）都導回首頁。
+  // 每座島各寫一條固定的路徑，不用 canMatch 判斷：預先產生頁面時不會跑 canMatch，
+  // 用 :island 加守門員的話，連本島 /ride/home/ 都會被當成導向頁
+  ...(SEA_OPEN
+    ? []
+    : [':lang/ride', ...CLOSED_ISLANDS.map((island) => `:lang/ride/${island}`)]
+  ).map((path): Route => ({
+    path,
+    pathMatch: 'full',
+    canMatch: [langMatch],
+    redirectTo: '/:lang',
+  })),
   {
     path: '404',
     loadComponent: () => import('./pages/not-found/not-found').then((m) => m.NotFoundPage),

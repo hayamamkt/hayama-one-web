@@ -186,7 +186,8 @@
             }
             @if (!home()) {
               <a class="pill" [routerLink]="['/', lang, 'ride']">{{ r.docked.another }} 🏝️</a>
-            } @else if (canSail(done())) {
+            } @else if (seaOpen && canSail(done()) && !night()) {
+              <!-- 小帆船要等白天才出海 -->
               <a class="pill" [routerLink]="['/', lang, 'ride']">{{ r.docked.sail }} ⛵</a>
             }
             @if (res) {

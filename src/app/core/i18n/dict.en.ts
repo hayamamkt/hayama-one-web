@@ -24,6 +24,13 @@ export const en: Dict = {
     language: 'Language',
     external: '(opens in a new tab)',
   },
+  notices: {
+    title: 'Notices',
+    open: 'Read notices',
+    unseen: 'New notices',
+    fresh: 'New',
+    more: 'Dev logs are in News',
+  },
   island: {
     mood: 'Time on the island',
     day: 'Day',
@@ -38,7 +45,11 @@ export const en: Dict = {
       desc: 'Tap a building to see what is inside, or use the arrows to tour them one by one. Tap empty ground to deselect.',
     },
     gate: {
-      night: "🌙 It's dark out. Come back in the daytime to ride",
+      soon: '⛵ The sailboat opens soon!',
+      soonStatus: 'Opening soon',
+      soonDesc:
+        'The sailboat is still trimming its sails before it can take you to other islands. Grab the bike by the door and ride around the home island first!',
+      night: "🌙 It's dark out. Come back in the daytime to set sail",
       locked: '🔒 Explore the home island first',
       lockedDesc:
         "The sailboat waits until you've ridden around the home island: do one Explore lap back to the pier and clear one Challenge by eating every star. Then you can set sail.",

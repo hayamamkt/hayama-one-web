@@ -224,7 +224,8 @@ def build():
     join(village, "village")
 
     # 打卡點（明信片）：燈塔；斷崖步道；漁村裡的路
-    isl.spot("lighthouse", (LIGHTHOUSE[0], ly + 6.0, LIGHTHOUSE[1]), LIGHTHOUSE, back=12.0, up=2.6, aim=0.5)
+    isl.spot("lighthouse", (LIGHTHOUSE[0], ly + 6.0, LIGHTHOUSE[1]), LIGHTHOUSE, back=12.0, up=2.6, aim=0.5,
+             parts=["lighthouse", "spin_y_beacon"])
     # 台地很寬，從步道上看不到崖下：步道在這裡彎到崖邊，從海上用望遠鏡頭拍騎在崖頂的腳踏車，底下是白色的崖壁
     base = P(16.0, -29.0)
     isl.spot("cliff", (base[0], 0.0, base[1]), P(16.0, -27.0), cam=P(27.0, -36.0), up=3.0, aim=0.25, fov=28)

@@ -60,22 +60,25 @@
     <p class="domain">HAYAMA.ONE</p>
   </header>
 
-  <!-- 右上角：按鈕一排（手機收成 ☰），下面是正在播的歌、小地圖 -->
+  <!-- 右上角：公告鈕＋按鈕一排（手機收成 ☰，公告鈕留在外面才看得到 N），下面是正在播的歌、小地圖 -->
   <div class="controls">
-    <app-menu class="buttons">
-      <app-journal round />
-      <app-music-button round />
-      <app-theme-button round />
-      <div class="mood" role="group" [attr.aria-label]="t.island.mood">
-        <button type="button" [attr.aria-pressed]="!night()" (click)="night.set(false)">
-          {{ t.island.day }}
-        </button>
-        <button type="button" [attr.aria-pressed]="night()" (click)="night.set(true)">
-          {{ t.island.night }}
-        </button>
-      </div>
-      <app-lang-switch />
-    </app-menu>
+    <div class="bar">
+      <app-notices />
+      <app-menu class="buttons">
+        <app-journal round />
+        <app-music-button round />
+        <app-theme-button round />
+        <div class="mood" role="group" [attr.aria-label]="t.island.mood">
+          <button type="button" [attr.aria-pressed]="!night()" (click)="night.set(false)">
+            {{ t.island.day }}
+          </button>
+          <button type="button" [attr.aria-pressed]="night()" (click)="night.set(true)">
+            {{ t.island.night }}
+          </button>
+        </div>
+        <app-lang-switch />
+      </app-menu>
+    </div>
     <app-now-playing />
     @let m = map();
     @if (m && mode() === '3d') {
@@ -94,10 +97,15 @@
   <section #card id="building-card" class="card" aria-live="polite">
     @if (b) {
       @let c = t.island.buildings[b.id];
-      <p class="status">{{ c.status }}</p>
+      <p class="status">
+        {{ b.id === 'boat' && !seaOpen ? t.island.gate.soonStatus : c.status }}
+      </p>
       <p class="label">{{ c.label }}</p>
       <h2>{{ c.title }}</h2>
-      @if (b.id === 'boat' && !sailable() && !night()) {
+      @if (b.id === 'boat' && !seaOpen) {
+        <!-- 小帆船還沒營業：先騎本島 -->
+        <p class="desc">{{ t.island.gate.soonDesc }}</p>
+      } @else if (b.id === 'boat' && !sailable() && !night()) {
         <!-- 本島還沒逛完：告訴人要先做什麼，做了哪些 -->
         <p class="desc">{{ t.island.gate.lockedDesc }}</p>
         <ul class="checklist">

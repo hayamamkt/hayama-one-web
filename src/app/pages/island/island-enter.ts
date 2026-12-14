@@ -2,14 +2,16 @@ import { ChangeDetectionStrategy, Component, computed, inject, input, output } f
 import { RouterLink } from '@angular/router';
 import { I18n } from '../../core/i18n/i18n';
 import type { Building } from '../../core/site/island';
+import { SEA_OPEN } from '../../core/site/ride';
 
 /**
  * 建築的入口按鈕：左下卡片和 3D 標籤底下共用同一顆。
  * 站內頁面用 routerLink，外部網站另開新視窗；沒有連結的（施工中）什麼都不畫。
  * variant 是 pin-go 時，按鈕釘在 --x、--y 這一點（由外面設定），浮在建築標籤底下。
  * 小帆船的「出海」不直接換頁：送出 sail，首頁先讓 3D 的船開走再換（按住 Ctrl、中鍵開新分頁照常）。
- * 腳踏車和小帆船晚上不能騎（灰掉）；本島還沒逛完（逛島、挑戰各一次）小帆船不出海，
+ * 小帆船晚上不出海（灰掉），腳踏車白天晚上都能騎；本島還沒逛完（逛島、挑戰各一次）小帆船不出海，
  * 按鈕改成「請先逛完本島」，按了送出 need，首頁就改選門口的腳踏車。
+ * 小帆船還沒營業（SEA_OPEN = false）時，白天晚上都只寫「即將營業」，不能按。
  */
 @Component({
   selector: 'app-island-enter',
@@ -32,7 +34,7 @@ import type { Building } from '../../core/site/island';
     .enter:hover {
       background: var(--siroll-600);
     }
-    /* 晚上不能騎：灰灰的、按不了 */
+    /* 小帆船晚上不出海：灰灰的、按不了 */
     .enter.off {
       background: #5b6275;
       cursor: default;
@@ -76,8 +78,9 @@ import type { Building } from '../../core/site/island';
   template: `
     @let b = building();
     @let t = i18n.t();
-    @let ride = b.id === 'boat' || b.id === 'bike';
-    @if (ride && night()) {
+    @if (b.id === 'boat' && !seaOpen) {
+      <span [class]="cls() + ' off'">{{ t.island.gate.soon }}</span>
+    } @else if (b.id === 'boat' && night()) {
       <span [class]="cls() + ' off'">{{ t.island.gate.night }}</span>
     } @else if (b.id === 'boat' && !sailable()) {
       <button type="button" [class]="cls() + ' lock'" (click)="need.emit()">
@@ -112,7 +115,7 @@ export class IslandEnter {
   readonly building = input.required<Building>();
   /** 額外的 class，例如標籤底下那顆用 pin-go */
   readonly variant = input('');
-  /** 晚上：腳踏車、小帆船都不能騎 */
+  /** 晚上：小帆船不出海（腳踏車照騎） */
   readonly night = input(false);
   /** 本島逛完了，小帆船可以出海 */
   readonly sailable = input(true);
@@ -121,6 +124,7 @@ export class IslandEnter {
   /** 小帆船還不能出海，按了「請先逛完本島」 */
   readonly need = output<void>();
 
+  protected readonly seaOpen = SEA_OPEN;
   protected readonly cls = computed(() => `enter ${this.variant()}`.trim());
   protected readonly cta = computed(() => this.i18n.t().island.buildings[this.building().id].cta);
 

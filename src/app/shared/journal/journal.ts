@@ -24,6 +24,7 @@ import {
   challengeValue,
   formatTime,
   HIDDEN_SPOTS,
+  isOpenIsland,
   RIDE_ISLANDS,
   RIDE_SPOTS,
   RIDE_STAMPS,
@@ -175,8 +176,10 @@ export class Journal {
     if (this.canShare()) {
       const best = this.best()[photo.island];
       let text = r.journal.share.replace('{island}', r.islands[photo.island]);
-      let url = `${ORIGIN}/${this.i18n.lang()}/ride/${photo.island}/`;
-      if (best) {
+      // 小帆船還沒營業時，離島的照片只附首頁的網址（朋友點了才不會撲空）
+      const open = isOpenIsland(photo.island);
+      let url = `${ORIGIN}/${this.i18n.lang()}/${open ? `ride/${photo.island}/` : ''}`;
+      if (open && best) {
         text += ' ' + r.timer.journalShare.replace('{time}', formatTime(best));
         url += `?${CHALLENGE_PARAM}=${challengeValue(best)}`;
       }
