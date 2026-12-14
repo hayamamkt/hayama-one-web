@@ -49,8 +49,6 @@ export class Ride3d {
   readonly night = input(false);
   /** 史萊姆大量發生中（出發時決定，騎到一半不會變） */
   readonly slimeRush = input(false);
-  /** 試別的騎士：模型網址（null 是原本的騎士；載入時決定，之後不會變） */
-  readonly rider = input<string | null>(null);
   /** 直的拍（照片 2:3） */
   readonly tall = input(false);
   readonly outfit = input.required<Outfit>();
@@ -94,7 +92,6 @@ export class Ride3d {
           sail: island !== HOME_ISLAND,
           reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
           slimeRush: this.slimeRush(),
-          rider: this.rider(),
           onProgress: (r) => this.progress.emit(r),
           onPhase: (p) => this.phase.emit(p),
           onFork: (f) => this.fork.emit(f),

@@ -1,14 +1,4 @@
-import {
-  type AnimationAction,
-  type AnimationClip,
-  AnimationMixer,
-  Group,
-  Mesh,
-  MeshStandardMaterial,
-  type Object3D,
-  SkinnedMesh,
-  SpotLight,
-} from 'three';
+import { Group, Mesh, MeshStandardMaterial, type Object3D, SpotLight } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import type { Look } from '../../../shared/three/look';
@@ -20,13 +10,7 @@ import type { Outfit } from '../../../core/site/outfit';
  * 停下來的時候車身往右傾，右腳離開踏板踩在地上撐著。
  * 換裝（setOutfit）：男生、女生的頭髮，上衣的款式，帽子、褲管反摺、籃子都是模型裡的物件，
  * 只顯示用得到的那幾個；顏色照材質名稱 outfit_* 改。
- *
- * 試別的騎士（網址加 ?rider=<名字>，見 core/site/rider.ts）：原本的騎士藏起來，換成那個模型。
- * 模型要照 bike.glb 的座標坐好（車頭 +z、原點在兩輪中間的地面），條件見 tools/riders/README.md。
- * 有 pedal 動畫就跟著曲柄播（動畫一圈 = 曲柄一圈），有 stand 動畫就在停車時疊上去；
- * 載不到就照舊用原本的騎士。換裝只換得到車子的顏色和籃子
  */
-
 
 // 下面這些尺寸跟 tools/blender/ride_bike.py 一致
 const WHEEL_R = 0.34;
@@ -75,25 +59,11 @@ export class Bike {
   private crankAngle = 0;
   /** 停車的程度：0 是在騎、1 是停好一腳著地 */
   private stand = 0;
-  /** 試穿的騎士（?rider=）：動畫跟著曲柄、停車播 */
-  private guest: { mixer: AnimationMixer; pedal?: AnimationAction; stand?: AnimationAction } | null =
-    null;
 
-  /** @param rider 試別的騎士：模型網址（見 core/site/rider.ts 的 riderUrl） */
-  static async load(look: Look, rider: string | null = null): Promise<Bike> {
+  static async load(look: Look): Promise<Bike> {
     const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-    const [gltf, guest] = await Promise.all([
-      loader.loadAsync('/models/ride/bike.glb'),
-      rider
-        ? loader.loadAsync(rider).catch((err: unknown) => {
-            console.warn(`騎士 ${rider} 載入失敗，用原本的`, err);
-            return null;
-          })
-        : null,
-    ]);
-    const bike = new Bike(gltf.scene, look);
-    if (guest) bike.seat(guest.scene, guest.animations);
-    return bike;
+    const gltf = await loader.loadAsync('/models/ride/bike.glb');
+    return new Bike(gltf.scene, look);
   }
 
   private constructor(model: Object3D, look: Look) {
@@ -144,37 +114,6 @@ export class Bike {
     this.pose();
   }
 
-  /**
-   * 換上試穿的騎士：原本的 rider_* 全部藏起來，腿也不用再算。
-   * 材質照模型原本的（不經過 Look），才看得出它自己的風格
-   */
-  private seat(model: Object3D, clips: AnimationClip[]): void {
-    this.tilt.traverse((obj) => {
-      if (obj.name.startsWith('rider_')) obj.visible = false;
-    });
-    this.legs = [];
-    this.wear.clear();
-    model.traverse((obj) => {
-      if (!(obj instanceof Mesh)) return;
-      obj.castShadow = obj.receiveShadow = true;
-      // 骨架動畫的外框算的是靜止姿勢，踩踏板時腳伸出去會被誤判在畫面外而消失
-      if (obj instanceof SkinnedMesh) obj.frustumCulled = false;
-    });
-    this.tilt.add(model);
-    const mixer = new AnimationMixer(model);
-    const clip = (re: RegExp) => {
-      const c = clips.find((c) => re.test(c.name));
-      if (!c) return undefined;
-      const action = mixer.clipAction(c);
-      action.play();
-      return action;
-    };
-    this.guest = { mixer, pedal: clip(/pedal/i), stand: clip(/stand/i) };
-    if (clips.length && !this.guest.pedal && !this.guest.stand)
-      console.warn('騎士的動畫要叫 pedal、stand，現在是', clips.map((c) => c.name));
-    this.pose();
-  }
-
   /** 停車的程度（0～1）：車身往右傾、右腳慢慢伸到地上 */
   setStand(k: number): void {
     if (k === this.stand) return;
@@ -216,21 +155,6 @@ export class Bike {
     for (const w of this.wheels) w.rotation.x = this.wheelAngle;
     if (this.crank) this.crank.rotation.x = this.crankAngle;
     for (const leg of this.legs) this.poseLeg(leg);
-    if (this.guest) this.poseGuest(this.guest);
-  }
-
-  /** 試穿的騎士：pedal 動畫停在曲柄轉到的那一格，停車時慢慢換成 stand */
-  private poseGuest({ mixer, pedal, stand }: NonNullable<Bike['guest']>): void {
-    const k = stand ? this.stand * this.stand * (3 - 2 * this.stand) : 0;
-    if (pedal) {
-      pedal.time = crankPhase(this.crankAngle) * pedal.getClip().duration;
-      pedal.setEffectiveWeight(1 - k);
-    }
-    if (stand) {
-      stand.time = 0;
-      stand.setEffectiveWeight(k);
-    }
-    mixer.update(0);
   }
 
   /** 腳要踩在哪：踏板上，或是停車時（右腳）踩在地上 */
@@ -305,11 +229,5 @@ const WEAR = [
   'cuff_l',
   'cuff_r',
 ] as const;
-
-/** 曲柄轉到一圈的哪裡（0～1）：0 是右腳在最下面，往前踩一圈回到 1 */
-export function crankPhase(angle: number): number {
-  const t = angle / (Math.PI * 2);
-  return t - Math.floor(t);
-}
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
