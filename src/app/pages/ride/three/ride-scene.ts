@@ -36,6 +36,7 @@ import type { RideMode } from '../../../core/site/ride';
 import { Bike } from './bike';
 import { RideSlimes } from './ride-slimes';
 import { Mimic } from './mimic';
+import { paintSky, type SkyLook } from './sky';
 import {
   type Exit,
   type Place,
@@ -222,7 +223,8 @@ export class RideScene {
   private lamps: LampPool | null = null;
   private sea: Sea | null = null;
   private clouds: Clouds | null = null;
-  private deep = new Color('#2f97c2');
+  /** 天空（漸層背景、霧色、霧最多吃幾成），日夜切換時重畫 */
+  private sky: SkyLook | null = null;
 
   private net: RoadNet | null = null;
   private bike: Bike | null = null;
@@ -614,6 +616,7 @@ export class RideScene {
     });
     materials.forEach((m) => m.dispose());
     this.timer.dispose();
+    this.sky?.background.dispose();
     this.renderer.dispose();
   }
 
@@ -717,7 +720,15 @@ export class RideScene {
     const clear = MathUtils.smoothstep(k, 0.05, 0.75);
     fog.near = MathUtils.lerp(4, FOG_NEAR, clear);
     fog.far = MathUtils.lerp(30, FOG_FAR, clear);
-    fog.color.copy(MIST).lerp(this.deep, clear);
+    if (this.sky) {
+      fog.color.copy(MIST).lerp(this.sky.fog, clear);
+      // 濃霧裡海也要整片白掉；霧散了才留下比天空深一階的遠海
+      this.sea?.setDistance(
+        MathUtils.lerp(1, this.sky.haze, clear),
+        this.sky.glow,
+        this.sky.sheen * clear,
+      );
+    }
     this.clouds?.setOpacity(clear); // 霧散了才看得到雲
     if (k >= 1) {
       this.resetFog();
@@ -1214,14 +1225,17 @@ export class RideScene {
     this.bike?.setNight(this.night);
     this.clouds?.setNight(this.night);
     if (!this.sea) return;
-    this.deep = this.sea.paint(this.night).horizon;
-    this.scene.background = this.deep.clone();
+    this.sky?.background.dispose();
+    this.sky = paintSky(this.night, this.sea.paint(this.night).far);
+    this.scene.background = this.sky.background;
     if (this.phase === 'sailing' && this.scene.fog) return; // 航行中的霧由 sail() 管
     this.resetFog();
   }
 
   private resetFog(): void {
-    this.scene.fog = new Fog(this.deep.clone(), FOG_NEAR, FOG_FAR);
+    if (!this.sky) return;
+    this.scene.fog = new Fog(this.sky.fog.clone(), FOG_NEAR, FOG_FAR);
+    this.sea?.setDistance(this.sky.haze, this.sky.glow, this.sky.sheen);
     this.clouds?.setOpacity(1);
   }
 
