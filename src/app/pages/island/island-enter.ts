@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, input, output } f
 import { RouterLink } from '@angular/router';
 import { I18n } from '../../core/i18n/i18n';
 import type { Building } from '../../core/site/island';
+import { SEA_OPEN } from '../../core/site/ride';
 
 /**
  * 建築的入口按鈕：左下卡片和 3D 標籤底下共用同一顆。
@@ -10,6 +11,7 @@ import type { Building } from '../../core/site/island';
  * 小帆船的「出海」不直接換頁：送出 sail，首頁先讓 3D 的船開走再換（按住 Ctrl、中鍵開新分頁照常）。
  * 小帆船晚上不出海（灰掉），腳踏車白天晚上都能騎；本島還沒逛完（逛島、挑戰各一次）小帆船不出海，
  * 按鈕改成「請先逛完本島」，按了送出 need，首頁就改選門口的腳踏車。
+ * 小帆船還沒營業（SEA_OPEN = false）時，白天晚上都只寫「即將營業」，不能按。
  */
 @Component({
   selector: 'app-island-enter',
@@ -76,7 +78,9 @@ import type { Building } from '../../core/site/island';
   template: `
     @let b = building();
     @let t = i18n.t();
-    @if (b.id === 'boat' && night()) {
+    @if (b.id === 'boat' && !seaOpen) {
+      <span [class]="cls() + ' off'">{{ t.island.gate.soon }}</span>
+    } @else if (b.id === 'boat' && night()) {
       <span [class]="cls() + ' off'">{{ t.island.gate.night }}</span>
     } @else if (b.id === 'boat' && !sailable()) {
       <button type="button" [class]="cls() + ' lock'" (click)="need.emit()">
@@ -120,6 +124,7 @@ export class IslandEnter {
   /** 小帆船還不能出海，按了「請先逛完本島」 */
   readonly need = output<void>();
 
+  protected readonly seaOpen = SEA_OPEN;
   protected readonly cls = computed(() => `enter ${this.variant()}`.trim());
   protected readonly cta = computed(() => this.i18n.t().island.buildings[this.building().id].cta);
 

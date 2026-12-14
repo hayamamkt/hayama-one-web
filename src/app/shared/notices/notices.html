@@ -1,0 +1,43 @@
+@let n = i18n.t().notices;
+@let lang = i18n.lang();
+@let label = unseen().length ? n.open + '（' + n.unseen + '）' : n.open;
+<button
+  type="button"
+  class="open"
+  aria-controls="notices-card"
+  [attr.aria-expanded]="open()"
+  [attr.aria-label]="label"
+  [title]="label"
+  (click)="toggle()"
+>
+  <app-icon name="megaphone" />
+  @if (unseen().length) {
+    <span class="dot" aria-hidden="true">N</span>
+  }
+</button>
+
+@if (open()) {
+  <section id="notices-card" class="card" [attr.aria-label]="n.title">
+    <h2>{{ n.title }}</h2>
+    <ol>
+      @for (notice of notices; track notice.id) {
+        <li>
+          <p class="meta">
+            <time [attr.datetime]="notice.date">{{ noticeDate(notice.date) }}</time>
+            @if (fresh().includes(notice.id)) {
+              <span class="fresh">{{ n.fresh }}</span>
+            }
+          </p>
+          @if (notice.link) {
+            <a [routerLink]="['/', lang, ...notice.link]" (click)="open.set(false)">
+              {{ notice.text[lang] }} →
+            </a>
+          } @else {
+            <p class="text">{{ notice.text[lang] }}</p>
+          }
+        </li>
+      }
+    </ol>
+    <a class="more" [routerLink]="['/', lang, 'news']" (click)="open.set(false)">{{ n.more }} →</a>
+  </section>
+}

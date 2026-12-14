@@ -136,10 +136,19 @@
   position: absolute;
   right: 20px;
   top: 20px;
+  /* 疊在左下卡片上面：公告、選單的下拉小卡才不會被卡片蓋住 */
+  z-index: 2;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
   gap: 10px;
+}
+/* 公告鈕和那排按鈕：公告的下拉小卡對齊這一排的右緣 */
+.bar {
+  position: relative;
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
 }
 .buttons {
   display: flex;
@@ -299,7 +308,7 @@
     justify-items: end;
     align-items: start;
   }
-  .buttons {
+  .bar {
     grid-area: 1 / 2;
   }
   app-now-playing {

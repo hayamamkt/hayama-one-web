@@ -31,6 +31,7 @@ import {
   pickIsland,
   type RideMode,
   rideProgress,
+  SEA_OPEN,
 } from '../../core/site/ride';
 import { Icon } from '../../shared/icon';
 import { Journal } from '../../shared/journal/journal';
@@ -163,6 +164,8 @@ export class RidePage {
   protected readonly copied = signal(false);
   protected readonly formatTime = formatTime;
   protected readonly canSail = canSail;
+  /** 小帆船營業了沒：還沒的話碼頭不給出海的按鈕 */
+  protected readonly seaOpen = SEA_OPEN;
   /** 騎士的這一身（伺服器端讀不到瀏覽器的紀錄，就是預設的那一套） */
   protected readonly outfit = signal<Outfit>(outfitMemory.get());
   /** 換裝面板開著：騎士讓出畫面的哪一邊（窄螢幕面板在下面） */
@@ -230,7 +233,10 @@ export class RidePage {
     const before = canSail(this.done());
     rideProgress.finish(island, mode);
     this.done.set(rideProgress.done(island));
-    if (island === HOME_ISLAND && !before && canSail(this.done())) this.unlocked.set(true);
+    // 小帆船還沒營業就不說「可以出海了」
+    if (SEA_OPEN && island === HOME_ISLAND && !before && canSail(this.done())) {
+      this.unlocked.set(true);
+    }
   }
 
   /** 挑戰模式踩一腳（畫面上的左右腳按鈕） */

@@ -3,6 +3,7 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 /** 圓鈕上的黑白小圖示，一律用 currentColor 畫，深色、淺色主題自動跟著按鈕的字色走 */
 export type IconName =
   | 'book'
+  | 'megaphone'
   | 'note'
   | 'contrast'
   | 'sound-on'
@@ -35,6 +36,11 @@ export type IconName =
           <path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5z" />
           <path d="M5 19.5A1.5 1.5 0 0 0 6.5 21H19v-3" />
           <path d="M9 7.5h6" />
+        }
+        @case ('megaphone') {
+          <path d="M4 10v4a1 1 0 0 0 1 1h2l7 4V5L7 9H5a1 1 0 0 0-1 1z" />
+          <path d="M7 15l1.5 4.5" />
+          <path d="M18 9.5a3.5 3.5 0 0 1 0 5" />
         }
         @case ('note') {
           <path d="M10 17.5V4l7 2.5v3L10 7" />
