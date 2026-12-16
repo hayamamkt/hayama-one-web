@@ -330,8 +330,9 @@ export const en: Dict = {
       ],
       photoKeys: [
         'When the bike stops, 📷 shows up. Press C to start',
-        'Drag the mouse or ← → to look around, R F to look up and down, wheel or + − to zoom',
-        'Space is the shutter, V turns the camera portrait or landscape, ↑ or Esc ends the photo stop',
+        'Arrow keys or WASD to look around and up and down (or drag the mouse), R F or the wheel to zoom',
+        'Enter, Shift or a mouse click is the shutter; V or right-click turns the camera portrait or landscape',
+        'Hold Space to put the camera away and ride on; Esc asks whether to stop, press Esc again to go',
         'On the score card: B pastes into the photo book, K keeps it for later, X throws it away',
       ],
       photoTouch: [
@@ -399,6 +400,8 @@ export const en: Dict = {
         bike: 'Bicycle',
         sunflower: 'Sunflower',
         dock: 'Pier',
+        deckchair: 'Deck chair',
+        parasol: 'Beach umbrella',
         thing: 'Something new',
       },
       notes: {
@@ -457,6 +460,16 @@ export const en: Dict = {
           'Pier: "Everyone walks all over me. You\'re the first to take my picture."',
           'Plank after plank, perfectly lined up. Very satisfying.',
           'Every trip to the island starts here. Page one of the story.',
+        ],
+        deckchair: [
+          'Deck chair: "Done shooting? Come lie down. I\'ve been waiting."',
+          "A deck chair facing the sea. Even empty, it's more relaxed than you.",
+          "This chair's only job is doing nothing, and it's great at it.",
+        ],
+        parasol: [
+          'Umbrella: "I\'ll handle the sun. You handle the camera."',
+          'Pop open the red and white stripes and the whole beach turns into summer.',
+          'The shade under it is the most sought-after spot on the island.',
         ],
         thing: [
           'What is this? Looks important. Photograph first, ask later.',
@@ -670,6 +683,7 @@ export const en: Dict = {
       leave: 'Done taking photos?',
       leaveYes: 'Yes, ride on',
       leaveNo: 'Keep shooting',
+      anyKey: 'Any key',
       tall: 'Shoot portrait',
       wide: 'Shoot landscape',
     },

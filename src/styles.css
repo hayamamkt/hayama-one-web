@@ -30,6 +30,8 @@
   --notice-line: #f2a33b;
   /* 底色固定是淺色的東西（黃色徽章、白色按鈕）上面的字，不跟主題變 */
   --ink-fixed: #1b2733;
+  /* 底色固定是深色的東西（正在播的歌那條膠囊）上面的字，不跟主題變 */
+  --paper-fixed: #f7f4ee;
 
   color-scheme: light;
 }
