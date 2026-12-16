@@ -31,7 +31,22 @@ export interface MeadowOptions {
   /** 草葉多高、多寬（公尺，每根會再隨機高矮） */
   height: number;
   width: number;
+  /**
+   * 草葉從哪裡開始變矮、到哪裡完全不見（離中心的距離，以半個 tile 為 1）。
+   * 沒給就是 [0.7, 1]：最外面一小圈才變矮
+   */
+  fade?: readonly [number, number];
+  /**
+   * 中間挖空：從哪裡開始長、到哪裡長滿（同上，以半個 tile 為 1）。
+   * 遠景那層稀疏的草用：近處交給密的那層，這層只在外圈接手。沒給就不挖
+   */
+  hollow?: readonly [number, number];
 }
+
+/** 沒給 fade 的時候：最外面三成慢慢變矮 */
+const FADE = [0.7, 1] as const;
+/** 沒給 hollow 的時候：不挖（r 從 -1 到 0 就長滿，距離不會是負的） */
+const SOLID = [-1, 0] as const;
 
 /** 草根、草尖的顏色：草根跟草皮（turf.ts）的底一樣暗，草尖跟草皮的頂一樣亮，混在一起看不出是兩種東西 */
 const ROOT = new Color('#5E9A4A');
@@ -61,13 +76,18 @@ export class Meadow {
     for (let i = 0; i < seeds.length; i++) seeds[i] = Math.random();
     geometry.setAttribute('aSeed', new InstancedBufferAttribute(seeds, 4));
 
-    const material = new MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, side: DoubleSide });
+    const material = new MeshStandardMaterial({
+      color: 0xffffff,
+      roughness: 0.95,
+      side: DoubleSide,
+    });
     const uniforms = {
       uMask: { value: mask },
       uMaskBox: { value: new Vector4(info.x0, info.z0, info.size, info.hmax) },
       uCenter: this.center,
       uTile: { value: opts.tile },
       uBlade: { value: new Vector2(opts.width, opts.height) },
+      uRing: { value: new Vector4(...(opts.fade ?? FADE), ...(opts.hollow ?? SOLID)) },
       uRoot: { value: ROOT },
       uTip: { value: TIP },
     };
@@ -132,6 +152,7 @@ uniform vec4 uMaskBox;   // x0, z0, size, hmax
 uniform vec2 uCenter;
 uniform float uTile;
 uniform vec2 uBlade;     // 寬、高
+uniform vec4 uRing;      // 開始變矮、完全不見、開始長、長滿（離中心的距離，半個 tile 為 1）
 attribute vec4 aSeed;    // 在這一塊裡的位置 (x, y)、要不要長、高矮與朝向
 varying float vBladeY;
 varying float vTint;
@@ -141,11 +162,12 @@ vec3 meadowBlade() {
   vec2 local = (aSeed.xy - 0.5) * uTile;
   vec2 at = local + uTile * floor((uCenter - local) / uTile + 0.5);
   vec4 mask = texture2D(uMask, (at - uMaskBox.xy) / uMaskBox.z);
-  // 這裡長多少草（遮罩）、離中心多遠（邊緣慢慢變矮）
+  // 這裡長多少草（遮罩）、離中心多遠（外圈慢慢變矮；挖空的那層中間不長）
   // 種子 z 決定這根要多少草才長（遮罩是 0 的地方一根都不長）
   float need = 0.05 + 0.85 * aSeed.z;
   float grow = smoothstep(need - 0.05, need + 0.1, mask.r);
-  float edge = 1.0 - smoothstep(0.7, 1.0, length(at - uCenter) / (0.5 * uTile));
+  float r = length(at - uCenter) / (0.5 * uTile);
+  float edge = (1.0 - smoothstep(uRing.x, uRing.y, r)) * smoothstep(uRing.z, uRing.w, r);
   float h = uBlade.y * (0.55 + 0.9 * aSeed.w) * grow * edge;
   float w = uBlade.x * (0.8 + 0.4 * fract(aSeed.w * 7.0)) * step(0.001, h);
   float turn = aSeed.w * 43.0;
