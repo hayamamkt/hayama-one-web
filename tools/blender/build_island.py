@@ -45,6 +45,7 @@ from ride_kit import (ROAD_W, Island, Spacing, clear_scene, export, face_up, flo
                       scatter, smoothstep, template, tree_templates)
 import arcade  # noqa: E402
 import room  # noqa: E402
+import usn  # noqa: E402
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 OUT_DIR = ROOT / "public" / "models"
@@ -1208,9 +1209,16 @@ def build_nature():
 
     room_ = Spacing()
     plants = []
-    leafy_ = tree_templates(5, lambda: round_tree(0, 0, 0, 1.0, LEAF))
-    blossom = tree_templates(3, lambda: round_tree(0, 0, 0, 1.0, BLOSSOM))
-    pines = tree_templates(3, lambda: pine_tree(0, 0, 0, 1.0))
+    if usn.available():
+        # Quaternius 的樹（有貼圖的葉子）：一般的樹是白樺和普通的樹，松樹三種，原本粉紅的那種換成楓樹（紅色點綴）
+        leafy_ = usn.templates(["NormalTree_1", "NormalTree_3", "NormalTree_5", "BirchTree_1", "BirchTree_4"], 2.8)
+        blossom = usn.templates(["MapleTree_1", "MapleTree_4"], 2.6)
+        pines = usn.templates(["PineTree_1", "PineTree_3", "PineTree_5"], 3.0)
+    else:
+        print("⚠ 沒有 Quaternius 的素材（tools/blender/assets/usn/），先用程式捏的樹")
+        leafy_ = tree_templates(5, lambda: round_tree(0, 0, 0, 1.0, LEAF))
+        blossom = tree_templates(3, lambda: round_tree(0, 0, 0, 1.0, BLOSSOM))
+        pines = tree_templates(3, lambda: pine_tree(0, 0, 0, 1.0))
     trees = 0
     for _ in range(40000):
         if trees >= 420:
@@ -1230,7 +1238,10 @@ def build_nature():
         plants.append((tpl, x, z, ground(x, z), sc, random.uniform(0, 6.3)))
         SCENERY["trees"].append([x, ground(x, z) + 1.6 * sc, z, 0.95 * sc])  # 樹冠中心、半徑
         trees += 1
-    shrubs = [template(bush(0, 0, 0.15, 0.5, n=3, colors=["#5FA866", "#6DB46E", "#7CC07A"])) for _ in range(3)]
+    if usn.available():
+        shrubs = usn.templates(["Bush", "Bush_Flowers", "Bush_Small", "Bush_Large"], 0.6)
+    else:
+        shrubs = [template(bush(0, 0, 0.15, 0.5, n=3, colors=["#5FA866", "#6DB46E", "#7CC07A"])) for _ in range(3)]
     for _ in range(600):
         x, z = random.uniform(-72, 72), random.uniform(-78, 56)
         if free(x, z, 0.6) and room_.ok(x, z, 0.8):

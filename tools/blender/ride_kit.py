@@ -64,7 +64,9 @@ def export(name, out_dir=OUT_DIR):
         for o in group:
             o.select_set(True)
         raw = out_dir / f"{out}.raw.glb"
-        bpy.ops.export_scene.gltf(filepath=str(raw), export_format="GLB", export_normals=True, export_texcoords=False,
+        # 植物可能有貼圖（Quaternius 的樹，見 usn.py），要帶 UV；其他東西都是純色，不用
+        bpy.ops.export_scene.gltf(filepath=str(raw), export_format="GLB", export_normals=True,
+                                  export_texcoords=out.endswith(".plants"),
                                   export_apply=True, export_yup=True, export_extras=False, use_selection=True)
         # -vp 16：島很大，位置的量化多給幾位，小東西才不會歪掉
         subprocess.run(["npx", "--no-install", "gltfpack", "-i", str(raw), "-o", str(out_dir / f"{out}.glb"), "-cc",
