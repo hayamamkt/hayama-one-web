@@ -6,6 +6,7 @@ import {
   MeshStandardMaterial,
   PlaneGeometry,
   Vector3,
+  Vector4,
 } from 'three';
 import { signedDistance, type XZ } from './geometry';
 
@@ -59,6 +60,9 @@ const SEA = {
     selfLit: 0.95,
   },
 } as const;
+
+/** 顏色表有幾格（白天、晚上一樣多） */
+const RAMP_STOPS = SEA.day.ramp.length;
 
 /**
  * 晚上月亮的方向（從海面往月亮）：掛在島的後面，月光才會從畫面上方一路灑過來。
@@ -214,7 +218,6 @@ export class Sea {
   readonly surface: Mesh<PlaneGeometry, MeshStandardMaterial>;
   /** 遠方：比地形最低處還低的一大片，才不會擋住淺水區底下的沙 */
   readonly floor: Mesh<PlaneGeometry, MeshBasicMaterial>;
-  private readonly dist: Float32Array;
   private readonly time = { value: 0 };
   /** 浪花的顏色（晚上暗一點） */
   private readonly foam = { value: new Color('#ffffff') };
@@ -239,6 +242,9 @@ export class Sea {
   private readonly skyTint = { value: new Color() };
   private readonly crest = { value: new Color() };
   private readonly caustic = { value: 0 };
+  /** 顏色表：離岸多遠、那裡的顏色和不透明度 */
+  private readonly rampD = { value: new Array<number>(RAMP_STOPS).fill(0) };
+  private readonly rampC = { value: Array.from({ length: RAMP_STOPS }, () => new Vector4()) };
   /** 海面反射的那顆光（白天太陽、晚上月亮） */
   private readonly light = { value: SUN.clone() };
 
@@ -263,14 +269,12 @@ export class Sea {
 
     const geo = new PlaneGeometry(size, size, segments, segments).rotateX(-Math.PI / 2);
     const pos = geo.attributes['position'];
-    this.dist = new Float32Array(pos.count);
+    const dist = new Float32Array(pos.count);
     for (let i = 0; i < pos.count; i++) {
-      this.dist[i] = -signedDistance(pos.getX(i), pos.getZ(i), outline);
+      dist[i] = -signedDistance(pos.getX(i), pos.getZ(i), outline);
     }
-    geo.setAttribute('color', new BufferAttribute(new Float32Array(pos.count * 4), 4));
-    geo.setAttribute('aDist', new BufferAttribute(this.dist, 1));
+    geo.setAttribute('aDist', new BufferAttribute(dist, 1));
     const material = new MeshStandardMaterial({
-      vertexColors: true,
       transparent: true,
       // 霧一點：太亮滑的話，浪的斜面會把月亮反射成一條條梳子狀的光，而且只在近海這圈才有，
       // 到外海就被切掉。月光、陽光改由 seaShine 自己畫，近海和外海才接得起來
@@ -283,6 +287,8 @@ export class Sea {
         uSelfLit: this.selfLit,
         uCrest: this.crest,
         uCaustic: this.caustic,
+        uRampD: this.rampD,
+        uRampC: this.rampC,
       });
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', `#include <common>\n${SWELL_GLSL}`)
@@ -290,8 +296,9 @@ export class Sea {
           '#include <beginnormal_vertex>',
           `vec3 move = vec3(0.0);
           vec3 swellN = vec3(0.0, 1.0, 0.0);
-          // 淺水浪小、外海浪大
-          float grow = mix(0.55, 1.5, smoothstep(0.5, 9.0, aDist));
+          // 淺水浪小、外海浪大；貼著岸的地方浪是平的：沙灘的坡很緩，水面一起一伏，
+          // 水跟沙的交界就會前後亂跑，沿著沙灘的三角形切出一排鋸齒（潮水進退另外在著色器裡畫）
+          float grow = mix(0.55, 1.5, smoothstep(0.5, 9.0, aDist)) * smoothstep(0.0, 2.0, aDist);
           swell(position.xz, vec2(1.0, 0.2), 0.55, 1.1, 0.075 * grow, 4.0, move, swellN);
           swell(position.xz, vec2(0.3, 1.0), 0.45, 0.8, 0.065 * grow, 4.0, move, swellN);
           swell(position.xz, vec2(-0.7, 0.7), 1.1, 1.7, 0.035 * grow, 3.0, move, swellN);
@@ -316,6 +323,8 @@ export class Sea {
           uniform float uSelfLit;
           uniform vec3 uCrest;
           uniform float uCaustic;
+          uniform float uRampD[${RAMP_STOPS}];
+          uniform vec4 uRampC[${RAMP_STOPS}];
           varying float vDist;
           varying float vCrest;
           varying vec3 vSwellN;
@@ -338,6 +347,15 @@ export class Sea {
             }
             return 1.0 - smoothstep(0.0, 0.12, d2 - d1);
           }
+          // 照離岸多遠查顏色表（每一段線性內插）。在像素上查，不在頂點上查：
+          // 岸邊幾十公分內顏色變得很快，頂點算好再內插會照著網格長出一排三角形鋸齒
+          vec4 seaRamp(float d) {
+            vec4 c = uRampC[0];
+            for (int i = 1; i < ${RAMP_STOPS}; i++) {
+              c = mix(c, uRampC[i], clamp((d - uRampD[i - 1]) / max(uRampD[i] - uRampD[i - 1], 1e-4), 0.0, 1.0));
+            }
+            return c;
+          }
           // 泡沫的紋路：一團團的，不是一整片死白
           float seaLace(vec2 p) {
             float n = seaNoise(p * 2.2 + uTime * 0.15) * 0.6 + seaNoise(p * 5.3 - uTime * 0.1) * 0.4;
@@ -348,6 +366,7 @@ export class Sea {
         .replace(
           '#include <color_fragment>',
           `#include <color_fragment>
+          diffuseColor *= seaRamp(vDist);
           vec3 seaView = normalize(vWorld - cameraPosition);
           vec2 slope = seaDetail(vXZ);
           float shallow = 1.0 - smoothstep(0.8, 5.0, vDist);
@@ -374,7 +393,8 @@ export class Sea {
           // 碎浪：一道道往岸上推，前緣利、後面拖著散開的泡沫，邊緣被雜訊打散
           float wob = (seaNoise(vXZ * 0.35 + uTime * 0.05) - 0.5) * 1.6;
           float u = fract((vDist + wob) * 0.32 + uTime * 0.22);
-          float band = smoothstep(0.86, 0.9, u) * (1.0 - smoothstep(0.9, 1.0, u)) + smoothstep(0.75, 0.9, u) * 0.12;
+          // 前緣和拖尾在 u 回到 0 之前都要淡完：不然接縫那條線沿著三角形的邊走，會變成一排鋸齒
+          float band = (smoothstep(0.86, 0.9, u) + smoothstep(0.72, 0.88, u) * 0.12) * (1.0 - smoothstep(0.9, 0.98, u));
           float lace = seaLace(vXZ);
           float foam = band * lace * (1.0 - smoothstep(1.0, 3.5, vDist));
           // 岸邊的白邊：跟著潮水一進一退，每一段的節奏不太一樣
@@ -395,7 +415,9 @@ export class Sea {
           // 斜看映出天色（泡沫不映）
           float fres = seaFresnel(seaView, seaN) * (1.0 - foam);
           diffuseColor.rgb = mix(diffuseColor.rgb, uSkyTint, fres * 0.6);
-          diffuseColor.a = max(diffuseColor.a, fres);`,
+          diffuseColor.a = max(diffuseColor.a, fres);
+          // 到海岸線之前淡成透明，水跟沙交界那條線才看不出來
+          diffuseColor.a *= smoothstep(-0.1, 0.35, vDist);`,
         )
         .replace(
           '#include <normal_fragment_maps>',
@@ -488,20 +510,12 @@ export class Sea {
   /** 依白天晚上重新上色。回傳外海最遠處的顏色，場景拿去當背景和霧 */
   paint(night: boolean): { far: Color } {
     const look = SEA[night ? 'night' : 'day'];
-    const ramp = look.ramp.map(([d, c, a]) => [d, new Color(c), a] as const);
-    const colors = this.surface.geometry.attributes['color'] as BufferAttribute;
     const c = new Color();
-    for (let i = 0; i < this.dist.length; i++) {
-      const d = this.dist[i];
-      let k = ramp.findIndex(([rd]) => rd >= d);
-      if (k === -1) k = ramp.length - 1;
-      const [d1, c1, a1] = ramp[Math.max(0, k - 1)];
-      const [d2, c2, a2] = ramp[k];
-      const f = d2 === d1 ? 1 : Math.min(1, Math.max(0, (d - d1) / (d2 - d1)));
-      c.copy(c1).lerp(c2, f);
-      colors.setXYZW(i, c.r, c.g, c.b, a1 + (a2 - a1) * f);
-    }
-    colors.needsUpdate = true;
+    look.ramp.forEach(([d, hex, a], i) => {
+      this.rampD.value[i] = d;
+      c.set(hex);
+      this.rampC.value[i].set(c.r, c.g, c.b, a);
+    });
 
     this.foam.value.set(look.foam);
     this.glint.value = look.glint;
@@ -513,7 +527,7 @@ export class Sea {
     this.crest.value.set(look.crest);
     this.caustic.value = look.caustic;
     this.light.value.copy(night ? MOON : SUN);
-    this.near.value.copy(ramp[ramp.length - 1][1]);
+    this.near.value.set(look.ramp[RAMP_STOPS - 1][1]);
     this.far.value.set(look.far);
     return { far: this.far.value.clone() };
   }
