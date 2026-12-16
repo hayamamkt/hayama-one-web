@@ -453,6 +453,9 @@ def terrain_color(x, z, y):
     return isl.shoulder(x, z, green, c["path"])
 
 
+CLIFF_ROAD_GAP = 0.8  # 岩壁頂點離路邊這麼近，就壓到路面底下
+
+
 def build_cliff():
     """上層高台的岩壁：沿著高台邊緣一圈直立的岩面，有一層層的岩層和凹凸，頂上一圈草皮蓋住地形的台階。
     階梯和上高台的坡道那裡開口"""
@@ -477,7 +480,12 @@ def build_cliff():
             nx, nz = -nx, -nz
         for t, y, g in prof:
             bulge = 0 if g else 0.12 * K * noise.noise(Vector((x * 0.45, z * 0.45, y * 0.65)))
-            verts.append((x + nx * (bulge - t), z + nz * (bulge - t), y))
+            vx, vz = x + nx * (bulge - t), z + nz * (bulge - t)
+            # 路貼著高台邊緣往坡道走、比台面低的地方，崖頂的草皮會從路面冒出來：碰到路就壓到路面底下
+            d, ry = isl.nearest_road(vx, vz)
+            if d < CLIFF_ROAD_GAP:
+                y = min(y, ry - 0.03)
+            verts.append((vx, vz, y))
             if g:
                 cols.append(green)
             else:
