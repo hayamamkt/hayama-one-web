@@ -3,7 +3,7 @@ title: "開發日誌：向日葵不閱兵了，希戟羅之塔也終於下班"
 date: 2026-12-10T06:50:00.000Z
 summary: "〈創島記〉發出去之後，下午又修了三件小事：招牌背面一直閃、向日葵排得像在閱兵，還有首頁永遠選著同一棟塔。"
 cover: "cover.jpg"
-tags: ["devlog"]
+tags: ["island"]
 draft: false
 ---
 

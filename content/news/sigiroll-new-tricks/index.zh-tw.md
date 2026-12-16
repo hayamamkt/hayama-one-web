@@ -3,7 +3,7 @@ title: "開發日誌：寶箱怪變貴族，哥布林真的狂暴了"
 date: 2026-12-09T12:00:00.000Z
 summary: "昨天是怪物醫美診所，今天比較像是怪物性格養成班。"
 cover: "https://blog.hayama.one/p/sigiroll-new-tricks/huge_feet.jpg"
-tags: ["devlog"]
+tags: ["sigiroll"]
 game: sigiroll-chronicles
 source: "https://blog.hayama.one/p/sigiroll-new-tricks/"
 draft: false

@@ -698,7 +698,14 @@ export const en: Dict = {
     description:
       "Summaries of new posts on Hayama's blog. The full posts live on the blog (in Chinese).",
     filterLabel: 'Category',
-    filters: { all: 'All', devlog: 'Devlog', daily: 'Daily life' },
+    filters: {
+      all: 'All',
+      island: 'Island news',
+      sigiroll: 'Sigiroll devlog',
+      ninmei: 'Not in the Job devlog',
+      bff: 'BFF devlog',
+      daily: 'Daily life',
+    },
     readMore: 'Read summary',
     readOnBlog: 'Read the full post on the blog',
     rssTitle: 'Follow by RSS',
