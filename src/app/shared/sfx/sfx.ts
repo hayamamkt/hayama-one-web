@@ -17,6 +17,8 @@ const PENTATONIC = [0, 2, 4, 7, 9, 12, 14, 16];
 @Injectable({ providedIn: 'root' })
 export class Sfx {
   readonly on = signal(readOn());
+  /** AudioContext 叫醒了（使用者點過、按過鍵）：環境音等這個才開始 */
+  readonly awake = signal(false);
 
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
@@ -132,6 +134,12 @@ export class Sfx {
     this.waking = this.ctx.resume();
     await this.waking;
     this.waking = null;
+    if (this.ctx.state === 'running') this.awake.set(true);
+  }
+
+  /** 給環境音（ambience.ts）用：同一個 AudioContext 和總音量；還沒叫醒是 null */
+  output(): { ctx: AudioContext; out: AudioNode } | null {
+    return this.ctx && this.master ? { ctx: this.ctx, out: this.master } : null;
   }
 
   /** 一個音：很快起音、指數衰減 */

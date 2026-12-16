@@ -131,6 +131,8 @@ export interface RideSceneOptions {
   onSnap?: (photo: HTMLCanvasElement, facts: PhotoFacts) => void;
   /** 挑戰模式每踩一腳（或打滑）送出節奏 */
   onRhythm?: (rhythm: Rhythm) => void;
+  /** 環境音：附近有多少海、多少樹（各 0～1），每零點幾秒送一次 */
+  onSurroundings?: (around: { sea: number; leaves: number }) => void;
 }
 
 // ---------------------------------------------------------------- 手感
@@ -296,6 +298,9 @@ export class RideScene {
 
   private readonly camTarget = new Vector3();
   private night = false;
+  /** 海岸線（環境音量離海多遠用）、下一次聽四周還要幾秒 */
+  private outline: [number, number][] = [];
+  private hearing = 0;
   private disposed = false;
   private outfit: Outfit | null = null;
   private showcase: Showcase | null = null;
@@ -416,6 +421,7 @@ export class RideScene {
     const reach = Math.max(...data.outline.map(([x, z]) => Math.max(Math.abs(x), Math.abs(z))));
     const size = Math.max(170, Math.ceil(2 * (reach + 20)));
     this.sea = new Sea(data.outline, size, size);
+    this.outline = data.outline;
     this.scene.add(this.sea.surface, this.sea.floor);
     // 雲在遠遠的海上：騎車抬頭看得到，霧也蓋不掉
     this.clouds = new Clouds({
@@ -681,6 +687,29 @@ export class RideScene {
     );
   }
 
+  // ---------------------------------------------------------------- 環境音
+
+  /**
+   * 每 0.4 秒聽一下四周：離海岸線多近（海浪聲）、附近有幾棵樹（樹葉聲、鳥叫）。
+   * 站的位置是鏡頭（拍照時就是騎士的眼睛），0.4 秒一次就夠了，聲音本身會慢慢滑過去
+   */
+  private listen(dt: number): void {
+    this.hearing -= dt;
+    if (this.hearing > 0 || !this.opts.onSurroundings || !this.outline.length) return;
+    this.hearing = 0.4;
+    const { x, z } = this.camera.position;
+    const shore = shoreDistance(this.outline, x, z);
+    let trees = 0;
+    for (const [tx, , tz] of this.landscape?.trees ?? []) {
+      const d = Math.hypot(tx - x, tz - z);
+      if (d < TREES_HEARD) trees += 1 - d / TREES_HEARD;
+    }
+    this.opts.onSurroundings({
+      sea: 1 - MathUtils.smoothstep(shore, SEA_NEAR, SEA_FAR),
+      leaves: Math.min(1, trees / TREES_FULL),
+    });
+  }
+
   // ---------------------------------------------------------------- 每一格
 
   private readonly tick = (time: number): void => {
@@ -695,6 +724,7 @@ export class RideScene {
     else if (this.phase === 'riding') this.ride(dt);
     else if (this.phase === 'photo') this.lookAround(dt);
     this.standStill(dt);
+    this.listen(dt);
 
     if (animate) {
       this.sea?.update(t);
@@ -1428,6 +1458,25 @@ interface Star {
 }
 
 const MIST = new Color('#dfe9ef');
+/** 環境音：離海岸線多近開始聽到海浪、多遠就聽不到；多遠內的樹聽得到、幾棵樹算「滿」 */
+const SEA_NEAR = 4;
+const SEA_FAR = 45;
+const TREES_HEARD = 18;
+const TREES_FULL = 5;
+
+/** 離海岸線（多邊形的邊）最近多遠 */
+function shoreDistance(outline: [number, number][], x: number, z: number): number {
+  let best = Infinity;
+  for (let i = 0; i < outline.length; i++) {
+    const [ax, az] = outline[i];
+    const [bx, bz] = outline[(i + 1) % outline.length];
+    const dx = bx - ax;
+    const dz = bz - az;
+    const t = MathUtils.clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1), 0, 1);
+    best = Math.min(best, Math.hypot(x - ax - t * dx, z - az - t * dz));
+  }
+  return best;
+}
 /** 滑鼠按下到放開拖了不到幾個像素，算「點一下」 */
 const CLICK_SLOP = 5;
 

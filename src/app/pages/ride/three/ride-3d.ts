@@ -75,6 +75,8 @@ export class Ride3d {
   readonly rhythm = output<Rhythm>();
   /** 按快門拍到的照片 */
   readonly snap = output<{ photo: HTMLCanvasElement; facts: PhotoFacts }>();
+  /** 附近有多少海、多少樹（環境音用） */
+  readonly surroundings = output<{ sea: number; leaves: number }>();
   /** 模型載好、開始畫了 */
   readonly ready = output<void>();
   readonly failed = output<void>();
@@ -106,6 +108,7 @@ export class Ride3d {
           onMimic: () => this.mimic.emit(),
           onSnap: (photo, facts) => this.snap.emit({ photo, facts }),
           onRhythm: (r) => this.rhythm.emit(r),
+          onSurroundings: (a) => this.surroundings.emit(a),
         }));
         scene.setMode(this.mode());
         scene.setNight(this.night());
