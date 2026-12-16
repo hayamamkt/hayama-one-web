@@ -41,6 +41,11 @@ export interface MeadowOptions {
    * 遠景那層稀疏的草用：近處交給密的那層，這層只在外圈接手。沒給就不挖
    */
   hollow?: readonly [number, number];
+  /**
+   * 草葉在外圈變矮時，最矮矮到多高（公尺）就消失：設成草皮（turf.ts）的厚度，
+   * 草葉是「沉進草皮裡」，而不是從地上一根根冒出來。沒給就是 0
+   */
+  floor?: number;
 }
 
 /** 沒給 fade 的時候：最外面三成慢慢變矮 */
@@ -87,6 +92,7 @@ export class Meadow {
       uCenter: this.center,
       uTile: { value: opts.tile },
       uBlade: { value: new Vector2(opts.width, opts.height) },
+      uFloor: { value: opts.floor ?? 0 },
       uRing: { value: new Vector4(...(opts.fade ?? FADE), ...(opts.hollow ?? SOLID)) },
       uRoot: { value: ROOT },
       uTip: { value: TIP },
@@ -152,6 +158,7 @@ uniform vec4 uMaskBox;   // x0, z0, size, hmax
 uniform vec2 uCenter;
 uniform float uTile;
 uniform vec2 uBlade;     // 寬、高
+uniform float uFloor;     // 外圈最矮矮到多高（草皮的厚度）
 uniform vec4 uRing;      // 開始變矮、完全不見、開始長、長滿（離中心的距離，半個 tile 為 1）
 attribute vec4 aSeed;    // 在這一塊裡的位置 (x, y)、要不要長、高矮與朝向
 varying float vBladeY;
@@ -168,7 +175,9 @@ vec3 meadowBlade() {
   float grow = smoothstep(need - 0.05, need + 0.1, mask.r);
   float r = length(at - uCenter) / (0.5 * uTile);
   float edge = (1.0 - smoothstep(uRing.x, uRing.y, r)) * smoothstep(uRing.z, uRing.w, r);
-  float h = uBlade.y * (0.55 + 0.9 * aSeed.w) * grow * edge;
+  // 外圈：從原本的高度矮到草皮的高度（本來就比草皮矮的不變），再矮就整根收掉，看起來像沉進草皮裡
+  float full = uBlade.y * (0.55 + 0.9 * aSeed.w);
+  float h = mix(min(full, uFloor), full, edge) * grow * step(0.02, edge);
   float w = uBlade.x * (0.8 + 0.4 * fract(aSeed.w * 7.0)) * step(0.001, h);
   float turn = aSeed.w * 43.0;
   vec2 across = vec2(cos(turn), sin(turn));

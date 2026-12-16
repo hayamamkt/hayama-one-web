@@ -49,6 +49,7 @@ export class Grassland {
     breeze.uniforms.uTurfMask.value = mask;
     breeze.uniforms.uTurfBox.value.set(info.x0, info.z0, info.size, info.hmax);
     breeze.uniforms.uTurfRoot.value = ROOT_SHADE;
+    breeze.uniforms.uGroundTone.value = opts.turf.tone ?? 1;
     return new Grassland(mask, turf, meadows);
   }
 
