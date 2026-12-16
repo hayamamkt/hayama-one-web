@@ -3,7 +3,7 @@ title: "開發日誌：創島記，從一張空白頁到海鷗會回家睡覺"
 date: 2026-12-10T05:30:00.000Z
 summary: "hayama.one 其實去年九月就開工了，然後一放快三個月。這次重新動工兩天，空地長成了一座有房子、有居民、有音樂的島。"
 cover: "cover.jpg"
-tags: ["devlog"]
+tags: ["island"]
 draft: false
 ---
 

@@ -17,7 +17,7 @@
 
 每天台北時間晚上八點半左右，排程任務會做這件事：
 
-1. 找出最近一篇開發日誌：`content/news/` 裡 `tags` 含 `devlog`、沒有 `source` 的那篇。看它的 `date`
+1. 找出最近一篇開發日誌：`content/news/` 裡 `tags` 含 `island`、`sigiroll`、`ninmei` 或 `bff`，而且沒有 `source` 的那篇。看它的 `date`
 2. 收集從那之後的材料：`devlog/` 的筆記、合併進 main 的 PR 與 commit
 3. 沒有新材料就什麼都不做
 4. 有的話，寫成 `content/news/<slug>/index.zh-tw.md`，開 PR 當草稿。葉山合併 PR 才算發布，網站會自動部署
@@ -30,10 +30,16 @@
 title: "開發日誌：<有畫面感的一句話>"
 date: <寫稿當下的 ISO 時間，UTC>
 summary: "<一兩句，像在跟朋友說今天幹嘛了>"
-tags: ["devlog"]
+tags: ["island"]
 draft: false
 ---
 ```
+
+- `tags` 照文章在講什麼，挑公布欄的一個分類：
+  - `island`：島的大小事（hayama.one 這座島、網站本身）。每晚的日誌大多是這個
+  - `sigiroll`：西羅開發日誌（希戟羅戰記），front matter 另加 `game: sigiroll-chronicles`
+  - `ninmei`：任命開發日誌，另加 `game: not-in-the-job-description`
+  - `bff`：BFF開發日誌（Breakout Fever Forever），另加 `game: breakout-fever-forever`
 
 - slug 用簡短的英文小寫連字號，描述當天的主題（例如 `island-flicker-and-sunflowers`）
 - 有封面圖就放 `cover.jpg`，front matter 加 `cover: "cover.jpg"`；沒有就省略

@@ -21,5 +21,9 @@ export interface NewsPost extends NewsSummary {
   html: string;
 }
 
-export const NEWS_TAGS = ['devlog', 'daily'] as const;
+/**
+ * 公布欄的分類（顯示順序就是篩選鈕的順序）
+ * island：島的大小事（hayama.one 這座島本身）；sigiroll／ninmei／bff：各款遊戲的開發日誌；daily：日常
+ */
+export const NEWS_TAGS = ['island', 'sigiroll', 'ninmei', 'bff', 'daily'] as const;
 export type NewsTag = (typeof NEWS_TAGS)[number];

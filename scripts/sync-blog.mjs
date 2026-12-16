@@ -27,6 +27,13 @@ const GAME_HINTS = [
   },
 ];
 
+/** 開發日誌依遊戲分到公布欄的分類；沒對到遊戲的算「島的大小事」 */
+const DEVLOG_TAG = {
+  'sigiroll-chronicles': 'sigiroll',
+  'not-in-the-job-description': 'ninmei',
+  'breakout-fever-forever': 'bff',
+};
+
 function loadHoldKeywords() {
   const fromEnv = process.env.HOLD_KEYWORDS ?? '';
   const file = join(ROOT, '.hold-keywords');
@@ -113,7 +120,7 @@ async function main() {
       summary,
       cover,
       teaser,
-      tags: [title.startsWith('開發日誌') ? 'devlog' : 'daily'],
+      tags: [title.startsWith('開發日誌') ? DEVLOG_TAG[game] ?? 'island' : 'daily'],
       game,
       draft: held,
       held,

@@ -3,7 +3,7 @@ title: "開發日誌：島放大四倍，腳踏車騎回自己家門口"
 date: 2026-12-11T12:40:00.000Z
 summary: "腳踏車修好了，路上撒滿星星，叮叮噹噹有了聲音；本島放大四倍，先在家門口騎熟了才能出海。中間還差點換了一個 VRoid 騎士，最後又退回來。"
 cover: "cover.jpg"
-tags: ["devlog"]
+tags: ["island"]
 draft: false
 ---
 
