@@ -1101,7 +1101,8 @@ isl.check()
 SUNFLOWERS = sunflower_spots()
 check_footprints(SUNFLOWERS)
 
-isl.build_terrain(terrain_color, 80.0, 80.0, step=0.6)
+# 海底色板在 y=-3（網站的 sea.ts），比它再深一點的格子才刪，刪出來的階梯邊才會藏在色板底下
+isl.build_terrain(terrain_color, 80.0, 80.0, step=0.6, keep=-3.3)
 build_cliff()
 # 能騎的路是紅土色、兩邊有奶油色邊線，像自行車道；走路的步道（FOOT）是畫在地上的淺沙色，沒有線
 isl.build_roads(trail="#C28E68", trail_lines="#FFF6E0")
