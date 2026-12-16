@@ -40,6 +40,7 @@ import { Journal } from '../../shared/journal/journal';
 import { isSlimeRush, RUSH_PARAM } from '../../core/site/slime-rush';
 import { RideGuide } from './guide/ride-guide';
 import { Menu } from '../../shared/menu/menu';
+import { Notices } from '../../shared/notices/notices';
 import { Ambience } from '../../shared/sfx/ambience';
 import { Music } from '../../shared/music/music';
 import { MusicButton } from '../../shared/music/music-button';
@@ -88,6 +89,7 @@ import { islandMemory } from '../island/island-memory';
   imports: [
     ThemeButton,
     Menu,
+    Notices,
     RouterLink,
     Ride3d,
     RideModes,

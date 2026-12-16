@@ -46,26 +46,30 @@
     </div>
   </header>
 
+  <!-- 右上角：公告鈕＋按鈕一排（跟首頁一樣，手機收成 ☰ 時公告鈕留在外面，才看得到 N） -->
   <div class="controls">
-    <app-menu #menu class="buttons">
-      @if (state() === 'ready') {
-        <button
-          round
-          type="button"
-          class="dress"
-          [attr.aria-label]="r.wardrobe.open"
-          [title]="r.wardrobe.open"
-          [attr.aria-pressed]="!!showcase()"
-          (click)="toggleWardrobe(); menu.close()"
-        >
-          <app-icon name="shirt" />
-        </button>
-      }
-      <app-journal round [island]="island()" />
-      <app-sfx-button round />
-      <app-music-button round />
-      <app-theme-button round />
-    </app-menu>
+    <div class="bar">
+      <app-notices />
+      <app-menu #menu class="buttons">
+        @if (state() === 'ready') {
+          <button
+            round
+            type="button"
+            class="dress"
+            [attr.aria-label]="r.wardrobe.open"
+            [title]="r.wardrobe.open"
+            [attr.aria-pressed]="!!showcase()"
+            (click)="toggleWardrobe(); menu.close()"
+          >
+            <app-icon name="shirt" />
+          </button>
+        }
+        <app-journal round [island]="island()" />
+        <app-sfx-button round />
+        <app-music-button round />
+        <app-theme-button round />
+      </app-menu>
+    </div>
     @if (state() === 'ready' && phase() !== 'sailing') {
       <p class="speed" aria-live="off">
         <span class="sr-only">{{ r.speed }}</span><b>{{ speed() }}</b> km/h

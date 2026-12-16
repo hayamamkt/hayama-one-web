@@ -109,6 +109,13 @@
   align-items: flex-end;
   gap: 10px;
 }
+/* 公告鈕＋選單那一排：有定位，公告小卡才會對齊這排的右緣 */
+.bar {
+  position: relative;
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
 .buttons {
   display: flex;
   gap: 10px;
