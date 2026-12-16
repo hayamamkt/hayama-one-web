@@ -1333,14 +1333,61 @@ def build_nature():
     print("NATURE", {"trees": trees, "plants": len(plants)})
 
 
+# ---------------------------------------------------------------- 草地遮罩
+
+GRASS_MASK = {"x0": -80.0, "z0": -80.0, "size": 160.0, "hmax": 8.0}  # 跟地形網格一樣大；高度 0～hmax 公尺
+GRASS_MASK_PX = 512  # 一格約 0.31 公尺
+
+
+def grass_amount(x, z):
+    """這裡長多少草（0～1）：沙灘、岩壁、路、步道、廣場、建築底下不長，邊緣慢慢變少"""
+    y = isl.height(x, z)
+    if y < 0.05 or (abs(terrace_dist(x, z)) < 0.9 and not near_ramp(x, z, 2.0)):  # 岩壁那一圈
+        return 0.0
+    s, gf = coast_dist(x, z), grass_from(x, z)
+    if y < LEVEL_GRASS - 0.3 and s < gf + 2:
+        return 0.0
+    if STAIRS[0] < x < STAIRS[1] and STAIRS[2] < z < STAIRS[3]:
+        return 0.0
+    if any(math.hypot(x - bx, z - bz) < br for bx, bz, br in isl.blocked):
+        return 0.0
+    a = smoothstep((s - gf) / 1.5)
+    a *= smoothstep((math.hypot(x - PLAZA[0], z - PLAZA[1]) - PLAZA_R - 0.3) / 0.8)
+    a *= smoothstep((foot_dist(x, z) - FOOT_W - 0.1) / 0.6)
+    a *= smoothstep((isl.nearest_road(x, z, 2)[0] - 0.15) / 0.6)
+    return a
+
+
+def build_grass_mask():
+    """網站種「整片會隨風擺的草」用的遮罩圖 island.grass.png（俯視，第一列是 z0、往下 z 變大）：
+    R 是這裡長多少草，G 是地面高度（0～hmax 公尺，網站拿來把草插在地上）。回傳範圍，寫進 json"""
+    from PIL import Image
+    n, m = GRASS_MASK_PX, GRASS_MASK
+    cell = m["size"] / n
+    img = Image.new("RGB", (n, n))
+    px = img.load()
+    for j in range(n):
+        z = m["z0"] + (j + 0.5) * cell
+        for i in range(n):
+            x = m["x0"] + (i + 0.5) * cell
+            if abs(x) > 78 or abs(z) > 78 or coast_dist(x, z) < 0:
+                continue
+            y = isl.height(x, z)
+            g = round(255 * min(max(y, 0.0), m["hmax"]) / m["hmax"])
+            px[i, j] = (round(255 * grass_amount(x, z)), g, 0)
+    img.save(OUT_DIR / "island.grass.png", optimize=True)
+    return m
+
+
 build_nature()
 for bid, (x, z, y) in anchors.items():
     empty(f"anchor_{bid}", x, z, y)
 
 export("island", OUT_DIR)
+grass_mask = build_grass_mask()
 isl.write_json("home", OUTLINE, BOAT, lamp_positions, scale=K,
                mimic=(CHEST[0], ground(*CHEST), CHEST[1], *CAVE_FACING), scenery=SCENERY,
-               scarecrow=(scarecrow_at[0], scarecrow_at[2], scarecrow_at[1]))
+               scarecrow=(scarecrow_at[0], scarecrow_at[2], scarecrow_at[1]), grass=grass_mask)
 
 r2 = lambda v: round(v, 2)
 SIMPLE = 6  # 小地圖畫的路：每 6 點取一點就夠了
@@ -1359,6 +1406,7 @@ data = {
     "scarecrow": [r2(scarecrow_at[0]), r2(scarecrow_at[2]), r2(scarecrow_at[1])],
     "neonLight": [r2(neon_light[0]), r2(neon_light[1]), r2(neon_light[2])],
     "scale": K,
+    "grass": grass_mask,
 }
 (OUT_DIR / "island.json").write_text(json.dumps(data, ensure_ascii=False))
 print("ISLAND BUILT")

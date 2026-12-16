@@ -31,6 +31,8 @@ import { type Candidate, type Landscape, measure, PHOTO_H, PHOTO_W, survey } fro
 import type { Outfit } from '../../../core/site/outfit';
 import { Sea } from '../../../shared/three/sea';
 import { Clouds } from '../../../shared/three/clouds';
+import { Breeze } from '../../../shared/three/breeze';
+import { Meadow } from '../../../shared/three/meadow';
 import { fitHeight, loadMob } from '../../../shared/three/mob-loader';
 import { isQuietKey, type RideMode } from '../../../core/site/ride';
 import { Bike } from './bike';
@@ -159,6 +161,9 @@ const CLOUDS = { count: 14, inner: 2.8, outer: 4.2, low: 0.7, high: 1.2, size: 0
 // ---------------------------------------------------------------- 鏡頭
 
 const FOV = 50;
+/** 騎車的草皮：鏡頭附近 36 公尺見方，一平方公尺三十幾根；中心放在鏡頭前面一點（AHEAD × tile） */
+const MEADOW = { count: 45000, tile: 36, height: 0.36, width: 0.07 };
+const MEADOW_AHEAD = 0.3;
 /** 稻草人多高（跟葉山的島首頁一樣：大約一個半史萊姆高，再乘上島的建築放大倍數） */
 const SCARECROW_HEIGHT = 2.4;
 /** 斜後方跟拍：在車後多遠、多高、往右偏多少 */
@@ -227,6 +232,9 @@ export class RideScene {
   private readonly look = new Look();
   private lamps: LampPool | null = null;
   private sea: Sea | null = null;
+  private readonly breeze = new Breeze();
+  private meadow: Meadow | null = null;
+  private readonly ahead = new Vector3();
   private clouds: Clouds | null = null;
   /** 天空（漸層背景、霧色、霧最多吃幾成），日夜切換時重畫 */
   private sky: SkyLook | null = null;
@@ -377,7 +385,11 @@ export class RideScene {
     const root = gltf.scene;
     this.look.adopt(root, (mesh) => mesh.name !== 'terrain' && mesh.name !== 'lake');
     this.look.adopt(plants.scene);
+    this.breeze.adopt(root, plants.scene);
     this.scene.add(root, plants.scene);
+    this.meadow = await Meadow.load(`${url}.grass.png`, data.grass, MEADOW, this.breeze);
+    if (this.disposed) return;
+    if (this.meadow) this.scene.add(this.meadow.mesh);
     this.net = new RoadNet(data);
     this.spots = data.spots ?? [];
     // 稻草人：放進島裡（取名 scarecrow），拍照時是景點的一部分，也會擋住後面的東西
@@ -627,6 +639,7 @@ export class RideScene {
       );
     });
     materials.forEach((m) => m.dispose());
+    this.meadow?.dispose();
     this.timer.dispose();
     this.sky?.background.dispose();
     this.renderer.dispose();
@@ -729,6 +742,7 @@ export class RideScene {
     if (animate) {
       this.sea?.update(t);
       this.clouds?.update(t);
+      this.breeze.update(t);
       this.look.neon.update(t);
       for (const s of this.spinners) s.obj.rotation[s.axis] = t * SPIN;
     }
@@ -744,6 +758,12 @@ export class RideScene {
     this.animateStars(t, dt, animate);
     this.followCamera(dt);
     this.lamps?.follow(this.camera.position.x, this.camera.position.z);
+    if (this.meadow) {
+      const { x, z } = this.camera.position;
+      const ahead = this.camera.getWorldDirection(this.ahead).setY(0).normalize();
+      const reach = MEADOW.tile * MEADOW_AHEAD;
+      this.meadow.follow(x + ahead.x * reach, z + ahead.z * reach);
+    }
     this.renderer.render(this.scene, this.camera);
     if (this.snapping) this.snap();
   };

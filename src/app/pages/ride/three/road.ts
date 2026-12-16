@@ -1,4 +1,5 @@
 import type { XZ } from '../../../shared/three/geometry';
+import type { GrassMask } from '../../../shared/three/meadow';
 
 /**
  * 騎腳踏車的路網（資料由 tools/blender/build_ride.py、本島由 build_island.py 產生，放在 /models/ride/<島>.json）。
@@ -72,6 +73,8 @@ export interface RideData {
     trees: [number, number, number, number][];
     flowers: [number, number, number, number][];
   };
+  /** 草地遮罩圖（<模型>.grass.png）蓋住的範圍（本島）：鋪會隨風擺的草皮 */
+  grass?: GrassMask;
 }
 
 export const START_NODE = 'dock';

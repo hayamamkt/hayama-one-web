@@ -39,6 +39,7 @@ npm run island   # 需要 PATH 裡有 blender（4.x），以及 npm ci 裝好的
   - `island.glb`：整座島，帶法線，用 gltfpack 量化＋meshopt 壓縮（網站用 `MeshoptDecoder` 解開）。物件命名規則寫在腳本開頭（`bld_<id>` 可點、`mob_*` 會動、`window` / `lamp_glow` / `neon_*` 材質晚上發光）
   - 地形是 0.25 間距的網格，顏色存在頂點上、彼此漸變；高台邊緣另外蓋一圈岩壁（`build_cliff`），階梯的位置留空
   - `island.json`：海岸線、小路、建築與路燈位置，海的顏色漸層和小地圖都用它
+  - `island.grass.png`：草地遮罩（俯視，R 是這裡長多少草、G 是地面高度），網站拿來鋪會隨風擺的草皮（`shared/three/meadow.ts`）；範圍寫在 `island.json`、`ride/home.json` 的 `grass`
   - 產出的檔案要一起提交（CI 裡沒有 Blender）
 - `tools/blender/kit.py`：建模工具（圓角方塊、圓柱、球、凹凸葉團、葉片、圓管、立體字）和幾種植物（盆栽、灌木、花叢、垂藤）
 - `tools/blender/room.py`：葉山的部屋（招牌 hayama's room）。兩層樓的綠色小店：條紋遮陽棚、窗台花箱、屋頂和牆角的長春藤、門口一圈盆栽；後面的大樹 `bigtree` 會跟著風輕晃
@@ -53,6 +54,8 @@ npm run island   # 需要 PATH 裡有 blender（4.x），以及 npm ci 裝好的
   - 包裡的材質 glTF 讀不懂，讀進來後重建成「顏色貼圖＋透明裁切」，貼圖縮小（`SIZE`）後包進 `island.plants.glb`
   - 顏色跟島不搭的在縮小時調：`TINT` 整張乘一個顏色（白樺、松針調綠，草提亮），`RECOLOR` 做更細的加工（花提亮、藍綠的花換成白花）
   - 樹皮減面到 `BARK_RATIO`（大多藏在葉子裡看不到）；花挑面數少的幾種，整島約 60 萬個三角形
+- 風（`shared/three/breeze.ts`）：地面加深淺花紋和一波波的草浪，草叢、花叢、灌木從根部跟著風彎，全在著色器裡算。
+  整片草皮（`shared/three/meadow.ts`）是幾萬根草葉一次畫完，只長在鏡頭附近一塊、跟著鏡頭走，手機只種三分之一
 - `tools/blender/common.py`：顏色與座標換算
 - `tools/blender/build_mobs.py`（`npm run mobs`）：島民。美術做好的原始模型放在 `tools/blender/assets/`，整理後輸出到 `public/models/mobs/`
   - 約定：原點在腳底、臉朝 +Z；`Face<表情>` 節點是表情（`FaceNormal` 平常、`FaceHurt` 被戳，可省略）；`*Line`（描邊外殼）和 `*Back`（半透明外皮的內壁）法線朝內
