@@ -26,6 +26,8 @@ import { Icon } from '../../shared/icon';
 import { Journal } from '../../shared/journal/journal';
 import { Menu } from '../../shared/menu/menu';
 import { Notices } from '../../shared/notices/notices';
+import { Ambience, type AmbienceMix } from '../../shared/sfx/ambience';
+import { SfxButton } from '../../shared/sfx/sfx-button';
 import { Music } from '../../shared/music/music';
 import { MusicButton } from '../../shared/music/music-button';
 import { NowPlaying } from '../../shared/music/now-playing';
@@ -48,6 +50,7 @@ import { ThemeButton } from '../../shared/theme/theme-button';
   selector: 'app-island',
   imports: [
     ThemeButton,
+    SfxButton,
     Menu,
     Notices,
     RouterLink,
@@ -117,6 +120,10 @@ export class IslandPage {
     // 背景音樂跟著日夜換（音樂是全站共用的，離開首頁也繼續播）
     const music = inject(Music);
     effect(() => music.setNight(this.night()));
+    // 環境音：從高處看整座島，風、海浪、樹葉都聽得到一點；鳥晚上去睡覺
+    const ambience = inject(Ambience);
+    inject(DestroyRef).onDestroy(ambience.start(islandMix(this.night())));
+    effect(() => ambience.set(islandMix(this.night())));
     afterNextRender(() => this.homeDone.set(rideProgress.done(HOME_ISLAND)));
     // 卡片的高度會跟著內容變（換一棟建築、換語言），視窗大小也會變：都重新量
     const destroyRef = inject(DestroyRef);
@@ -174,3 +181,8 @@ export class IslandPage {
 }
 
 const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
+
+/** 首頁的環境音：從高處看整座島，四種聲音都聽得到一點 */
+function islandMix(night: boolean): AmbienceMix {
+  return { wind: 0.45, leaves: 0.4, sea: 0.7, birds: night ? 0 : 0.6 };
+}

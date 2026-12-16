@@ -45,6 +45,7 @@ from ride_kit import (ROAD_W, Island, Spacing, clear_scene, export, face_up, flo
                       scatter, smoothstep, template, tree_templates)
 import arcade  # noqa: E402
 import room  # noqa: E402
+import usn  # noqa: E402
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 OUT_DIR = ROOT / "public" / "models"
@@ -452,6 +453,9 @@ def terrain_color(x, z, y):
     return isl.shoulder(x, z, green, c["path"])
 
 
+CLIFF_ROAD_GAP = 0.8  # 岩壁頂點離路邊這麼近，就壓到路面底下
+
+
 def build_cliff():
     """上層高台的岩壁：沿著高台邊緣一圈直立的岩面，有一層層的岩層和凹凸，頂上一圈草皮蓋住地形的台階。
     階梯和上高台的坡道那裡開口"""
@@ -476,7 +480,12 @@ def build_cliff():
             nx, nz = -nx, -nz
         for t, y, g in prof:
             bulge = 0 if g else 0.12 * K * noise.noise(Vector((x * 0.45, z * 0.45, y * 0.65)))
-            verts.append((x + nx * (bulge - t), z + nz * (bulge - t), y))
+            vx, vz = x + nx * (bulge - t), z + nz * (bulge - t)
+            # 路貼著高台邊緣往坡道走、比台面低的地方，崖頂的草皮會從路面冒出來：碰到路就壓到路面底下
+            d, ry = isl.nearest_road(vx, vz)
+            if d < CLIFF_ROAD_GAP:
+                y = min(y, ry - 0.03)
+            verts.append((vx, vz, y))
             if g:
                 cols.append(green)
             else:
@@ -1195,6 +1204,48 @@ SCENERY = {"trees": [], "flowers": []}
 FLOWER_CELL = 3.0
 
 
+FLOWERS_PER_CLUMP = 4  # 素材包的花一叢大約幾朵（拍照評分算「拍到幾朵花」用）
+PALMS = 26             # 沿著沙灘種幾棵棕櫚樹
+GRASS_TUFTS = 9000     # 草叢撒幾次（只有雜訊高的地方會長）
+
+
+def build_palms(plants):
+    """沙灘上的棕櫚樹：沿著海岸線繞一圈，種在沙灘中間，避開碼頭、帆船、小海灣的躺椅"""
+    palms = usn.templates(["PalmTree_1", "PalmTree_2", "PalmTree_3", "PalmTree_4", "PalmTree_5"], 3.4)
+    room_, planted = Spacing(), 0
+    for _ in range(PALMS * 20):
+        if planted >= PALMS:
+            break
+        a = random.uniform(0, 2 * math.pi)
+        x, z = outline_point(a)
+        ox, oz = x, z - ISLAND_CZ
+        L = math.hypot(ox, oz)
+        inward = random.uniform(0.45, 0.75) * grass_from(x, z)  # 沙灘的中間偏內
+        x, z = x - ox / L * inward, z - oz / L * inward
+        if abs(x - DOCK[0]) < 6 and z > 0 or math.hypot(x - BOAT[0], z - BOAT[1]) < 6:
+            continue
+        if math.hypot(x - COVE[0], z - COVE[1]) < COVE_R + 2 or isl.nearest_road(x, z, 2)[0] < 2.5:
+            continue
+        if not room_.ok(x, z, 7.0):
+            continue
+        room_.add(x, z, 7.0)
+        planted += 1
+        sc = random.uniform(0.85, 1.15) * K
+        plants.append((random.choice(palms), x, z, ground(x, z), sc, random.uniform(0, 6.3)))
+        SCENERY["trees"].append([x, ground(x, z) + 2.6 * sc, z, 0.9 * sc])
+
+
+def build_grass(plants, free):
+    """一叢叢的草：跟樹林一樣看雜訊，一片一片長，不要平均撒滿"""
+    tufts = usn.templates(["Grass_Small", "Grass_Small", "Grass_Large"], 0.32)
+    for _ in range(GRASS_TUFTS):
+        x, z = random.uniform(-72, 72), random.uniform(-78, 56)
+        patch = 0.5 + 0.5 * noise.noise(Vector((x * 0.08, z * 0.08, 9.0)))
+        if random.random() > patch or not free(x, z, 0.05):
+            continue
+        plants.append((random.choice(tufts), x, z, ground(x, z), random.uniform(0.6, 1.0) * K, random.uniform(0, 6.3)))
+
+
 def build_nature():
     """樹、灌木、花、海邊的石頭：用樣板撒很多分身（GPU instancing），存在 island.plants.glb"""
     def free(x, z, r):
@@ -1208,9 +1259,17 @@ def build_nature():
 
     room_ = Spacing()
     plants = []
-    leafy_ = tree_templates(5, lambda: round_tree(0, 0, 0, 1.0, LEAF))
-    blossom = tree_templates(3, lambda: round_tree(0, 0, 0, 1.0, BLOSSOM))
-    pines = tree_templates(3, lambda: pine_tree(0, 0, 0, 1.0))
+    if usn.available():
+        # Quaternius 的樹（有貼圖的葉子）：一般的樹是普通的樹和白樺，松樹三種，原本粉紅的那種換成楓樹（紅色點綴）
+        leafy_ = usn.templates(["NormalTree_1", "NormalTree_3", "NormalTree_5", "NormalTree_5",
+                                "BirchTree_4", "BirchTree_5"], 3.0)
+        blossom = usn.templates(["MapleTree_1", "MapleTree_4"], 2.8)
+        pines = usn.templates(["PineTree_1", "PineTree_3", "PineTree_5"], 3.2)
+    else:
+        print("⚠ 沒有 Quaternius 的素材（tools/blender/assets/usn/），先用程式捏的樹")
+        leafy_ = tree_templates(5, lambda: round_tree(0, 0, 0, 1.0, LEAF))
+        blossom = tree_templates(3, lambda: round_tree(0, 0, 0, 1.0, BLOSSOM))
+        pines = tree_templates(3, lambda: pine_tree(0, 0, 0, 1.0))
     trees = 0
     for _ in range(40000):
         if trees >= 420:
@@ -1224,26 +1283,39 @@ def build_nature():
             continue
         back = z < TERRACE_C[1] + 6
         roll = random.random()
-        tpl = random.choice(pines if back and roll < 0.6 or roll < 0.2 else blossom if roll < 0.34 else leafy_)
+        tpl = random.choice(pines if back and roll < 0.55 or roll < 0.15 else blossom if roll < 0.23 else leafy_)
         room_.add(x, z, 1.3 * K)
-        sc = random.uniform(0.85, 1.25) * K
+        sc = random.uniform(0.75, 1.35) * K
         plants.append((tpl, x, z, ground(x, z), sc, random.uniform(0, 6.3)))
         SCENERY["trees"].append([x, ground(x, z) + 1.6 * sc, z, 0.95 * sc])  # 樹冠中心、半徑
         trees += 1
-    shrubs = [template(bush(0, 0, 0.15, 0.5, n=3, colors=["#5FA866", "#6DB46E", "#7CC07A"])) for _ in range(3)]
+    if usn.available():
+        shrubs = usn.templates(["Bush", "Bush_Flowers", "Bush_Small", "Bush_Large",
+                                "Bush_Small_Flowers", "Bush_Large_Flowers"], 0.6)
+    else:
+        shrubs = [template(bush(0, 0, 0.15, 0.5, n=3, colors=["#5FA866", "#6DB46E", "#7CC07A"])) for _ in range(3)]
     for _ in range(600):
         x, z = random.uniform(-72, 72), random.uniform(-78, 56)
         if free(x, z, 0.6) and room_.ok(x, z, 0.8):
             room_.add(x, z, 0.8)
             plants.append((random.choice(shrubs), x, z, ground(x, z), random.uniform(0.8, 1.2) * K, random.uniform(0, 6.3)))
+    if usn.available():
+        build_palms(plants)
+        build_grass(plants, free)
     beds = {}  # 花：每 FLOWER_CELL 一格算有幾朵
-    flowers = flower_templates(["#F7A1B5", "#FFE27A", "#FFFFFF", "#C9A8FF"])
-    for _ in range(9000):
+    if usn.available():  # 一叢一叢的花，一叢算 FLOWERS_PER_CLUMP 朵
+        # Flower_1_Clump 一叢 620 個三角形，是其他花的四倍多，不用
+        flowers = usn.templates(["Flower_2_Clump", "Flower_3_Clump", "Flower_4_Clump", "Flower_5_Clump"], 0.65)
+        tries, per, size = 4500, FLOWERS_PER_CLUMP, (0.9, 1.4)
+    else:
+        flowers = flower_templates(["#F7A1B5", "#FFE27A", "#FFFFFF", "#C9A8FF"])
+        tries, per, size = 9000, 1, (1.2, 1.6)
+    for _ in range(tries):
         x, z = random.uniform(-72, 72), random.uniform(-78, 56)
         if free(x, z, 0.05):
-            plants.append((random.choice(flowers), x, z, ground(x, z), random.uniform(1.2, 1.6), random.uniform(0, 6.3)))
+            plants.append((random.choice(flowers), x, z, ground(x, z), random.uniform(*size), random.uniform(0, 6.3)))
             cell = (round(x / FLOWER_CELL), round(z / FLOWER_CELL))
-            beds[cell] = beds.get(cell, 0) + 1
+            beds[cell] = beds.get(cell, 0) + per
     rocks = rock_templates(["#B9B4AA", "#A39E95"])
     for k in range(110):
         a = random.uniform(0, 2 * math.pi)

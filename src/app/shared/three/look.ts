@@ -1,6 +1,7 @@
 import {
   Color,
   type DirectionalLight,
+  DoubleSide,
   type HemisphereLight,
   type Material,
   Mesh,
@@ -76,17 +77,22 @@ export class Look {
 
   /**
    * glTF 給的 PBR 材質重建一份乾淨的：保留顏色與粗糙度、不要金屬感；
-   * 自發光交給 apply 依白天晚上調整（見 GLOW）
+   * 自發光交給 apply 依白天晚上調整（見 GLOW）。
+   * 有貼圖的（Quaternius 的樹）留著貼圖；透明裁切的（葉子、花瓣）兩面都畫，陰影也照葉子的形狀
    */
   private convert(src: Material | Material[], vertexColors: boolean): MeshStandardMaterial {
     const s = (Array.isArray(src) ? src[0] : src) as MeshStandardMaterial;
     const hit = this.converted.get(s);
     if (hit) return hit;
+    const cutout = s.alphaTest > 0;
     const m = new MeshStandardMaterial({
       color: s.color,
+      map: s.map,
       vertexColors,
       roughness: s.roughness,
       metalness: 0,
+      alphaTest: cutout ? 0.5 : 0,
+      side: cutout ? DoubleSide : s.side,
     });
     m.name = s.name;
     const rule = this.neon.adopt(m) ? undefined : GLOW.find(([re]) => re.test(s.name));

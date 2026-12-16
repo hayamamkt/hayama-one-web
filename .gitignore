@@ -50,3 +50,6 @@ Thumbs.db
 
 # Python
 __pycache__/
+
+# Quaternius 的 Ultimate Stylized Nature（CC0，太大不進 git；怎麼下載見 README）
+/tools/blender/assets/usn/

@@ -3,6 +3,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  DestroyRef,
   effect,
   inject,
   signal,
@@ -39,6 +40,7 @@ import { Journal } from '../../shared/journal/journal';
 import { isSlimeRush, RUSH_PARAM } from '../../core/site/slime-rush';
 import { RideGuide } from './guide/ride-guide';
 import { Menu } from '../../shared/menu/menu';
+import { Ambience } from '../../shared/sfx/ambience';
 import { Music } from '../../shared/music/music';
 import { MusicButton } from '../../shared/music/music-button';
 import { NowPlaying } from '../../shared/music/now-playing';
@@ -171,6 +173,17 @@ export class RidePage {
   protected readonly outfit = signal<Outfit>(outfitMemory.get());
   /** 換裝面板開著：騎士讓出畫面的哪一邊（窄螢幕面板在下面） */
   protected readonly showcase = signal<Showcase | null>(null);
+  /** 腳踏車附近有多少海、多少樹（各 0～1，3D 場景量的） */
+  protected readonly surroundings = signal({ sea: 0.5, leaves: 0.3 });
+  private readonly ambienceMix = computed(() => {
+    const { sea, leaves } = this.surroundings();
+    return {
+      wind: 0.3 + 0.7 * Math.min(1, this.speed() / 25),
+      leaves,
+      sea,
+      birds: this.night() ? 0 : 0.25 + 0.75 * leaves,
+    };
+  });
   /** 觸控螢幕：提示文字和按鈕不一樣 */
   protected readonly touch = signal(false);
 
@@ -213,6 +226,10 @@ export class RidePage {
     // 背景音樂跟首頁同一套：從首頁開著音樂出海，換頁也不會斷（晚上騎就放晚上的歌）
     const music = inject(Music);
     effect(() => music.setNight(this.night()));
+    // 環境音：照腳踏車附近有多少海、多少樹（3D 場景每零點幾秒告訴我們），騎越快風越大，晚上沒有鳥
+    const ambience = inject(Ambience);
+    inject(DestroyRef).onDestroy(ambience.start(this.ambienceMix()));
+    effect(() => ambience.set(this.ambienceMix()));
     if (typeof matchMedia !== 'undefined') this.touch.set(matchMedia('(pointer: coarse)').matches);
     effect(() => outfitMemory.set(this.outfit()));
   }
