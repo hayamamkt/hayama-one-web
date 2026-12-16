@@ -14,7 +14,7 @@ import { signedDistance, type XZ } from './geometry';
  * 海的顏色。ramp：[離海岸線多遠, 顏色, 不透明度]。淺的地方半透明，看得到水底的沙；
  * 最外圈淡出，接上海底那一大片。far：更遠的外海，越遠越深，海才有層次（俯看的島拿它當背景和霧；
  * 出海騎車拿它接天空在地平線以下那半）。
- * sky：斜看海面時映出來的天色；crest：浪頭透光的顏色（浪薄的地方比較綠、比較亮）；
+ * sky：斜看海面時映出來的天色；
  * caustic：淺水沙底晃動的光紋多亮；ripple：外海一小撇一小撇的波光；glade：晚上月亮在海面拖出來的那條光
  */
 const SEA = {
@@ -29,7 +29,6 @@ const SEA = {
     ],
     far: '#13609f',
     sky: '#d4efff',
-    crest: '#5fe3d6',
     foam: '#ffffff',
     caustic: 0.9,
     ripple: '#e4f8ff',
@@ -49,7 +48,6 @@ const SEA = {
     ],
     far: '#0d2a50',
     sky: '#4a63a0',
-    crest: '#24597a',
     // 晚上的泡沫是被月光照到的灰藍，不是白的：太亮會像自己在發光
     foam: '#7d92b4',
     caustic: 0,
@@ -238,9 +236,8 @@ export class Sea {
   /** 映在海平線附近的天光：顏色、多明顯（0 是沒有） */
   private readonly sky = { value: new Color() };
   private readonly sheen = { value: 0 };
-  /** 斜看海面時映出的天色、浪頭透光的顏色、淺水光紋多亮 */
+  /** 斜看海面時映出的天色、淺水光紋多亮 */
   private readonly skyTint = { value: new Color() };
-  private readonly crest = { value: new Color() };
   private readonly caustic = { value: 0 };
   /** 顏色表：離岸多遠、那裡的顏色和不透明度 */
   private readonly rampD = { value: new Array<number>(RAMP_STOPS).fill(0) };
@@ -285,7 +282,6 @@ export class Sea {
       Object.assign(shader.uniforms, shared, {
         uFoam: this.foam,
         uSelfLit: this.selfLit,
-        uCrest: this.crest,
         uCaustic: this.caustic,
         uRampD: this.rampD,
         uRampC: this.rampC,
@@ -321,7 +317,6 @@ export class Sea {
           `#include <common>
           uniform vec3 uFoam;
           uniform float uSelfLit;
-          uniform vec3 uCrest;
           uniform float uCaustic;
           uniform float uRampD[${RAMP_STOPS}];
           uniform vec4 uRampC[${RAMP_STOPS}];
@@ -375,8 +370,8 @@ export class Sea {
           vec3 seaN = normalize(vSwellN);
           seaN = normalize(vec3(seaN.x - slope.x * seaN.y, seaN.y, seaN.z - slope.y * seaN.y));
 
-          // 浪頭透光：浪薄的地方比較亮、比較綠；朝著光的波面亮、背光的暗，看得出一道道波紋
-          diffuseColor.rgb = mix(diffuseColor.rgb, uCrest, vCrest * 0.6 * smoothstep(2.0, 6.0, vDist));
+          // 朝著光的波面亮、背光的暗，看得出一道道波紋。
+          // （試過讓浪頭透一點綠，但一條條斜斜的浪頭壓在淺水變深水的交界上，遠看是一整圈鋸齒）
           diffuseColor.rgb *= 1.0 + seaFacet(seaN, uLight);
 
           // 淺水沙底的光紋
@@ -524,7 +519,6 @@ export class Sea {
     this.glade.value = look.glade;
     this.selfLit.value = look.selfLit;
     this.skyTint.value.set(look.sky);
-    this.crest.value.set(look.crest);
     this.caustic.value = look.caustic;
     this.light.value.copy(night ? MOON : SUN);
     this.near.value.set(look.ramp[RAMP_STOPS - 1][1]);
