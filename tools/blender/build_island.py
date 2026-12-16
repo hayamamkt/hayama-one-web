@@ -89,6 +89,15 @@ LEVEL_GRASS = 1.1
 OLD_TERRACE = 3.0                                          # 原本高台的高度（建築的函式照這個蓋）
 LEVEL_TERRACE = LEVEL_GRASS + (OLD_TERRACE - LEVEL_GRASS) * K  # 崖壁跟著建築一起放大
 GRASS_FROM = 2.2 * K   # 離海岸線多遠開始是草地
+# 葉山的部屋旁邊的小海灣：碼頭西邊、環路外面那塊草地挖成一片沙灘，擺躺椅和陽傘
+COVE = (-52.0, 37.0)
+COVE_R, COVE_FADE, COVE_EXTRA = 4.5, 3.0, 6.0  # 中間多寬都是沙、往外多遠收回草地、沙灘最多加寬多少
+
+
+def grass_from(x, z):
+    """離海岸線多遠開始是草地：平常 GRASS_FROM，小海灣那裡比較寬"""
+    d = math.hypot(x - COVE[0], z - COVE[1])
+    return GRASS_FROM + COVE_EXTRA * (1 - smoothstep((d - COVE_R) / COVE_FADE))
 
 
 def seg_dist(p, a, b):
@@ -164,13 +173,14 @@ def height(x, z, bumps=False):
     s = coast_dist(x, z)
     if s < 0:  # 海底；離岸 9～12 公尺（海完全不透明的地方）再沉到海底色板（y=-3）下面，海淡出之後才不會露出一大片沙
         return max(-2.4, LEVEL_BEACH + 0.55 * s) - 1.8 * smoothstep((-s - 9) / 3)
-    beach = LEVEL_BEACH + 0.12 * min(s, GRASS_FROM)
-    if s < GRASS_FROM:
+    gf = grass_from(x, z)
+    beach = LEVEL_BEACH + 0.12 * min(s, GRASS_FROM)  # 小海灣加寬的那一段是平的，不會一路高上去
+    if s < gf:
         return beach
-    h = beach + (LEVEL_GRASS - beach) * smoothstep((s - GRASS_FROM) / 0.7)  # 沙灘到草地的小土坡
+    h = beach + (LEVEL_GRASS - beach) * smoothstep((s - gf) / 0.7)  # 沙灘到草地的小土坡
     t = terrace_dist(x, z)
     if bumps:  # 崖邊附近不起伏，才會跟崖壁接得剛好
-        h += 0.12 * noise.noise(Vector((x * 0.09, z * 0.09, 0.5))) * smoothstep((s - GRASS_FROM) / 1.6) \
+        h += 0.12 * noise.noise(Vector((x * 0.09, z * 0.09, 0.5))) * smoothstep((s - gf) / 1.6) \
             * smoothstep((abs(t) - 1.2) / 1.2)
     if t > 0:  # 上層高台；崖面由 build_cliff 的岩壁蓋住
         h += (LEVEL_TERRACE - LEVEL_GRASS) * smoothstep(t / 0.6)
@@ -427,7 +437,8 @@ def terrain_color(x, z, y):
     ramp = near_ramp(x, z, 2.0)
     if abs(t) < 0.9 and LEVEL_GRASS + 0.4 < y < LEVEL_TERRACE - 0.4 and not ramp:  # 岩壁後面、平常看不到的斜面
         return c["cliff2"]
-    if y < LEVEL_GRASS - 0.3 and coast_dist(x, z) < GRASS_FROM + 2:
+    s, gf = coast_dist(x, z), grass_from(x, z)
+    if (y < LEVEL_GRASS - 0.3 and s < gf + 2) or (gf > GRASS_FROM + 0.01 and s < gf - 0.6):  # 沙灘（含小海灣）
         return mix(c["sand"], c["sand2"], 0.5 + 0.5 * n)
     if y > LEVEL_TERRACE - 0.15 or (ramp and y > LEVEL_GRASS + 0.5):
         green = mix(c["terrace"], c["terrace2"], 0.5 + 0.5 * n)
@@ -737,6 +748,61 @@ def build_board(x, z):
     return join(p, "bld_news"), (x, z, y + 2.9)
 
 
+def build_beach(x, z):
+    """小海灣的躺椅和陽傘：面向海（照真實大小蓋，之後整組放大 K 倍）。
+    分開兩個物件，拍照時各自當主角（thing_deckchair、thing_parasol）"""
+    y = ground(x, z)
+    # 面向海的方向：往海岸線最近的那一邊（coast_dist 變小的方向）
+    e = 0.5
+    gx = coast_dist(x + e, z) - coast_dist(x - e, z)
+    gz = coast_dist(x, z + e) - coast_dist(x, z - e)
+    L = math.hypot(gx, gz) or 1
+    sx, sz = -gx / L, -gz / L
+    yaw = math.atan2(sx, sz)  # 繞垂直軸轉多少，物件的 +z（前）才會朝海
+
+    def at(lx, lz):
+        """躺椅自己的座標（+z 朝海）→ 島上的座標"""
+        return x + lx * math.cos(yaw) + lz * math.sin(yaw), z - lx * math.sin(yaw) + lz * math.cos(yaw)
+
+    frame, cloth, stripe = mat("#F7F4EE", rough=0.6), mat("#4FA9C9", rough=0.9), mat("#F7F4EE", rough=0.9)
+    rot = yaw
+    chair = []
+    for lx in (-0.3, 0.3):  # 四隻腳
+        for lz in (-0.3, 0.65):
+            cx, cz = at(lx, lz)
+            chair.append(box(cx, cz, y - 0.05, 0.05, 0.05, 0.3, frame, bevel=0.01, rot=rot))
+    cx, cz = at(0, 0.2)  # 躺的那一段：平的，從 lz -0.35 到 0.75
+    chair.append(box(cx, cz, y + 0.24, 0.62, 1.1, 0.05, cloth, bevel=0.02, rot=rot))
+    # 靠背：從躺的那一段的後端往後上方斜起來（頭靠在這裡，臉朝海）。直接給四個角，不靠轉角度
+    back = [(*at(lx, lz), y + h) for lx, lz, h in
+            ((-0.31, -0.35, 0.29), (0.31, -0.35, 0.29), (0.31, -0.8, 0.9), (-0.31, -0.8, 0.9))]
+    chair.append(mesh_obj(back, [(0, 1, 2, 3)], cloth, solidify=0.05))
+    for lx in (-0.3, 0.3):  # 撐住靠背的兩根斜桿
+        ax, az = at(lx, -0.8)
+        bx, bz = at(lx, -0.45)
+        chair.append(tube([(ax, az, y + 0.88, 0.02), (bx, bz, y + 0.0, 0.02)], frame))
+    tx, tz = at(0, 0.45)  # 毛巾：鋪在躺的那一段上
+    chair.append(box(tx, tz, y + 0.29, 0.5, 0.45, 0.02, stripe, bevel=0.0, rot=rot))
+    join(chair, "thing_deckchair")
+
+    px, pz = at(1.05, -0.3)  # 陽傘插在躺椅頭那一邊的旁邊，往躺椅歪一點（從首頁往下看，傘不要整個蓋住躺椅）
+    lean = 0.12
+    top = (px - lean * math.cos(yaw), pz + lean * math.sin(yaw))
+    pole_h = 2.1
+    parasol = [tube([(px, pz, y - 0.2, 0.035), (top[0], top[1], y + pole_h, 0.03)], frame)]
+    red, white = mat("#E8584F", rough=0.85), mat("#F7F4EE", rough=0.85)
+    n = 8
+    for k in range(n):  # 傘面：紅白相間的八片三角
+        a0, a1 = 2 * math.pi * k / n, 2 * math.pi * (k + 1) / n
+        rim = 1.1
+        verts = [(top[0], top[1], y + pole_h + 0.15),
+                 (top[0] + rim * math.cos(a0), top[1] + rim * math.sin(a0), y + pole_h - 0.35),
+                 (top[0] + rim * math.cos(a1), top[1] + rim * math.sin(a1), y + pole_h - 0.35)]
+        parasol.append(mesh_obj(verts, [(0, 2, 1)], red if k % 2 else white, solidify=0.03))
+    parasol.append(sphere(top[0], top[1], y + pole_h + 0.17, 0.06, frame, seg=8))
+    join(parasol, "thing_parasol")
+
+
 def build_plaza():
     """廣場中央的骰子雕像、長椅；往上層的階梯。照原本的尺寸、原本的位置蓋（之後整組放大，搬到高台前緣）"""
     y = LEVEL_GRASS
@@ -883,7 +949,7 @@ def build_lamps(blocked):
     def ok(x, z):
         return all(math.hypot(x - px, z - pz) > 8 for px, pz in positions) and \
             all(math.hypot(x - bx, z - bz) > br for bx, bz, br in blocked) and \
-            math.hypot(x - PLAZA[0], z - PLAZA[1]) > PLAZA_R and coast_dist(x, z) > GRASS_FROM and \
+            math.hypot(x - PLAZA[0], z - PLAZA[1]) > PLAZA_R and coast_dist(x, z) > grass_from(x, z) and \
             not -1.5 < terrace_dist(x, z) < 1.5 and isl.nearest_road(x, z)[0] > 0.6
 
     side = 1
@@ -1028,7 +1094,8 @@ check_footprints(SUNFLOWERS)
 
 isl.build_terrain(terrain_color, 80.0, 80.0, step=0.6)
 build_cliff()
-isl.build_roads(trail="#D9BE8C")
+# 能騎的路是紅土色、兩邊有奶油色邊線，像自行車道；走路的步道（FOOT）是畫在地上的淺沙色，沒有線
+isl.build_roads(trail="#C28E68", trail_lines="#FFF6E0")
 
 anchors = {}
 RING = {"boat": 2.0, "bike": 1.2 * K, "breakout": 3.2 * K, "sigiroll": 2.3 * K, "lot": 3.0 * K, "blog": 3.0 * K,
@@ -1066,6 +1133,9 @@ for i, (x, z, h) in enumerate(SUNFLOWERS):
     build_sunflower(i, x, z, h)
     grow_since(before, (x, z, ground(x, z)))
 build_gull()
+before = names()
+build_beach(*COVE)
+grow_since(before, (COVE[0], COVE[1], ground(*COVE)))
 
 # 打卡點（明信片）：從碼頭一上岸就看到葉山的部屋（鏡頭別再往左，左前方那棵樹會擋到）；骰子廣場和後面的階梯、高台；機庫和火箭（鏡頭放正後方，往左會被大樹擋住機庫）；
 # 高台上的電玩館、希戟羅之塔；最後是崖下小路上的寶箱（隱藏景點，練習用）
@@ -1105,7 +1175,8 @@ isl.spot("chest", (CHEST[0], ground(*CHEST) + 0.4, CHEST[1]), _mouth, cam=(_mout
 isl.blocked += [(x, z, math.hypot(w, d) / 2 + 0.6 * K) for _, x, z, w, d in footprint_boxes()] + [
     (gx, gz, math.hypot(w, d) / 2 + 0.4 * K) for gx, gz, w, d in GARDENS.values()] + [
     (x, z, 0.5 * K) for x, z, _ in SUNFLOWERS] + [(0, (STAIRS[2] + STAIRS[3]) / 2, 1.6 * K), BIG_TREE,
-                                                  (*CAVE, max(CAVE_R) + 2.0), (*BIKE, 1.5 * K)]
+                                                  (*CAVE, max(CAVE_R) + 2.0), (*BIKE, 1.5 * K),
+                                                  (*COVE, COVE_R + COVE_FADE + 1.0)]
 # 跑道和滑行道上也不種樹、不放路燈（跑道燈另外有）
 isl.blocked += [(x, z, RUNWAY_W / 2 + 1.2) for x in frange(RUNWAY_X[0] - 1.0, RUNWAY_X[1] + 2.5, 1.5)
                 for z in (RUNWAY_Z,)] + [(SPOTS["ninmei"][0], z, TAXI_W / 2 + 0.8) for z in frange(18.0, RUNWAY_Z, 1.5)]

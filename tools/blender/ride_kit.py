@@ -388,8 +388,9 @@ class Island:
         obj.data.materials.append(m)
         return obj
 
-    def build_roads(self, trail="#B9A27E"):
+    def build_roads(self, trail="#B9A27E", trail_lines=None):
         """路面：公路是柏油加白色標線，小路是一條碎石（trail 是它的顏色）。
+        trail_lines 是小路兩邊的邊線顏色（沒給就不畫）：島上還有不能騎的步道時，靠邊線認出能騎的路。
         每條路高度錯開一點點，路口交疊才不會閃"""
         asphalt, gravel = mat("#5E6270", rough=0.9), mat(trail, rough=1.0)
         paint = mat("#F7F4EE", rough=0.7)
@@ -402,28 +403,36 @@ class Island:
             half = ROAD_W[kind] / 2
             if kind == "trail":
                 p.append(ribbon(pts, half, y0, gravel))
+                if trail_lines:
+                    p += self.edge_lines(pts, half - 0.18, y0, mat(trail_lines, rough=0.8), width=0.07)
                 continue
             p.append(ribbon(pts, half, y0, asphalt))
-            for s in (-1, 1):  # 路邊白線：往內縮一點；路口附近斷開，才不會畫過別條路
-                run = []
-                n = len(pts)
-                for i, (x, y, z) in enumerate(pts):
-                    ax, _, az = pts[max(i - 1, 0)]
-                    bx, _, bz = pts[min(i + 1, n - 1)]
-                    L = math.hypot(bx - ax, bz - az) or 1
-                    if self.near_junction(x, z):
-                        if len(run) > 1:
-                            p.append(ribbon(run, 0.05, y0 + PAINT_LIFT, paint))
-                        run = []
-                        continue
-                    run.append((x - s * (bz - az) / L * (half - 0.2), y, z + s * (bx - ax) / L * (half - 0.2)))
-                if len(run) > 1:
-                    p.append(ribbon(run, 0.05, y0 + PAINT_LIFT, paint))
+            p += self.edge_lines(pts, half - 0.2, y0, paint)
             for i in range(4, len(pts) - 4, 6):  # 中線：虛線
                 if not self.near_junction(pts[i][0], pts[i][2]):
                     p.append(ribbon(pts[i:i + 3], 0.06, y0 + PAINT_LIFT, paint))
         p += self.junction_pads(asphalt, gravel)
         return join(p, "roads")
+
+    def edge_lines(self, pts, inset, y0, material, width=0.05):
+        """路邊兩條線：從路中間往兩邊 inset；路口附近斷開，才不會畫過別條路"""
+        lines = []
+        n = len(pts)
+        for s in (-1, 1):
+            run = []
+            for i, (x, y, z) in enumerate(pts):
+                ax, _, az = pts[max(i - 1, 0)]
+                bx, _, bz = pts[min(i + 1, n - 1)]
+                L = math.hypot(bx - ax, bz - az) or 1
+                if self.near_junction(x, z):
+                    if len(run) > 1:
+                        lines.append(ribbon(run, width, y0 + PAINT_LIFT, material))
+                    run = []
+                    continue
+                run.append((x - s * (bz - az) / L * inset, y, z + s * (bx - ax) / L * inset))
+            if len(run) > 1:
+                lines.append(ribbon(run, width, y0 + PAINT_LIFT, material))
+        return lines
 
     def junction_pads(self, asphalt, gravel, rings=3, seg=32):
         """路口鋪一塊圓形的路面，蓋在每條路的端點上：
