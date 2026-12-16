@@ -73,6 +73,9 @@ npm run island   # 需要 PATH 裡有 blender（4.x），以及 npm ci 裝好的
   - 授權：目前的歌是 Suno／AIVA 免費方案做的，只能非商業使用，而且要標註。首頁和出海騎車播放時跟著歌名顯示「Made with …」，其他頁面在頁尾標註（連結在 `src/app/core/site/music.ts`）；換成付費方案做的歌時，`PLAYLISTS` 的 `madeWith` 一起改
   - 加新歌：`ffmpeg -i 原檔 -map 0:a -af loudnorm=I=-18:TP=-1.5:LRA=11 -ar 44100 -c:a aac -b:a 96k -map_metadata -1 -movflags +faststart public/music/<名稱>.m4a`，再加進 `PLAYLISTS`
 - 海（`shared/three/sea.ts`）、材質與日夜（`shared/three/look.ts`）、霓虹、島民載入都在 `src/app/shared/three/`，出海騎車也用同一套
+  - 海完全在著色器裡算，沒有貼圖：Gerstner 浪（浪頭尖、浪谷圓）、六道小波疊出來的細波紋（看「一個像素幾公尺」自動淡掉，遠處不閃）、
+    斜看映天色（菲涅耳）、浪頭透綠、淺水沙底的光紋、往岸上推的碎浪和一團團的泡沫、外海偶爾的白頭浪、陽光月光的碎光。
+    顏色和強度都在 `SEA` 的白天、晚上兩組設定
 - 風（`three/wind.ts`）：向日葵（`sunflower_<n>`，花頭是子物件）隨陣風搖擺、點頭，稻草人和大樹跟著輕晃
 - `src/app/pages/island/three/island-scene.ts`：純 Three.js。透視鏡頭、暖色日光與陰影、海、夜晚路燈；點建築後鏡頭把它移到畫面正中間
   - 海：四道不同方向的浪疊在一起、離岸越遠浪越大（法線跟著浪算，陽光會在浪上閃）；靠岸有一條條往沙灘推的白浪，岸邊白邊跟著潮水進退，外海零星閃著陽光
