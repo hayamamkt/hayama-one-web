@@ -4,6 +4,7 @@ import {
   formatTime,
   HOME_ISLAND,
   isOpenIsland,
+  isQuietKey,
   parseChallenge,
   parseMode,
   pickIsland,
@@ -83,6 +84,29 @@ describe('星星挑戰', () => {
   it('亂打的參數當作沒有挑戰', () => {
     for (const v of [null, '', 'abc', '-5', '0', '1.5', '999999', '36000']) {
       expect(parseChallenge(v)).toBeNull();
+    }
+  });
+});
+
+describe('isQuietKey', () => {
+  it('單按修飾鍵、Tab、功能鍵不算「按了別的鍵」', () => {
+    for (const code of [
+      'ControlLeft',
+      'AltRight',
+      'MetaLeft',
+      'Tab',
+      'CapsLock',
+      'F5',
+      'F12',
+      '',
+    ]) {
+      expect(isQuietKey(code)).toBe(true);
+    }
+  });
+
+  it('一般的字母、數字、符號鍵都算（拍照時會問要不要結束）', () => {
+    for (const code of ['KeyQ', 'KeyJ', 'Digit1', 'Comma', 'Backspace', 'Escape']) {
+      expect(isQuietKey(code)).toBe(false);
     }
   });
 });

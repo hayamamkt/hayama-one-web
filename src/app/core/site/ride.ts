@@ -201,3 +201,17 @@ export const bestRuns = {
     return true;
   },
 };
+
+/**
+ * 不算「按了別的鍵」的鍵：單按修飾鍵、Tab（換焦點）、功能鍵等。
+ * 拍照時按這些不會跳出「結束拍照嗎？」，問的時候按這些也不算「按任意鍵繼續拍」
+ */
+export function isQuietKey(code: string): boolean {
+  return (
+    /^(Control|Alt|Meta|OS)(Left|Right)?$/.test(code) ||
+    /^F\d+$/.test(code) ||
+    ['Tab', 'CapsLock', 'NumLock', 'ScrollLock', 'ContextMenu', 'Fn', 'Unidentified', ''].includes(
+      code,
+    )
+  );
+}

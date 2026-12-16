@@ -330,8 +330,9 @@ export const en: Dict = {
       ],
       photoKeys: [
         'When the bike stops, 📷 shows up. Press C to start',
-        'Drag the mouse or ← → to look around, R F to look up and down, wheel or + − to zoom',
-        'Space is the shutter, V turns the camera portrait or landscape, ↑ or Esc ends the photo stop',
+        'Arrow keys or WASD to look around and up and down (or drag the mouse), R F or the wheel to zoom',
+        'Enter, Shift or a mouse click is the shutter; V or right-click turns the camera portrait or landscape',
+        'Hold Space to put the camera away and ride on; Esc asks whether to stop, press Esc again to go',
         'On the score card: B pastes into the photo book, K keeps it for later, X throws it away',
       ],
       photoTouch: [
@@ -670,6 +671,7 @@ export const en: Dict = {
       leave: 'Done taking photos?',
       leaveYes: 'Yes, ride on',
       leaveNo: 'Keep shooting',
+      anyKey: 'Any key',
       tall: 'Shoot portrait',
       wide: 'Shoot landscape',
     },

@@ -32,7 +32,7 @@ import type { Outfit } from '../../../core/site/outfit';
 import { Sea } from '../../../shared/three/sea';
 import { Clouds } from '../../../shared/three/clouds';
 import { fitHeight, loadMob } from '../../../shared/three/mob-loader';
-import type { RideMode } from '../../../core/site/ride';
+import { isQuietKey, type RideMode } from '../../../core/site/ride';
 import { Bike } from './bike';
 import { RideSlimes } from './ride-slimes';
 import { Mimic } from './mimic';
@@ -69,8 +69,9 @@ import {
  * 裝置卡卡的時候車子走得慢、時間也算得少，對誰都公平。
  *
  * 拍照（只有逛島）：車子停住時告訴畫面可以拍（onCanPhoto），騎的人按 📷 才進入 photo（enterPhoto）。
- * 拖曳畫面（或方向鍵）轉頭，滾輪（或兩指）拉近拉遠。想往前騎（↑、W、Esc）時不直接走，
- * 先問畫面（onAskLeave），騎的人確定了才 leavePhoto。按快門那一格畫完，馬上把畫面正中間裁成
+ * 拖曳畫面（或方向鍵、WASD）轉頭，滾輪（R F、兩指）拉近拉遠；滑鼠點一下拍照、右鍵轉直轉橫（onTurn）。
+ * 按 Esc 或沒用到的鍵不直接走，先問畫面（onAskLeave），騎的人確定了才 leavePhoto；
+ * 按住空白鍵直接收起相機騎走，由騎車頁處理（它比場景早收到按鍵）。按快門那一格畫完，馬上把畫面正中間裁成
  * 3:2 的照片，再量照片裡有什麼（photo-facts.ts），一起交出去（onSnap）打分數。
  * 打卡點（景點）不會再硬停，只是拍照時的「主角」。
  *
@@ -120,8 +121,10 @@ export interface RideSceneOptions {
   onStars?: (got: number, total: number) => void;
   /** 現在能不能拍照（逛島、車子停住了） */
   onCanPhoto?: (can: boolean) => void;
-  /** 拍照時想往前騎：問騎的人要不要結束拍照 */
-  onAskLeave?: () => void;
+  /** 拍照時按了 Esc（stray 是 false）或沒用到的鍵（stray 是 true）：問騎的人要不要結束拍照 */
+  onAskLeave?: (stray: boolean) => void;
+  /** 拍照時按了滑鼠右鍵：相機轉直、轉橫 */
+  onTurn?: () => void;
   /** 寶箱被拍到，寶箱怪跳出來了 */
   onMimic?: () => void;
   /** 按了快門拍到的照片（PHOTO_W × PHOTO_H），和量好的照片內容 */
@@ -256,7 +259,8 @@ export class RideScene {
   private snapping = false;
   private canPhoto = false;
   /** 拍照時按在畫面上的手指（拖曳轉頭、兩指縮放） */
-  private touches = new Map<number, { x: number; y: number }>();
+  /** 拍照時按著的手指（滑鼠）：現在在哪、一共拖了多遠（滑鼠沒怎麼動就放開算「點一下」拍照） */
+  private touches = new Map<number, { x: number; y: number; moved: number }>();
   private pinch = 0;
   private readonly lookQuat = new Quaternion();
 
@@ -328,6 +332,7 @@ export class RideScene {
 
     canvas.addEventListener('pointerdown', this.onPointerDown);
     canvas.addEventListener('wheel', this.onWheel, { passive: false });
+    canvas.addEventListener('contextmenu', this.onContextMenu);
     window.addEventListener('pointermove', this.onPointerMove);
     window.addEventListener('pointerup', this.onPointerUp);
     window.addEventListener('pointercancel', this.onPointerUp);
@@ -600,6 +605,7 @@ export class RideScene {
     this.renderer.setAnimationLoop(null);
     this.canvas.removeEventListener('pointerdown', this.onPointerDown);
     this.canvas.removeEventListener('wheel', this.onWheel);
+    this.canvas.removeEventListener('contextmenu', this.onContextMenu);
     window.removeEventListener('pointermove', this.onPointerMove);
     window.removeEventListener('pointerup', this.onPointerUp);
     window.removeEventListener('pointercancel', this.onPointerUp);
@@ -1244,7 +1250,9 @@ export class RideScene {
   private readonly onPointerDown = (e: PointerEvent): void => {
     if (this.phase === 'sailing') return this.skipIntro();
     if (this.phase === 'photo') {
-      this.touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (e.pointerType === 'mouse' && e.button === 2) return this.opts.onTurn?.();
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      this.touches.set(e.pointerId, { x: e.clientX, y: e.clientY, moved: 0 });
       this.pinch = this.spread();
       return;
     }
@@ -1259,6 +1267,7 @@ export class RideScene {
     const dy = e.clientY - last.y;
     last.x = e.clientX;
     last.y = e.clientY;
+    last.moved += Math.hypot(dx, dy);
     if (this.touches.size >= 2) {
       const spread = this.spread();
       if (this.pinch) this.zoom((spread - this.pinch) * 0.08);
@@ -1274,7 +1283,11 @@ export class RideScene {
 
   private readonly onPointerUp = (e: PointerEvent): void => {
     this.pedaling.pointer = false;
+    const touch = this.touches.get(e.pointerId);
     this.touches.delete(e.pointerId);
+    // 滑鼠左鍵點一下（沒拖著轉頭）就是按快門；手指點畫面不拍，手機有大大的快門鈕
+    const click = e.type === 'pointerup' && e.pointerType === 'mouse' && e.button === 0;
+    if (touch && click && touch.moved < CLICK_SLOP && this.phase === 'photo') this.shutter();
     this.pinch = this.spread();
   };
 
@@ -1284,6 +1297,11 @@ export class RideScene {
     return a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0;
   }
 
+  /** 拍照時右鍵是轉直轉橫，不要跳出瀏覽器的選單 */
+  private readonly onContextMenu = (e: MouseEvent): void => {
+    if (this.phase === 'photo') e.preventDefault();
+  };
+
   private readonly onWheel = (e: WheelEvent): void => {
     if (this.phase !== 'photo') return;
     e.preventDefault();
@@ -1291,21 +1309,32 @@ export class RideScene {
   };
 
   /**
-   * 拍照時的按鍵：空白鍵、Enter 按快門；←→（A D）轉頭、R F 抬頭低頭、+ - 拉近拉遠；
-   * ↑、W、Esc 是想往前騎：問要不要結束拍照
+   * 拍照時的按鍵：Shift、Enter 按快門；方向鍵（WASD）轉頭、抬頭低頭；R F（+ -）拉近拉遠；
+   * Esc 和其他沒用到的鍵：問要不要結束拍照。
+   * 空白鍵（收起相機直接騎）、V（轉直轉橫）、B（照片書）騎車頁先收走了，不會到這裡
    */
   private photoKey(e: KeyboardEvent, down: boolean): boolean {
     const v = this.view;
     switch (e.code) {
-      case 'Space':
+      case 'ShiftLeft':
+      case 'ShiftRight':
       case 'Enter':
-        // 一路按著空白鍵騎進來的話，鍵盤自動連發的不算，要放開再按一次才拍
+      case 'NumpadEnter':
+        // 按著不放的自動連發不算，要放開再按一次才拍
         if (down && !e.repeat) this.shutter();
+        return true;
+      case 'Space':
         return true;
       case 'ArrowUp':
       case 'KeyW':
+        v.tilt = down ? 1 : v.tilt === 1 ? 0 : v.tilt;
+        return true;
+      case 'ArrowDown':
+      case 'KeyS':
+        v.tilt = down ? -1 : v.tilt === -1 ? 0 : v.tilt;
+        return true;
       case 'Escape':
-        if (down && !e.repeat) this.opts.onAskLeave?.();
+        if (down && !e.repeat) this.opts.onAskLeave?.(false);
         return true;
       case 'ArrowLeft':
       case 'KeyA':
@@ -1316,21 +1345,19 @@ export class RideScene {
         v.turn = down ? 1 : v.turn === 1 ? 0 : v.turn;
         return true;
       case 'KeyR':
-        v.tilt = down ? 1 : v.tilt === 1 ? 0 : v.tilt;
-        return true;
-      case 'KeyF':
-        v.tilt = down ? -1 : v.tilt === -1 ? 0 : v.tilt;
-        return true;
       case 'Equal':
       case 'NumpadAdd':
         if (down) this.zoom(4);
         return true;
+      case 'KeyF':
       case 'Minus':
       case 'NumpadSubtract':
         if (down) this.zoom(-4);
         return true;
       default:
-        return false;
+        if (isQuietKey(e.code)) return false;
+        if (down && !e.repeat) this.opts.onAskLeave?.(true);
+        return true;
     }
   }
 
@@ -1401,6 +1428,9 @@ interface Star {
 }
 
 const MIST = new Color('#dfe9ef');
+/** 滑鼠按下到放開拖了不到幾個像素，算「點一下」 */
+const CLICK_SLOP = 5;
+
 const EYE_EULER = new Euler();
 const SUN_OFFSET = new Vector3(-16, 30, 14);
 

@@ -3,7 +3,13 @@
 <div class="camera" role="group" [attr.aria-label]="p.title">
   <div class="shots">
     <button type="button" class="pill" (click)="forward.emit()">🚲 {{ p.forward }}</button>
-    <button type="button" class="shutter" [attr.aria-label]="p.shutter" (click)="shutter.emit()">
+    <button
+      type="button"
+      class="shutter"
+      [attr.aria-label]="p.shutter"
+      [title]="p.shutter + ' (Enter / Shift)'"
+      (click)="shutter.emit()"
+    >
       <span aria-hidden="true"></span>
     </button>
     <div class="zoom">
@@ -20,12 +26,17 @@
       <button
         type="button"
         [attr.aria-label]="p.zoomOut"
-        [title]="p.zoomOut"
+        [title]="p.zoomOut + ' (F)'"
         (click)="zoom.emit(-6)"
       >
         −
       </button>
-      <button type="button" [attr.aria-label]="p.zoomIn" [title]="p.zoomIn" (click)="zoom.emit(6)">
+      <button
+        type="button"
+        [attr.aria-label]="p.zoomIn"
+        [title]="p.zoomIn + ' (R)'"
+        (click)="zoom.emit(6)"
+      >
         +
       </button>
     </div>
@@ -36,10 +47,10 @@
     <h2>{{ p.leave }}</h2>
     <div class="row">
       <button type="button" class="pill" (click)="stay.emit()">
-        {{ p.leaveNo }} <kbd class="key">Esc</kbd>
+        {{ p.leaveNo }} <kbd class="key">{{ p.anyKey }}</kbd>
       </button>
       <button type="button" class="pill primary" (click)="leave.emit()">
-        {{ p.leaveYes }} 🚲 <kbd class="key">Enter</kbd>
+        {{ p.leaveYes }} 🚲 <kbd class="key">Esc</kbd>
       </button>
     </div>
   </section>

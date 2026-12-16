@@ -31,6 +31,7 @@ import {
   pickIsland,
   type RideMode,
   rideProgress,
+  isQuietKey,
   SEA_OPEN,
 } from '../../core/site/ride';
 import { Icon } from '../../shared/icon';
@@ -254,15 +255,20 @@ export class RidePage {
   private readonly journal = viewChild(Journal);
 
   /**
-   * 拍照相關的快速鍵（騎車、轉頭的按鍵在 ride-scene）：
-   * C 停下來拍照；B 打開照片書；評分卡在的時候 B 貼進照片書、K 先收著、X 丟掉；
-   * 問「結束拍照嗎？」的時候 Enter（Y）結束出發、Esc（N）繼續拍。
+   * 拍照相關的快速鍵（騎車、轉頭、快門、拉近拉遠的按鍵在 ride-scene）：
+   * C 停下來拍照；B 打開照片書；V 轉直轉橫；評分卡在的時候 B 貼進照片書、K 先收著、X 丟掉；
+   * 拍照時按住空白鍵收起相機直接騎；問「結束拍照嗎？」的時候再按一次 Esc 結束，按其他鍵繼續拍。
    * 這裡比場景早收到按鍵（document 比 window 先），用掉的就不往下傳，免得 Enter 又按了快門
    */
   protected onShortcut(e: KeyboardEvent): void {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if ((e.target as HTMLElement | null)?.closest('input, textarea, select, dialog')) return;
     if (e.repeat && !this.briefing()) return;
+    // 拍照時按空白鍵：收起相機直接騎。不攔下來，場景接著收到空白鍵（已經回到騎車）就開始踩
+    if (e.code === 'Space' && this.phase() === 'photo' && !this.showcase()) {
+      this.leavePhoto();
+      return;
+    }
     const act = this.shortcut(e.code);
     if (!act) return;
     e.preventDefault();
@@ -280,8 +286,8 @@ export class RidePage {
     // 出發前的說明還開著：Enter 出發，其他鍵（空白鍵、方向鍵）先不給場景，免得還沒看完車就跑了
     if (this.briefing()) return code === 'Enter' ? () => this.briefed.set(true) : () => {};
     if (this.askLeave()) {
-      if (code === 'Enter' || code === 'KeyY') return () => this.leavePhoto();
-      if (code === 'Escape' || code === 'KeyN') return () => this.askLeave.set(false);
+      if (code === 'Escape') return () => this.leavePhoto();
+      if (!isQuietKey(code)) return () => this.askLeave.set(false);
     }
     if (this.shot() && !this.showcase()) {
       if (code === 'KeyB') return () => this.keepShot(true);
@@ -307,8 +313,12 @@ export class RidePage {
     this.sfx.play('chomp');
   }
 
-  /** 拍照時按「往前騎」：先問 */
-  protected wantLeave(): void {
+  /**
+   * 拍照時按「往前騎」、Esc 或沒用到的鍵：先問。
+   * stray 是按到沒用到的鍵：評分卡開著的時候不問（正在看分數，按錯鍵不要蓋上去）
+   */
+  protected wantLeave(stray = false): void {
+    if (stray && this.shot()) return;
     this.askLeave.set(true);
   }
 

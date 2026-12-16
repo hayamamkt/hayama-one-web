@@ -66,7 +66,9 @@ export class Ride3d {
   /** 現在能不能拍照（逛島、車子停住了） */
   readonly canPhoto = output<boolean>();
   /** 拍照時想往前騎：問要不要結束拍照 */
-  readonly askLeave = output<void>();
+  readonly askLeave = output<boolean>();
+  /** 拍照時按了滑鼠右鍵：相機轉直、轉橫 */
+  readonly turn = output<void>();
   /** 寶箱怪跳出來了 */
   readonly mimic = output<void>();
   /** 挑戰模式的節奏 */
@@ -99,7 +101,8 @@ export class Ride3d {
           onLap: (seconds, done) => this.lap.emit({ seconds, done }),
           onStars: (got, total) => this.stars.emit({ got, total }),
           onCanPhoto: (can) => this.canPhoto.emit(can),
-          onAskLeave: () => this.askLeave.emit(),
+          onAskLeave: (stray) => this.askLeave.emit(stray),
+          onTurn: () => this.turn.emit(),
           onMimic: () => this.mimic.emit(),
           onSnap: (photo, facts) => this.snap.emit({ photo, facts }),
           onRhythm: (r) => this.rhythm.emit(r),
