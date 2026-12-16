@@ -29,7 +29,8 @@ import { Music } from './music';
       padding: 5px 12px;
       border-radius: 999px;
       background: rgb(27 39 51 / 0.72);
-      color: var(--paper);
+      /* 膠囊底色固定是深的，字也固定用淺色（深色主題的 --paper 是深色，會看不見） */
+      color: var(--paper-fixed);
       font-family: var(--font-latin);
       font-size: 12px;
     }
