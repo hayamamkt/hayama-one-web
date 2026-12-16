@@ -436,6 +436,7 @@ export class RideScene {
     const reach = Math.max(...data.outline.map(([x, z]) => Math.max(Math.abs(x), Math.abs(z))));
     const size = Math.max(170, Math.ceil(2 * (reach + 20)));
     this.sea = new Sea(data.outline, size, size);
+    this.sea.seabed(root);
     this.outline = data.outline;
     this.scene.add(this.sea.surface, this.sea.floor);
     // 雲在遠遠的海上：騎車抬頭看得到，霧也蓋不掉

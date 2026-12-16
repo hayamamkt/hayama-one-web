@@ -371,6 +371,7 @@ export class IslandScene {
 
     const sea = Math.ceil(70 * this.reach);
     this.sea = new Sea(data.outline, sea, Math.min(280, Math.ceil(175 * this.reach)));
+    this.sea.seabed(root);
     this.scene.add(this.sea.surface, this.sea.floor);
     // 雲飄在島外的海上，從上面看下來不會擋到建築
     const r = Math.max(...data.outline.map(([x, z]) => Math.hypot(x, z)));

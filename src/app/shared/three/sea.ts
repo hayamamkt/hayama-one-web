@@ -4,6 +4,7 @@ import {
   Mesh,
   MeshBasicMaterial,
   MeshStandardMaterial,
+  type Object3D,
   PlaneGeometry,
   Vector3,
   Vector4,
@@ -168,6 +169,36 @@ const SEA_GLSL = `
  * 遠方（片段著色器的最後一步，取代 three 的 fog_fragment）：
  * 斜斜看出去的海面映著天光，越貼近海平線越亮；霧最多只吃掉 uHaze 成，海才一直比天空深一階
  */
+/**
+ * 外海平面的顏色：遠近漸層、慢慢飄的明暗、碎波、反光和閃光。
+ * 島的海底越深越換成這個顏色，兩邊才接得起來（要先有 SEA_GLSL）
+ */
+const FLOOR_GLSL = `
+  uniform vec3 uNear;
+  uniform vec3 uFar;
+  uniform float uFrom;
+  uniform float uTo;
+
+  vec3 seaFloor(vec3 world) {
+    vec2 p = world.xz;
+    vec3 seaView = normalize(world - cameraPosition);
+    float k = smoothstep(uFrom, uTo, length(p));
+    // 大片大片、慢慢飄的明暗，外海才不會像一張色紙
+    float swell = sin(p.x * 0.05 + uTime * 0.05) * sin(p.y * 0.07 - uTime * 0.04);
+    vec2 slope = seaDetail(p);
+    vec3 seaN = normalize(vec3(-slope.x, 1.0, -slope.y));
+    vec3 col = mix(uNear, uFar, k) * (1.0 + swell * 0.06 + seaFacet(seaN, uLight));
+    // 月光：從鏡頭看過去，海面反射剛好對到月亮的地方最亮，波光也在那裡特別多
+    float glade = seaShine(seaView, vec3(0.0, 1.0, 0.0), uLight, 40.0) * uGlade;
+    col += uRipple * glade * 0.12;
+    float rip = seaRipple(p, uTime) * (uRippleAmount + glade * 2.0) * (1.0 - k * 0.6);
+    col = mix(col, uRipple, min(rip, 1.0));
+    col = mix(col, uSkyTint, seaFresnel(seaView, seaN) * 0.6);
+    col += uRipple * seaSparkle(seaView, seaN, uLight, p) * uGlint * 3.0;
+    return col;
+  }
+`;
+
 const DISTANCE_GLSL = `
   // seaView 在 color_fragment 那段已經算好了（從鏡頭看出去的方向）
   float seaSheen = pow(1.0 - abs(seaView.y), 8.0) * uSheen;
@@ -231,6 +262,8 @@ export class Sea {
   /** 外海：從接上海面的地方，到很遠的地方 */
   private readonly near = { value: new Color() };
   private readonly far = { value: new Color() };
+  /** 外海平面（和島的海底）著色用的 uniform */
+  private readonly floorUniforms: Record<string, { value: unknown }>;
   /** 霧最多吃掉遠方幾成（1 是全部吃掉） */
   private readonly haze = { value: 1 };
   /** 映在海平線附近的天光：顏色、多明顯（0 是沒有） */
@@ -435,14 +468,16 @@ export class Sea {
 
     // 外海的漸層從海面淡出的地方開始，往外一路變深
     const shore = Math.max(...outline.map(([x, z]) => Math.hypot(x, z)));
+    this.floorUniforms = {
+      ...shared,
+      uNear: this.near,
+      uFar: this.far,
+      uFrom: { value: shore + 12 },
+      uTo: { value: shore + 12 + size },
+    };
     const floorMaterial = new MeshBasicMaterial();
     floorMaterial.onBeforeCompile = (shader) => {
-      Object.assign(shader.uniforms, shared, {
-        uNear: this.near,
-        uFar: this.far,
-        uFrom: { value: shore + 12 },
-        uTo: { value: shore + 12 + size },
-      });
+      Object.assign(shader.uniforms, this.floorUniforms);
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nvarying vec3 vWorld;')
         .replace(
@@ -451,39 +486,54 @@ export class Sea {
           vWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;`,
         );
       shader.fragmentShader = shader.fragmentShader
-        .replace(
-          '#include <common>',
-          `#include <common>
-          uniform vec3 uNear;
-          uniform vec3 uFar;
-          uniform float uFrom;
-          uniform float uTo;
-          ${SEA_GLSL}`,
-        )
+        .replace('#include <common>', `#include <common>\n${SEA_GLSL}\n${FLOOR_GLSL}`)
         .replace('#include <fog_fragment>', DISTANCE_GLSL)
-        .replace(
-          '#include <color_fragment>',
-          `#include <color_fragment>
-          vec2 p = vWorld.xz;
-          vec3 seaView = normalize(vWorld - cameraPosition);
-          float k = smoothstep(uFrom, uTo, length(p));
-          // 大片大片、慢慢飄的明暗，外海才不會像一張色紙
-          float swell = sin(p.x * 0.05 + uTime * 0.05) * sin(p.y * 0.07 - uTime * 0.04);
-          vec2 slope = seaDetail(p);
-          vec3 seaN = normalize(vec3(-slope.x, 1.0, -slope.y));
-          vec3 col = mix(uNear, uFar, k) * (1.0 + swell * 0.06 + seaFacet(seaN, uLight));
-          // 月光：從鏡頭看過去，海面反射剛好對到月亮的地方最亮，波光也在那裡特別多
-          float glade = seaShine(seaView, vec3(0.0, 1.0, 0.0), uLight, 40.0) * uGlade;
-          col += uRipple * glade * 0.12;
-          float rip = seaRipple(p, uTime) * (uRippleAmount + glade * 2.0) * (1.0 - k * 0.6);
-          col = mix(col, uRipple, min(rip, 1.0));
-          col = mix(col, uSkyTint, seaFresnel(seaView, seaN) * 0.6);
-          col += uRipple * seaSparkle(seaView, seaN, uLight, p) * uGlint * 3.0;
-          diffuseColor.rgb = col;`,
-        );
+        .replace('#include <color_fragment>', `#include <color_fragment>
+          vec3 seaView = normalize(vWorld - cameraPosition); // 下面的遠方霧要用
+          diffuseColor.rgb = seaFloor(vWorld);`);
     };
     this.floor = new Mesh(new PlaneGeometry(1200, 1200).rotateX(-Math.PI / 2), floorMaterial);
     this.floor.position.y = -3;
+  }
+
+  /**
+   * 海底越深越看不到：地形在水面下的部分，越深越換成外海平面的樣子（同一套顏色、碎波、反光），
+   * 深 2.2 公尺就完全一樣（島的海底平台在 -2.4，外海平面在 -3）。
+   * 不然斜看時，視線穿過近岸半透明的水，會看到沙底接上外海平面的那條邊。
+   * 接在地形材質原本的 onBeforeCompile 後面，不會蓋掉它
+   */
+  seabed(root: Object3D): void {
+    // 匯出後名叫 terrain 的是外面一層空的群組，網格本身改了名，只有材質還叫 terrain
+    let material: MeshStandardMaterial | null = null;
+    root.traverse((o) => {
+      if (o instanceof Mesh && o.material instanceof MeshStandardMaterial && o.material.name === 'terrain') {
+        material = o.material;
+      }
+    });
+    if (!material) return;
+    const m: MeshStandardMaterial = material;
+    const before = m.onBeforeCompile;
+    m.onBeforeCompile = (shader, renderer) => {
+      before.call(m, shader, renderer);
+      // 時間換個名字，免得跟風的 uTime 撞名（兩邊各走各的鐘）
+      const glsl = `${SEA_GLSL}\n${FLOOR_GLSL}`.replace(/\buTime\b/g, 'uSeaTime');
+      const { uTime, ...rest } = this.floorUniforms;
+      Object.assign(shader.uniforms, rest, { uSeaTime: uTime });
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vWorld;')
+        .replace(
+          '#include <project_vertex>',
+          '#include <project_vertex>\nvWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;',
+        );
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', `#include <common>\n${glsl}`)
+        .replace(
+          '#include <tonemapping_fragment>',
+          `gl_FragColor.rgb = mix(gl_FragColor.rgb, seaFloor(vWorld), 1.0 - smoothstep(-2.2, -0.4, vWorld.y));
+          #include <tonemapping_fragment>`,
+        );
+    };
+    m.needsUpdate = true;
   }
 
   /**

@@ -351,8 +351,10 @@ class Island:
 
     # ------------------------------------------------------------ 建模
 
-    def build_terrain(self, color, hx, hz, step=0.6):
-        """地形網格：x 在 ±hx、z 在 ±hz 之內，每 step 一格；color(x, z, y) 給頂點顏色。海底太深的格子不要"""
+    def build_terrain(self, color, hx, hz, step=0.6, keep=-2.5):
+        """地形網格：x 在 ±hx、z 在 ±hz 之內，每 step 一格；color(x, z, y) 給頂點顏色。
+        海底太深（四個角都低於 keep）的格子不要。刪掉的地方邊緣是一格格的階梯，
+        keep 要比海底色板低，階梯才會藏在色板底下，不會隔著半透明的海水露出一排沙色鋸齒"""
         nx, nz = int(2 * hx / step) + 1, int(2 * hz / step) + 1
         xs = [-hx + c * step for c in range(nx)]
         zs = [-hz + r * step for r in range(nz)]
@@ -363,7 +365,7 @@ class Island:
         for r in range(nz - 1):
             for c in range(nx - 1):
                 quad = (grid[r][c], grid[r][c + 1], grid[r + 1][c + 1], grid[r + 1][c])
-                if max(v.co.z for v in quad) >= -2.5:
+                if max(v.co.z for v in quad) >= keep:
                     bm.faces.new(quad)
         bmesh.ops.triangulate(bm, faces=bm.faces[:])
         bm.normal_update()
