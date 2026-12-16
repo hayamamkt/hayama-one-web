@@ -14,7 +14,7 @@
 
 /**
  * 畫面裡可能出現的東西：景點、史萊姆、寶箱（還沒跳出來）、寶箱怪（跳出來了），
- * 還有島上的東西（thing：小帆船、腳踏車、向日葵、碼頭，和模型裡取名 thing_<名字> 的東西）
+ * 還有島上的東西（thing：小帆船、腳踏車、向日葵、碼頭、躺椅、陽傘，和模型裡取名 thing_<名字> 的東西）
  */
 export type SubjectKind = 'spot' | 'slime' | 'chest' | 'mimic' | 'thing';
 
@@ -23,7 +23,7 @@ export type SubjectKind = 'spot' | 'slime' | 'chest' | 'mimic' | 'thing';
  * 有自己評語的東西（字典裡有它的名字和評語）。其他東西（模型裡新加的 thing_<名字>）
  * 一樣會被認出來當主角，評語先用通用的那組（'thing'），名字顯示「沒見過的東西」
  */
-export const THINGS = ['boat', 'bike', 'sunflower', 'dock'] as const;
+export const THINGS = ['boat', 'bike', 'sunflower', 'dock', 'deckchair', 'parasol'] as const;
 export type Thing = (typeof THINGS)[number];
 
 /** 一個入鏡的東西（座標都以照片為準，左上 0、右下 1） */

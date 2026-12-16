@@ -400,6 +400,8 @@ export const en: Dict = {
         bike: 'Bicycle',
         sunflower: 'Sunflower',
         dock: 'Pier',
+        deckchair: 'Deck chair',
+        parasol: 'Beach umbrella',
         thing: 'Something new',
       },
       notes: {
@@ -458,6 +460,16 @@ export const en: Dict = {
           'Pier: "Everyone walks all over me. You\'re the first to take my picture."',
           'Plank after plank, perfectly lined up. Very satisfying.',
           'Every trip to the island starts here. Page one of the story.',
+        ],
+        deckchair: [
+          'Deck chair: "Done shooting? Come lie down. I\'ve been waiting."',
+          "A deck chair facing the sea. Even empty, it's more relaxed than you.",
+          "This chair's only job is doing nothing, and it's great at it.",
+        ],
+        parasol: [
+          'Umbrella: "I\'ll handle the sun. You handle the camera."',
+          'Pop open the red and white stripes and the whole beach turns into summer.',
+          'The shade under it is the most sought-after spot on the island.',
         ],
         thing: [
           'What is this? Looks important. Photograph first, ask later.',
