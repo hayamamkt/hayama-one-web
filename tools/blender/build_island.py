@@ -1180,15 +1180,17 @@ _mouth = (CAVE[0] + CAVE_FACING[0] * 8, CAVE[1] + CAVE_FACING[1] * 8)
 isl.spot("chest", (CHEST[0], ground(*CHEST) + 0.4, CHEST[1]), _mouth, cam=(_mouth[0] + CAVE_FACING[0] * 2,
          _mouth[1] + CAVE_FACING[1] * 2), up=1.3, aim=0.8, best=(-4.3, -64.0))
 
-# 不能種樹、放路燈的地方：每棟建築佔的地（外接圓再加一點）、稻草人的田、向日葵、史萊姆的路、階梯、大樹、寶箱
-isl.blocked += [(x, z, math.hypot(w, d) / 2 + 0.6 * K) for _, x, z, w, d in footprint_boxes()] + [
+# 真的有東西佔著地的地方（不種樹、不放路燈，也不長草）：每棟建築佔的地（外接圓再加一點）、稻草人的田、
+# 向日葵、階梯、大樹、寶箱、腳踏車、小海灣，還有跑道和滑行道（跑道燈另外有）
+OCCUPIED = [(x, z, math.hypot(w, d) / 2 + 0.6 * K) for _, x, z, w, d in footprint_boxes()] + [
     (gx, gz, math.hypot(w, d) / 2 + 0.4 * K) for gx, gz, w, d in GARDENS.values()] + [
     (x, z, 0.5 * K) for x, z, _ in SUNFLOWERS] + [(0, (STAIRS[2] + STAIRS[3]) / 2, 1.6 * K), BIG_TREE,
                                                   (*CAVE, max(CAVE_R) + 2.0), (*BIKE, 1.5 * K),
                                                   (*COVE, COVE_R + COVE_FADE + 1.0)]
-# 跑道和滑行道上也不種樹、不放路燈（跑道燈另外有）
-isl.blocked += [(x, z, RUNWAY_W / 2 + 1.2) for x in frange(RUNWAY_X[0] - 1.0, RUNWAY_X[1] + 2.5, 1.5)
-                for z in (RUNWAY_Z,)] + [(SPOTS["ninmei"][0], z, TAXI_W / 2 + 0.8) for z in frange(18.0, RUNWAY_Z, 1.5)]
+OCCUPIED += [(x, z, RUNWAY_W / 2 + 1.2) for x in frange(RUNWAY_X[0] - 1.0, RUNWAY_X[1] + 2.5, 1.5)
+             for z in (RUNWAY_Z,)] + [(SPOTS["ninmei"][0], z, TAXI_W / 2 + 0.8) for z in frange(18.0, RUNWAY_Z, 1.5)]
+# isl.blocked 另外還有拍照景點的視線（isl.spot 加的，樹不要擋住鏡頭），那些地方草照長
+isl.blocked += OCCUPIED
 print("RUNWAY 離路最近", round(min(isl.nearest_road(x, z, 2)[0] for x in frange(*RUNWAY_X, 1.0)
                                  for z in (RUNWAY_Z - RUNWAY_W / 2, RUNWAY_Z + RUNWAY_W / 2)), 2))
 _, lamp_positions = build_lamps(isl.blocked + [(x, z, SLIME_ROOM) for x, z in SLIME_PATH])
@@ -1349,7 +1351,7 @@ def grass_amount(x, z):
         return 0.0
     if STAIRS[0] < x < STAIRS[1] and STAIRS[2] < z < STAIRS[3]:
         return 0.0
-    if any(math.hypot(x - bx, z - bz) < br for bx, bz, br in isl.blocked):
+    if any(math.hypot(x - bx, z - bz) < br for bx, bz, br in OCCUPIED):
         return 0.0
     a = smoothstep((s - gf) / 1.5)
     a *= smoothstep((math.hypot(x - PLAZA[0], z - PLAZA[1]) - PLAZA_R - 0.3) / 0.8)

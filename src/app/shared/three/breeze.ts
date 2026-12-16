@@ -1,5 +1,5 @@
 import type { Material, Object3D, WebGLProgramParametersWithUniforms } from 'three';
-import { Mesh, MeshStandardMaterial, Vector2 } from 'three';
+import { Mesh, MeshStandardMaterial, Vector2, Vector4, type Texture } from 'three';
 
 /**
  * 哪些植物跟著風擺、彎多少（材質名稱 → bend，見 sway）。
@@ -25,6 +25,10 @@ export class Breeze {
   readonly uniforms = {
     uTime: { value: 0 },
     uWindDir: { value: new Vector2(1, 0.25).normalize() },
+    // 草皮（turf.ts）鋪上去之後由 Grassland 填：地面照遮罩壓暗成草根的顏色，草縫才看起來深
+    uTurfMask: { value: null as Texture | null },
+    uTurfBox: { value: new Vector4(0, 0, 1, 1) },
+    uTurfRoot: { value: 1 },
   };
 
   update(t: number): void {
@@ -56,7 +60,10 @@ export class Breeze {
           '#include <project_vertex>\nvGroundXZ = (modelMatrix * vec4(transformed, 1.0)).xz;',
         );
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', `#include <common>\nvarying vec2 vGroundXZ;\n${BREEZE_GLSL}`)
+        .replace(
+          '#include <common>',
+          `#include <common>\nvarying vec2 vGroundXZ;\nuniform sampler2D uTurfMask;\nuniform vec4 uTurfBox;\nuniform float uTurfRoot;\n${BREEZE_GLSL}`,
+        )
         .replace(
           '#include <color_fragment>',
           `#include <color_fragment>
@@ -68,6 +75,9 @@ export class Breeze {
             float speck = vnoise(p * 6.0);                                     // 細細的草點
             float wave = breezeWave(p, uTime);                                 // 草浪：被吹彎的地方亮一點
             float k = 0.86 + 0.18 * patches + 0.1 * speck + 0.09 * wave;
+            // 草皮底下：照遮罩壓暗（沒有草皮的島 uTurfRoot 是 1，不變）
+            float turf = texture2D(uTurfMask, (p - uTurfBox.xy) / uTurfBox.z).r;
+            k *= mix(1.0, uTurfRoot, turf);
             diffuseColor.rgb *= mix(1.0, k, grassy);
           }`,
         );

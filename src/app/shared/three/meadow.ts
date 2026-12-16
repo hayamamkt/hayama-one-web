@@ -4,11 +4,8 @@ import {
   DoubleSide,
   InstancedBufferAttribute,
   InstancedBufferGeometry,
-  LinearFilter,
   Mesh,
   MeshStandardMaterial,
-  NoColorSpace,
-  TextureLoader,
   Vector2,
   Vector4,
   type Texture,
@@ -36,8 +33,8 @@ export interface MeadowOptions {
   width: number;
 }
 
-/** 草根、草尖的顏色：草根跟地面（地形的草地色）一樣，草縫才看不出來 */
-const ROOT = new Color('#7DB863');
+/** 草根、草尖的顏色：草根跟草皮（turf.ts）的底一樣暗，草尖跟草皮的頂一樣亮，混在一起看不出是兩種東西 */
+const ROOT = new Color('#5E9A4A');
 const TIP = new Color('#B4DD86');
 /** 手機（手指操作的螢幕）只種這麼多 */
 const PHONE_SHARE = 1 / 3;
@@ -49,19 +46,14 @@ const PHONE_SHARE = 1 / 3;
  * 每根草葉有自己在這一塊裡的位置，換算到世界座標時取「離中心最近的那一份」（像磁磚一樣一直鋪過去），
  * 所以鏡頭往前，後面的草會繞到前面長，草本身在地上不會滑動。遠處沒有草葉，靠地面的花紋（Breeze.ground）撐。
  *
- * 位置、高度、要不要長全在頂點著色器裡算：讀遮罩圖決定這裡長不長草、地面多高，每幀 CPU 只更新中心點
+ * 位置、高度、要不要長全在頂點著色器裡算：讀遮罩圖決定這裡長不長草、地面多高，每幀 CPU 只更新中心點。
+ * 底下鋪的是整島的草皮（turf.ts），草葉是從草皮裡冒出來、比較高的那幾根
  */
 export class Meadow {
   readonly mesh: Mesh;
   private readonly center = { value: new Vector2() };
 
-  private constructor(
-    private readonly mask: Texture,
-    info: GrassMask,
-    opts: MeadowOptions,
-    breeze: Breeze,
-  ) {
-    const phone = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+  constructor(mask: Texture, info: GrassMask, opts: MeadowOptions, breeze: Breeze, phone: boolean) {
     const count = Math.round(opts.count * (phone ? PHONE_SHARE : 1));
     const geometry = blade();
     geometry.instanceCount = count;
@@ -103,18 +95,6 @@ export class Meadow {
     this.mesh.userData['decor'] = true; // 拍照評分的 ID 圖不畫它（photo-facts）
   }
 
-  /** 讀遮罩圖、種好草；沒有遮罩圖（出海的島）回傳 null */
-  static async load(url: string, info: GrassMask | undefined, opts: MeadowOptions, breeze: Breeze) {
-    if (!info) return null;
-    const mask = await new TextureLoader().loadAsync(url).catch(() => null);
-    if (!mask) return null;
-    mask.flipY = false; // 圖的第一列就是 z0，不用翻
-    mask.colorSpace = NoColorSpace; // 存的是數字（多少草、多高），不是顏色
-    mask.minFilter = mask.magFilter = LinearFilter;
-    mask.generateMipmaps = false;
-    return new Meadow(mask, info, opts, breeze);
-  }
-
   /** 草皮的中心（世界座標的 x、z）：通常是鏡頭前面一點 */
   follow(x: number, z: number): void {
     this.center.value.set(x, z);
@@ -123,7 +103,6 @@ export class Meadow {
   dispose(): void {
     this.mesh.geometry.dispose();
     (this.mesh.material as MeshStandardMaterial).dispose();
-    this.mask.dispose();
   }
 }
 

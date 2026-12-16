@@ -32,7 +32,7 @@ import type { Outfit } from '../../../core/site/outfit';
 import { Sea } from '../../../shared/three/sea';
 import { Clouds } from '../../../shared/three/clouds';
 import { Breeze } from '../../../shared/three/breeze';
-import { Meadow } from '../../../shared/three/meadow';
+import { Grassland } from '../../../shared/three/grassland';
 import { fitHeight, loadMob } from '../../../shared/three/mob-loader';
 import { isQuietKey, type RideMode } from '../../../core/site/ride';
 import { Bike } from './bike';
@@ -161,8 +161,11 @@ const CLOUDS = { count: 14, inner: 2.8, outer: 4.2, low: 0.7, high: 1.2, size: 0
 // ---------------------------------------------------------------- 鏡頭
 
 const FOV = 50;
-/** 騎車的草皮：鏡頭附近 36 公尺見方，一平方公尺三十幾根；中心放在鏡頭前面一點（AHEAD × tile） */
-const MEADOW = { count: 45000, tile: 36, height: 0.36, width: 0.07 };
+/** 騎車的草地：整島鋪草皮，鏡頭附近 30 公尺見方再長短短密密的草葉（中心放在鏡頭前面 AHEAD × tile） */
+const GRASS = {
+  turf: { thickness: 0.14, shells: 12, density: 12 },
+  meadow: { count: 60000, tile: 30, height: 0.24, width: 0.045 },
+};
 const MEADOW_AHEAD = 0.3;
 /** 稻草人多高（跟葉山的島首頁一樣：大約一個半史萊姆高，再乘上島的建築放大倍數） */
 const SCARECROW_HEIGHT = 2.4;
@@ -233,7 +236,7 @@ export class RideScene {
   private lamps: LampPool | null = null;
   private sea: Sea | null = null;
   private readonly breeze = new Breeze();
-  private meadow: Meadow | null = null;
+  private grassland: Grassland | null = null;
   private readonly ahead = new Vector3();
   private clouds: Clouds | null = null;
   /** 天空（漸層背景、霧色、霧最多吃幾成），日夜切換時重畫 */
@@ -387,9 +390,9 @@ export class RideScene {
     this.look.adopt(plants.scene);
     this.breeze.adopt(root, plants.scene);
     this.scene.add(root, plants.scene);
-    this.meadow = await Meadow.load(`${url}.grass.png`, data.grass, MEADOW, this.breeze);
+    this.grassland = await Grassland.load(`${url}.grass.png`, data.grass, GRASS, this.breeze);
     if (this.disposed) return;
-    if (this.meadow) this.scene.add(this.meadow.mesh);
+    if (this.grassland) this.scene.add(...this.grassland.meshes);
     this.net = new RoadNet(data);
     this.spots = data.spots ?? [];
     // 稻草人：放進島裡（取名 scarecrow），拍照時是景點的一部分，也會擋住後面的東西
@@ -639,7 +642,7 @@ export class RideScene {
       );
     });
     materials.forEach((m) => m.dispose());
-    this.meadow?.dispose();
+    this.grassland?.dispose();
     this.timer.dispose();
     this.sky?.background.dispose();
     this.renderer.dispose();
@@ -758,11 +761,11 @@ export class RideScene {
     this.animateStars(t, dt, animate);
     this.followCamera(dt);
     this.lamps?.follow(this.camera.position.x, this.camera.position.z);
-    if (this.meadow) {
+    if (this.grassland) {
       const { x, z } = this.camera.position;
       const ahead = this.camera.getWorldDirection(this.ahead).setY(0).normalize();
-      const reach = MEADOW.tile * MEADOW_AHEAD;
-      this.meadow.follow(x + ahead.x * reach, z + ahead.z * reach);
+      const reach = GRASS.meadow.tile * MEADOW_AHEAD;
+      this.grassland.follow(x + ahead.x * reach, z + ahead.z * reach);
     }
     this.renderer.render(this.scene, this.camera);
     if (this.snapping) this.snap();

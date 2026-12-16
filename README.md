@@ -55,7 +55,10 @@ npm run island   # 需要 PATH 裡有 blender（4.x），以及 npm ci 裝好的
   - 顏色跟島不搭的在縮小時調：`TINT` 整張乘一個顏色（白樺、松針調綠，草提亮），`RECOLOR` 做更細的加工（花提亮、藍綠的花換成白花）
   - 樹皮減面到 `BARK_RATIO`（大多藏在葉子裡看不到）；花挑面數少的幾種，整島約 60 萬個三角形
 - 風（`shared/three/breeze.ts`）：地面加深淺花紋和一波波的草浪，草叢、花叢、灌木從根部跟著風彎，全在著色器裡算。
-  整片草皮（`shared/three/meadow.ts`）是幾萬根草葉一次畫完，只長在鏡頭附近一塊、跟著鏡頭走，手機只種三分之一
+  草地分兩層，由 `shared/three/grassland.ts` 一起載入遮罩、一起收拾：
+  - 有厚度的草皮（`shared/three/turf.ts`）：整片草地往上疊十幾層殼（shell texturing），每層在著色器裡挖出一根根草的切面，越往上越細、越亮，草皮底下的地面也壓暗當草根，看起來像毛毯；拉遠時草變成一片有起伏的毯面，不會閃。手機只疊 5 層
+  - 長草葉（`shared/three/meadow.ts`）：幾萬根草葉一次畫完，只長在鏡頭附近一塊、跟著鏡頭走，手機只種三分之一
+  - 遮罩只排除真的有東西佔著的地（`build_island.py` 的 `OCCUPIED`），拍照景點的視線只擋樹、不擋草
 - `tools/blender/common.py`：顏色與座標換算
 - `tools/blender/build_mobs.py`（`npm run mobs`）：島民。美術做好的原始模型放在 `tools/blender/assets/`，整理後輸出到 `public/models/mobs/`
   - 約定：原點在腳底、臉朝 +Z；`Face<表情>` 節點是表情（`FaceNormal` 平常、`FaceHurt` 被戳，可省略）；`*Line`（描邊外殼）和 `*Back`（半透明外皮的內壁）法線朝內
