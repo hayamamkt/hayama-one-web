@@ -39,8 +39,8 @@ const SEA = {
   },
   night: {
     ramp: [
-      [0.6, '#cfe6ff', 0.85],
-      [1.3, '#3f93a8', 0.6],
+      [0.6, '#8aa3c0', 0.85],
+      [1.3, '#33798f', 0.6],
       [4, '#2a6d8e', 0.85],
       [9, '#1f5580', 1],
       [13, '#1b4a76', 1],
@@ -48,11 +48,12 @@ const SEA = {
     ],
     far: '#0d2a50',
     sky: '#4a63a0',
-    crest: '#2f7fa0',
-    foam: '#d4e6ff',
-    caustic: 0.12,
+    crest: '#24597a',
+    // 晚上的泡沫是被月光照到的灰藍，不是白的：太亮會像自己在發光
+    foam: '#7d92b4',
+    caustic: 0,
     ripple: '#bcd6ff',
-    rippleAmount: 0.4,
+    rippleAmount: 0.12,
     glint: 0.5,
     glade: 1,
     selfLit: 0.95,
@@ -138,16 +139,18 @@ const SEA_GLSL = `
     return max(seaDash(p, t, 2.4), seaDash(p + 7.3, t * 1.2, 4.1) * 0.8) * far;
   }
 
+  // 反射：view 是從鏡頭看出去的方向，n 是海面法線，sharp 越大光點越小
+  float seaShine(vec3 view, vec3 n, vec3 light, float sharp) {
+    return pow(max(dot(reflect(view, n), light), 0.0), sharp);
+  }
   // 陽光、月光照在碎波上的閃光：一點一點的，比一個像素還小的閃光會糊成一片，所以遠處不畫
   float seaSparkle(vec3 view, vec3 n, vec3 light, vec2 p) {
     float near = 1.0 - smoothstep(0.03, 0.1, seaPixel(p));
     // 反光的那一片再切成一點一點，才是碎光；不然整塊白，看起來像泡沫
     float dots = smoothstep(0.6, 0.85, seaNoise(p * 9.0 + vec2(uTime * 0.7, -uTime * 0.5)));
-    return pow(max(dot(reflect(view, n), light), 0.0), 600.0) * near * dots;
-  }
-  // 反射：view 是從鏡頭看出去的方向，n 是海面法線，sharp 越大光點越小
-  float seaShine(vec3 view, vec3 n, vec3 light, float sharp) {
-    return pow(max(dot(reflect(view, n), light), 0.0), sharp);
+    // 晚上只有月光那條路上會閃（月亮小，照不到別的地方）
+    float path = mix(1.0, seaShine(view, vec3(0.0, 1.0, 0.0), light, 12.0), uGlade);
+    return pow(max(dot(reflect(view, n), light), 0.0), 600.0) * near * dots * path;
   }
   // 斜看時映出天色：看得越斜越多（菲涅耳）
   float seaFresnel(vec3 view, vec3 n) {
@@ -405,7 +408,8 @@ export class Sea {
           // 陽光、月光照在碎波上：一整片細細碎碎的閃光，離岸遠一點才有
           float sparkle = seaSparkle(seaView, seaN, uLight, vXZ) * smoothstep(2.0, 6.0, vDist) * (1.0 - foam);
           totalEmissiveRadiance += uFoam * sparkle * uGlint * 3.0;
-          totalEmissiveRadiance += diffuseColor.rgb * uSelfLit;
+          // 晚上海水自己亮一點，泡沫不算（不然白浪像在發光）
+          totalEmissiveRadiance += diffuseColor.rgb * uSelfLit * (1.0 - foam);
           totalEmissiveRadiance += uRipple * glade * 0.12;`,
         );
     };
