@@ -47,10 +47,12 @@ npm run island   # 需要 PATH 裡有 blender（4.x），以及 npm ci 裝好的
 - `tools/blender/harbor.py`：碼頭與小帆船，兩座島共用；圓樹、松樹在 `kit.py`
 - `tools/blender/arcade.py`：Breakout Fever Forever 電玩館。兩層的賽博龐克小樓，重點是誇張招牌：直立的 FEVER、FOREVER 細條、打磚塊遊戲畫面、BREAKOUT 橫招牌和 24H；旁邊站著雙足機器人「蛋蛋」（腳在 `bld_breakout` 裡，蛋形身體是 `bld_breakout_walker`，原點在髖部）
   - 霓虹燈管用 `kit.neon(色碼)`：模型裡是淡淡的玻璃管顏色，材質名稱 `neon_<色碼>` 告訴網站晚上要點成什麼顏色
-- `tools/blender/usn.py`：島上的樹和灌木用 Quaternius 的 [Ultimate Stylized Nature](https://quaternius.com/packs/ultimatestylizednature.html)（CC0，可商用、不用標示）。素材太大不進 git：
+- `tools/blender/usn.py`：島上的樹、灌木、草、花和沙灘的棕櫚樹用 Quaternius 的 [Ultimate Stylized Nature](https://quaternius.com/packs/ultimatestylizednature.html)（CC0，可商用、不用標示）。素材太大不進 git：
   - 下載整包，把裡面的 `Blends/`、`Textures/` 兩個資料夾放到 `tools/blender/assets/usn/`（已在 `.gitignore`）
   - 沒放的話 `build_island.py` 會印警告，改種程式生成的圓樹、松樹
-  - 包裡的材質 glTF 讀不懂，讀進來後重建成「顏色貼圖＋透明裁切」，貼圖縮小後包進 `island.plants.glb`；白樺、松針的顏色用 `TINT` 調綠
+  - 包裡的材質 glTF 讀不懂，讀進來後重建成「顏色貼圖＋透明裁切」，貼圖縮小（`SIZE`）後包進 `island.plants.glb`
+  - 顏色跟島不搭的在縮小時調：`TINT` 整張乘一個顏色（白樺、松針調綠，草提亮），`RECOLOR` 做更細的加工（花提亮、藍綠的花換成白花）
+  - 樹皮減面到 `BARK_RATIO`（大多藏在葉子裡看不到）；花挑面數少的幾種，整島約 60 萬個三角形
 - `tools/blender/common.py`：顏色與座標換算
 - `tools/blender/build_mobs.py`（`npm run mobs`）：島民。美術做好的原始模型放在 `tools/blender/assets/`，整理後輸出到 `public/models/mobs/`
   - 約定：原點在腳底、臉朝 +Z；`Face<表情>` 節點是表情（`FaceNormal` 平常、`FaceHurt` 被戳，可省略）；`*Line`（描邊外殼）和 `*Back`（半透明外皮的內壁）法線朝內
