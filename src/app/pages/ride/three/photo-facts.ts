@@ -210,8 +210,8 @@ class IdPass {
       const id = owner.get(o) ?? 0;
       const first = Array.isArray(o.material) ? o.material[0] : o.material;
       this.saved.set(o, { material: o.material, mask: o.layers.mask });
-      if (!id && (first.transparent || !first.visible)) {
-        o.layers.disableAll(); // 透明的不擋人
+      if (!id && (first.transparent || !first.visible || o.userData['decor'])) {
+        o.layers.disableAll(); // 透明的不擋人；草皮（decor）的形狀在著色器裡才算，換了材質會整片疊在原點
         return;
       }
       o.layers.set(ID_LAYER);

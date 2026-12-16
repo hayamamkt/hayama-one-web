@@ -33,6 +33,9 @@ import { LampPool } from '../../../shared/three/lamp-pool';
 import { fitHeight, loadMob } from '../../../shared/three/mob-loader';
 import { MOON, Sea } from '../../../shared/three/sea';
 import { Clouds } from '../../../shared/three/clouds';
+import { Breeze } from '../../../shared/three/breeze';
+import { Grassland } from '../../../shared/three/grassland';
+import type { GrassMask } from '../../../shared/three/meadow';
 import { Slime } from './slime';
 import { Wind } from './wind';
 
@@ -68,6 +71,8 @@ export interface IslandData {
   neonLight: [number, number, number];
   /** 建築、樹、路燈放大了幾倍（沒有就是 1） */
   scale?: number;
+  /** 草地遮罩圖（island.grass.png）蓋住的範圍 */
+  grass?: GrassMask;
 }
 
 /** 標籤位置：相對畫面的百分比 */
@@ -96,6 +101,11 @@ export interface IslandSceneOptions extends IslandSceneHandlers {
 }
 
 const MODEL_URL = '/models/island';
+/** 首頁的草地：整島鋪草皮；鏡頭最近也有 20 公尺遠，草皮厚一點、草葉鋪大一點 */
+const GRASS = {
+  turf: { thickness: 0.18, shells: 12, density: 9 },
+  meadow: { count: 60000, tile: 60, height: 0.3, width: 0.07 },
+};
 const FOV = 30;
 /** 白天太陽的位置（原本那座小島的尺寸，用的時候乘上 reach）；晚上的月亮見 placeSun */
 const SUN_DAY = new Vector3(-16, 30, 14);
@@ -182,6 +192,8 @@ export class IslandScene {
   private slime: Slime | null = null;
   private gulls: Gulls | null = null;
   private readonly wind = new Wind();
+  private readonly breeze = new Breeze();
+  private grassland: Grassland | null = null;
 
   private night = false;
   private selected: BuildingId | null = null;
@@ -295,7 +307,11 @@ export class IslandScene {
     });
     this.look.adopt(root, (mesh) => mesh.name !== 'terrain');
     this.look.adopt(plants.scene);
+    this.breeze.adopt(root, plants.scene);
     this.scene.add(root, plants.scene);
+    this.grassland = await Grassland.load(`${MODEL_URL}.grass.png`, data.grass, GRASS, this.breeze);
+    if (this.disposed) return data;
+    if (this.grassland) this.scene.add(...this.grassland.meshes);
     this.pickables = [];
     root.traverse((obj) => {
       if (obj instanceof Mesh && this.buildingOf(obj)) this.pickables.push(obj);
@@ -478,6 +494,7 @@ export class IslandScene {
       );
     });
     materials.forEach((m) => m.dispose());
+    this.grassland?.dispose();
     this.timer.dispose();
     this.renderer.dispose();
   }
@@ -532,6 +549,7 @@ export class IslandScene {
     const moved = this.controls.update();
     const { x, z } = this.controls.target;
     if (this.lamps?.follow(x, z)) this.dirty = true;
+    this.grassland?.follow(x, z);
 
     const t = this.timer.getElapsed();
     if (animate) this.animate(t, dt);
@@ -586,6 +604,7 @@ export class IslandScene {
     this.sea?.update(t);
     this.clouds?.update(t);
     this.wind.update(t);
+    this.breeze.update(t);
     this.look.neon.update(t);
     const { dice, boat, walker } = this.mobs;
     if (walker && this.walkerBase) {

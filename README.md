@@ -39,6 +39,7 @@ npm run island   # 需要 PATH 裡有 blender（4.x），以及 npm ci 裝好的
   - `island.glb`：整座島，帶法線，用 gltfpack 量化＋meshopt 壓縮（網站用 `MeshoptDecoder` 解開）。物件命名規則寫在腳本開頭（`bld_<id>` 可點、`mob_*` 會動、`window` / `lamp_glow` / `neon_*` 材質晚上發光）
   - 地形是 0.25 間距的網格，顏色存在頂點上、彼此漸變；高台邊緣另外蓋一圈岩壁（`build_cliff`），階梯的位置留空
   - `island.json`：海岸線、小路、建築與路燈位置，海的顏色漸層和小地圖都用它
+  - `island.grass.png`：草地遮罩（俯視，R 是這裡長多少草、G 是地面高度），網站拿來鋪會隨風擺的草皮（`shared/three/meadow.ts`）；範圍寫在 `island.json`、`ride/home.json` 的 `grass`
   - 產出的檔案要一起提交（CI 裡沒有 Blender）
 - `tools/blender/kit.py`：建模工具（圓角方塊、圓柱、球、凹凸葉團、葉片、圓管、立體字）和幾種植物（盆栽、灌木、花叢、垂藤）
 - `tools/blender/room.py`：葉山的部屋（招牌 hayama's room）。兩層樓的綠色小店：條紋遮陽棚、窗台花箱、屋頂和牆角的長春藤、門口一圈盆栽；後面的大樹 `bigtree` 會跟著風輕晃
@@ -53,6 +54,11 @@ npm run island   # 需要 PATH 裡有 blender（4.x），以及 npm ci 裝好的
   - 包裡的材質 glTF 讀不懂，讀進來後重建成「顏色貼圖＋透明裁切」，貼圖縮小（`SIZE`）後包進 `island.plants.glb`
   - 顏色跟島不搭的在縮小時調：`TINT` 整張乘一個顏色（白樺、松針調綠，草提亮），`RECOLOR` 做更細的加工（花提亮、藍綠的花換成白花）
   - 樹皮減面到 `BARK_RATIO`（大多藏在葉子裡看不到）；花挑面數少的幾種，整島約 60 萬個三角形
+- 風（`shared/three/breeze.ts`）：地面加深淺花紋和一波波的草浪，草叢、花叢、灌木從根部跟著風彎，全在著色器裡算。
+  草地分兩層，由 `shared/three/grassland.ts` 一起載入遮罩、一起收拾：
+  - 有厚度的草皮（`shared/three/turf.ts`）：整片草地往上疊十幾層殼（shell texturing），每層在著色器裡挖出一根根草的切面，越往上越細、越亮，草皮底下的地面也壓暗當草根，看起來像毛毯；拉遠時草變成一片有起伏的毯面，不會閃。手機只疊 5 層
+  - 長草葉（`shared/three/meadow.ts`）：幾萬根草葉一次畫完，只長在鏡頭附近一塊、跟著鏡頭走，手機只種三分之一
+  - 遮罩只排除真的有東西佔著的地（`build_island.py` 的 `OCCUPIED`），拍照景點的視線只擋樹、不擋草
 - `tools/blender/common.py`：顏色與座標換算
 - `tools/blender/build_mobs.py`（`npm run mobs`）：島民。美術做好的原始模型放在 `tools/blender/assets/`，整理後輸出到 `public/models/mobs/`
   - 約定：原點在腳底、臉朝 +Z；`Face<表情>` 節點是表情（`FaceNormal` 平常、`FaceHurt` 被戳，可省略）；`*Line`（描邊外殼）和 `*Back`（半透明外皮的內壁）法線朝內
@@ -67,6 +73,9 @@ npm run island   # 需要 PATH 裡有 blender（4.x），以及 npm ci 裝好的
   - 授權：目前的歌是 Suno／AIVA 免費方案做的，只能非商業使用，而且要標註。首頁和出海騎車播放時跟著歌名顯示「Made with …」，其他頁面在頁尾標註（連結在 `src/app/core/site/music.ts`）；換成付費方案做的歌時，`PLAYLISTS` 的 `madeWith` 一起改
   - 加新歌：`ffmpeg -i 原檔 -map 0:a -af loudnorm=I=-18:TP=-1.5:LRA=11 -ar 44100 -c:a aac -b:a 96k -map_metadata -1 -movflags +faststart public/music/<名稱>.m4a`，再加進 `PLAYLISTS`
 - 海（`shared/three/sea.ts`）、材質與日夜（`shared/three/look.ts`）、霓虹、島民載入都在 `src/app/shared/three/`，出海騎車也用同一套
+  - 海完全在著色器裡算，沒有貼圖：Gerstner 浪（浪頭尖、浪谷圓）、六道小波疊出來的細波紋（看「一個像素幾公尺」自動淡掉，遠處不閃）、
+    斜看映天色（菲涅耳）、浪頭透綠、淺水沙底的光紋、往岸上推的碎浪和一團團的泡沫、外海偶爾的白頭浪、陽光月光的碎光。
+    顏色和強度都在 `SEA` 的白天、晚上兩組設定
 - 風（`three/wind.ts`）：向日葵（`sunflower_<n>`，花頭是子物件）隨陣風搖擺、點頭，稻草人和大樹跟著輕晃
 - `src/app/pages/island/three/island-scene.ts`：純 Three.js。透視鏡頭、暖色日光與陰影、海、夜晚路燈；點建築後鏡頭把它移到畫面正中間
   - 海：四道不同方向的浪疊在一起、離岸越遠浪越大（法線跟著浪算，陽光會在浪上閃）；靠岸有一條條往沙灘推的白浪，岸邊白邊跟著潮水進退，外海零星閃著陽光
