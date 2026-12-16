@@ -1212,6 +1212,34 @@ PALMS = 26             # 沿著沙灘種幾棵棕櫚樹
 GRASS_TUFTS = 9000     # 草叢撒幾次（只有雜訊高的地方會長）
 
 
+# 樹冠不能伸到路面上方：騎士和跟在後面的鏡頭大約在離地 0.8～4.5 公尺，枝葉在這個高度就會撞進畫面
+CANOPY_LOW, CANOPY_HIGH = 0.8, 4.5
+CANOPY_ROAD_GAP = 0.3  # 路邊再往外這麼多也算
+_canopy_cache = {}
+
+
+def over_road(tpl, x, z, y, sc, yaw):
+    """這棵樹（樣板、位置、縮放、轉角）的枝葉有沒有伸到路面上方騎士的高度。
+    只看樹幹的位置不夠：棕櫚樹的樹幹是斜的，大棵的樹枝葉也伸得很開"""
+    pts = _canopy_cache.get(tpl.name)
+    if pts is None:
+        vs = tpl.data.vertices
+        step = max(1, len(vs) // 400)  # 抽樣就好
+        pts = _canopy_cache[tpl.name] = [tuple(vs[i].co) for i in range(0, len(vs), step)]
+    c, s_ = math.cos(yaw), math.sin(yaw)
+    hits = 0
+    for bx, by, bz in pts:
+        # 樣板座標（Blender）→ 縮放、繞 Z 轉 → 網站座標（Blender 的 y 是網站的 -z）
+        wx = x + sc * (bx * c - by * s_)
+        wz = z - sc * (bx * s_ + by * c)
+        d, road_y = isl.nearest_road(wx, wz, 2)
+        if d < CANOPY_ROAD_GAP and CANOPY_LOW < y + sc * bz - road_y < CANOPY_HIGH:
+            hits += 1
+            if hits >= 3:
+                return True
+    return False
+
+
 def build_palms(plants):
     """沙灘上的棕櫚樹：沿著海岸線繞一圈，種在沙灘中間，避開碼頭、帆船、小海灣的躺椅"""
     palms = usn.templates(["PalmTree_1", "PalmTree_2", "PalmTree_3", "PalmTree_4", "PalmTree_5"], 3.4)
@@ -1234,7 +1262,11 @@ def build_palms(plants):
         room_.add(x, z, 7.0)
         planted += 1
         sc = random.uniform(0.85, 1.15) * K
-        plants.append((random.choice(palms), x, z, ground(x, z), sc, random.uniform(0, 6.3)))
+        tpl, yaw = random.choice(palms), random.uniform(0, 6.3)
+        # 樹冠歪到路上的不種。位置照樣佔掉、照樣算一棵，亂數的順序才不會變（其他植物都留在原地）
+        if over_road(tpl, x, z, ground(x, z), sc, yaw):
+            continue
+        plants.append((tpl, x, z, ground(x, z), sc, yaw))
         SCENERY["trees"].append([x, ground(x, z) + 2.6 * sc, z, 0.9 * sc])
 
 
@@ -1289,9 +1321,13 @@ def build_nature():
         tpl = random.choice(pines if back and roll < 0.55 or roll < 0.15 else blossom if roll < 0.23 else leafy_)
         room_.add(x, z, 1.3 * K)
         sc = random.uniform(0.75, 1.35) * K
-        plants.append((tpl, x, z, ground(x, z), sc, random.uniform(0, 6.3)))
-        SCENERY["trees"].append([x, ground(x, z) + 1.6 * sc, z, 0.95 * sc])  # 樹冠中心、半徑
+        yaw = random.uniform(0, 6.3)
         trees += 1
+        # 枝葉伸到路上的不種（跟棕櫚樹一樣，位置照樣佔掉、照樣算一棵）
+        if over_road(tpl, x, z, ground(x, z), sc, yaw):
+            continue
+        plants.append((tpl, x, z, ground(x, z), sc, yaw))
+        SCENERY["trees"].append([x, ground(x, z) + 1.6 * sc, z, 0.95 * sc])  # 樹冠中心、半徑
     if usn.available():
         shrubs = usn.templates(["Bush", "Bush_Flowers", "Bush_Small", "Bush_Large",
                                 "Bush_Small_Flowers", "Bush_Large_Flowers"], 0.6)

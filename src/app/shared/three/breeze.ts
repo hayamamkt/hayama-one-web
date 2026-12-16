@@ -29,6 +29,8 @@ export class Breeze {
     uTurfMask: { value: null as Texture | null },
     uTurfBox: { value: new Vector4(0, 0, 1, 1) },
     uTurfRoot: { value: 1 },
+    /** 綠色地面整體再乘多少亮度（跟草皮的 tone 一樣），建築旁邊沒鋪草皮的空地才不會比草地亮一截 */
+    uGroundTone: { value: 1 },
   };
 
   update(t: number): void {
@@ -44,7 +46,8 @@ export class Breeze {
         const m = obj.material;
         if (done.has(m)) return;
         done.add(m);
-        if (obj.name === 'terrain') this.ground(m);
+        // 模型壓縮過後，地形網格會被改名（例如 mesh_72），只剩外面的群組和材質還叫 terrain，所以也看材質名字
+        if (obj.name === 'terrain' || m.name === 'terrain') this.ground(m);
         const bend = BEND.find(([re]) => re.test(m.name))?.[1];
         if (bend) this.sway(m, bend);
       });
@@ -62,7 +65,7 @@ export class Breeze {
       shader.fragmentShader = shader.fragmentShader
         .replace(
           '#include <common>',
-          `#include <common>\nvarying vec2 vGroundXZ;\nuniform sampler2D uTurfMask;\nuniform vec4 uTurfBox;\nuniform float uTurfRoot;\n${BREEZE_GLSL}`,
+          `#include <common>\nvarying vec2 vGroundXZ;\nuniform sampler2D uTurfMask;\nuniform vec4 uTurfBox;\nuniform float uTurfRoot;\nuniform float uGroundTone;\n${BREEZE_GLSL}`,
         )
         .replace(
           '#include <color_fragment>',
@@ -79,6 +82,10 @@ export class Breeze {
             float turf = texture2D(uTurfMask, (p - uTurfBox.xy) / uTurfBox.z).r;
             k *= mix(1.0, uTurfRoot, turf);
             diffuseColor.rgb *= mix(1.0, k, grassy);
+            // 整體壓暗只看「是不是綠的」（比上面的寬鬆），沙灘、路不動。
+            // 沒鋪草皮的空地（建築、腳踏車旁邊）少了草皮深色的草縫，再多壓一次，才跟旁邊的草地一樣深
+            float tone = uGroundTone * mix(uGroundTone, 1.0, turf);
+            diffuseColor.rgb *= mix(1.0, tone, smoothstep(0.03, 0.1, c.g - max(c.r, c.b)));
           }`,
         );
     });
@@ -111,7 +118,10 @@ export class Breeze {
     });
   }
 
-  private patch(material: Material, edit: (shader: WebGLProgramParametersWithUniforms) => void): void {
+  private patch(
+    material: Material,
+    edit: (shader: WebGLProgramParametersWithUniforms) => void,
+  ): void {
     material.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, this.uniforms);
       edit(shader);

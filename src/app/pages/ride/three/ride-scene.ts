@@ -161,12 +161,39 @@ const CLOUDS = { count: 14, inner: 2.8, outer: 4.2, low: 0.7, high: 1.2, size: 0
 // ---------------------------------------------------------------- 鏡頭
 
 const FOV = 50;
-/** 騎車的草地：整島鋪草皮，鏡頭附近 30 公尺見方再長短短密密的草葉（中心放在鏡頭前面 AHEAD × tile） */
+/** 草皮多厚：草葉在外圈矮到這麼高就沉進草皮裡 */
+const TURF_THICK = 0.14;
+/**
+ * 騎車的草地：整島鋪草皮，鏡頭附近 30 公尺見方再長短短密密的草葉（中心放在鏡頭前面 AHEAD × tile）。
+ * 草葉只長在鏡頭附近（效能），邊界跟著人往前走，看起來像草是騎到才長出來的。這樣藏起來：
+ * - 草皮壓暗到跟草葉的平均顏色一樣（tone），遠處不會是一條亮亮的淺綠帶
+ * - 中心往前推（MEADOW_AHEAD），草葉多用在前面
+ * - 密的那層從半徑一半就開始慢慢變矮，矮到跟草皮一樣高（floor = 草皮厚度）才收掉，像沉進草皮裡
+ * - 草皮在遠處也看得到一根根草（turf.ts 把草變粗），草葉沉進去之後畫面還是草地，不是平平一片
+ * - 外面再接一層 60 公尺見方的稀疏草葉（粗一點，看起來不會太空），在密的那層淡掉的地方接手，再慢慢淡掉
+ */
 const GRASS = {
-  turf: { thickness: 0.14, shells: 12, density: 12 },
-  meadow: { count: 60000, tile: 30, height: 0.24, width: 0.045 },
+  turf: { thickness: TURF_THICK, shells: 12, density: 12, tone: 0.8 },
+  meadow: {
+    count: 60000,
+    tile: 30,
+    height: 0.24,
+    width: 0.045,
+    fade: [0.5, 1] as const,
+    floor: TURF_THICK,
+  },
+  far: {
+    count: 20000,
+    tile: 60,
+    height: 0.26,
+    width: 0.08,
+    fade: [0.55, 1] as const,
+    hollow: [0.25, 0.5] as const,
+    floor: TURF_THICK,
+  },
 };
-const MEADOW_AHEAD = 0.3;
+/** 草葉那塊的中心往鏡頭前面推（騎車只看前面，身後留一點給轉彎、拍照轉頭） */
+const MEADOW_AHEAD = 0.35;
 /** 稻草人多高（跟葉山的島首頁一樣：大約一個半史萊姆高，再乘上島的建築放大倍數） */
 const SCARECROW_HEIGHT = 2.4;
 /** 斜後方跟拍：在車後多遠、多高、往右偏多少 */
