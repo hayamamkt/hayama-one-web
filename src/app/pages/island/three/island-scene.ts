@@ -39,6 +39,8 @@ import { IslandSkin } from '../../../shared/three/island-skin';
 import { growSunflowers } from '../../../shared/three/sunflower';
 import type { GrassMask } from '../../../shared/three/meadow';
 import { Slime } from './slime';
+import { Treant } from '../../../shared/three/treant';
+import { RockMonster } from '../../../shared/three/rock-monster';
 import { Wind } from './wind';
 
 /**
@@ -122,6 +124,9 @@ const PAN_LIMIT = 13;
 const FIT_HALF = 13.5;
 const DISTANCE = { min: 58, max: 80 };
 const SCARECROW_HEIGHT = 2.4;
+/** 史萊姆散步的路的地面高度（跟 slime.ts 的 GROUND 一樣）；石頭怪每隔幾個點挑一個當可以出現的地方 */
+const SLIME_GROUND = 1.1;
+const ROCK_SPOT_EVERY = 6;
 /** 選到建築時鏡頭拉近：離建築最多這麼遠（選取圈半徑的倍數），但不會比 FOCUS_MIN 更近 */
 const FOCUS_BY_RING = 14;
 const FOCUS_MIN = 40;
@@ -192,6 +197,9 @@ export class IslandScene {
   /** 出海：小帆船開離碼頭；開遠了 done 告訴首頁可以換頁 */
   private departure: { t: number; route: CurvePath<Vector3>; done: () => void } | null = null;
   private slime: Slime | null = null;
+  /** 西羅來的怪物：躲在大樹後面的小樹精、裝成石頭的石頭怪 */
+  private treant: Treant | null = null;
+  private rock: RockMonster | null = null;
   private gulls: Gulls | null = null;
   private readonly wind = new Wind();
   private readonly breeze = new Breeze();
@@ -342,6 +350,7 @@ export class IslandScene {
     root.traverse((obj) => {
       if (/^sunflower_\d+$/.test(obj.name)) this.wind.addSunflower(obj);
     });
+    this.addMonsters(root, data);
     const bigTree = root.getObjectByName('bigtree');
     if (bigTree) this.wind.addTree(bigTree);
     this.mobs.boat = root.getObjectByName('bld_boat');
@@ -610,8 +619,30 @@ export class IslandScene {
     this.controls.enabled = true;
   }
 
+  /**
+   * 小樹精躲在大樹後面；石頭怪出現在史萊姆散步的路上（那條路沿途沒有樹和路燈），
+   * 鏡頭拉遠了才站起來走路，鏡頭一靠近就變回石頭。慢一點載好也沒關係
+   */
+  private addMonsters(root: Object3D, data: IslandData): void {
+    void Treant.load(root).then((treant) => {
+      if (!treant || this.disposed) return;
+      this.treant = treant;
+      this.scene.add(treant.root);
+    });
+    const spots = data.slimeWalk
+      .filter((_, i) => i % ROCK_SPOT_EVERY === 0)
+      .map(([x, z]) => new Vector3(x, SLIME_GROUND, z));
+    void RockMonster.load(spots).then((rock) => {
+      if (!rock || this.disposed) return;
+      this.rock = rock;
+      this.scene.add(rock.root);
+    });
+  }
+
   private animate(t: number, dt: number): void {
     this.sea?.update(t);
+    this.treant?.update(dt);
+    this.rock?.update(dt, this.camera.position);
     this.clouds?.update(t);
     this.wind.update(t);
     this.breeze.update(t);

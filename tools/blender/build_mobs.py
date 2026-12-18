@@ -25,6 +25,13 @@ MOBS = {
     "scarecrow": {"src": "scarecrow_game_look.glb", "decimate": {"ScarecrowOutline": 4000}, "texture": 256},
     # 寶箱怪（本島山洞裡的寶箱）：有 idle、hop、attack、open_loop 四段動畫，原樣保留
     "mimic": {"src": "mimic_game_look.glb"},
+    # 西羅的三隻新怪物（2026-12-18 上島）。這次在沒有 Blender 的環境整理：噗溜王的水窪直接從 glTF 拿掉，另外兩隻原樣複製
+    # 大噗溜王：idle、move；地上那攤水窪一樣用不到
+    "slime_king": {"src": "slime_king_game_look.glb", "drop": ["SlimePool"]},
+    # 石頭怪：stone（裝石頭）、stand_up、walk、to_stone
+    "rock": {"src": "rock_game_look.glb"},
+    # 小樹精：idle、peek（從樹後面探頭）
+    "treant": {"src": "treant_game_look.glb"},
 }
 
 
