@@ -15,7 +15,8 @@ import { map } from 'rxjs';
 import { I18n } from '../../core/i18n/i18n';
 import { Seo } from '../../core/seo/seo';
 import { Photos } from '../../core/site/photos';
-import { pickLine, type PhotoFacts, scorePhoto } from '../../core/site/photo-score';
+import { commentLine } from '../../core/site/photo-lines';
+import { type PhotoFacts, scorePhoto } from '../../core/site/photo-score';
 import { ORIGIN } from '../../core/i18n/langs';
 import {
   bestRuns,
@@ -391,11 +392,18 @@ export class RidePage {
         notes: result.notes,
         comment: result.comment,
         subject,
+        cast: result.cast,
         stamp: result.notes.some((n) => n.key === 'rush') ? 'slimeRush' : null,
         shape: photo.height > photo.width ? 'tall' : 'wide',
       });
-      const lines = this.i18n.t().ride.score.comments[result.comment];
-      this.shot.set({ photo: saved, result, line: pickLine(lines, taken) });
+      const line = commentLine(
+        this.i18n.t().ride,
+        this.i18n.lang(),
+        result.comment,
+        result.cast,
+        taken,
+      );
+      this.shot.set({ photo: saved, result, line });
       this.sfx.play('card');
     } catch (err) {
       console.warn('照片存不下來', err);

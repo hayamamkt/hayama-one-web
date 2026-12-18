@@ -404,6 +404,19 @@ export const en: Dict = {
         parasol: 'Beach umbrella',
         thing: 'Something new',
       },
+      views: {
+        stairs: 'stairs',
+        lamps: 'street lamp',
+        flowers: 'flowers',
+        rocks: 'rocks',
+        trees: 'trees',
+        beach: 'beach',
+        sea: 'sea',
+        clouds: 'clouds',
+        road: 'path',
+        grass: 'meadow',
+      },
+      cast: 'In the shot',
       notes: {
         subject: 'Got a subject',
         nothing: 'Nothing in the shot',
@@ -434,6 +447,11 @@ export const en: Dict = {
         sea: 'Scenery: the sea',
         clouds: 'Scenery: clouds',
         grass: 'Scenery: a meadow',
+        rocks: 'Scenery: rocks',
+        beach: 'Scenery: the beach',
+        road: 'Scenery: a path',
+        stairs: 'Scenery: the stairs',
+        mix: 'A mix of things in one shot',
       },
       comments: {
         mimic: [
@@ -565,6 +583,31 @@ export const en: Dict = {
           'A whole meadow. Perfect for lying down.',
           'Grass: “I’m working hard at being green.”',
           'Whoever mows this will feel very proud.',
+        ],
+        rocks: [
+          'Rock: "I\'ve stood here for centuries. Finally, a fan."',
+          'Grey, hard, and full of personality.',
+          'People who stop to shoot rocks have very calm souls.',
+        ],
+        beach: [
+          'This photo is so sunny it needs sunscreen.',
+          'You caught the footprints before the waves did.',
+          "Add a beach umbrella and it's a summer ad.",
+        ],
+        road: [
+          'The road goes on, and so does the story.',
+          'Have you ridden this path? The photo will remember.',
+          'A winding red path. Even the photo wants to go for a ride.',
+        ],
+        stairs: [
+          'Stairs: "Climbing me is tiring. Photographing me isn\'t."',
+          'Step after step, perfectly lined up. Your legs ache just looking.',
+          'The terrace is up there. Photo first, climb later. Smart.',
+        ],
+        mix: [
+          'What a party: {list}, all in one shot!',
+          "The island's stars all showed up: {list}.",
+          'One shot, and you got {list}. Great value.',
         ],
         great: [
           'Postcard material, right here!',

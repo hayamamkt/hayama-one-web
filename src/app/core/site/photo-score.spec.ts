@@ -158,43 +158,136 @@ describe('starsOf、pickLine', () => {
   });
 
   describe('風景照', () => {
-    const none = { sea: 0, sky: 0, grass: 0, clouds: 0, trees: 0, flowers: 0, lamps: 0 };
-
     it('沒有主角但拍到一大片海：當風景照，評語講海', () => {
-      const r = scorePhoto(shot([], { scenery: { ...none, sea: 0.5, sky: 0.5 } }));
+      const r = scorePhoto(shot([], { scenery: { sea: 0.5, sky: 0.5 } }));
       expect(r.comment).toBe('sea');
       expect(r.main).toBeNull();
       expect(r.score).toBeGreaterThan(scorePhoto(shot([])).score);
     });
 
-    it('近的、小的東西優先：花比後面的海先講', () => {
-      expect(scorePhoto(shot([], { scenery: { ...none, sea: 0.5, flowers: 30 } })).comment).toBe(
-        'flowers',
-      );
-      expect(scorePhoto(shot([], { scenery: { ...none, lamps: 1, grass: 0.6 } })).comment).toBe(
-        'lamps',
-      );
-      expect(scorePhoto(shot([], { scenery: { ...none, trees: 0.4, flowers: 20 } })).comment).toBe(
+    it('好幾種都夠多：講最突出的那種（細的、小的東西門檻低）', () => {
+      expect(scorePhoto(shot([], { scenery: { sea: 0.5, flowers: 0.1 } })).comment).toBe('flowers');
+      expect(scorePhoto(shot([], { scenery: { lamps: 0.03, grass: 0.6 } })).comment).toBe('lamps');
+      expect(scorePhoto(shot([], { scenery: { trees: 0.7, flowers: 0.04 } })).comment).toBe(
         'trees',
       );
-      expect(scorePhoto(shot([], { scenery: { ...none, clouds: 0.1, sky: 0.9 } })).comment).toBe(
-        'clouds',
+      expect(scorePhoto(shot([], { scenery: { clouds: 0.1, sky: 0.9 } })).comment).toBe('clouds');
+      expect(scorePhoto(shot([], { scenery: { grass: 0.6 } })).comment).toBe('grass');
+    });
+
+    it('石頭、沙灘、小路、樓梯也認得', () => {
+      expect(scorePhoto(shot([], { scenery: { rocks: 0.2, sea: 0.3 } })).comment).toBe('rocks');
+      expect(scorePhoto(shot([], { scenery: { beach: 0.5, sea: 0.3 } })).comment).toBe('beach');
+      expect(scorePhoto(shot([], { scenery: { road: 0.5, grass: 0.3 } })).comment).toBe('road');
+      expect(scorePhoto(shot([], { scenery: { stairs: 0.15, grass: 0.4 } })).comment).toBe(
+        'stairs',
       );
-      expect(scorePhoto(shot([], { scenery: { ...none, grass: 0.6 } })).comment).toBe('grass');
     });
 
     it('遠方的景點小到看不見，畫面是一片海：還是風景照', () => {
-      const r = scorePhoto(shot([spot({ area: 0.008 })], { scenery: { ...none, sea: 0.6 } }));
+      const r = scorePhoto(shot([spot({ area: 0.008 })], { scenery: { sea: 0.6 } }));
       expect(r.comment).toBe('sea');
       expect(r.main).toBeNull();
     });
 
     it('有好好拍到景點：風景不搶戲', () => {
-      expect(scorePhoto(shot([spot()], { scenery: { ...none, sea: 0.5 } })).comment).toBe('whole');
+      expect(scorePhoto(shot([spot()], { scenery: { sea: 0.5 } })).comment).toBe('whole');
     });
 
     it('風景都太少：還是什麼都沒拍到', () => {
-      expect(scorePhoto(shot([], { scenery: { ...none, sky: 1 } })).comment).toBe('nothing');
+      expect(scorePhoto(shot([], { scenery: { sky: 1 } })).comment).toBe('nothing');
     });
+  });
+});
+
+describe('誰是主角', () => {
+  const thing = (id: string, over: Partial<Subject> = {}): Subject => ({
+    kind: 'thing',
+    id,
+    area: 0.03,
+    cut: 0,
+    x: 0.5,
+    y: 0.5,
+    visible: 1,
+    ...over,
+  });
+
+  it('擺在正中間的腳踏車，不會被旁邊切掉一半、比較大的向日葵搶走', () => {
+    const r = scorePhoto(
+      shot([
+        thing('bike', { core: 1 }),
+        thing('sunflower', { area: 0.047, cut: 0.2, x: 0.1, core: 0.1, visible: 0.93 }),
+      ]),
+    );
+    expect(r.main?.id).toBe('bike');
+    expect(r.comment).toBe('bike');
+  });
+
+  it('一片向日葵合起來算一個主角，不會被後面切掉的房子搶走', () => {
+    const flowers = [0.3, 0.4, 0.5, 0.6, 0.7].map((x) =>
+      thing('sunflower', { area: 0.02, x, core: 0.9 }),
+    );
+    const room = spot({ area: 0.3, cut: 0.7, visible: 0.6, x: 0.2, core: 0.3 });
+    const r = scorePhoto(shot([room, ...flowers]));
+    expect(r.main?.id).toBe('sunflower');
+    expect(r.main?.n).toBe(5);
+    expect(r.main?.area).toBeCloseTo(0.1);
+    expect(r.cast[0]).toEqual({ id: 'sunflower', n: 5 });
+  });
+
+  it('一朵朵小到不算拍到，合起來的一片還是算', () => {
+    const tiny = [0.4, 0.5, 0.6].map((x) => thing('sunflower', { area: 0.002, x }));
+    expect(scorePhoto(shot(tiny)).main?.n).toBe(3);
+  });
+
+  it('一群史萊姆：主角是一群，數得出幾隻', () => {
+    const slimes: Subject[] = [0.3, 0.5, 0.7].map((x) => ({
+      kind: 'slime',
+      area: 0.03,
+      cut: 0,
+      x,
+      y: 0.6,
+      visible: 1,
+    }));
+    const r = scorePhoto(shot(slimes));
+    expect(r.main?.kind).toBe('slime');
+    expect(r.cast[0]).toEqual({ id: 'slime', n: 3 });
+    expect(r.notes.map((n) => n.key)).toContain('slimeStar');
+  });
+});
+
+describe('入鏡清單、混搭', () => {
+  const slime: Subject = { kind: 'slime', area: 0.02, cut: 0, x: 0.7, y: 0.6, visible: 1 };
+
+  it('主角排第一，再來是其他東西，最後是風景；大片背景也列', () => {
+    const r = scorePhoto(shot([spot(), slime], { scenery: { trees: 0.3, sea: 0.2, sky: 0.3 } }));
+    expect(r.cast.map((m) => m.id)).toEqual(['room', 'slime', 'trees', 'sea']);
+  });
+
+  it('太少的風景不列，天空不列', () => {
+    const r = scorePhoto(shot([spot()], { scenery: { trees: 0.05, sky: 0.9 } }));
+    expect(r.cast.map((m) => m.id)).toEqual(['room']);
+  });
+
+  it('史萊姆＋樹＋兩棟建築：混搭加分，評語講混搭', () => {
+    const r = scorePhoto(
+      shot([spot(), spot({ id: 'plaza', area: 0.05, x: 0.8, core: 0 }), { ...slime, core: 1 }], {
+        scenery: { trees: 0.3 },
+      }),
+    );
+    expect(r.notes.map((n) => n.key)).toContain('mix');
+    expect(r.comment).toBe('mix');
+    // 東西照搶戲程度排（正中間的史萊姆比角落的廣場前面），風景墊後
+    expect(r.cast.map((m) => m.id)).toEqual(['room', 'slime', 'plaza', 'trees']);
+  });
+
+  it('只有一樣東西加一堆背景：不算混搭', () => {
+    const r = scorePhoto(shot([spot()], { scenery: { trees: 0.4, flowers: 0.1, sea: 0.4 } }));
+    expect(r.notes.map((n) => n.key)).not.toContain('mix');
+  });
+
+  it('兩樣東西只有海、草地當背景：不算混搭', () => {
+    const r = scorePhoto(shot([spot(), slime], { scenery: { sea: 0.5, grass: 0.5 } }));
+    expect(r.notes.map((n) => n.key)).not.toContain('mix');
   });
 });

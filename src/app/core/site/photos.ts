@@ -1,6 +1,6 @@
 import type { Stamp } from './slime-rush';
 import { computed, Injectable, signal } from '@angular/core';
-import type { CommentKey, Note } from './photo-score';
+import type { CastMember, CommentKey, Note } from './photo-score';
 import { isRideIsland, RIDE_SPOTS, type RideIsland, type RideSpot } from './ride';
 
 /**
@@ -27,6 +27,8 @@ export interface Photo {
   comment: CommentKey | null;
   /** 主角：景點的 id、slime、mimic；什麼都沒拍到是 null */
   subject: string | null;
+  /** 入鏡清單（照片裡認得出來的東西和風景）；以前存的照片沒有，是空的 */
+  cast: CastMember[];
   /** 蓋在照片上的印章（史萊姆大量發生時拍到史萊姆）；沒有是 null，以前存的照片也沒有這一欄 */
   stamp: Stamp | null;
   /** 照片本身是橫的（3:2）還是直的（2:3）；以前存的照片都是橫的 */
@@ -237,6 +239,7 @@ export class Photos {
       next.set(p.id, {
         ...p,
         stamp: p.stamp ?? null,
+        cast: Array.isArray(p.cast) ? p.cast : [],
         shape: p.shape === 'tall' ? 'tall' : 'wide',
         book: p.book && tidyPrint(p.book),
         url: URL.createObjectURL(p.image),
@@ -275,6 +278,7 @@ export class Photos {
               notes: [],
               comment: null,
               subject: c.spot,
+              cast: [],
               stamp: null,
               shape: 'wide',
               book: freshPrint(i, c.taken),
