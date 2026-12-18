@@ -41,7 +41,7 @@ import { isQuietKey, type RideMode } from '../../../core/site/ride';
 import { Bike } from './bike';
 import { findSpawns, RideSlimes } from './ride-slimes';
 import { Treant } from '../../../shared/three/treant';
-import { RockMonster } from '../../../shared/three/rock-monster';
+import { RockMonster, rockSpots } from '../../../shared/three/rock-monster';
 import { Mimic } from './mimic';
 import { paintSky, type SkyLook } from './sky';
 import {
@@ -460,8 +460,11 @@ export class RideScene {
       this.treant = treant;
       this.scene.add(treant.root);
     });
-    void RockMonster.load(findSpawns(this.net, [root], 1)).then((rock) => {
+    // 石頭怪蹲在海邊的石頭旁邊；島上沒有那種石頭就蹲在路邊
+    const rocks = rockSpots(plants.scene);
+    void RockMonster.load(rocks.length ? rocks : findSpawns(this.net, [root], 1)).then((rock) => {
       if (!rock || this.disposed) return;
+      skin?.dressLikeRocks(rock.root);
       this.rock = rock;
       this.scene.add(rock.root);
     });

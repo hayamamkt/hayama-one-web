@@ -1,9 +1,11 @@
-import { type Object3D, Vector3 } from 'three';
+import { InstancedMesh, Matrix4, Mesh, type Object3D, Vector3 } from 'three';
 import { Clips } from './clips';
+import { ROCK } from './island-skin';
 import { loadMob } from './mob-loader';
 
 /**
- * 石頭怪：平常是島上一顆普通的石頭，出現在隨機的地方。
+ * 石頭怪：平常是島上一顆普通的石頭，蹲在海邊真的石頭旁邊（rockSpots），隨機挑一顆。
+ * 穿的也是跟海邊石頭同一份材質（IslandSkin.dressLikeRocks），裝石頭時連描邊都收起來，混在裡面認不出來。
  * 離牠夠遠的時候才會站起來走路；一靠近就馬上縮回去變成石頭（一二三木頭人）。
  *
  * 模型（/models/mobs/rock.glb）帶四段動畫：stone（裝石頭：身體沉進地裡、手腳和頭收起來）、
@@ -20,9 +22,11 @@ const SCALE = 0.75;
 /** 看的人離多遠才敢站起來、多近就變回石頭（中間留一段，才不會一直站起來又坐下） */
 const WAKE = 24;
 const FREEZE = 17;
-/** 走路：多快、離家最遠走多遠 */
+/** 走路：多快、離家最遠走多遠（家在海邊，走太遠會下海） */
 const SPEED = 0.6;
-const ROAM = 3.5;
+const ROAM = 2.5;
+/** 蹲在真的石頭旁邊多遠 */
+const NEXT_TO = 1.5;
 /** 搬家：看的人至少離多遠才搬、多久搬一次（秒）、新家至少離看的人多遠 */
 const MOVE_FAR = 60;
 const MOVE_EVERY = [60, 150];
@@ -34,6 +38,8 @@ export class RockMonster {
   private readonly home = new Vector3();
   private readonly goal = new Vector3();
   private moveIn = rand(MOVE_EVERY);
+  /** 描邊（黑色的輪廓線）：真的石頭沒有，裝石頭時收起來 */
+  private readonly outlines: Object3D[] = [];
 
   private constructor(
     readonly root: Object3D,
@@ -42,6 +48,10 @@ export class RockMonster {
   ) {
     this.clips = new Clips(root);
     this.clips.play('stone');
+    root.traverse((o) => {
+      if (o instanceof Mesh && /line$/i.test(o.name)) this.outlines.push(o); // ...Line、...Outline
+    });
+    this.showOutlines(false);
     root.scale.setScalar(SCALE);
     this.settle(spots[Math.floor(Math.random() * spots.length)]);
   }
@@ -86,6 +96,7 @@ export class RockMonster {
 
   private go(state: State, clip: string, loop: boolean): void {
     this.state = state;
+    this.showOutlines(state === 'rise' || state === 'walk');
     // 變回石頭要快（被看到就完了），其他的慢慢淡入
     this.clips.play(clip, loop, state === 'sink' ? 0.05 : 0.25);
   }
@@ -100,13 +111,18 @@ export class RockMonster {
       this.goal.set(this.home.x + Math.cos(a) * r, this.home.y, this.home.z + Math.sin(a) * r);
       return;
     }
-    p.addScaledVector(to.normalize(), Math.min(SPEED * dt, to.length()));
+    const step = Math.min(SPEED * dt, to.length());
+    p.addScaledVector(to.normalize(), step);
     const face = Math.atan2(to.x, to.z);
     const d = Math.atan2(
       Math.sin(face - this.root.rotation.y),
       Math.cos(face - this.root.rotation.y),
     );
     this.root.rotation.y += d * (1 - Math.exp(-dt * 4));
+  }
+
+  private showOutlines(show: boolean): void {
+    for (const o of this.outlines) o.visible = show;
   }
 
   private relocate(viewer: Vector3): void {
@@ -125,4 +141,24 @@ export class RockMonster {
 
 function rand([lo, hi]: number[]): number {
   return lo + Math.random() * (hi - lo);
+}
+
+/**
+ * 海邊真的石頭旁邊（植物檔裡兩種灰色的石頭，GPU instancing）：每顆石頭往隨便一個方向站開一點。
+ * 島上沒有這種石頭就是空的
+ */
+export function rockSpots(plants: Object3D): Vector3[] {
+  const spots: Vector3[] = [];
+  const m = new Matrix4();
+  plants.updateMatrixWorld(true);
+  plants.traverse((o) => {
+    if (!(o instanceof InstancedMesh) || !ROCK.test((o.material as { name: string }).name)) return;
+    for (let i = 0; i < o.count; i++) {
+      o.getMatrixAt(i, m);
+      const p = new Vector3().setFromMatrixPosition(m.premultiply(o.matrixWorld));
+      const a = Math.random() * Math.PI * 2;
+      spots.push(p.add(new Vector3(Math.cos(a) * NEXT_TO, 0, Math.sin(a) * NEXT_TO)));
+    }
+  });
+  return spots;
 }
