@@ -34,6 +34,8 @@ import { Sea } from '../../../shared/three/sea';
 import { Clouds } from '../../../shared/three/clouds';
 import { Breeze } from '../../../shared/three/breeze';
 import { Grassland } from '../../../shared/three/grassland';
+import { IslandSkin } from '../../../shared/three/island-skin';
+import { growSunflowers } from '../../../shared/three/sunflower';
 import { fitHeight, loadMob } from '../../../shared/three/mob-loader';
 import { isQuietKey, type RideMode } from '../../../core/site/ride';
 import { Bike } from './bike';
@@ -265,6 +267,7 @@ export class RideScene {
   private sea: Sea | null = null;
   private readonly breeze = new Breeze();
   private grassland: Grassland | null = null;
+  private skin: IslandSkin | null = null;
   private readonly ahead = new Vector3();
   private clouds: Clouds | null = null;
   /** 天空（漸層背景、霧色、霧最多吃幾成），日夜切換時重畫 */
@@ -398,7 +401,7 @@ export class RideScene {
       if (total[0] && total[1])
         this.opts.onProgress?.((loaded[0] + loaded[1]) / (total[0] + total[1]));
     };
-    const [gltf, plants, data, bike, scarecrow] = await Promise.all([
+    const [gltf, plants, data, bike, scarecrow, skin] = await Promise.all([
       loader.loadAsync(`${url}.glb`, progress(0)),
       loader.loadAsync(`${url}.plants.glb`, progress(1)),
       fetch(`/models/ride/${this.opts.island}.json`).then((r) => {
@@ -410,12 +413,17 @@ export class RideScene {
         console.warn('稻草人載入失敗', err);
         return null;
       }),
+      IslandSkin.load(),
     ]);
-    if (this.disposed) return;
+    if (this.disposed) return skin?.dispose();
+    this.skin = skin;
 
     const root = gltf.scene;
+    growSunflowers(root);
     this.look.adopt(root, (mesh) => mesh.name !== 'terrain' && mesh.name !== 'lake');
     this.look.adopt(plants.scene);
+    skin?.paveRoads(root);
+    skin?.dressRocks(plants.scene);
     this.breeze.adopt(root, plants.scene);
     this.scene.add(root, plants.scene);
     this.grassland = await Grassland.load(`${url}.grass.png`, data.grass, GRASS, this.breeze);
@@ -671,6 +679,7 @@ export class RideScene {
     });
     materials.forEach((m) => m.dispose());
     this.grassland?.dispose();
+    this.skin?.dispose();
     this.timer.dispose();
     this.sky?.background.dispose();
     this.renderer.dispose();

@@ -1,4 +1,11 @@
-import { BufferAttribute, Color, InstancedBufferGeometry, Mesh, MeshLambertMaterial } from 'three';
+import {
+  BufferAttribute,
+  Color,
+  InstancedBufferGeometry,
+  Mesh,
+  MeshLambertMaterial,
+  Vector3,
+} from 'three';
 import { BREEZE_GLSL, type Breeze } from './breeze';
 import type { GrassMask } from './meadow';
 
@@ -16,10 +23,16 @@ export interface TurfOptions {
   tone?: number;
 }
 
-/** 草皮的顏色（跟地形的草地色一樣），底層乘暗、頂層乘亮 */
-const TURF = new Color('#8CC56F');
-export const ROOT_SHADE = 0.6;
-const TIP_SHADE = 1.12;
+/**
+ * 島上的草的顏色：照 Quaternius 那包（Ultimate Stylized Nature）的 Grass.png，草根深橄欖、草尖黃綠。
+ * 原圖很暗（#2E4312 → #82962F），跟島上的草叢一樣乘上 tools/blender/usn.py 的 Grass 色調才亮起來。
+ * 草皮（底層 root、頂層 tip）、草葉（meadow.ts）、草皮底下的地面（Breeze.ground）都用這兩個顏色
+ */
+export const GRASS = { root: new Color('#375521'), tip: new Color('#97BC4E') };
+/** 地形上草地的綠（Blender 蓋島時的 grass） */
+export const GROUND_GREEN = new Color('#8CC56F');
+/** 沒鋪草皮的空地：大概是草皮從遠處看的顏色（草根到草尖的這個位置） */
+const OPEN = 0.6;
 /** 手機只疊這麼多層 */
 const PHONE_SHELLS = 5;
 /** 遮罩圖每隔幾個像素取一個頂點（遮罩一格約 0.31 公尺，2 格就是 0.62 公尺，跟地形網格差不多） */
@@ -51,7 +64,8 @@ export class Turf {
       uShells: { value: shells },
       uThick: { value: opts.thickness },
       uDensity: { value: opts.density },
-      uTurf: { value: TURF.clone().multiplyScalar(opts.tone ?? 1) },
+      uRoot: { value: GRASS.root.clone().multiplyScalar(opts.tone ?? 1) },
+      uTip: { value: GRASS.tip.clone().multiplyScalar(opts.tone ?? 1) },
     };
     material.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, breeze.uniforms, uniforms);
@@ -142,7 +156,8 @@ vec3 turfShell() {
 
 const TURF_FRAGMENT = /* glsl */ `
 uniform float uDensity;
-uniform vec3 uTurf;
+uniform vec3 uRoot;
+uniform vec3 uTip;
 varying float vLayer;
 varying float vGrass;
 varying vec2 vTurfXZ;
@@ -175,9 +190,20 @@ void turfColor(inout vec4 color) {
   float slab = step(vLayer, 0.6 * grow);
   float far = clamp(level - 4.0, 0.0, 1.0);
   if (mix(blade, slab, far) < 0.5) discard;
-  float shade = mix(${ROOT_SHADE.toFixed(2)}, ${TIP_SHADE.toFixed(2)}, vLayer);
   float patches = vnoise(vTurfXZ * 0.16) * 0.6 + vnoise(vTurfXZ * 0.55) * 0.4;
   float wave = breezeWave(vTurfXZ, uTime);
-  color.rgb *= uTurf * shade * (0.88 + 0.16 * patches + 0.07 * wave) * mix(0.92 + 0.16 * r, 1.0, far);
+  color.rgb *= mix(uRoot, uTip, vLayer) * (0.88 + 0.16 * patches + 0.07 * wave) * mix(0.92 + 0.16 * r, 1.0, far);
 }
 `;
+
+/**
+ * 綠色地面要乘多少才變成草的顏色（每個色頻各自除）：
+ * under 是草皮底下（草根的顏色），open 是沒鋪草皮的空地（草皮整體的顏色）。tone 跟草皮的一樣
+ */
+export function groundTint(tone = 1): { under: Vector3; open: Vector3 } {
+  const ratio = (c: Color) =>
+    new Vector3(c.r / GROUND_GREEN.r, c.g / GROUND_GREEN.g, c.b / GROUND_GREEN.b).multiplyScalar(
+      tone,
+    );
+  return { under: ratio(GRASS.root), open: ratio(GRASS.root.clone().lerp(GRASS.tip, OPEN)) };
+}

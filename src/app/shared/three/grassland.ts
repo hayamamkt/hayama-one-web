@@ -1,7 +1,7 @@
 import { LinearFilter, NoColorSpace, TextureLoader, type Mesh, type Texture } from 'three';
 import type { Breeze } from './breeze';
 import { Meadow, type GrassMask, type MeadowOptions } from './meadow';
-import { ROOT_SHADE, Turf, type TurfOptions } from './turf';
+import { groundTint, Turf, type TurfOptions } from './turf';
 
 export interface GrasslandOptions {
   turf: TurfOptions;
@@ -45,11 +45,12 @@ export class Grassland {
     const meadows = [opts.meadow, opts.far]
       .filter((o) => !!o)
       .map((o) => new Meadow(mask, info, o, breeze, phone));
-    // 草皮底下的地面壓暗成草根的顏色（Breeze.ground 照遮罩壓）
+    // 地面的綠換成草的顏色：草皮底下是草根、沒鋪的空地是草皮整體的顏色（Breeze.ground 照遮罩換）
     breeze.uniforms.uTurfMask.value = mask;
     breeze.uniforms.uTurfBox.value.set(info.x0, info.z0, info.size, info.hmax);
-    breeze.uniforms.uTurfRoot.value = ROOT_SHADE;
-    breeze.uniforms.uGroundTone.value = opts.turf.tone ?? 1;
+    const tint = groundTint(opts.turf.tone);
+    breeze.uniforms.uTurfRoot.value.copy(tint.under);
+    breeze.uniforms.uGroundOpen.value.copy(tint.open);
     return new Grassland(mask, turf, meadows);
   }
 
