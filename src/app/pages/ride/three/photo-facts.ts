@@ -5,27 +5,27 @@ import {
   Group,
   LinearSRGBColorSpace,
   type Material,
-  MathUtils,
   Matrix4,
   Mesh,
   MeshBasicMaterial,
   NearestFilter,
   type Object3D,
   type PerspectiveCamera,
-  Plane,
-  Raycaster,
   type Scene,
+  ShaderMaterial,
   type Side,
-  Vector2,
+  type Texture,
   Vector3,
   type WebGLRenderer,
   WebGLRenderTarget,
 } from 'three';
-import type { Scenery, Subject, SubjectKind } from '../../../core/site/photo-score';
+import type { Scenery, SceneryKind, Subject, SubjectKind } from '../../../core/site/photo-score';
 
 /**
  * 按快門那一刻量照片：場景裡每個可能入鏡的東西（景點、史萊姆、寶箱），
- * 在照片上佔多大、在哪、有沒有跑出照片、有沒有被樹或牆擋住。量完交給 photo-score.ts 打分數。
+ * 在照片上佔多大、在哪、有沒有跑出照片、有沒有被樹或牆擋住。
+ * 順便數照片裡的風景：海、天空、雲、草地、沙灘、路、樹、花、石頭、路燈、樓梯各佔多少。
+ * 量完交給 photo-score.ts 打分數。
  *
  * 照片是從畫面正中間裁出來的一塊（3:2），crop 是那一塊佔整個畫面寬、高的比例。
  */
@@ -47,14 +47,15 @@ export interface Candidate {
 // ---------------------------------------------------------------- 物件 ID 圖
 
 /**
- * 物件 ID 圖：用很小的解析度把畫面再畫一次，每個東西塗一個代表自己的顏色（編號），
- * 其他東西塗黑（會擋住人，但不算數），再數每種顏色佔幾格：
- * - 看到的格數：照片裡真的看得到的部分（被擋住的不算）
+ * 物件 ID 圖：用很小的解析度把畫面再畫一次，每個東西塗一個代表自己的顏色，再數每種顏色佔幾格。
+ * 一格的紅、綠是「哪個東西」（編號，0 是不算數的東西，會擋住人），藍是「哪種風景」（SCENERY_CODE）：
+ * - 看到的格數：照片裡真的看得到的部分（被擋住的不算；被同一種東西擋住算看得到，向日葵擋向日葵）
  * - 自己單獨畫一次的格數：不管擋不擋，它在照片裡有多大；畫面外圍多畫一圈，就知道有多少跑出照片
+ * - 藍色的格數：照片裡每種風景佔多少；什麼都沒畫到（全黑）是天空
  * 圓的、長的、斜的、一半在鏡頭後面的，都照真正畫出來的樣子算，不用猜外框
  */
-/** 照片那一塊畫成幾分之一（1200×800 的照片畫成 120×80 格） */
-const ID_SCALE = 10;
+/** 照片那一塊畫成幾分之一（1200×800 的照片畫成 150×100 格；路燈桿、向日葵的莖才不會細到不見） */
+const ID_SCALE = 8;
 /** ID 圖比照片大幾倍（照片在正中間，外圍那一圈是照片外面） */
 const WIDE = 2;
 /** 方框代替的景點：方框套在東西外面，面積打個折 */
@@ -63,16 +64,49 @@ const FILL = 0.7;
 const ID_LAYER = 30;
 const SOLO_LAYER = 31;
 
+/**
+ * 風景的種類在 ID 圖上的藍色值。物件身上（或它的上層）userData.scenery 寫著它是哪種風景
+ * （蓋島時取的名字由 scenery-tags.ts 翻成這個）；ground 是地形：草地、沙灘、路要看每個點的顏色和高度，
+ * 交給著色器分。沒寫的東西是 other（擋人，但不算風景）
+ */
+export type SceneryTag = SceneryKind | 'ground';
+const KINDS: readonly SceneryKind[] = [
+  'sea',
+  'clouds',
+  'grass',
+  'beach',
+  'road',
+  'trees',
+  'flowers',
+  'rocks',
+  'lamps',
+  'stairs',
+  'buildings',
+];
+/** 0 是天空（什麼都沒畫到），1 是不算風景的東西，2 開始照 KINDS 的順序 */
+const OTHER = 1;
+export const SCENERY_CODE = new Map<SceneryKind, number>(KINDS.map((k, i) => [k, i + 2]));
+/** 地形的頂點顏色綠綠的是草地；不綠、又比這個高度低的是沙灘，其他是路（步道、廣場） */
+const BEACH_TOP = 0.9;
+
 /** 一種顏色（一個東西）在 ID 圖上的格數；照片範圍內那幾格框起來（照片座標，左上 0、右下 1） */
 export interface Tally {
   /** 整張 ID 圖（含照片外面） */
   all: number;
   /** 照片裡面 */
   inside: number;
+  /** 照片中間那格（九宮格的正中間） */
+  core: number;
   u0: number;
   u1: number;
   v0: number;
   v1: number;
+}
+
+/** 量好的照片：入鏡的東西、風景 */
+export interface Measured {
+  subjects: Subject[];
+  scenery: Scenery;
 }
 
 export function measure(
@@ -82,35 +116,102 @@ export function measure(
   crop: Crop,
   photo: readonly [number, number],
   candidates: readonly Candidate[],
-): Subject[] {
-  if (!candidates.length) return [];
+): Measured {
   const w = Math.round((photo[0] / ID_SCALE) * WIDE);
   const h = Math.round((photo[1] / ID_SCALE) * WIDE);
   const pass = new IdPass(renderer, scene, camera, crop, w, h, candidates);
   try {
-    const seen = tally(pass.render(ID_LAYER), w, h);
+    const all = pass.render(ID_LAYER).slice(); // 等一下單獨畫會蓋掉，先留一份
+    const seen = tally(all, w, h);
     const cells = (w / WIDE) * (h / WIDE);
+    // 同一種東西（同樣的 kind、id）互相擋住不算擋住
+    const group = candidates.map((c) =>
+      c.kind === 'thing' || c.kind === 'slime' ? `${c.kind}:${c.id ?? ''}` : null,
+    );
     const subjects: Subject[] = [];
     candidates.forEach((c, i) => {
       const id = i + 1;
       const s = seen.get(id);
       if (!s?.inside) return; // 照片裡完全看不到
-      const whole = tally(pass.solo(id), w, h).get(id);
-      if (whole) subjects.push(subject(c, s, whole, cells));
+      const solo = pass.solo(id);
+      const whole = tally(solo, w, h).get(id);
+      const mine = group[i];
+      const same = (other: number) => other === id || (!!mine && group[other - 1] === mine);
+      if (whole) subjects.push(subject(c, s, whole, cells, overlap(solo, all, w, h, id, same)));
     });
-    return subjects;
+    return { subjects, scenery: sceneryOf(all, w, h) };
   } finally {
     pass.dispose();
   }
 }
 
-/** 數 ID 圖每種顏色有幾格。pixels 是 readPixels 讀出來的 RGBA（由下往上一列列），編號 = R + G×256 */
-export function tally(pixels: Uint8Array, w: number, h: number): Map<number, Tally> {
-  const out = new Map<number, Tally>();
+/** 照片範圍：ID 圖 w × h 格，照片在正中間；x、y 是由上往下的格子座標，回傳照片座標（0～1） */
+function frame(w: number, h: number) {
   const pw = w / WIDE;
   const ph = h / WIDE;
   const mx = (w - pw) / 2;
   const my = (h - ph) / 2;
+  return { pw, ph, uv: (x: number, row: number) => [(x - mx) / pw, (row - my) / ph] as const };
+}
+
+const inPhoto = (u: number, v: number) => u >= 0 && u < 1 && v >= 0 && v < 1;
+/** 照片中間那格（取景框九宮格的正中間）：落在這裡的，是拍的人瞄準的東西 */
+const inCore = (u: number, v: number) => u >= 1 / 3 && u < 2 / 3 && v >= 1 / 3 && v < 2 / 3;
+
+/**
+ * 單獨畫 id 那張（solo）跟全景（all）疊起來：照片裡 id 的格子，有幾格在全景裡是自己（或同一種東西 same）。
+ * 就是「沒被別的東西擋住」的格數
+ */
+export function overlap(
+  solo: Uint8Array,
+  all: Uint8Array,
+  w: number,
+  h: number,
+  id: number,
+  same: (other: number) => boolean,
+): number {
+  const { uv } = frame(w, h);
+  let n = 0;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const k = (y * w + x) * 4;
+      if (solo[k] + solo[k + 1] * 256 !== id) continue;
+      const [u, v] = uv(x, h - 1 - y);
+      if (!inPhoto(u, v)) continue;
+      const other = all[k] + all[k + 1] * 256;
+      if (other && same(other)) n++;
+    }
+  }
+  return n;
+}
+
+/** 數照片裡每種風景佔幾成（藍色值）；什麼都沒畫到的格子是天空 */
+export function sceneryOf(pixels: Uint8Array, w: number, h: number): Scenery {
+  const { pw, ph, uv } = frame(w, h);
+  const counts = new Map<number, number>();
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const [u, v] = uv(x, h - 1 - y);
+      if (!inPhoto(u, v)) continue;
+      const k = (y * w + x) * 4;
+      // 天空：紅綠藍都是 0（清空的顏色）
+      const code = pixels[k] || pixels[k + 1] || pixels[k + 2] ? pixels[k + 2] : 0;
+      counts.set(code, (counts.get(code) ?? 0) + 1);
+    }
+  }
+  const cells = pw * ph;
+  const out: Scenery = { sky: (counts.get(0) ?? 0) / cells };
+  for (const [kind, code] of SCENERY_CODE) {
+    const n = counts.get(code);
+    if (n) out[kind] = n / cells;
+  }
+  return out;
+}
+
+/** 數 ID 圖每種顏色有幾格。pixels 是 readPixels 讀出來的 RGBA（由下往上一列列），編號 = R + G×256 */
+export function tally(pixels: Uint8Array, w: number, h: number): Map<number, Tally> {
+  const out = new Map<number, Tally>();
+  const { pw, ph, uv } = frame(w, h);
   for (let y = 0; y < h; y++) {
     const row = h - 1 - y; // 由上往下第幾列
     for (let x = 0; x < w; x++) {
@@ -118,12 +219,12 @@ export function tally(pixels: Uint8Array, w: number, h: number): Map<number, Tal
       const id = pixels[k] + pixels[k + 1] * 256;
       if (!id) continue;
       let t = out.get(id);
-      if (!t) out.set(id, (t = { all: 0, inside: 0, u0: 1, u1: 0, v0: 1, v1: 0 }));
+      if (!t) out.set(id, (t = { all: 0, inside: 0, core: 0, u0: 1, u1: 0, v0: 1, v1: 0 }));
       t.all++;
-      const u = (x - mx) / pw;
-      const v = (row - my) / ph;
-      if (u < 0 || u >= 1 || v < 0 || v >= 1) continue;
+      const [u, v] = uv(x, row);
+      if (!inPhoto(u, v)) continue;
       t.inside++;
+      if (inCore(u, v)) t.core++;
       t.u0 = Math.min(t.u0, u);
       t.u1 = Math.max(t.u1, u + 1 / pw);
       t.v0 = Math.min(t.v0, v);
@@ -133,8 +234,17 @@ export function tally(pixels: Uint8Array, w: number, h: number): Map<number, Tal
   return out;
 }
 
-/** 一個東西的量法：seen 是全景裡看得到的格子，whole 是它單獨畫的格子，cells 是照片有幾格 */
-export function subject(c: Candidate, seen: Tally, whole: Tally, cells: number): Subject {
+/**
+ * 一個東西的量法：seen 是全景裡看得到的格子，whole 是它單獨畫的格子，cells 是照片有幾格；
+ * clear 是沒被別的東西擋住的格數（被同一種東西擋住也算沒擋住），沒給就是 seen 的格數
+ */
+export function subject(
+  c: Candidate,
+  seen: Tally,
+  whole: Tally,
+  cells: number,
+  clear = seen.inside,
+): Subject {
   return {
     kind: c.kind,
     id: c.id,
@@ -142,13 +252,15 @@ export function subject(c: Candidate, seen: Tally, whole: Tally, cells: number):
     cut: whole.all ? 1 - whole.inside / whole.all : 0,
     x: (whole.u0 + whole.u1) / 2,
     y: (whole.v0 + whole.v1) / 2,
-    visible: whole.inside ? Math.min(1, seen.inside / whole.inside) : 0,
+    visible: whole.inside ? Math.min(1, clear / whole.inside) : 0,
+    core: seen.inside ? seen.core / seen.inside : 0,
   };
 }
 
 /**
  * 畫一張 ID 圖要做的事：把場景裡的網格暫時換成純色的材質、搬到 ID 圖層，畫完再全部換回來。
- * 透明的東西（海、雲、光暈）不算擋住，不畫
+ * 透明的東西（光暈、玻璃）不算擋住，不畫；海、雲雖然是透明的，但它們是風景，照樣畫。
+ * 有貼圖鏤空的葉子照貼圖的形狀畫，不會變成一片片方形
  */
 class IdPass {
   private readonly target: WebGLRenderTarget;
@@ -156,7 +268,7 @@ class IdPass {
   private readonly pixels: Uint8Array;
   /** 換掉的網格原本的材質和圖層 */
   private readonly saved = new Map<Mesh, { material: Material | Material[]; mask: number }>();
-  private readonly materials = new Map<string, MeshBasicMaterial>();
+  private readonly materials = new Map<string, Material>();
   /** 方框代替的景點 */
   private readonly proxies = new Group();
   /** 每個編號自己的網格 */
@@ -208,14 +320,18 @@ class IdPass {
     scene.traverseVisible((o) => {
       if (!(o instanceof Mesh)) return;
       const id = owner.get(o) ?? 0;
+      const tag = tagOf(o);
       const first = Array.isArray(o.material) ? o.material[0] : o.material;
       this.saved.set(o, { material: o.material, mask: o.layers.mask });
-      if (!id && (first.transparent || !first.visible || o.userData['decor'])) {
+      if (o.userData['decor'] || (!id && !tag && (first.transparent || !first.visible))) {
         o.layers.disableAll(); // 透明的不擋人；草皮（decor）的形狀在著色器裡才算，換了材質會整片疊在原點
         return;
       }
       o.layers.set(ID_LAYER);
-      o.material = this.paint(id, first.side, this.proxies === o.parent);
+      o.material =
+        tag === 'ground'
+          ? this.ground(id)
+          : this.paint(id, tag ? SCENERY_CODE.get(tag)! : OTHER, first, this.proxies === o.parent);
       if (id) this.own.set(id, [...(this.own.get(id) ?? []), o]);
     });
 
@@ -268,13 +384,85 @@ class IdPass {
     this.restore();
   }
 
-  /** 編號 id 的純色材質（0 是黑的，擋人但不算數）。顏色不經過色調、霧、色彩空間轉換，畫出來的值就是編號 */
-  private paint(id: number, side: Side, proxy: boolean): MeshBasicMaterial {
-    const key = `${id}:${side}:${proxy}`;
+  /**
+   * 編號 id、風景 code 的純色材質（id 0 擋人但不算數）。顏色不經過色調、霧、色彩空間轉換，畫出來的值就是編號。
+   * 原本的材質用貼圖鏤空（葉子）：照樣鏤空，只是不上貼圖的顏色
+   */
+  private paint(id: number, code: number, original: Material, proxy: boolean): Material {
+    const cutout = cutoutOf(original);
+    const side: Side = original.side;
+    const key = `${id}:${code}:${side}:${proxy}:${cutout?.map.uuid ?? ''}`;
     let m = this.materials.get(key);
     if (!m) {
-      m = new MeshBasicMaterial({ side, fog: false, toneMapped: false, depthWrite: !proxy });
-      m.color.setRGB((id & 255) / 255, ((id >> 8) & 255) / 255, 0, LinearSRGBColorSpace);
+      const basic = new MeshBasicMaterial({
+        side,
+        fog: false,
+        toneMapped: false,
+        depthWrite: !proxy,
+      });
+      basic.color.setRGB(
+        (id & 255) / 255,
+        ((id >> 8) & 255) / 255,
+        code / 255,
+        LinearSRGBColorSpace,
+      );
+      if (cutout) {
+        basic.map = cutout.map;
+        basic.alphaTest = cutout.alphaTest;
+        // 只拿貼圖的透明度來鏤空，顏色維持編號
+        basic.onBeforeCompile = (shader) => {
+          shader.fragmentShader = shader.fragmentShader.replace(
+            '#include <map_fragment>',
+            '#ifdef USE_MAP\n  diffuseColor.a *= texture2D( map, vMapUv ).a;\n#endif',
+          );
+        };
+        basic.customProgramCacheKey = () => 'id-cutout';
+      }
+      m = basic;
+      this.materials.set(key, m);
+    }
+    return m;
+  }
+
+  /**
+   * 地形：每個點是草地、沙灘還是路，看頂點顏色（綠綠的是草地）和高度（低的是沙灘），在著色器裡分。
+   * 頂點顏色照原始的數字比（跟蓋島時寫進去的一樣），不轉色彩空間
+   */
+  private ground(id: number): Material {
+    const key = `ground:${id}`;
+    let m = this.materials.get(key);
+    if (!m) {
+      m = new ShaderMaterial({
+        uniforms: {
+          id: { value: [(id & 255) / 255, ((id >> 8) & 255) / 255] },
+          grass: { value: SCENERY_CODE.get('grass')! / 255 },
+          beach: { value: SCENERY_CODE.get('beach')! / 255 },
+          road: { value: SCENERY_CODE.get('road')! / 255 },
+          beachTop: { value: BEACH_TOP },
+        },
+        vertexShader: `
+          attribute vec3 color;
+          varying vec3 vTint;
+          varying float vHeight;
+          void main() {
+            vTint = color;
+            vec4 world = modelMatrix * vec4(position, 1.0);
+            vHeight = world.y;
+            gl_Position = projectionMatrix * viewMatrix * world;
+          }`,
+        fragmentShader: `
+          uniform vec2 id;
+          uniform float grass;
+          uniform float beach;
+          uniform float road;
+          uniform float beachTop;
+          varying vec3 vTint;
+          varying float vHeight;
+          void main() {
+            float kind = vTint.g > vTint.r * 1.2 ? grass : (vHeight < beachTop ? beach : road);
+            gl_FragColor = vec4(id, kind, 1.0);
+          }`,
+      });
       this.materials.set(key, m);
     }
     return m;
@@ -295,109 +483,18 @@ class IdPass {
   }
 }
 
-const ray = new Raycaster();
-
-function owns(root: Object3D | undefined, obj: Object3D): boolean {
-  for (let o: Object3D | null = obj; o; o = o.parent) if (o === root) return true;
-  return false;
+/** 這個網格是哪種風景：自己或上層第一個寫了 userData.scenery 的 */
+function tagOf(obj: Object3D): SceneryTag | null {
+  for (let o: Object3D | null = obj; o; o = o.parent) {
+    const tag = o.userData['scenery'] as SceneryTag | undefined;
+    if (tag) return tag;
+  }
+  return null;
 }
 
-// ---------------------------------------------------------------- 風景
-
-/** 量風景要用的東西：地面（地形、路）、會擋住視線的東西（整座島：碼頭、建築）、雲；樹 [x, y, z, 樹冠半徑]、花 [x, y, z, 幾朵]、路燈 [x, y, z] */
-export interface Landscape {
-  ground: readonly Object3D[];
-  solid: readonly Object3D[];
-  clouds: Object3D | null;
-  trees: readonly (readonly number[])[];
-  flowers: readonly (readonly number[])[];
-  lamps: readonly (readonly number[])[];
-}
-
-/** 打射線的格子：橫、直各幾條（照片是直的就反過來） */
-const GRID = [8, 6];
-/** 射線打多遠（再遠就當作天空） */
-const SKY_FAR = 900;
-/** 多近的花、路燈才算拍到（再遠就小到看不見） */
-const FLOWER_NEAR = 18;
-const LAMP_NEAR = 14;
-/** 多遠以內的樹算進樹林 */
-const TREE_FAR = 90;
-const SEA = new Plane(new Vector3(0, 1, 0), 0);
-
-/**
- * 照片裡的風景：從照片上一格格打射線，看打到海、草地、雲，還是什麼都沒打到（天空）；
- * 打到碼頭、建築這些不是風景的東西就不算（不然射線穿過碼頭的木板打到底下的海，會被當成拍大海）；
- * 樹、花、路燈太多太細，射線打不準，改用它們的位置投影到照片上數
- */
-export function survey(
-  camera: PerspectiveCamera,
-  crop: { w: number; h: number },
-  land: Landscape,
-): Scenery {
-  camera.updateMatrixWorld();
-  const eye = camera.getWorldPosition(new Vector3());
-  const [cols, rows] = crop.w >= crop.h ? GRID : [GRID[1], GRID[0]];
-  const tally = { sea: 0, sky: 0, grass: 0, clouds: 0 };
-  const targets = [...land.solid, ...(land.clouds ? [land.clouds] : [])];
-  const ndc = new Vector2();
-  const onSea = new Vector3();
-  for (let i = 0; i < cols; i++)
-    for (let j = 0; j < rows; j++) {
-      ndc.set((((i + 0.5) / cols) * 2 - 1) * crop.w, (1 - ((j + 0.5) / rows) * 2) * crop.h);
-      ray.setFromCamera(ndc, camera);
-      ray.far = SKY_FAR;
-      const hit = ray.intersectObjects(targets, true)[0];
-      const sea = ray.ray.intersectPlane(SEA, onSea) ? onSea.distanceTo(eye) : Infinity;
-      if (hit && land.clouds && owns(land.clouds, hit.object)) tally.clouds++;
-      else if (sea < (hit?.distance ?? Infinity) && sea < SKY_FAR) tally.sea++;
-      else if (!hit) tally.sky++;
-      else if (land.ground.some((g) => owns(g, hit.object)) && isGrass(hit.object, hit.face?.a))
-        tally.grass++;
-    }
-  const n = cols * rows;
-
-  // 投影到照片上（0～1）；在背後、照片外是 null
-  const q = new Vector3();
-  const inPhoto = (x: number, y: number, z: number) => {
-    q.set(x, y, z).project(camera);
-    const u = (q.x / crop.w + 1) / 2;
-    const w = (1 - q.y / crop.h) / 2;
-    return q.z < 1 && u >= 0 && u <= 1 && w >= 0 && w <= 1;
-  };
-  const halfH = Math.tan(MathUtils.degToRad(camera.getEffectiveFOV()) / 2) * crop.h; // 照片半高（距離 1 的地方）
-  const aspect = (crop.w / crop.h) * camera.aspect; // 照片的寬高比
-  let trees = 0;
-  for (const [x, y, z, r] of land.trees) {
-    const d = Math.hypot(x - eye.x, y - eye.y, z - eye.z);
-    if (d > TREE_FAR || !inPhoto(x, y, z)) continue;
-    const size = r / (d * halfH); // 樹冠半徑是照片半高的幾倍
-    trees += (Math.PI * size * size) / (4 * aspect); // 樹冠圓佔照片面積的比例
-  }
-  let flowers = 0;
-  for (const [x, y, z, count] of land.flowers) {
-    if (Math.hypot(x - eye.x, y - eye.y, z - eye.z) <= FLOWER_NEAR && inPhoto(x, y, z))
-      flowers += count;
-  }
-  let lamps = 0;
-  for (const [x, y, z] of land.lamps) {
-    if (Math.hypot(x - eye.x, y - eye.y, z - eye.z) <= LAMP_NEAR && inPhoto(x, y, z)) lamps++;
-  }
-  return {
-    sea: tally.sea / n,
-    sky: tally.sky / n,
-    grass: tally.grass / n,
-    clouds: tally.clouds / n,
-    trees: Math.min(1, trees),
-    flowers,
-    lamps,
-  };
-}
-
-/** 打到的地面是不是草地：地形的頂點顏色綠綠的（沙灘、泥土、路偏黃） */
-function isGrass(obj: Object3D, vertex: number | undefined): boolean {
-  if (!(obj instanceof Mesh) || vertex === undefined) return false;
-  const color = obj.geometry.attributes['color'];
-  if (!color) return false;
-  return color.getY(vertex) > color.getX(vertex) * 1.2;
+/** 原本的材質是不是用貼圖鏤空（葉子、花瓣）：是的話回傳貼圖和門檻 */
+function cutoutOf(m: Material): { map: Texture; alphaTest: number } | null {
+  const map = (m as Material & { map?: Texture | null }).map;
+  if (!map || (m.alphaTest <= 0 && !m.transparent)) return null;
+  return { map, alphaTest: Math.max(m.alphaTest, 0.5) };
 }

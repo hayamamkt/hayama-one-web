@@ -3,6 +3,7 @@ import { I18n } from '../../../core/i18n/i18n';
 import type { Photo } from '../../../core/site/photos';
 import { StampMark } from '../../../shared/journal/stamp';
 import type { PhotoScore } from '../../../core/site/photo-score';
+import { castLabel } from '../../../core/site/photo-lines';
 
 /** 剛拍好的一張：存好的照片、分數、挑好的那句評語 */
 export interface Shot {
@@ -32,15 +33,17 @@ export class PhotoCard {
   readonly keep = output<void>();
   readonly discard = output<void>();
 
-  /** 主角叫什麼：景點的名字，或史萊姆、寶箱怪、小帆船… */
+  /** 主角叫什麼：景點的名字，或史萊姆、寶箱怪、小帆船…（一片向日葵、一群史萊姆加「×幾」） */
   protected readonly subject = computed(() => {
-    const main = this.shot().result.main;
+    const { main, cast } = this.shot().result;
+    return main && cast.length ? castLabel(this.i18n.t().ride, cast[0]) : null;
+  });
+
+  /** 入鏡清單（主角以外的）：「樹 · 葉山的部屋 · 海」 */
+  protected readonly cast = computed(() => {
+    const { main, cast } = this.shot().result;
     const r = this.i18n.t().ride;
-    if (!main) return null;
-    if (main.kind === 'spot') return (r.spots as Record<string, string>)[main.id ?? ''] ?? null;
-    if (main.kind === 'thing')
-      return (r.score.subjects as Record<string, string>)[main.id ?? ''] ?? r.score.subjects.thing;
-    return r.score.subjects[main.kind];
+    return (main ? cast.slice(1) : cast).map((m) => castLabel(r, m)).join(' · ');
   });
 
   /** 列出來的評語：加減分最多的四條（「拍到主角」那條不用講） */

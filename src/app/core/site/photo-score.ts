@@ -7,8 +7,13 @@
  * - 主角大小：太小找不到、太大被切掉都扣分；建築整棟都在照片裡（全貌）加分
  * - 構圖：主角落在三分線的交點最加分，正中間也還可以
  * - 被樹、牆擋住扣分；抬頭拍天空、低頭拍地板扣分；對著太陽拍（逆光）扣分
- * - 史萊姆亂入、一次拍到好幾個景點加分；拍到寶箱怪大加分
- * - 沒有主角（或主角小到看不見）但拍到一片海、樹、花、雲、路燈、草地：當風景照，評語講風景
+ * - 史萊姆亂入、一次拍到好幾個景點加分；好幾種東西混在一起（混搭）加分；拍到寶箱怪大加分
+ * - 沒有主角（或主角小到看不見）但拍到一片海、樹、花、雲、石頭、沙灘、路、樓梯、路燈、草地：當風景照，評語講風景
+ *
+ * 誰是主角：看得到的大小，再看玩家把誰擺在照片中間（core）——旁邊被切一半的東西再大，也搶不走正中間那台腳踏車。
+ * 同一種東西（一片向日葵、一群史萊姆）合起來算一個主角，不會被後面的房子搶走。
+ *
+ * 入鏡清單（cast）：照片裡認得出來的每一樣東西，主角排第一，評分卡上列出來；混搭的評語也是照它講。
  * 最後挑一句評語（comment），在字典的 ride.score.comments 裡，一種情況有好幾句，用 seed 挑一句。
  */
 
@@ -38,29 +43,40 @@ export interface Subject {
   /** 看得到的部分的中心 */
   x: number;
   y: number;
-  /** 沒被擋住的比例（0～1） */
+  /** 沒被擋住的比例（0～1）；被同一種東西擋住不算（向日葵擋向日葵） */
   visible: number;
+  /** 看得到的部分有多少落在照片中間那格（取景框九宮格的正中間）；沒量就用中心點猜 */
+  core?: number;
+  /** 同一種東西合起來算時，有幾個（一片向日葵、一群史萊姆） */
+  n?: number;
 }
 
 /**
- * 照片裡的風景：sea、sky、grass、clouds 是佔照片的比例（0～1），trees 是樹冠蓋住多少（0～1），
- * flowers 是近處拍到幾朵花，lamps 是近處拍到幾根路燈
+ * 風景照拍的是什麼（評語跟著講）。照片存著這些字，名字不能改（舊照片要認得）；
+ * 排越前面的，一樣「夠多」時越優先講（近的、小的東西先講，大片的背景墊後）
  */
-export interface Scenery {
-  sea: number;
-  sky: number;
-  grass: number;
-  clouds: number;
-  trees: number;
-  flowers: number;
-  lamps: number;
-}
+export const VIEWS = [
+  'stairs',
+  'lamps',
+  'flowers',
+  'rocks',
+  'trees',
+  'beach',
+  'sea',
+  'clouds',
+  'road',
+  'grass',
+] as const;
+export type View = (typeof VIEWS)[number];
 
-/** 風景照拍的是什麼（評語跟著講） */
+/** 風景的種類：上面那些，再加天空、建築（建築是景點，不當風景照講） */
+export type SceneryKind = View | 'sky' | 'buildings';
+
+/** 照片裡的風景：每一種佔照片面積的比例（0～1），沒有就是 0 */
+export type Scenery = Partial<Record<SceneryKind, number>>;
+
 /** 景點自己的話題：施工中、公布欄 */
 export type SpotTalk = 'wip' | 'notice';
-
-export type View = 'flowers' | 'lamps' | 'trees' | 'sea' | 'clouds' | 'grass';
 
 export interface PhotoFacts {
   subjects: Subject[];
@@ -74,6 +90,15 @@ export interface PhotoFacts {
   best?: string[];
   /** 史萊姆大量發生中 */
   rush?: boolean;
+}
+
+/**
+ * 入鏡清單的一項：id 是景點的 id、東西的 id（bike、sunflower…）、slime／mimic／chest，或風景（View）；
+ * n 是有幾個（史萊姆幾隻、向日葵幾朵；風景都是 1）
+ */
+export interface CastMember {
+  id: string;
+  n: number;
 }
 
 /** 一條評語：哪一種、加減幾分 */
@@ -101,6 +126,7 @@ export type NoteKey =
   | 'cameo'
   | 'slimeStar'
   | 'crowd'
+  | 'mix'
   | 'best'
   | 'rush'
   | 'mimic'
@@ -122,6 +148,7 @@ export type CommentKey =
   | 'tilt'
   | 'best'
   | 'whole'
+  | 'mix'
   | 'crowd'
   | 'cameo'
   | 'great'
@@ -133,8 +160,10 @@ export interface PhotoScore {
   /** 0～5 顆星 */
   stars: number;
   notes: Note[];
-  /** 主角（沒拍到東西是 null） */
+  /** 主角（沒拍到東西是 null）；同一種好幾個時是合起來的那一個（n 是幾個） */
   main: Subject | null;
+  /** 入鏡清單：主角排第一，再來是其他東西，最後是風景 */
+  cast: CastMember[];
   comment: CommentKey;
 }
 
@@ -149,19 +178,39 @@ const HUGE = 0.65;
 const WHOLE = 0.02;
 const CUT = 0.06;
 /**
- * 風景照：哪種風景要多少才算拍到（照順序挑第一個：近的東西優先，大片的海、天空墊後）。
- * 樹排在花前面：草地上到處是小花，拍樹林時腳邊總會有幾朵
+ * 風景照：每種風景佔照片多少才算拍到它（細的、小的東西門檻低）。
+ * 好幾種都夠時，講「超過門檻最多倍」的那種
  */
-const VIEWS: [View, (s: Scenery) => boolean][] = [
-  ['trees', (s) => s.trees >= 0.25],
-  ['flowers', (s) => s.flowers >= 12],
-  ['lamps', (s) => s.lamps >= 1],
-  ['sea', (s) => s.sea >= 0.3],
-  ['clouds', (s) => s.clouds >= 0.03],
-  ['grass', (s) => s.grass >= 0.35],
-];
+const ENOUGH: Record<View, number> = {
+  stairs: 0.05,
+  lamps: 0.015,
+  flowers: 0.03,
+  rocks: 0.06,
+  trees: 0.25,
+  beach: 0.25,
+  sea: 0.3,
+  clouds: 0.04,
+  road: 0.25,
+  grass: 0.4,
+};
+/** 風景要多少才列進入鏡清單（門檻的幾成） */
+const NOTABLE = 0.4;
+/** 大片的背景：列進入鏡清單，但不算「混搭」 */
+const BACKDROP = new Set<View>(['sea', 'clouds', 'road', 'grass', 'beach']);
 /** 風景照的分數（比好好拍景點低，但比什麼都沒拍到好） */
 const VIEW_POINTS = 30;
+/** 混搭：入鏡清單裡至少幾樣（背景不算），其中至少幾樣是東西（不是風景） */
+const MIX_ALL = 3;
+const MIX_SUBJECTS = 2;
+/** 入鏡清單最多列幾樣 */
+const CAST_MAX = 6;
+/** 照片中間那塊（core）多重要：完全不在中間的東西只算一成，整個在中間的算兩倍多 */
+const FOCUS_BASE = 0.1;
+const FOCUS_CORE = 2;
+/** 不大的主角，看得到的部分在照片中間不到這麼多，有一大片風景時就當配角 */
+const ASIDE_CORE = 0.25;
+/** 同一種好幾個：最搶戲的那個全算，其他的算一半（旁邊一堆切到邊的，搶不走正中間的主角） */
+const CROWD_SHARE = 0.5;
 
 /** 主角離三分點、正中間多近算對準（照片對角線的比例） */
 const AIM = 0.09;
@@ -191,13 +240,16 @@ const STAR_POWER: Record<SubjectKind, number> = {
 
 export function scorePhoto(facts: PhotoFacts): PhotoScore {
   const seen = facts.subjects.filter((s) => s.area * s.visible >= SEEN);
-  const biggest = seen.reduce<Subject | null>(
-    (best, s) => (!best || presence(s) > presence(best) ? s : best),
-    null,
-  );
-  // 主角小到看不見、旁邊卻有一大片風景：這是一張風景照
+  // 同一種的合起來（一片向日葵、一群史萊姆），照搶戲程度排好
+  // （一朵朵小到不算拍到，合起來的一片花田還是算）
+  const groups = cluster(facts.subjects)
+    .filter((g) => g.subject.area * g.subject.visible >= SEEN)
+    .sort((a, b) => b.presence - a.presence)
+    .map((g) => g.subject);
+  const biggest = groups[0] ?? null;
+  // 主角小到看不見（或小小的、又擠在旁邊），旁邊卻有一大片風景：這是一張風景照
   const view = facts.scenery ? viewOf(facts.scenery) : null;
-  const main = view && (!biggest || biggest.area < TINY) ? null : biggest;
+  const main = view && (!biggest || isAside(biggest)) ? null : biggest;
   const notes: Note[] = [];
   const add = (key: NoteKey, points: number) => notes.push({ key, points: Math.round(points) });
 
@@ -244,33 +296,130 @@ export function scorePhoto(facts: PhotoFacts): PhotoScore {
   // 大量發生時拍到史萊姆：稀有印章
   if (facts.rush && slimes.length) add('rush', 10);
 
+  // 入鏡清單；好幾種東西混在一起（例如史萊姆＋樹＋兩棟建築）是混搭
+  const scenery = facts.scenery ? notable(facts.scenery) : [];
+  const cast = [...groups.map(member), ...scenery.map((id) => ({ id, n: 1 }))].slice(0, CAST_MAX);
+  const props = scenery.filter((v) => !BACKDROP.has(v)).length;
+  if (groups.length >= MIX_SUBJECTS && groups.length + props >= MIX_ALL) add('mix', 5);
+
   const total = notes.reduce((n, note) => n + note.points, 0);
   const score = Math.max(0, Math.min(100, Math.round(total)));
-  return { score, stars: starsOf(score), notes, main, comment: pickComment(notes, score, main) };
+  return {
+    score,
+    stars: starsOf(score),
+    notes,
+    main,
+    cast,
+    comment: pickComment(notes, score, main),
+  };
 }
 
 /** 0～100 分換成 0～5 顆星 */
 export const starsOf = (score: number): number => Math.max(0, Math.min(5, Math.ceil(score / 20)));
 
-/** 誰比較搶戲：看得到的大小 × 上鏡程度 */
+/** 誰比較搶戲：看得到的大小 × 留在照片裡的比例 × 上鏡程度 × 擺得多中間 */
 function presence(s: Subject): number {
-  return s.area * s.visible * (1 - s.cut * 0.5) * STAR_POWER[s.kind];
+  return (
+    s.area * s.visible * (1 - s.cut) * STAR_POWER[s.kind] * (FOCUS_BASE + FOCUS_CORE * coreOf(s))
+  );
 }
 
-/** 這張風景照拍的是什麼；都不夠多就是 null */
-function viewOf(s: Scenery): View | null {
-  return VIEWS.find(([, enough]) => enough(s))?.[0] ?? null;
+/** 主角只是配角：看得到的部分太小，或不大、又不在照片中間 */
+function isAside(s: Subject): boolean {
+  const seen = s.area * s.visible;
+  return seen < TINY || (seen < GOOD_MIN && coreOf(s) < ASIDE_CORE);
+}
+
+/** 看得到的部分有多少在照片中間；沒量的話，中心點在中間那塊就當全部在，不然當一點點 */
+function coreOf(s: Subject): number {
+  if (s.core !== undefined) return s.core;
+  const near = 1 / 6 + 1e-9; // 剛好在三分線上也算
+  return Math.abs(s.x - 0.5) <= near && Math.abs(s.y - 0.5) <= near ? 1 : 0.2;
 }
 
 /**
+ * 同一種東西（同樣的 kind、id）合起來：史萊姆、島上的東西（向日葵…）。景點、寶箱怪一個一個算。
+ * 一起算出搶戲的程度：最搶戲的那個全算，其他的打折加上去
+ */
+function cluster(subjects: readonly Subject[]): { subject: Subject; presence: number }[] {
+  const bunch = new Map<string, Subject[]>();
+  subjects.forEach((s, i) => {
+    const key = s.kind === 'thing' || s.kind === 'slime' ? `${s.kind}:${s.id ?? ''}` : `#${i}`;
+    bunch.set(key, [...(bunch.get(key) ?? []), s]);
+  });
+  return [...bunch.values()].map((list) => {
+    const each = list.map(presence).sort((a, b) => b - a);
+    const rest = each.slice(1).reduce((n, p) => n + p, 0);
+    return {
+      subject: list.length === 1 ? list[0] : merge(list),
+      presence: each[0] + CROWD_SHARE * rest,
+    };
+  });
+}
+
+/** 好幾個合成一個：面積加起來，其他照面積平均 */
+function merge(list: readonly Subject[]): Subject {
+  const area = list.reduce((n, s) => n + s.area, 0);
+  const seen = list.reduce((n, s) => n + s.area * s.visible, 0);
+  const avg = (f: (s: Subject) => number, w: (s: Subject) => number) =>
+    list.reduce((n, s) => n + f(s) * w(s), 0) / (list.reduce((n, s) => n + w(s), 0) || 1);
+  const byArea = (s: Subject) => s.area;
+  const bySeen = (s: Subject) => s.area * s.visible;
+  return {
+    kind: list[0].kind,
+    id: list[0].id,
+    area: Math.min(1, area),
+    cut: avg((s) => s.cut, byArea),
+    x: avg((s) => s.x, bySeen),
+    y: avg((s) => s.y, bySeen),
+    visible: area ? Math.min(1, seen / area) : 0,
+    core: avg(coreOf, bySeen),
+    n: list.reduce((n, s) => n + (s.n ?? 1), 0),
+  };
+}
+
+/** 入鏡清單的一項：景點、東西用自己的 id，其他用種類（slime、mimic、chest） */
+function member(s: Subject): CastMember {
+  const id = (s.kind === 'spot' || s.kind === 'thing') && s.id ? s.id : s.kind;
+  return { id, n: s.n ?? 1 };
+}
+
+/** 照片裡有哪些風景值得一提（超過門檻幾成），越突出的越前面 */
+function notable(s: Scenery): View[] {
+  return VIEWS.filter((v) => (s[v] ?? 0) >= ENOUGH[v] * NOTABLE).sort(
+    (a, b) => (s[b] ?? 0) / ENOUGH[b] - (s[a] ?? 0) / ENOUGH[a],
+  );
+}
+
+/** 這張風景照拍的是什麼：超過門檻最多倍的那種（一樣多時，VIEWS 排前面的先）；都不夠多就是 null */
+export function viewOf(s: Scenery): View | null {
+  let best: View | null = null;
+  let most = 1;
+  for (const v of VIEWS) {
+    const k = (s[v] ?? 0) / ENOUGH[v];
+    if (k >= most && (best === null || k > most)) {
+      best = v;
+      most = k;
+    }
+  }
+  return best;
+}
+
+/** 是不是風景照的評語 */
+export const isView = (key: string): key is View => (VIEWS as readonly string[]).includes(key);
+
+/** 入鏡清單的這一項是不是大片的背景（海、雲、路、草地、沙灘）：混搭的評語不講它 */
+export const isBackdrop = (id: string): boolean => BACKDROP.has(id as View);
+
+/**
  * 照最值得講的事挑評語：
- * 寶箱怪 > 風景照 > 沒拍到 > 太小 > 景點自己的話題（施工中、公布欄） > 主角是哪種東西（帆船、腳踏車、向日葵、碼頭） > 其他毛病 > 最佳拍照點 > 全貌 > 好幾棟一起 > 史萊姆亂入 > 照分數講好話
+ * 寶箱怪 > 風景照 > 沒拍到 > 太小 > 景點自己的話題（施工中、公布欄） > 主角是哪種東西（帆船、腳踏車、向日葵、碼頭） > 其他毛病 > 最佳拍照點 > 混搭 > 全貌 > 好幾棟一起 > 史萊姆亂入 > 照分數講好話
  */
 function pickComment(notes: Note[], score: number, main: Subject | null): CommentKey {
   const has = (key: NoteKey) => notes.some((n) => n.key === key);
   if (has('mimic')) return 'mimic';
-  const view = VIEWS.find(([key]) => has(key));
-  if (view) return view[0];
+  const view = notes.find((n) => isView(n.key));
+  if (view) return view.key as View;
   if (has('nothing')) return 'nothing';
   if (has('tiny')) return 'tiny';
   const talk = notes.find((n) => TALKS.has(n.key));
@@ -281,6 +430,7 @@ function pickComment(notes: Note[], score: number, main: Subject | null): Commen
   if (has('backlit')) return 'backlit';
   if (has('sky') || has('ground')) return 'tilt';
   if (has('best')) return 'best';
+  if (has('mix')) return 'mix';
   if (has('whole')) return 'whole';
   if (has('crowd')) return 'crowd';
   if (has('cameo') || has('slimeStar')) return 'cameo';

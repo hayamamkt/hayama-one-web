@@ -27,7 +27,8 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { LampPool } from '../../../shared/three/lamp-pool';
 import { LIGHT, Look } from '../../../shared/three/look';
-import { type Candidate, type Landscape, measure, PHOTO_H, PHOTO_W, survey } from './photo-facts';
+import { type Candidate, type Measured, measure, PHOTO_H, PHOTO_W } from './photo-facts';
+import { tagIsland, tagPlants } from './scenery-tags';
 import type { Outfit } from '../../../core/site/outfit';
 import { Sea } from '../../../shared/three/sea';
 import { Clouds } from '../../../shared/three/clouds';
@@ -281,8 +282,8 @@ export class RideScene {
   private readonly spotParts = new Map<string, Object3D[]>();
   /** 島上有自己評語的東西（小帆船、腳踏車、每一朵向日葵） */
   private things: { id: string; parts: Object3D[] }[] = [];
-  /** 拍照評語要量的風景（地面、雲、樹、花、路燈） */
-  private landscape: Landscape | null = null;
+  /** 島上的樹 [x, y, z, 樹冠半徑]（聽樹葉聲用） */
+  private trees: readonly (readonly number[])[] = [];
   /** 直的拍（照片 2:3）；不然是橫的（3:2） */
   private tall = false;
   /** 島上跳來跳去的史萊姆（載不到就沒有） */
@@ -476,14 +477,13 @@ export class RideScene {
       size: reach * CLOUDS.size,
     });
     this.scene.add(this.clouds.root);
-    this.landscape = {
-      ground: ['terrain', 'roads'].map((n) => root.getObjectByName(n)).filter((o) => !!o),
-      solid: [root],
-      clouds: this.clouds.root,
-      trees: data.scenery?.trees ?? [],
-      flowers: data.scenery?.flowers ?? [],
-      lamps: data.lamps,
-    };
+    this.trees = data.scenery?.trees ?? [];
+    // 拍照時認風景：島、植物照名字標，海、雲在這裡標
+    tagIsland(root);
+    tagPlants(plants.scene);
+    this.sea.surface.userData['scenery'] = 'sea';
+    this.sea.floor.userData['scenery'] = 'sea';
+    this.clouds.root.userData['scenery'] = 'clouds';
 
     this.place = this.net.start();
     if (this.opts.reducedMotion || !this.opts.sail || !this.boat) this.startRiding();
@@ -580,7 +580,7 @@ export class RideScene {
   shutter(): void {
     if (this.phase !== 'photo' || this.waitMimic) return;
     if (this.mimic && !this.mimic.awake) {
-      const [seen] = this.measure([this.mimic.candidate()]);
+      const [seen] = this.measure([this.mimic.candidate()]).subjects;
       if (seen && seen.area * seen.visible >= MIMIC_SEEN) {
         this.mimic.wake(this.camera.position);
         this.opts.onMimic?.();
@@ -744,7 +744,7 @@ export class RideScene {
     const { x, z } = this.camera.position;
     const shore = shoreDistance(this.outline, x, z);
     let trees = 0;
-    for (const [tx, , tz] of this.landscape?.trees ?? []) {
+    for (const [tx, , tz] of this.trees) {
       const d = Math.hypot(tx - x, tz - z);
       if (d < TREES_HEARD) trees += 1 - d / TREES_HEARD;
     }
@@ -1091,8 +1091,7 @@ export class RideScene {
     const toSun = this.sun.position.clone().sub(this.sun.target.position).normalize();
     const eye = this.camera.position;
     const facts: PhotoFacts = {
-      subjects: this.measure(this.candidates()),
-      ...(this.landscape && { scenery: survey(this.camera, crop, this.landscape) }),
+      ...this.measure(this.candidates()),
       pitch: MathUtils.radToDeg(this.view.pitch),
       sun: MathUtils.radToDeg(forward.angleTo(toSun)),
       rush: this.slimes?.rush ?? false,
@@ -1114,7 +1113,7 @@ export class RideScene {
   }
 
   /** 量照片裡的東西（photo-facts.ts 的物件 ID 圖） */
-  private measure(candidates: Candidate[]): Subject[] {
+  private measure(candidates: Candidate[]): Measured {
     return measure(
       this.renderer,
       this.scene,

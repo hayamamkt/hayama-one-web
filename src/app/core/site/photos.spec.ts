@@ -42,6 +42,7 @@ describe('照片書貼滿了', () => {
           notes: [],
           comment: null,
           subject: null,
+          cast: [],
           stamp: null,
           shape: 'wide',
         });

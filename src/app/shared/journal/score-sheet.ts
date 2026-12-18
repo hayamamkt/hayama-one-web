@@ -7,7 +7,8 @@ import {
   input,
 } from '@angular/core';
 import { I18n } from '../../core/i18n/i18n';
-import { pickLine, starsOf } from '../../core/site/photo-score';
+import { castLabel, commentLine } from '../../core/site/photo-lines';
+import { starsOf } from '../../core/site/photo-score';
 import type { Photo } from '../../core/site/photos';
 
 /**
@@ -34,6 +35,11 @@ import type { Photo } from '../../core/site/photos';
       </p>
       @if (subject(); as name) {
         <p class="subject">📍 {{ name }}</p>
+      }
+      @if (cast(); as c) {
+        <p class="cast">
+          <span class="tag">{{ s.cast }}</span> {{ c }}
+        </p>
       }
       <ul>
         @for (n of notes(); track n.key) {
@@ -85,6 +91,20 @@ import type { Photo } from '../../core/site/photos';
       margin-top: 2px;
       font-weight: 700;
     }
+    .cast {
+      margin-top: 2px;
+      font-size: 12px;
+      color: rgb(var(--ink-rgb) / 0.75);
+    }
+    .cast .tag {
+      display: inline-block;
+      margin-right: 2px;
+      padding: 0 6px;
+      border: 1px solid rgb(var(--ink-rgb) / 0.3);
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+    }
     ul {
       margin: 6px 0 0;
       padding: 0;
@@ -124,16 +144,21 @@ export class ScoreSheet {
     return '★'.repeat(n) + '☆'.repeat(5 - n);
   });
 
-  /** 主角：景點的名字，或史萊姆、寶箱怪 */
+  /** 主角：景點的名字，或史萊姆、寶箱怪（一片向日葵、一群史萊姆加「×幾」） */
   protected readonly subject = computed(() => {
-    const id = this.photo().subject;
-    const r = this.i18n.t().ride;
+    const { subject: id, cast } = this.photo();
     if (!id) return null;
-    return (
-      (r.spots as Record<string, string>)[id] ??
-      (r.score.subjects as Record<string, string>)[id] ??
-      r.score.subjects.thing // 模型裡新加、字典還沒有名字的東西
-    );
+    return castLabel(this.i18n.t().ride, cast[0]?.id === id ? cast[0] : { id, n: 1 });
+  });
+
+  /** 入鏡清單（主角以外的）；以前存的照片沒有 */
+  protected readonly cast = computed(() => {
+    const { subject, cast } = this.photo();
+    const r = this.i18n.t().ride;
+    return cast
+      .filter((m, i) => !(i === 0 && m.id === subject))
+      .map((m) => castLabel(r, m))
+      .join(' · ');
   });
 
   /** 每一條加減分，分數多的在前（「拍到主角」那條不用講） */
@@ -146,6 +171,6 @@ export class ScoreSheet {
   protected readonly line = computed(() => {
     const p = this.photo();
     if (!p.comment) return '';
-    return pickLine(this.i18n.t().ride.score.comments[p.comment], p.taken);
+    return commentLine(this.i18n.t().ride, this.i18n.lang(), p.comment, p.cast, p.taken);
   });
 }

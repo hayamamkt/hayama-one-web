@@ -68,6 +68,21 @@ p {
   margin-top: 4px;
   font-weight: 700;
 }
+/* 入鏡清單：小小一行，標籤用框線圈起來（顏色跟著主題） */
+.cast {
+  margin-top: 3px;
+  font-size: 12px;
+  color: rgb(var(--ink-rgb) / 0.75);
+}
+.cast .tag {
+  display: inline-block;
+  margin-right: 2px;
+  padding: 0 6px;
+  border: 1px solid rgb(var(--ink-rgb) / 0.3);
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+}
 ul {
   margin: 8px 0 0;
   padding: 0;
