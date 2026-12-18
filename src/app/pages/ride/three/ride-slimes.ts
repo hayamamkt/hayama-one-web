@@ -2,6 +2,7 @@ import { MathUtils, type Object3D, Raycaster, Vector3 } from 'three';
 import { fitHeight, loadMob } from '../../../shared/three/mob-loader';
 import type { Candidate } from './photo-facts';
 import type { RoadNet } from './road';
+import { SlimeKing } from './slime-king';
 
 /**
  * 騎車時島上的史萊姆：隨機在路邊冒出來，跳來跳去逛一陣子，再縮回地底，換個地方出現。
@@ -11,6 +12,9 @@ import type { RoadNet } from './road';
  * 地面跟路差太多（打到屋頂、掉進海裡）就不算。出現時挑離腳踏車不太遠、也不會貼在臉上的地方。
  *
  * 大量發生（rush）的時候：一次一大群，都擠在腳踏車附近，躲一下就又冒出來。
+ *
+ * 大噗溜王（slime-king.ts）出來遊行的時候，所有史萊姆（躲著的也冒出來）排成一列跟在牠後面；
+ * 牠繞完島縮回去，大家就地解散，照舊閒逛。
  */
 
 /** 島上同時有幾隻（大量發生時幾隻）、多高（世界單位，1 大約 1.2 公尺） */
@@ -37,8 +41,11 @@ const ROAM = 2.5;
 const SPEED = 0.7;
 /** 拍照時多近的會轉過來看鏡頭 */
 const LOOK = 30;
+/** 跟大噗溜王遊行：隊伍裡隔多遠、落後時最快多快追上 */
+const PARADE_GAP = 2;
+const CATCH_UP = 4;
 
-type State = 'hidden' | 'up' | 'roam' | 'down';
+type State = 'hidden' | 'up' | 'roam' | 'down' | 'parade';
 
 interface Slime {
   root: Object3D;
@@ -63,6 +70,7 @@ export class RideSlimes {
     private readonly spawns: Vector3[],
     /** 史萊姆大量發生中 */
     readonly rush: boolean,
+    private readonly king: SlimeKing | null,
   ) {
     this.scale = fitHeight(model, HEIGHT);
     for (let i = 0; i < (rush ? RUSH_COUNT : COUNT); i++) {
@@ -86,7 +94,8 @@ export class RideSlimes {
     const spawns = findSpawns(net, ground, rush ? 2 : 1);
     if (!spawns.length) return null;
     try {
-      return new RideSlimes(await loadMob('slime'), spawns, rush);
+      const [model, king] = await Promise.all([loadMob('slime'), SlimeKing.load(net)]);
+      return new RideSlimes(model, spawns, rush, king);
     } catch (err) {
       console.warn('史萊姆載不到', err);
       return null;
@@ -94,15 +103,22 @@ export class RideSlimes {
   }
 
   get objects(): Object3D[] {
-    return this.slimes.map((s) => s.root);
+    return [...this.slimes.map((s) => s.root), ...(this.king ? [this.king.root] : [])];
   }
 
   /**
    * 每一格。bike 是腳踏車的位置（挑出現的地方用）；eye 是拍照時鏡頭的位置（null 是沒在拍）
    */
   update(t: number, dt: number, bike: Vector3, eye: Vector3 | null, animate: boolean): void {
+    this.king?.update(dt, bike, animate);
+    if (this.king?.marching) this.parade(this.king);
     for (const s of this.slimes) {
       s.left -= dt;
+      if (s.state === 'parade') {
+        if (!this.king?.marching) [s.state, s.left, s.home] = ['roam', rand(STAY), s.at.clone()];
+        this.move(s, t, dt, eye, animate);
+        continue;
+      }
       if (s.state === 'hidden') {
         if (s.left <= 0) this.appear(s, bike);
         continue;
@@ -118,11 +134,35 @@ export class RideSlimes {
     }
   }
 
-  /** 拍照時入鏡的候選：看得到的史萊姆 */
+  /** 拍照時入鏡的候選：看得到的史萊姆（大噗溜王也是史萊姆） */
   candidates(): Candidate[] {
-    return this.slimes
-      .filter((s) => s.root.visible && s.state !== 'down')
-      .map((s) => ({ kind: 'slime', parts: [s.root] }));
+    const king = this.king?.visible ? [this.king.root] : [];
+    return [
+      ...this.slimes.filter((s) => s.root.visible && s.state !== 'down').map((s) => s.root),
+      ...king,
+    ].map((root) => ({ kind: 'slime', parts: [root] }));
+  }
+
+  /**
+   * 大噗溜王在遊行：每隻史萊姆排到牠後面（第 n 隻在後面 n 格），躲著的直接在隊伍裡冒出來。
+   * 正在縮回去的等牠縮完再說
+   */
+  private parade(king: SlimeKing): void {
+    let rank = 0;
+    for (const s of this.slimes) {
+      if (s.state === 'down') continue;
+      const [spot] = king.route.at(king.at - PARADE_GAP * (rank + 1.5));
+      rank++;
+      s.goal.copy(spot);
+      if (s.state === 'parade') continue;
+      if (s.state === 'hidden') {
+        s.at.copy(spot);
+        s.root.visible = true;
+        [s.state, s.left] = ['up', POP];
+        continue;
+      }
+      if (s.state === 'roam') s.state = 'parade';
+    }
   }
 
   private appear(s: Slime, bike: Vector3): void {
@@ -150,7 +190,15 @@ export class RideSlimes {
     const g = MathUtils.smoothstep(grow, 0, 1);
     const watching = eye && s.at.distanceTo(eye) < LOOK;
 
-    if (animate && s.state === 'roam' && !watching) {
+    if (animate && s.state === 'parade') {
+      // 跟隊：往隊伍裡自己的位置跳，落後就跳快一點（拍照時也不停，遊行比較重要）
+      const to = s.goal.clone().sub(s.at);
+      const step = Math.min(to.length(), Math.max(SPEED, to.length()) * dt, CATCH_UP * dt);
+      if (to.lengthSq() > 1e-4) {
+        s.at.addScaledVector(to.normalize(), step);
+        s.heading = lerpAngle(s.heading, Math.atan2(to.x, to.z), 1 - Math.exp(-dt * 6));
+      }
+    } else if (animate && s.state === 'roam' && !watching) {
       // 在出生點附近閒逛：走到目標就換一個
       if (s.at.distanceTo(s.goal) < 0.2) {
         const a = Math.random() * Math.PI * 2;
@@ -162,7 +210,7 @@ export class RideSlimes {
       s.at.addScaledVector(dir, step);
       s.heading = lerpAngle(s.heading, Math.atan2(dir.x, dir.z), 1 - Math.exp(-dt * 6));
     }
-    if (watching) {
+    if (watching && s.state !== 'parade') {
       const face = Math.atan2(eye.x - s.at.x, eye.z - s.at.z);
       s.heading = lerpAngle(s.heading, face, 1 - Math.exp(-dt * 5));
     }
@@ -179,8 +227,11 @@ export class RideSlimes {
   }
 }
 
-/** 沿著路找可以出現的地方；dense 是每段路兩邊各找幾個（大量發生時多找一些） */
-function findSpawns(net: RoadNet, ground: Object3D[], dense: number): Vector3[] {
+/**
+ * 沿著路找可以出現的地方；dense 是每段路兩邊各找幾個（大量發生時多找一些）。
+ * 石頭怪也用這裡找的地方（路邊的草地）
+ */
+export function findSpawns(net: RoadNet, ground: Object3D[], dense: number): Vector3[] {
   const ray = new Raycaster();
   const down = new Vector3(0, -1, 0);
   const out: Vector3[] = [];

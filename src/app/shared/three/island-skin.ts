@@ -4,6 +4,7 @@ import {
   Color,
   Mesh,
   MeshStandardMaterial,
+  type Material,
   type Object3D,
   RepeatWrapping,
   SRGBColorSpace,
@@ -30,9 +31,14 @@ const ROCK_REPEAT = 1.2;
  */
 const ROCK_LIFT = 2;
 /** 海邊的石頭（蓋島時兩種灰色，ride_kit.py 的 rock_templates） */
-const ROCK = /^r_(A39E95|B9B4AA)\b/;
+export const ROCK = /^r_(A39E95|B9B4AA)\b/;
+/** 石頭怪（rock.glb）的材質 → 島上哪一種石頭：身體是淺灰的、手腳是深灰的 */
+const MONSTER_ROCK: Record<string, string> = { RockSkin: 'r_B9B4AA', RockDark: 'r_A39E95' };
 
 export class IslandSkin {
+  /** 貼好石頭紋的海邊石頭材質（材質名字 → 材質），石頭怪也穿這兩件 */
+  private readonly rocks = new Map<string, MeshStandardMaterial>();
+
   private constructor(
     private readonly cobble: Texture,
     private readonly rock: Texture,
@@ -101,6 +107,21 @@ export class IslandSkin {
           )),
         );
       o.material = m;
+      this.rocks.set(m.name.slice(0, 'r_XXXXXX'.length), m);
+    });
+  }
+
+  /**
+   * 石頭怪換上跟海邊石頭一模一樣的材質（同一份），蹲在真的石頭旁邊才分不出來。
+   * 在 dressRocks 之後叫；石頭怪的網格一樣沒有貼圖座標，照 box mapping 算
+   */
+  dressLikeRocks(monster: Object3D): void {
+    monster.traverse((o) => {
+      if (!(o instanceof Mesh)) return;
+      const rock = this.rocks.get(MONSTER_ROCK[(o.material as Material).name] ?? '');
+      if (!rock) return;
+      if (!o.geometry.attributes['uv']) boxUv(o.geometry, ROCK_REPEAT);
+      o.material = rock;
     });
   }
 

@@ -39,7 +39,9 @@ import { growSunflowers } from '../../../shared/three/sunflower';
 import { fitHeight, loadMob } from '../../../shared/three/mob-loader';
 import { isQuietKey, type RideMode } from '../../../core/site/ride';
 import { Bike } from './bike';
-import { RideSlimes } from './ride-slimes';
+import { findSpawns, RideSlimes } from './ride-slimes';
+import { Treant } from '../../../shared/three/treant';
+import { RockMonster, rockSpots } from '../../../shared/three/rock-monster';
 import { Mimic } from './mimic';
 import { paintSky, type SkyLook } from './sky';
 import {
@@ -291,6 +293,9 @@ export class RideScene {
   private tall = false;
   /** 島上跳來跳去的史萊姆（載不到就沒有） */
   private slimes: RideSlimes | null = null;
+  /** 西羅來的怪物：躲在大樹後面的小樹精、裝成石頭的石頭怪 */
+  private treant: Treant | null = null;
+  private rock: RockMonster | null = null;
   /** 山洞裡的寶箱怪（只有本島有） */
   private mimic: Mimic | null = null;
   /** 寶箱怪跳出來了，等牠撲到洞口張嘴才真的拍（照片裡是牠撲過來的樣子） */
@@ -449,6 +454,19 @@ export class RideScene {
       if (!slimes || this.disposed) return;
       this.slimes = slimes;
       this.scene.add(...slimes.objects);
+    });
+    void Treant.load(root).then((treant) => {
+      if (!treant || this.disposed) return;
+      this.treant = treant;
+      this.scene.add(treant.root);
+    });
+    // 石頭怪蹲在海邊的石頭旁邊；島上沒有那種石頭就蹲在路邊
+    const rocks = rockSpots(plants.scene);
+    void RockMonster.load(rocks.length ? rocks : findSpawns(this.net, [root], 1)).then((rock) => {
+      if (!rock || this.disposed) return;
+      skin?.dressLikeRocks(rock.root);
+      this.rock = rock;
+      this.scene.add(rock.root);
     });
     this.bike = bike;
     if (this.outfit) bike.setOutfit(this.outfit);
@@ -789,6 +807,8 @@ export class RideScene {
     this.bobBoat(t, animate);
     const eye = this.phase === 'photo' ? this.camera.position : null;
     if (this.bike) this.slimes?.update(t, dt, this.bike.root.position, eye, animate);
+    if (animate) this.treant?.update(dt);
+    if (this.bike && animate) this.rock?.update(dt, this.bike.root.position);
     this.mimic?.update(t, dt, eye);
     // 照寶箱怪自己的動畫時間算（畫面卡的時候牆上的時鐘會跑在牠前面）
     if (this.waitMimic && (this.mimic?.since ?? Infinity) >= MIMIC_SNAP) {
@@ -1176,7 +1196,14 @@ export class RideScene {
     // 東西會動（小帆船出海），每次照它現在的位置量
     const things: Candidate[] = this.things.map(({ id, parts }) => ({ kind: 'thing', id, parts }));
     const mimic = this.mimic ? [this.mimic.candidate()] : [];
-    return [...list, ...things, ...mimic, ...(this.slimes?.candidates() ?? [])];
+    // 小樹精、石頭怪：字典裡還沒有牠們的名字和評語，先用「東西」的通用評語
+    const monsters: Candidate[] = [
+      ...(this.treant ? [{ kind: 'thing' as const, id: 'treant', parts: [this.treant.root] }] : []),
+      ...(this.rock
+        ? [{ kind: 'thing' as const, id: 'rock_monster', parts: [this.rock.root] }]
+        : []),
+    ];
+    return [...list, ...things, ...mimic, ...monsters, ...(this.slimes?.candidates() ?? [])];
   }
 
   /** 腳踏車擺到路上：方向跟著路轉，上下坡抬頭低頭，轉彎時往內傾 */

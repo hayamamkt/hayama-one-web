@@ -39,6 +39,8 @@ import { IslandSkin } from '../../../shared/three/island-skin';
 import { growSunflowers } from '../../../shared/three/sunflower';
 import type { GrassMask } from '../../../shared/three/meadow';
 import { Slime } from './slime';
+import { Treant } from '../../../shared/three/treant';
+import { RockMonster, rockSpots } from '../../../shared/three/rock-monster';
 import { Wind } from './wind';
 
 /**
@@ -192,6 +194,9 @@ export class IslandScene {
   /** 出海：小帆船開離碼頭；開遠了 done 告訴首頁可以換頁 */
   private departure: { t: number; route: CurvePath<Vector3>; done: () => void } | null = null;
   private slime: Slime | null = null;
+  /** 西羅來的怪物：躲在大樹後面的小樹精、裝成石頭的石頭怪 */
+  private treant: Treant | null = null;
+  private rock: RockMonster | null = null;
   private gulls: Gulls | null = null;
   private readonly wind = new Wind();
   private readonly breeze = new Breeze();
@@ -342,6 +347,7 @@ export class IslandScene {
     root.traverse((obj) => {
       if (/^sunflower_\d+$/.test(obj.name)) this.wind.addSunflower(obj);
     });
+    this.addMonsters(root, plants.scene, skin);
     const bigTree = root.getObjectByName('bigtree');
     if (bigTree) this.wind.addTree(bigTree);
     this.mobs.boat = root.getObjectByName('bld_boat');
@@ -610,8 +616,28 @@ export class IslandScene {
     this.controls.enabled = true;
   }
 
+  /**
+   * 小樹精躲在大樹後面；石頭怪蹲在海邊的石頭旁邊、穿一樣的材質，
+   * 鏡頭拉遠了才站起來走路，鏡頭一靠近就變回石頭。慢一點載好也沒關係
+   */
+  private addMonsters(root: Object3D, plants: Object3D, skin: IslandSkin | null): void {
+    void Treant.load(root).then((treant) => {
+      if (!treant || this.disposed) return;
+      this.treant = treant;
+      this.scene.add(treant.root);
+    });
+    void RockMonster.load(rockSpots(plants)).then((rock) => {
+      if (!rock || this.disposed) return;
+      skin?.dressLikeRocks(rock.root);
+      this.rock = rock;
+      this.scene.add(rock.root);
+    });
+  }
+
   private animate(t: number, dt: number): void {
     this.sea?.update(t);
+    this.treant?.update(dt);
+    this.rock?.update(dt, this.camera.position);
     this.clouds?.update(t);
     this.wind.update(t);
     this.breeze.update(t);
