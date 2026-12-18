@@ -1,6 +1,5 @@
 import {
   BufferAttribute,
-  Color,
   DoubleSide,
   InstancedBufferAttribute,
   InstancedBufferGeometry,
@@ -11,6 +10,7 @@ import {
   type Texture,
 } from 'three';
 import { BREEZE_GLSL, type Breeze } from './breeze';
+import { GRASS } from './turf';
 
 /**
  * 草地遮罩圖蓋住的範圍（tools/blender/build_island.py 的 build_grass_mask 產生，寫在島的 json 裡）。
@@ -53,9 +53,6 @@ const FADE = [0.7, 1] as const;
 /** 沒給 hollow 的時候：不挖（r 從 -1 到 0 就長滿，距離不會是負的） */
 const SOLID = [-1, 0] as const;
 
-/** 草根、草尖的顏色：草根跟草皮（turf.ts）的底一樣暗，草尖跟草皮的頂一樣亮，混在一起看不出是兩種東西 */
-const ROOT = new Color('#5E9A4A');
-const TIP = new Color('#B4DD86');
 /** 手機（手指操作的螢幕）只種這麼多 */
 const PHONE_SHARE = 1 / 3;
 
@@ -94,8 +91,9 @@ export class Meadow {
       uBlade: { value: new Vector2(opts.width, opts.height) },
       uFloor: { value: opts.floor ?? 0 },
       uRing: { value: new Vector4(...(opts.fade ?? FADE), ...(opts.hollow ?? SOLID)) },
-      uRoot: { value: ROOT },
-      uTip: { value: TIP },
+      // 跟草皮（turf.ts）同一組草根、草尖的顏色，混在一起看不出是兩種東西
+      uRoot: { value: GRASS.root },
+      uTip: { value: GRASS.tip },
     };
     material.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, breeze.uniforms, uniforms);

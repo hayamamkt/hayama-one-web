@@ -35,6 +35,8 @@ import { MOON, Sea } from '../../../shared/three/sea';
 import { Clouds } from '../../../shared/three/clouds';
 import { Breeze } from '../../../shared/three/breeze';
 import { Grassland } from '../../../shared/three/grassland';
+import { IslandSkin } from '../../../shared/three/island-skin';
+import { growSunflowers } from '../../../shared/three/sunflower';
 import type { GrassMask } from '../../../shared/three/meadow';
 import { Slime } from './slime';
 import { Wind } from './wind';
@@ -194,6 +196,7 @@ export class IslandScene {
   private readonly wind = new Wind();
   private readonly breeze = new Breeze();
   private grassland: Grassland | null = null;
+  private skin: IslandSkin | null = null;
 
   private night = false;
   private selected: BuildingId | null = null;
@@ -285,7 +288,7 @@ export class IslandScene {
       if (total[0] && total[1])
         this.opts.onProgress?.((loaded[0] + loaded[1]) / (total[0] + total[1]));
     };
-    const [gltf, plants, data, slime, scarecrow] = await Promise.all([
+    const [gltf, plants, data, slime, scarecrow, skin] = await Promise.all([
       loader.loadAsync(`${MODEL_URL}.glb`, progress(0)),
       loader.loadAsync(`${MODEL_URL}.plants.glb`, progress(1)),
       dataPromise,
@@ -294,8 +297,10 @@ export class IslandScene {
         dataPromise.then((d) => Slime.load(d.slimeWalk, [d.scarecrow[0], d.scarecrow[2]])),
       ),
       optional('稻草人', loadMob('scarecrow')),
+      IslandSkin.load(),
     ]);
-    if (this.disposed) return data;
+    if (this.disposed) return (skin?.dispose(), data);
+    this.skin = skin;
     this.data = data;
     this.fitIsland(data);
 
@@ -305,8 +310,11 @@ export class IslandScene {
       const id = /^bld_([a-z]+)/.exec(obj.name)?.[1];
       if (id && ids.has(id)) obj.userData['building'] = id;
     });
+    growSunflowers(root);
     this.look.adopt(root, (mesh) => mesh.name !== 'terrain');
     this.look.adopt(plants.scene);
+    skin?.paveRoads(root);
+    skin?.dressRocks(plants.scene);
     this.breeze.adopt(root, plants.scene);
     this.scene.add(root, plants.scene);
     this.grassland = await Grassland.load(`${MODEL_URL}.grass.png`, data.grass, GRASS, this.breeze);
@@ -496,6 +504,7 @@ export class IslandScene {
     });
     materials.forEach((m) => m.dispose());
     this.grassland?.dispose();
+    this.skin?.dispose();
     this.timer.dispose();
     this.renderer.dispose();
   }
