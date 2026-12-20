@@ -17,6 +17,46 @@ export interface Notice {
 
 export const NOTICES: readonly Notice[] = [
   {
+    id: 'monsters',
+    date: '2026-12-18',
+    text: {
+      'zh-tw': '👑 《希戟羅戰記》的怪物上島了！大噗溜王會帶著史萊姆繞島遊行，海邊有一顆會偷偷走路的石頭，部屋後面的大樹好像也躲著誰。',
+      en: '👑 Monsters from Sigiroll Chronicles have moved in! The Slime King leads the slimes on a parade around the island, one of the beach rocks sneaks around, and someone seems to be hiding behind the big tree by the room.',
+      ja: '👑 『シギロール戦記』のモンスターが島にやってきた！スライムキングがスライムを引き連れて島をパレード、浜辺には歩く石がひとつ。部屋の裏の大きな木にも誰か隠れているみたい。',
+    },
+    link: ['news', 'island-new-skin-and-monsters'],
+  },
+  {
+    id: 'new-skin',
+    date: '2026-12-18',
+    text: {
+      'zh-tw': '🌻 島換新皮：腳踏車的路鋪上石板，向日葵換了新模樣，草和海邊的石頭也換了顏色。',
+      en: '🌻 The island got a makeover: cobblestone bike paths, new sunflowers, and fresh colors for the grass and beach rocks.',
+      ja: '🌻 島が衣替え：自転車の道は石畳に、ひまわりは新しい姿に。草と浜辺の石の色も変わりました。',
+    },
+    link: ['ride', 'home'],
+  },
+  {
+    id: 'photo-score-2',
+    date: '2026-12-18',
+    text: {
+      'zh-tw': '📷 拍照評分改版：海、雲、石頭、樓梯都認得出來，評分卡會列出照片裡有誰；同框的明星越多，還有混搭加分。',
+      en: '📷 Photo scoring got an upgrade: it now recognizes the sea, clouds, rocks and stairs, lists everyone in the shot, and gives a bonus for a good mix.',
+      ja: '📷 写真の採点がパワーアップ：海・雲・石・階段もわかるようになり、写っているものを一覧で表示。いろいろ一緒に写すとミックスボーナス！',
+    },
+    link: ['ride', 'home'],
+  },
+  {
+    id: 'grass-and-sea',
+    date: '2026-12-16',
+    text: {
+      'zh-tw': '🌱 整座島長滿了會隨風擺動的草，海也重新畫了一遍。',
+      en: '🌱 The whole island is now covered in grass that sways in the wind, and the sea has been redrawn.',
+      ja: '🌱 島じゅうに風にそよぐ草が生えて、海も描き直しました。',
+    },
+    link: ['news', 'island-grass-and-sea'],
+  },
+  {
     id: 'sail-soon',
     date: '2026-12-14',
     text: {
