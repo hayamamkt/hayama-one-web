@@ -25,10 +25,10 @@ export interface TurfOptions {
 
 /**
  * 島上的草的顏色：照 Quaternius 那包（Ultimate Stylized Nature）的 Grass.png，草根深橄欖、草尖黃綠。
- * 原圖很暗（#2E4312 → #82962F），跟島上的草叢一樣乘上 tools/blender/usn.py 的 Grass 色調才亮起來。
+ * 原圖很暗（#2E4312 → #82962F），先照 tools/blender/usn.py 的 Grass 色調提亮，葉山覺得還是太深，再亮一階（2026-12-20）。
  * 草皮（底層 root、頂層 tip）、草葉（meadow.ts）、草皮底下的地面（Breeze.ground）都用這兩個顏色
  */
-export const GRASS = { root: new Color('#375521'), tip: new Color('#97BC4E') };
+export const GRASS = { root: new Color('#4A7029'), tip: new Color('#AFD45C') };
 /** 地形上草地的綠（Blender 蓋島時的 grass） */
 export const GROUND_GREEN = new Color('#8CC56F');
 /** 沒鋪草皮的空地：大概是草皮從遠處看的顏色（草根到草尖的這個位置） */
