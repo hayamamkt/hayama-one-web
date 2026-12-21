@@ -1,9 +1,33 @@
-import { latestNotices, type Notice, NOTICES, noticeDate, seenNotices } from './notices';
+import type { NewsSummary } from '../content/news';
+import {
+  latestNotices,
+  type Notice,
+  NOTICES,
+  noticeDate,
+  noticeEntries,
+  seenNotices,
+  taipeiDate,
+} from './notices';
 
-const notice = (id: string, date: string): Notice => ({
+const notice = (id: string, date: string, link?: string[]): Notice => ({
   id,
   date,
   text: { 'zh-tw': id, en: id, ja: id },
+  link,
+});
+
+const post = (slug: string, date: string): NewsSummary => ({
+  slug,
+  lang: 'zh-tw',
+  title: `標題 ${slug}`,
+  date,
+  summary: '',
+  cover: null,
+  tags: ['island'],
+  game: null,
+  sourceUrl: null,
+  translation: 'original',
+  contentLang: 'zh-tw',
 });
 
 describe('公告', () => {
@@ -34,10 +58,40 @@ describe('公告', () => {
     expect(noticeDate('2026-12-14')).toBe('2026.12.14');
   });
 
+  it('台北時間的日期：晚上十點以後（UTC）就是隔天', () => {
+    expect(taipeiDate('2026-12-16T10:09:00.000Z')).toBe('2026-12-16');
+    expect(taipeiDate('2026-12-16T18:30:00.000Z')).toBe('2026-12-17');
+  });
+
+  it('最新消息的新文章自動變成一則公告，跟手寫的一起照日期排', () => {
+    const manual = [notice('bike', '2026-12-14'), notice('old', '2026-12-01')];
+    const entries = noticeEntries('zh-tw', [post('new', '2026-12-16T10:00:00Z')], manual);
+    expect(entries.map((e) => e.id)).toEqual(['news:new', 'bike', 'old']);
+    expect(entries[0]).toEqual({
+      id: 'news:new',
+      date: '2026-12-16',
+      text: '📰 標題 new',
+      link: ['news', 'new'],
+    });
+  });
+
+  it('手寫公告已經連過去的文章不重複列；同一天手寫的排前面；最多五則', () => {
+    const manual = [notice('intro', '2026-12-16', ['news', 'a']), notice('x', '2026-12-10')];
+    const news = ['a', 'b', 'c', 'd', 'e'].map((slug) => post(slug, '2026-12-16T05:00:00Z'));
+    expect(noticeEntries('zh-tw', news, manual).map((e) => e.id)).toEqual([
+      'intro',
+      'news:b',
+      'news:c',
+      'news:d',
+      'news:e',
+    ]);
+  });
+
   it('看過的記在瀏覽器；已經不在清單上的 id 不留', () => {
     expect(seenNotices.get()).toEqual([]);
-    seenNotices.add([NOTICES[0].id, 'gone-long-ago']);
-    expect(seenNotices.get()).toEqual([NOTICES[0].id]);
+    localStorage.setItem('hayama.notices.seen', '["gone-long-ago"]');
+    seenNotices.add([NOTICES[0].id, 'news:fresh']);
+    expect(seenNotices.get()).toEqual([NOTICES[0].id, 'news:fresh']);
     seenNotices.add([NOTICES[0].id]);
     expect(seenNotices.get()).toEqual([NOTICES[0].id]);
   });

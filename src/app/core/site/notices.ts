@@ -1,9 +1,13 @@
+import type { NewsSummary } from '../content/news';
 import type { Lang } from '../i18n/langs';
 
 /**
  * 公告：島上的告示牌，一兩句話講最近的事（長文放最新消息 content/news/）。
  * 新的往最上面加；id 取一個不會重複的英文短名，換了 id 就會被當成新公告再亮一次 N。
  * 首頁右上角的公告鈕只列最近 NOTICE_LIMIT 則。
+ *
+ * 最新消息有新文章時會自動變成一則公告（📰＋標題，見 noticeEntries），不用另外寫；
+ * 想用自己的話介紹那篇文章，就在這裡寫一則連到 ['news', '<slug>'] 的，自動那則會讓位。
  */
 export interface Notice {
   /** 不會重複的短名，「看過了沒」就是記這個 */
@@ -17,10 +21,21 @@ export interface Notice {
 
 export const NOTICES: readonly Notice[] = [
   {
+    id: 'news-on-board',
+    date: '2026-12-22',
+    text: {
+      'zh-tw': '📰 最新消息一有新文章，這裡和島上的公告欄就會自動貼出來，點一下直接去讀。',
+      en: '📰 New posts now show up here and on the island’s notice board automatically. Tap one to read it.',
+      ja: '📰 新しい記事が出ると、ここと島の掲示板に自動で貼り出されます。タップしてそのまま読めます。',
+    },
+    link: ['news'],
+  },
+  {
     id: 'monsters',
     date: '2026-12-18',
     text: {
-      'zh-tw': '👑 《希戟羅戰記》的怪物上島了！大噗溜王會帶著史萊姆繞島遊行，海邊有一顆會偷偷走路的石頭，部屋後面的大樹好像也躲著誰。',
+      'zh-tw':
+        '👑 《希戟羅戰記》的怪物上島了！大噗溜王會帶著史萊姆繞島遊行，海邊有一顆會偷偷走路的石頭，部屋後面的大樹好像也躲著誰。',
       en: '👑 Monsters from Sigiroll Chronicles have moved in! The Slime King leads the slimes on a parade around the island, one of the beach rocks sneaks around, and someone seems to be hiding behind the big tree by the room.',
       ja: '👑 『シギロール戦記』のモンスターが島にやってきた！スライムキングがスライムを引き連れて島をパレード、浜辺には歩く石がひとつ。部屋の裏の大きな木にも誰か隠れているみたい。',
     },
@@ -40,7 +55,8 @@ export const NOTICES: readonly Notice[] = [
     id: 'photo-score-2',
     date: '2026-12-18',
     text: {
-      'zh-tw': '📷 拍照評分改版：海、雲、石頭、樓梯都認得出來，評分卡會列出照片裡有誰；同框的明星越多，還有混搭加分。',
+      'zh-tw':
+        '📷 拍照評分改版：海、雲、石頭、樓梯都認得出來，評分卡會列出照片裡有誰；同框的明星越多，還有混搭加分。',
       en: '📷 Photo scoring got an upgrade: it now recognizes the sea, clouds, rocks and stairs, lists everyone in the shot, and gives a bonus for a good mix.',
       ja: '📷 写真の採点がパワーアップ：海・雲・石・階段もわかるようになり、写っているものを一覧で表示。いろいろ一緒に写すとミックスボーナス！',
     },
@@ -120,6 +136,54 @@ export const latestNotices = (
     .slice(0, limit)
     .map(({ notice }) => notice);
 
+/** 公告卡上的一則：手寫的公告或最新消息的文章，語言已經挑好 */
+export interface NoticeEntry {
+  readonly id: string;
+  /** YYYY-MM-DD（台北時間） */
+  readonly date: string;
+  readonly text: string;
+  readonly link?: readonly string[];
+}
+
+/** 最新消息自動變成的公告，id 前面加這個，跟手寫的分得開 */
+const NEWS_ID = 'news:';
+
+/** ISO 時間 → 台北的日期（2026-12-16T18:30:00Z → 2026-12-17） */
+export const taipeiDate = (iso: string): string =>
+  new Date(Date.parse(iso) + 8 * 3600_000).toISOString().slice(0, 10);
+
+/**
+ * 公告卡要列的：手寫的公告＋最新消息的文章，照日期新到舊取最近 limit 則（同一天手寫的排前面）。
+ * 手寫公告已經連過去的文章就不再重複一則。
+ */
+export function noticeEntries(
+  lang: Lang,
+  news: readonly NewsSummary[],
+  manual: readonly Notice[] = NOTICES,
+  limit = NOTICE_LIMIT,
+): NoticeEntry[] {
+  const linked = new Set(
+    manual.flatMap((n) => (n.link?.length === 2 && n.link[0] === 'news' ? [n.link[1]] : [])),
+  );
+  const fromNews: Notice[] = news
+    .filter((post) => !linked.has(post.slug))
+    .map((post) => {
+      const text = `📰 ${post.title}`;
+      return {
+        id: NEWS_ID + post.slug,
+        date: taipeiDate(post.date),
+        text: { 'zh-tw': text, en: text, ja: text },
+        link: ['news', post.slug],
+      };
+    });
+  return latestNotices([...manual, ...fromNews], limit).map((n) => ({
+    id: n.id,
+    date: n.date,
+    text: n.text[lang],
+    link: n.link,
+  }));
+}
+
 /** 2026-12-14 → 2026.12.14（三種語言都看得懂） */
 export const noticeDate = (date: string): string => date.replaceAll('-', '.');
 
@@ -135,9 +199,11 @@ export const seenNotices = {
       return [];
     }
   },
-  /** 記下這幾則看過了（只留還在清單上的，舊公告的 id 不會越積越多） */
+  /**
+   * 記下這幾則看過了。只留手寫公告和這次看到的，拿掉的公告、擠出卡片的舊文章 id 不會越積越多
+   */
   add(ids: readonly string[]): void {
-    const alive = new Set(NOTICES.map((n) => n.id));
+    const alive = new Set([...NOTICES.map((n) => n.id), ...ids]);
     const seen = [...new Set([...this.get(), ...ids])].filter((id) => alive.has(id));
     try {
       localStorage.setItem(SEEN_KEY, JSON.stringify(seen));
