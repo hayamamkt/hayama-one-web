@@ -5,7 +5,7 @@ import { filter, map } from 'rxjs';
 import { I18n } from '../core/i18n/i18n';
 import { LANGS, LANG_INFO } from '../core/i18n/langs';
 
-/** 中／EN／日 切換：保留目前頁面，只換語言前綴 */
+/** 中／EN／日 切換：保留目前頁面，只換語言前綴。滑過去、Tab 到就先抓那個語言的字典，按下去不用等 */
 @Component({
   selector: 'app-lang-switch',
   imports: [RouterLink],
@@ -19,6 +19,8 @@ import { LANGS, LANG_INFO } from '../core/i18n/langs';
           [attr.lang]="l.htmlLang"
           [attr.aria-current]="l.code === i18n.lang() ? 'true' : null"
           [title]="l.name"
+          (pointerenter)="i18n.load(l.code)"
+          (focus)="i18n.load(l.code)"
           >{{ l.short }}</a
         >
       }
