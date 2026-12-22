@@ -1,0 +1,347 @@
+:host {
+  display: contents;
+}
+
+.journal {
+  width: min(720px, calc(100% - 24px));
+  max-height: calc(100% - 24px);
+  padding: 22px 24px 26px;
+  border: 0;
+  border-radius: 22px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 20px 60px rgb(0 0 0 / 0.3);
+}
+/*
+ * 打開時排成一直欄：標題、書架、底片匣固定，只有中間的書頁會捲。
+ * （沒打開的 dialog 要維持 display: none，所以只寫在 [open] 上）
+ * 畫面真的太矮、書頁縮到底了，才退回整個對話框一起捲。
+ */
+.journal[open] {
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+}
+.journal > * {
+  flex-shrink: 0;
+}
+.journal::backdrop {
+  background: rgb(16 24 34 / 0.55); /* 遮罩深淺色都是暗的 */
+  backdrop-filter: blur(2px);
+}
+
+header {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+}
+h2 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 900;
+}
+.count {
+  margin: 0;
+  color: rgb(var(--ink-rgb) / 0.65);
+  font-size: 14px;
+}
+.count b {
+  color: var(--siroll-500);
+  font-family: var(--font-latin);
+  font-size: 18px;
+}
+.close {
+  margin-left: auto;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink);
+  font-size: 24px;
+  line-height: 1;
+  cursor: pointer;
+}
+.close:hover {
+  background: rgb(var(--ink-rgb) / 0.08);
+}
+.desc {
+  margin: 6px 0 18px;
+  color: rgb(var(--ink-rgb) / 0.7);
+  font-size: 14px;
+}
+
+.shelf {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+/* 書架上的一本：封面是那座島的顏色 */
+.cover {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 14px 0 10px;
+  border: 0;
+  border-left: 6px solid var(--tint);
+  border-radius: 6px 12px 12px 6px;
+  background: rgb(var(--ink-rgb) / 0.07);
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.cover[aria-pressed='true'] {
+  background: var(--tint);
+  color: #fff;
+}
+.cover.unknown {
+  cursor: default;
+  color: rgb(var(--ink-rgb) / 0.4);
+}
+.stamp {
+  font-size: 20px;
+}
+/* 還沒去過的島：圖案變成剪影 */
+.unknown .stamp {
+  filter: brightness(0);
+  opacity: 0.25;
+}
+
+h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 18px 0 8px;
+  font-size: 16px;
+  font-weight: 800;
+}
+h3 small {
+  color: rgb(var(--ink-rgb) / 0.55);
+}
+.best {
+  margin-left: auto;
+  color: var(--link);
+  font-family: var(--font-latin);
+  font-size: 13px;
+  font-weight: 700;
+}
+/* 貼了幾張／最多幾張；有計時紀錄時跟在後面，沒有就自己靠右 */
+.fill {
+  font-family: var(--font-latin);
+  font-size: 13px;
+  font-weight: 700;
+}
+.fill {
+  margin-left: auto;
+}
+.best + .fill {
+  margin-left: 0;
+}
+.fill.full {
+  color: var(--siroll-500);
+}
+.spots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 12px;
+  font-size: 12px;
+}
+.spots .label {
+  font-weight: 800;
+}
+.spot {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgb(var(--ink-rgb) / 0.06);
+  color: rgb(var(--ink-rgb) / 0.5);
+}
+.spot.found {
+  background: var(--siroll-100);
+  color: var(--ink);
+  font-weight: 700;
+}
+
+/* 中間的書：拆開來直接排進對話框，只有書頁那層吃掉剩下的高度 */
+.journal > .book {
+  display: contents;
+}
+/*
+ * 書頁的捲軸在這一層（直接捲 grid 會把每一頁壓扁）。
+ * 最矮縮到 120px（大概半頁，攤開評分表時也擠得下）；再矮的畫面就讓整個對話框一起捲，不會壓到底片匣。
+ */
+.journal .leaves {
+  flex: 1 1 auto;
+  min-height: 120px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  /* 留點邊，照片放大的 hover 效果才不會被切到 */
+  margin: 0 -8px;
+  padding: 6px 8px;
+}
+/* 一頁兩張，像一本攤開的相簿 */
+.pages {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.page {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  align-items: center;
+  min-height: 150px;
+  padding: 18px 14px 26px;
+  border-radius: 6px;
+  background: #f3ead8; /* 相簿的紙：深淺色都一樣 */
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.06);
+}
+.slot {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  transition: transform 0.15s ease-out;
+}
+.slot:hover {
+  transform: scale(1.04);
+}
+.slot.empty {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  border: 2px dashed rgb(0 0 0 / 0.15);
+  border-radius: 4px;
+  color: rgb(0 0 0 / 0.35);
+  font-size: 12px;
+  cursor: default;
+}
+.slot.empty:hover {
+  transform: none;
+}
+.no {
+  position: absolute;
+  right: 10px;
+  bottom: 6px;
+  color: rgb(0 0 0 / 0.4);
+  font-size: 11px;
+}
+
+/* 底片匣：橫向一排小照片，角落是分數；跟書頁之間畫一條線 */
+.roll {
+  margin-top: 4px;
+  border-top: 1px solid rgb(var(--ink-rgb) / 0.12);
+}
+.roll h3 {
+  margin-top: 12px;
+}
+.full-hint {
+  margin: 0 0 10px;
+}
+.roll ul {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  /* 橫捲會把外框切掉：四周留出選中外框（3px＋間距 2px）的位子，再用負邊距拉回原位 */
+  margin: 0 -6px;
+  padding: 6px;
+  list-style: none;
+}
+.roll li {
+  position: relative;
+  flex: 0 0 140px;
+}
+.roll .peek {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  cursor: pointer;
+}
+.roll .peek[aria-pressed='true'] {
+  outline: 3px solid var(--link);
+  outline-offset: 2px;
+}
+.roll .sheet {
+  /* 高度固定：分數、主角、五條加減分、評語剛好放得下，點哪張都不會一伸一縮 */
+  box-sizing: border-box;
+  height: 238px;
+  margin-top: 4px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: rgb(var(--ink-rgb) / 0.05);
+}
+.roll img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 3 / 2;
+  object-fit: contain; /* 直的照片整張放進來，兩邊留底色 */
+  border-radius: 4px;
+  background: rgb(var(--ink-rgb) / 0.08);
+}
+.badge {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 0.6);
+  color: #fff;
+  font-size: 12px;
+}
+.acts {
+  display: flex;
+  gap: 4px;
+  /* 選中的外框往外凸 5px（3px 線＋2px 間距），再多留一點，才不會黏到下面的按鈕 */
+  margin-top: 10px;
+}
+.mini {
+  flex: 1;
+  min-height: 32px;
+  border: 0;
+  border-radius: 999px;
+  background: rgb(var(--ink-rgb) / 0.08);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.mini:last-child {
+  flex: 0 0 40px;
+}
+.mini.primary {
+  background: var(--siroll-500);
+  color: #fff;
+}
+.mini:disabled {
+  background: rgb(var(--ink-rgb) / 0.08);
+  color: rgb(var(--ink-rgb) / 0.45);
+  cursor: default;
+}
+
+/* 手機：邊距縮小 */
+@media (max-width: 480px) {
+  .journal {
+    padding: 18px 14px 20px;
+  }
+  .pages {
+    grid-template-columns: 1fr;
+  }
+  /* 底片匣小一點，中間的書頁多一點位子 */
+  .roll li {
+    flex-basis: 110px;
+  }
+}
