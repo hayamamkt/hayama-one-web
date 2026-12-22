@@ -20,7 +20,7 @@
   <section id="notices-card" class="card" [attr.aria-label]="n.title">
     <h2>{{ n.title }}</h2>
     <ol>
-      @for (notice of notices; track notice.id) {
+      @for (notice of notices(); track notice.id) {
         <li>
           <p class="meta">
             <time [attr.datetime]="notice.date">{{ noticeDate(notice.date) }}</time>
@@ -30,10 +30,10 @@
           </p>
           @if (notice.link) {
             <a [routerLink]="['/', lang, ...notice.link]" (click)="open.set(false)">
-              {{ notice.text[lang] }} →
+              {{ notice.text }} →
             </a>
           } @else {
-            <p class="text">{{ notice.text[lang] }}</p>
+            <p class="text">{{ notice.text }}</p>
           }
         </li>
       }

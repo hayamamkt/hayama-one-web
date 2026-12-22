@@ -11,9 +11,11 @@ import {
   viewChild,
 } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
+import { LatestNews } from '../../core/content/latest-news';
 import { I18n } from '../../core/i18n/i18n';
 import { Seo } from '../../core/seo/seo';
 import { BUILDINGS, Building, BuildingId } from '../../core/site/island';
+import { noticeDate, taipeiDate } from '../../core/site/notices';
 import {
   canSail,
   HOME_ISLAND,
@@ -40,6 +42,9 @@ import { IslandMinimap } from './island-minimap';
 import { Island3d } from './three/island-3d';
 import type { Anchors, IslandData, View } from './three/island-scene';
 import { ThemeButton } from '../../shared/theme/theme-button';
+
+/** 公告欄卡片列幾篇 */
+const HEADLINES = 3;
 
 /**
  * 首頁：整個畫面只有「葉山的遊戲島」。點建築 → 左下角卡片介紹 → 走進去；點空地取消選取。
@@ -83,6 +88,11 @@ export class IslandPage {
   protected readonly modes = RIDE_MODES;
   /** 小帆船營業了沒：還沒的話卡片寫「即將營業」 */
   protected readonly seaOpen = SEA_OPEN;
+
+  /** 公告欄的卡片直接列最近幾篇最新消息，部落格一有新文章這裡就跟著換 */
+  private readonly news = inject(LatestNews);
+  protected readonly headlines = computed(() => this.news.posts().slice(0, HEADLINES));
+  protected readonly postDate = (iso: string): string => noticeDate(taipeiDate(iso));
 
   /** 出海中：小帆船正在開走，畫面上的東西先收起來 */
   protected readonly sailing = signal(false);

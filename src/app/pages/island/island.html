@@ -119,6 +119,19 @@
       } @else {
         <p class="desc">{{ c.desc }}</p>
       }
+      @if (b.id === 'news' && headlines().length) {
+        <!-- 公告欄：最近幾篇最新消息，點了直接去那篇 -->
+        <ul class="headlines">
+          @for (post of headlines(); track post.slug) {
+            <li>
+              <a [routerLink]="['/', lang, 'news', post.slug]">
+                <time [attr.datetime]="post.date">{{ postDate(post.date) }}</time>
+                <span>{{ post.title }}</span>
+              </a>
+            </li>
+          }
+        </ul>
+      }
     } @else {
       <p class="status">{{ t.island.welcome.status }}</p>
       <h2>{{ t.site.name }}</h2>
