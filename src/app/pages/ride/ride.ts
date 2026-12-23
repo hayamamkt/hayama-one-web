@@ -53,7 +53,15 @@ import { type Outfit, outfitMemory } from '../../core/site/outfit';
 import { PhotoCard, type Shot } from './photo-card/photo-card';
 import { RideCamera } from './camera/ride-camera';
 import { Ride3d } from './three/ride-3d';
-import type { Foot, Fork, Rhythm, RidePhase, Showcase, ShowcaseFocus } from './three/ride-scene';
+import type {
+  CrabState,
+  Foot,
+  Fork,
+  Rhythm,
+  RidePhase,
+  Showcase,
+  ShowcaseFocus,
+} from './three/ride-scene';
 import { RideModes } from './modes/ride-modes';
 import { RideRhythm } from './rhythm/ride-rhythm';
 import { Wardrobe, type WardrobeTab } from './wardrobe/wardrobe';
@@ -150,6 +158,10 @@ export class RidePage {
   protected readonly speed = signal(0);
   /** 車子停住了，可以按 📷 */
   protected readonly canPhoto = signal(false);
+  /** 小螃蟹：在旁邊可以坐、正在上下車、坐在上面；離很遠是 null */
+  protected readonly crab = signal<CrabState | null>(null);
+  /** 騎士在腳踏車上（不是去坐小螃蟹）：踩踏板、岔路的按鈕才出來 */
+  protected readonly onBike = computed(() => this.crab() !== 'busy' && this.crab() !== 'on');
   /** 拍照時轉過來自拍 */
   protected readonly selfie = signal(false);
   /** 邊騎邊自拍（逛島）：鏡頭在騎士前面回頭看，車子照樣走 */
@@ -317,7 +329,7 @@ export class RidePage {
 
   /**
    * 拍照相關的快速鍵（騎車、轉頭、快門、拉近拉遠的按鍵在 ride-scene）：
-   * C 停下來拍照；B 打開照片書；V 轉直轉橫；評分卡在的時候 B 貼進照片書、K 先收著、X 丟掉；
+   * C 停下來拍照；F 坐上小螃蟹、下來；B 打開照片書；V 轉直轉橫；評分卡在的時候 B 貼進照片書、K 先收著、X 丟掉；
    * 拍照時按住空白鍵收起相機直接騎；問「結束拍照嗎？」的時候再按一次 Esc 結束，按其他鍵繼續拍。
    * 這裡比場景早收到按鍵（document 比 window 先），用掉的就不往下傳，免得 Enter 又按了快門
    */
@@ -364,6 +376,8 @@ export class RidePage {
     if (shutterKey && this.rideSelfie()) return () => this.rideShutter();
     if (code === 'KeyC' && this.canPhoto() && this.mode() === 'tour' && this.phase() !== 'photo')
       return () => this.enterPhoto();
+    if (code === 'KeyF' && (this.crab() === 'near' || this.crab() === 'on'))
+      return () => this.toggleCrab();
     if (code === 'KeyB') return () => this.journal()?.show();
     return null;
   }
@@ -383,7 +397,11 @@ export class RidePage {
   /** 正在逛島、騎在路上（出發了）：可以邊騎邊自拍 */
   protected canRideSelfie(): boolean {
     return (
-      this.mode() === 'tour' && this.briefed() && this.phase() === 'riding' && !this.showcase()
+      this.mode() === 'tour' &&
+      this.briefed() &&
+      this.phase() === 'riding' &&
+      !this.showcase() &&
+      this.crab() !== 'busy'
     );
   }
 
@@ -391,6 +409,18 @@ export class RidePage {
   protected toggleRideSelfie(): void {
     this.rideSelfie.update((s) => !s && this.canRideSelfie());
     this.ride()?.setRideSelfie(this.rideSelfie());
+  }
+
+  /** 坐上小螃蟹、下來 */
+  protected toggleCrab(): void {
+    this.sfx.play('choose');
+    this.ride()?.toggleCrab();
+  }
+
+  /** 場景說小螃蟹怎麼了；上下車的時候自拍會自己結束 */
+  protected onCrab(state: CrabState | null): void {
+    this.crab.set(state);
+    if (state === 'busy') this.rideSelfie.set(false);
   }
 
   protected rideShutter(): void {

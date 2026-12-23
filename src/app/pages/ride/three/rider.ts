@@ -24,6 +24,10 @@ const WEARABLE = ['hair', 'top', 'bottom', 'socks', 'shoes', 'hat', 'glasses', '
 const PIECE = /^(Hair|Top|Bottom|Socks|Shoes|Hat|Face|Wear)_/;
 /** 騎車的四段動畫：時間就是曲柄轉到哪（1 秒＝一圈） */
 const RIDE_CLIPS = ['Ride', 'RideLeft', 'RideRight', 'RideStop'] as const;
+/** 下車走路的兩段：站著、走（Walk 一輪是左右腳各一步） */
+const FOOT_CLIPS = ['Idle', 'Walk'] as const;
+/** 走一輪前進多遠：身高（eye）的幾倍（量兩隻腳前後擺多開） */
+const STRIDE = 0.75;
 /** 晚上：材質不吃光，自己把顏色乘暗一點、偏藍一點，才跟月光下的島搭得起來 */
 const NIGHT = new Color(0.4, 0.45, 0.66);
 const WHITE = new Color(1, 1, 1);
@@ -56,7 +60,10 @@ export class Rider {
   private readonly base = new Map<MeshBasicMaterial, Color>();
   private readonly morphs: Mesh[] = [];
   private readonly mixer: AnimationMixer;
-  private readonly act: Record<(typeof RIDE_CLIPS)[number], AnimationAction>;
+  private readonly act: Record<
+    (typeof RIDE_CLIPS)[number] | (typeof FOOT_CLIPS)[number],
+    AnimationAction
+  >;
   private face: MeshBasicMaterial | null = null;
   /**
    * 臉的貼圖本來的位移和縮放：gltfpack 把 UV 壓成整數，靠這組數字還原（KHR_texture_transform）。
@@ -68,6 +75,8 @@ export class Rider {
   /** 身上的小東西 → 它的頂點顏色（換色用） */
   private readonly dyes = new Map<string, Dye[]>();
   private night = false;
+  /** 走路的程度：0 是站著、1 是在走 */
+  private pace = 0;
   /** 下一次眨眼還有幾秒；正在閉眼的話是負的 */
   private blink = 2;
 
@@ -120,6 +129,8 @@ export class Rider {
       RideLeft: clip('RideLeft'),
       RideRight: clip('RideRight'),
       RideStop: clip('RideStop'),
+      Idle: clip('Idle'),
+      Walk: clip('Walk'),
     };
     this.ride(0);
     const head = this.root.getObjectByName('Head');
@@ -189,6 +200,20 @@ export class Rider {
       this.act[name].setEffectiveWeight(w[name] * (1 - stand));
     }
     this.act.RideStop.setEffectiveWeight(stand);
+    for (const name of FOOT_CLIPS) this.act[name].setEffectiveWeight(0);
+    this.mixer.update(0);
+  }
+
+  /** 下車用走的：這一格走了 distance 公尺，0 就是站著 */
+  stroll(dt: number, distance: number): void {
+    const { Idle, Walk } = this.act;
+    this.pace += ((distance > 0 ? 1 : 0) - this.pace) * (1 - Math.exp(-dt * 12));
+    Idle.time = (Idle.time + dt) % Idle.getClip().duration;
+    const cycle = Walk.getClip().duration;
+    Walk.time = (Walk.time + (distance / (STRIDE * this.eye)) * cycle) % cycle;
+    for (const name of RIDE_CLIPS) this.act[name].setEffectiveWeight(0);
+    Idle.setEffectiveWeight(1 - this.pace);
+    Walk.setEffectiveWeight(this.pace);
     this.mixer.update(0);
   }
 

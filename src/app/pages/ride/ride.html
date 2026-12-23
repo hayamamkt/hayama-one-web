@@ -21,6 +21,7 @@
         (fork)="onFork($event)"
         (speed)="speed.set($event)"
         (canPhoto)="canPhoto.set($event)"
+        (crab)="onCrab($event)"
         (askLeave)="wantLeave($event)"
         (turn)="turnCamera()"
         (mimic)="onMimic()"
@@ -225,7 +226,7 @@
         <!-- 看完出發前的說明才開始騎：岔路、📷、踩踏板的按鈕這時才出來 -->
         @if (mode() && briefed()) {
           @let f = fork();
-          @if (f && mode()) {
+          @if (f && mode() && onBike()) {
             <div class="fork" role="group" [attr.aria-label]="r.fork">
               <p class="note">{{ r.fork }}</p>
               <div class="signs">
@@ -293,6 +294,12 @@
                   📷 {{ r.photo.open }} <kbd class="key">C</kbd>
                 </button>
               }
+              @if (crab() === 'near' || crab() === 'on') {
+                <button type="button" class="pill" (click)="toggleCrab()">
+                  {{ crab() === 'on' ? '🚲 ' + r.crab.off : '🦀 ' + r.crab.on }}
+                  <kbd class="key">F</kbd>
+                </button>
+              }
               @if (rideSelfie()) {
                 <button
                   type="button"
@@ -340,7 +347,7 @@
               </div>
             }
           }
-          @if (touch() && mode() === 'tour') {
+          @if (touch() && mode() === 'tour' && onBike()) {
             <div class="pads">
               <button
                 type="button"

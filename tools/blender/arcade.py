@@ -1,16 +1,13 @@
-"""Breakout Fever Forever 電玩館，和旁邊充電中的雙足機器人。
+"""Breakout Fever Forever 電玩館。
 
 電玩館是一棟窄高的深藍色樓，外牆爬滿管線、冷氣、配電箱，重點是誇張的霓虹招牌：
 - 左前方一面直立大招牌 FEVER，旁邊細長的 FOREVER
 - 門口上方橫招牌 BREAKOUT
 - 二樓牆上一整面「打磚塊」霓虹：三排磚、球拍、球
 霓虹材質都叫 neon_<色碼>（見 kit.neon）：白天是沒亮的玻璃管，晚上網站點亮、各自閃爍。
-
-機器人「蛋蛋」：奶油色的蛋形身體、圓形大面罩上兩隻像素眼睛、反關節的雙腳，背著電池、
-插著電線在充電。身體（bld_breakout_walker，原點在髖部）網站會讓它像呼吸一樣上下晃、左右看。
 """
 import math
-from kit import box, cyl, join, mat, neon, set_origin, sphere, text, tube
+from kit import box, cyl, join, mat, neon, sphere, text, tube
 
 W, D = 3.0, 2.6     # 一樓寬、深
 H1 = 3.0            # 一樓高
@@ -172,64 +169,5 @@ def build_arcade(x, z, y):
               box(cx_, cz_ + 0.25, y + hy, 0.64, 0.03, 0.03, mat(METAL2), bevel=0.0)]
     p.append(box(cx_, cz_, y + 0.02, 0.5, 0.4, 0.45, mat("#C24B4B"), bevel=0.04))  # 籠子裡的紅色垃圾袋堆
 
-    # ---- 機器人：腳和電線跟著建築，身體另外一個物件
-    wx, wz = x + 2.55, z + 0.35
-    p += _walker_legs(wx, wz, y)
-    body = _walker_body(wx, wz, y)
-    p.append(tube([(wx, wz - 0.72, y + HIP + 0.32, 0.03), (wx - 0.1, wz - 0.95, y + 0.12, 0.03),
-                   (wx - 0.7, wz - 0.7, y + 0.03, 0.03), (rx + 0.02, z + 0.1, y + 0.55, 0.03)], mat("#1C1C22")))
     arcade = join(p, "bld_breakout")
     return arcade, (x, z, R + 1.3), (vx, vy + vh * 0.55, vz + 1.0)
-
-
-# ---------------------------------------------------------------- 雙足機器人
-
-HIP = 1.2
-CREAM, MINT, CHAR, ACCENT = "#EFE7D6", "#7FD1C1", "#3B4048", "#FFC83D"
-
-
-def _walker_legs(x, z, y):
-    """反關節的雙腳：大腿往前下、小腿往後下，扁平的大腳掌"""
-    p = []
-    leg, joint = mat(CHAR, rough=0.45), mat(ACCENT, rough=0.4)
-    for s in (-1, 1):
-        lx = x + s * 0.33
-        hip, knee, ankle = (lx, z, y + HIP), (lx, z + 0.38, y + 0.68), (lx, z - 0.12, y + 0.24)
-        p += [tube([(*hip, 0.075), (*knee, 0.065)], leg),
-              tube([(lx + s * 0.07, z + 0.05, y + HIP - 0.1, 0.025), (lx + s * 0.07, z + 0.33, y + 0.78, 0.025)],
-                   mat("#C7CDD3", rough=0.25)),                                     # 油壓桿
-              sphere(*knee, 0.1, joint, seg=16),
-              tube([(*knee, 0.06), (*ankle, 0.05)], leg),
-              sphere(*ankle, 0.07, joint, seg=14),
-              box(lx, z + 0.02, y, 0.3, 0.5, 0.12, leg, bevel=0.05)]
-        for t in (-0.09, 0.0, 0.09):  # 腳趾
-            p.append(sphere(lx + t, z + 0.3, y + 0.05, 0.055, leg, scale=(1, 1.3, 0.8), seg=10))
-    return p
-
-
-def _walker_body(x, z, y):
-    """蛋形身體、大面罩、像素眼睛、耳朵天線、背上的電池。原點在髖部，網站讓它呼吸、左右看"""
-    by = y + HIP
-    eye = mat("#6CF7FF", "robot_eye", rough=0.3)
-    p = [sphere(x, z, by + 0.38, 0.5, mat(CREAM, rough=0.5), scale=(1.25, 1.1, 1.0), seg=32),
-         cyl(x, z, by + 0.02, 0.36, 0.14, mat(CHAR, rough=0.45), verts=24, bevel=0.03),
-         sphere(x, z + 0.42, by + 0.42, 0.3, mat("#1E2430", rough=0.12), scale=(1.3, 0.45, 0.85), seg=28),
-         sphere(x - 0.35, z + 0.3, by + 0.2, 0.06, mat(MINT, rough=0.4), seg=10),
-         sphere(x - 0.2, z + 0.42, by + 0.12, 0.05, mat(ACCENT, rough=0.4), seg=10)]
-    for s in (-1, 1):  # 像素眼睛：兩個 2×2 的小方塊
-        for dx in (0, 1):
-            for dy in (0, 1):
-                p.append(box(x + s * 0.13 + (dx - 0.5) * 0.055, z + 0.555, by + 0.38 + (dy - 0.5) * 0.055,
-                             0.05, 0.03, 0.05, eye, bevel=0.008))
-    for s in (-1, 1):  # 耳朵
-        p += [sphere(x + s * 0.62, z, by + 0.42, 0.16, mat(MINT, rough=0.4), scale=(0.5, 1, 1), seg=18),
-              sphere(x + s * 0.68, z, by + 0.42, 0.07, mat(ACCENT, rough=0.4), scale=(0.5, 1, 1), seg=12)]
-    p += [tube([(x + 0.62, z, by + 0.55, 0.018), (x + 0.66, z - 0.05, by + 0.95, 0.015)], mat(CHAR)),
-          sphere(x + 0.66, z - 0.05, by + 0.98, 0.05, mat("#FF5F5F", rough=0.4), seg=12),
-          cyl(x, z - 0.05, by + 0.86, 0.16, 0.05, mat(MINT, rough=0.4), verts=24, bevel=0.015),   # 頭頂的蓋子
-          sphere(x, z - 0.58, by + 0.35, 0.5, mat(ACCENT, rough=0.45), scale=(0.75, 0.3, 0.38), seg=20),   # 電池
-          box(x, z - 0.72, by + 0.3, 0.12, 0.06, 0.12, mat(CHAR), bevel=0.02)]
-    for k in range(3):  # 電量格
-        p.append(box(x - 0.18 + k * 0.12, z - 0.71, by + 0.42, 0.08, 0.02, 0.06, mat("#7BD389", "robot_eye_green", rough=0.3),
-                     bevel=0.005))
-    return set_origin(join(p, "bld_breakout_walker"), x, z, by)

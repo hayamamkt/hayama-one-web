@@ -21,6 +21,17 @@ export interface Notice {
 
 export const NOTICES: readonly Notice[] = [
   {
+    id: 'arcade-crab',
+    date: '2026-12-23',
+    text: {
+      'zh-tw':
+        '🦀 電玩館來了新店員！四隻腳的街機小螃蟹在門口繞圈，爬累了就把腳換成輪子滑一段；晚上會倒車停好，插上線充電。逛島時把腳踏車停在牠旁邊，還可以坐上去兜風！',
+      en: '🦀 The arcade has a new clerk! A four-legged Arcade Crab is doing laps out front, and when it gets tired of walking it swaps its feet for wheels. At night it backs into its bay and plugs in to charge. Park your bike beside it in Explore mode and you can hop on for a spin!',
+      ja: '🦀 ゲームセンターに新しい店員が来ました！四本足のアーケードガニが店の前をぐるぐる。歩き疲れると足をタイヤに替えて走ります。夜はバックで駐車して、ケーブルをつないで充電。島めぐりで自転車をそばに停めると、背中に乗せてもらえますよ！',
+    },
+    link: ['ride', 'home'],
+  },
+  {
     id: 'monster-lines',
     date: '2026-12-23',
     text: {

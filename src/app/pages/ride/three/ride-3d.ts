@@ -13,6 +13,7 @@ import type { Outfit } from '../../../core/site/outfit';
 import type { PhotoFacts } from '../../../core/site/photo-score';
 import { HOME_ISLAND, type RideIsland, type RideMode, rideModel } from '../../../core/site/ride';
 import {
+  type CrabState,
   type Foot,
   type Fork,
   type Rhythm,
@@ -68,6 +69,8 @@ export class Ride3d {
   readonly stars = output<{ got: number; total: number }>();
   /** 現在能不能拍照（逛島、車子停住了） */
   readonly canPhoto = output<boolean>();
+  /** 小螃蟹能不能坐、坐上去了沒 */
+  readonly crab = output<CrabState | null>();
   /** 拍照時想往前騎：問要不要結束拍照 */
   readonly askLeave = output<boolean>();
   /** 拍照時按了滑鼠右鍵：相機轉直、轉橫 */
@@ -106,6 +109,7 @@ export class Ride3d {
           onLap: (seconds, done) => this.lap.emit({ seconds, done }),
           onStars: (got, total) => this.stars.emit({ got, total }),
           onCanPhoto: (can) => this.canPhoto.emit(can),
+          onCrab: (state) => this.crab.emit(state),
           onAskLeave: (stray) => this.askLeave.emit(stray),
           onTurn: () => this.turn.emit(),
           onMimic: () => this.mimic.emit(),
@@ -195,6 +199,11 @@ export class Ride3d {
   /** 邊騎邊自拍（開、關）和按快門 */
   setRideSelfie(on: boolean): void {
     this.scene?.setRideSelfie(on);
+  }
+
+  /** 坐上小螃蟹、下來 */
+  toggleCrab(): void {
+    this.scene?.toggleCrab();
   }
 
   rideShutter(): void {

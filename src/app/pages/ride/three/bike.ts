@@ -32,6 +32,7 @@ class Frame {
   >;
   private readonly paint: MeshStandardMaterial[] = [];
   private readonly basket: Object3D[] = [];
+  private readonly kickstand: Object3D;
 
   constructor(root: Object3D, model: BikeModel, look: Look) {
     this.root = root;
@@ -51,7 +52,8 @@ class Frame {
       PedalL: get('PedalL'),
       PedalR: get('PedalR'),
     };
-    get('Stand').visible = false; // 停車是人一腳撐地，不用腳架
+    this.kickstand = get('Stand');
+    this.park(false);
     root.traverse((obj) => {
       if (!(obj instanceof Mesh)) return;
       const name = (obj.material as MeshStandardMaterial).name;
@@ -69,6 +71,11 @@ class Frame {
     const at = (obj: Object3D) => obj.getWorldPosition(new Vector3());
     this.wheelbase = at(this.part.WheelF).distanceTo(at(this.part.WheelR));
     this.lampAt = at(this.part.Front).add(new Vector3(0, 0.05, 0.12));
+  }
+
+  /** 立腳架：騎士在車上時是一腳撐地，不用腳架；騎士下車了才立 */
+  park(on: boolean): void {
+    this.kickstand.visible = on;
   }
 
   dress(o: Outfit): void {
@@ -113,6 +120,8 @@ export class Bike {
   private turn = 0;
   /** 停車的程度：0 是在騎、1 是停好一腳著地 */
   private stand = 0;
+  /** 騎士下車了（去坐小螃蟹）：車子自己立著 */
+  private lent = false;
 
   private constructor(private readonly look: Look) {
     this.root.add(this.tilt);
@@ -165,6 +174,27 @@ export class Bike {
     this.pose();
   }
 
+  /** 騎士下車：交出去讓別人擺，車子立腳架等 */
+  lend(): Rider | null {
+    if (!this.rider || this.lent) return null;
+    this.lent = true;
+    this.tilt.remove(this.rider.root);
+    this.frame?.park(true);
+    this.pose();
+    return this.rider;
+  }
+
+  /** 騎士回到車上 */
+  takeBack(): void {
+    if (!this.rider || !this.lent) return;
+    this.lent = false;
+    this.rider.root.position.set(0, 0, 0);
+    this.rider.root.quaternion.identity();
+    this.tilt.add(this.rider.root);
+    this.frame?.park(false);
+    this.pose();
+  }
+
   /** 往前騎了 distance：輪子跟著轉；有踩踏板時曲柄也轉，滑行時曲柄停著（飛輪） */
   roll(distance: number, pedaling: boolean): void {
     if (!this.frame) return;
@@ -210,9 +240,9 @@ export class Bike {
     const s = this.stand;
     // 停車的姿勢是照曲柄轉到 0（右腳在下）做的：停下來時曲柄轉回最近的那一圈
     const crank = this.crank * (1 - s) + Math.round(this.crank / (Math.PI * 2)) * Math.PI * 2 * s;
-    this.tilt.rotation.z = RIDE.stopLean * s; // 往 -x（騎士的右邊）斜
+    this.tilt.rotation.z = this.lent ? 0 : RIDE.stopLean * s; // 往 -x（騎士的右邊）斜
     this.frame?.pose(this.wheel, crank, this.steer);
-    this.rider?.ride(crank, this.steer, s);
+    if (!this.lent) this.rider?.ride(crank, this.steer, s);
   }
 
   private loadRider(model: RiderModel): Promise<Rider> {

@@ -42,7 +42,9 @@ import { isQuietKey, type RideMode } from '../../../core/site/ride';
 import { Bike } from './bike';
 import { findSpawns, RideSlimes } from './ride-slimes';
 import { Treant } from '../../../shared/three/treant';
+import { Walker } from '../../../shared/three/walker';
 import { RockMonster, rockSpots } from '../../../shared/three/rock-monster';
+import { CrabRide } from './crab-ride';
 import { Mimic } from './mimic';
 import { paintSky, type SkyLook } from './sky';
 import {
@@ -83,6 +85,9 @@ import {
  * 3:2 的照片，再量照片裡有什麼（photo-facts.ts），一起交出去（onSnap）打分數。
  * 打卡點（景點）不會再硬停，只是拍照時的「主角」。
  *
+ * 坐街機小螃蟹（toggleCrab，只有逛島）：車子停在電玩館前面時可以下車坐上去，讓牠載著繞圈（crab-ride.ts）。
+ * 這時還是 riding，只是腳踏車停在路邊、鏡頭跟著小螃蟹；坐著一樣可以自拍。
+ *
  * 換裝（setShowcase）：車子煞停，鏡頭繞到騎士的斜前方，讓人看得到自己換了什麼；計時暫停。
  */
 
@@ -93,6 +98,9 @@ export type Showcase = 'side' | 'bottom';
 export type ShowcaseFocus = 'body' | 'feet';
 
 export type RidePhase = 'sailing' | 'landing' | 'riding' | 'photo' | 'docked';
+
+/** 小螃蟹：near 是在旁邊、可以坐上去；busy 是正在上下車；on 是坐在上面 */
+export type CrabState = 'near' | 'busy' | 'on';
 
 /** 挑戰模式踩的是哪隻腳 */
 export type Foot = 'L' | 'R';
@@ -132,6 +140,8 @@ export interface RideSceneOptions {
   onStars?: (got: number, total: number) => void;
   /** 現在能不能拍照（逛島、車子停住了） */
   onCanPhoto?: (can: boolean) => void;
+  /** 小螃蟹能不能坐、坐上去了沒（null 是離牠很遠） */
+  onCrab?: (state: CrabState | null) => void;
   /** 拍照時按了 Esc（stray 是 false）或沒用到的鍵（stray 是 true）：問騎的人要不要結束拍照 */
   onAskLeave?: (stray: boolean) => void;
   /** 拍照時按了滑鼠右鍵：相機轉直、轉橫 */
@@ -233,6 +243,10 @@ const ZOOM_MAX = 60;
 /** 按住方向鍵轉頭的速度（弧度／秒）；拖曳一個像素轉幾弧度 */
 const TURN = 1.6;
 const DRAG_TURN = 0.005;
+/** 離小螃蟹繞圈的圓心多近可以坐 */
+const CRAB_NEAR = 8;
+/** 坐著時的鏡頭：在牠繞的空地上（沒有樹擋著），離圓心多遠、落後牠多少弧度、比牠高多少、看牠的哪裡 */
+const CRAB_CAM = { r: 4, behind: 1.9, up: 2.8, look: 1.3 };
 /** 車子比這個慢就算停住，可以拍照；比 FOOT_DOWN 慢、又沒在踩，騎士就一腳踩地撐著 */
 const STILL = 0.05;
 const FOOT_DOWN = 0.3;
@@ -312,6 +326,12 @@ export class RideScene {
   /** 西羅來的怪物：躲在大樹後面的小樹精、裝成石頭的石頭怪 */
   private treant: Treant | null = null;
   private rock: RockMonster | null = null;
+  /** 電玩館前面繞圈的街機小螃蟹 */
+  private walker: Walker | null = null;
+  /** 小螃蟹繞圈的圓心 [x, y, z]；騎士正坐著（或正在上下車）；告訴畫面的狀態 */
+  private walkerAt: readonly number[] | null = null;
+  private crabRide: CrabRide | null = null;
+  private crab: CrabState | null = null;
   /** 山洞裡的寶箱怪（只有本島有） */
   private mimic: Mimic | null = null;
   /** 寶箱怪跳出來了，等牠撲到洞口張嘴才真的拍（照片裡是牠撲過來的樣子） */
@@ -492,6 +512,13 @@ export class RideScene {
       this.treant = treant;
       this.scene.add(treant.root);
     });
+    void Walker.load(data.walker, this.night).then((walker) => {
+      if (!walker || this.disposed) return;
+      walker.setNight(this.night, true); // 載入途中換過日夜
+      this.walker = walker;
+      this.walkerAt = data.walker!.at;
+      this.scene.add(...walker.objects);
+    });
     // 石頭怪蹲在海邊的石頭旁邊；島上沒有那種石頭就蹲在路邊
     const rocks = rockSpots(plants.scene);
     void RockMonster.load(rocks.length ? rocks : findSpawns(this.net, [root], 1)).then((rock) => {
@@ -555,6 +582,7 @@ export class RideScene {
 
   setNight(night: boolean): void {
     this.night = night;
+    this.walker?.setNight(night, this.opts.reducedMotion);
     this.applyMood();
   }
 
@@ -620,13 +648,69 @@ export class RideScene {
     this.setPhase('photo');
   }
 
+  /** 坐上小螃蟹；已經坐著就下來。車子要停在牠附近 */
+  toggleCrab(): void {
+    if (this.crabRide) return this.crabRide.getOff();
+    if (this.crab !== 'near' || !this.walker || !this.bike) return;
+    this.setRideSelfie(false);
+    this.crabRide = CrabRide.start(this.walker, this.bike, this.scene);
+    if (!this.crabRide) return;
+    this.setCanPhoto(false);
+    this.setCrab('busy');
+  }
+
+  private setCrab(state: CrabState | null): void {
+    if (state === this.crab) return;
+    this.crab = state;
+    this.opts.onCrab?.(state);
+  }
+
+  /** 騎士在小螃蟹那邊：鏡頭朝向、時速跟著牠；回到腳踏車上就接著騎 */
+  private crabTrip(dt: number): void {
+    const { crabRide, walker } = this;
+    if (!crabRide || !walker) return;
+    if (crabRide.update(dt)) {
+      this.crabRide = null;
+      this.pedaling = { key: false, pointer: false, button: false };
+      this.stand = 1;
+      this.placeBike(0);
+      return;
+    }
+    const f = new Vector3(0, 0, 1).applyQuaternion(crabRide.focus.quaternion);
+    this.yaw = Math.atan2(f.x, f.z);
+    if (this.crab === 'on' && !crabRide.seated) this.setRideSelfie(false); // 要下來了
+    this.setCrab(crabRide.seated ? 'on' : 'busy');
+    this.showSpeed(crabRide.seated ? walker.velocity : 0);
+  }
+
+  /** 時速（整數）變了才告訴畫面 */
+  private showSpeed(speed: number): void {
+    const kmh = Math.round(speed * KMH);
+    if (kmh === this.lastKmh) return;
+    this.lastKmh = kmh;
+    this.opts.onSpeed(kmh);
+  }
+
+  /** 車子停在小螃蟹附近嗎 */
+  private nearCrab(): boolean {
+    if (!this.canPhoto || !this.walkerAt || !this.bike) return false;
+    const [x, , z] = this.walkerAt;
+    const b = this.bike.root.position;
+    return Math.hypot(b.x - x, b.z - z) < CRAB_NEAR;
+  }
+
   /**
    * 邊騎邊自拍（只有逛島）：鏡頭轉到騎士前面回頭看，車子照樣往前騎、選岔路、煞車。
    * 按快門用 rideShutter；停下來、靠岸、換裝就自己結束
    */
   setRideSelfie(on: boolean): void {
     this.rideSelfie =
-      on && this.phase === 'riding' && this.mode === 'tour' && !this.showcase && !!this.bike;
+      on &&
+      this.phase === 'riding' &&
+      this.mode === 'tour' &&
+      !this.showcase &&
+      !!this.bike &&
+      (!this.crabRide || this.crabRide.seated);
     this.selfieProbe = 0;
   }
 
@@ -776,6 +860,7 @@ export class RideScene {
     this.phaseTime = 0;
     if (phase !== 'riding') {
       this.setCanPhoto(false);
+      this.setCrab(null);
       this.rideSelfie = false;
     }
     this.opts.onPhase(phase);
@@ -875,6 +960,8 @@ export class RideScene {
     const eye = this.phase === 'photo' ? this.camera.position : null;
     if (this.bike) this.slimes?.update(t, dt, this.bike.root.position, eye, animate);
     if (animate) this.treant?.update(dt);
+    if (animate) this.walker?.update(dt);
+    this.crabTrip(dt);
     if (this.bike && animate) this.rock?.update(dt, this.bike.root.position);
     this.mimic?.update(t, dt, eye);
     // 照寶箱怪自己的動畫時間算（畫面卡的時候牆上的時鐘會跑在牠前面）
@@ -950,6 +1037,7 @@ export class RideScene {
   private ride(dt: number): void {
     const { net, place, bike } = this;
     if (!net || !place || !bike) return;
+    if (this.crabRide) return; // 騎士不在車上
 
     // 上下坡、踩踏板、阻力、煞車（挑戰模式的踩踏板在 stroke 裡一腳一腳推）
     const pedal = this.isPedaling();
@@ -973,12 +1061,8 @@ export class RideScene {
     this.placeBike(dt);
     this.watchFork();
     this.setCanPhoto(this.mode === 'tour' && !this.showcase && this.speed < STILL && !pedal);
-
-    const kmh = Math.round(this.speed * KMH);
-    if (kmh !== this.lastKmh) {
-      this.lastKmh = kmh;
-      this.opts.onSpeed(kmh);
-    }
+    this.setCrab(this.nearCrab() ? 'near' : null);
+    this.showSpeed(this.speed);
     if (this.mode === 'challenge') {
       if (!this.showcase) this.tickLap(dt);
       this.eatStars();
@@ -1162,6 +1246,7 @@ export class RideScene {
 
   /** 眼睛的位置：車子的原點往上騎士的頭那麼高（小孩騎小台，眼睛低一點） */
   private eye(out: Vector3): Vector3 {
+    if (this.crabRide) return this.crabRide.head(out);
     const b = this.bike!;
     return out.copy(b.root.position).setY(b.root.position.y + b.eye);
   }
@@ -1264,12 +1349,13 @@ export class RideScene {
     // 東西會動（小帆船出海），每次照它現在的位置量
     const things: Candidate[] = this.things.map(({ id, parts }) => ({ kind: 'thing', id, parts }));
     const mimic = this.mimic ? [this.mimic.candidate()] : [];
-    // 小樹精、石頭怪：算「東西」，各有自己的名字和評語；石頭怪裝成石頭時也認得出來（拍照才會穿幫）
+    // 小樹精、石頭怪、街機小螃蟹：算「東西」，各有自己的名字和評語；石頭怪裝成石頭時也認得出來（拍照才會穿幫）
     const monsters: Candidate[] = [
       ...(this.treant ? [{ kind: 'thing' as const, id: 'treant', parts: [this.treant.root] }] : []),
       ...(this.rock
         ? [{ kind: 'thing' as const, id: 'rock_monster', parts: [this.rock.root] }]
         : []),
+      ...(this.walker ? [{ kind: 'thing' as const, id: 'robot', parts: [this.walker.root] }] : []),
     ];
     // 自拍：騎士自己也入鏡
     const rider = this.bike?.riderRoot;
@@ -1335,7 +1421,10 @@ export class RideScene {
       look.copy(this.boat.position).add(new Vector3(0, 3, -20));
       return;
     }
-    const b = this.bike!.root.position;
+    const on = this.crabRide?.focus;
+    const riding = !!on && on === this.walker?.root;
+    const b = (on ?? this.bike!.root).position;
+    if (riding) return this.crabCamera(b, pos, look);
     const fx = Math.sin(this.yaw);
     const fz = Math.cos(this.yaw);
     if (this.showcase) return this.showcaseCamera(b, fx, fz, pos, look);
@@ -1348,6 +1437,14 @@ export class RideScene {
       b.z - fz * CAM_BACK * k + fx * CAM_RIGHT * k,
     );
     look.set(b.x + fx * 5, b.y + 1.1 * k, b.z + fz * 5);
+  }
+
+  /** 坐小螃蟹：從圓圈對面偏後的地方看著牠繞 */
+  private crabCamera(b: Vector3, pos: Vector3, look: Vector3): void {
+    const [x, , z] = this.walkerAt!;
+    const a = Math.atan2(b.x - x, b.z - z) - CRAB_CAM.behind;
+    pos.set(x + Math.sin(a) * CRAB_CAM.r, b.y + CRAB_CAM.up, z + Math.cos(a) * CRAB_CAM.r);
+    look.set(b.x, b.y + CRAB_CAM.look, b.z);
   }
 
   /**
@@ -1457,7 +1554,7 @@ export class RideScene {
     const c =
       this.phase === 'sailing' && this.boat
         ? this.boat.position
-        : this.bike.root.getWorldPosition(new Vector3());
+        : (this.crabRide?.focus ?? this.bike.root).getWorldPosition(new Vector3());
     this.sun.target.position.copy(c);
     this.sun.position.copy(c).add(SUN_OFFSET);
   }
@@ -1710,7 +1807,6 @@ const SUN_OFFSET = new Vector3(-16, 30, 14);
 const THING_NAMES: [RegExp, Thing][] = [
   [/^(mob|bld)_boat$/, 'boat'],
   [/^bld_bike$/, 'bike'],
-  [/^bld_breakout_walker$/, 'robot'],
   [/^sunflower_\d+$/, 'sunflower'],
   [/^dock$/, 'dock'],
 ];

@@ -32,6 +32,9 @@ MOBS = {
     "rock": {"src": "rock_game_look.glb"},
     # 小樹精：idle、peek（從樹後面探頭）
     "treant": {"src": "treant_game_look.glb"},
+    # 街機小螃蟹（電玩館前面的四腳機器人）：idle、walk、to_wheels、roll、roll_free、to_feet，原樣複製。
+    # 座位、手、腳踩的地方是 Seat、HandL／HandR、RestL／RestR，之後給騎士坐
+    "walker": {"src": "walker_game_look.glb"},
 }
 
 
