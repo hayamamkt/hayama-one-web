@@ -12,7 +12,7 @@ import pathlib
 import bpy
 from PIL import Image, ImageEnhance, ImageOps
 
-from kit import join, set_origin
+from kit import join, mat, set_origin
 
 USN = pathlib.Path(__file__).resolve().parent / "assets" / "usn"
 SMALL = USN / ".small"
@@ -166,4 +166,47 @@ def template(name, height):
 
 def templates(names, height):
     return [template(n, height) for n in names]
+
+
+def leaves(name, size):
+    """只取素材包某棵樹的樹冠（葉子那幾片卡片，樹皮丟掉）：原點在樹冠中心，最長的那一邊縮放到 size。
+    拿來給程式蓋的樹（例如部屋後面的大樹）換上同一種有貼圖的葉子"""
+    o = template(name, 1.0)
+    bpy.ops.object.select_all(action="DESELECT")
+    o.select_set(True)
+    bpy.context.view_layer.objects.active = o
+    bpy.ops.mesh.separate(type="MATERIAL")
+    pieces = list(bpy.context.selected_objects)
+    keep = [p for p in pieces if p.data.materials and not _is_bark(p.data.materials[0])]
+    for p in pieces:
+        if p not in keep:
+            bpy.data.objects.remove(p)
+    o = join(keep, "leaves")
+    vs = [v.co for v in o.data.vertices]
+    lo = [min(c[k] for c in vs) for k in range(3)]
+    hi = [max(c[k] for c in vs) for k in range(3)]
+    k = size / max(h - l for h, l in zip(hi, lo))
+    for v in o.data.vertices:
+        v.co = [(v.co[i] - (lo[i] + hi[i]) / 2) * k for i in range(3)]
+    o.data.update()
+    o.location = (0, 0, 0)
+    return o
+
+
+def solid(name, height):
+    """跟 template 一樣，但貼圖換成貼圖平均色的純色材質：要放進島本體（island.glb，不帶 UV）的東西用，
+    例如要當拍照主角、得有自己名字的枯木。整棵都是樹皮（枯木），跟樹皮一樣減面"""
+    o = template(name, height)
+    mod = o.modifiers.new("slim", "DECIMATE")
+    mod.ratio = BARK_RATIO
+    bpy.context.view_layer.objects.active = o
+    bpy.ops.object.modifier_apply(modifier=mod.name)
+    for slot in o.material_slots:
+        m = slot.material
+        img = next((n.image for n in m.node_tree.nodes if n.type == "TEX_IMAGE"), None) if m and m.use_nodes else None
+        if img is None:
+            continue
+        r, g, b = Image.open(bpy.path.abspath(img.filepath)).convert("RGB").resize((1, 1), Image.BOX).getpixel((0, 0))
+        slot.material = mat(f"#{r:02X}{g:02X}{b:02X}", rough=0.9)
+    return o
 

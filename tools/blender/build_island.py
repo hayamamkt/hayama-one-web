@@ -303,15 +303,51 @@ def behind(deg, f=0.5):
             return TERRACE_C[0] + dx * m, TERRACE_C[1] + dz * m
 
 
-# 崖下的山洞（隱藏景點）：北邊的崖腳往外鼓出一座岩洞，洞口朝北對著崖下小路，寶箱放在洞裡深處。
-# 首頁的鏡頭最低只壓到離地平線 28 度左右，洞口開得低、寶箱放得深，從首頁怎麼轉都看不進去；
+# 崖下的山洞（隱藏景點）：北邊的崖壁上直接挖進去一個拱形的洞口，洞口朝北對著崖下小路，洞穴縮在高台底下，
+# 頭頂就是高台的草地。首頁的鏡頭最低只壓到離地平線 28 度左右，洞口開得低、寶箱放得深，從首頁怎麼轉都看不進去；
 # 騎腳踏車經過時眼睛只有 1.5 高，才剛好從洞口看到裡面。洞裡沒放寶箱模型，網站直接放一隻蓋著蓋子的寶箱怪（write_json 的 mimic）
 CAVE_DEG = -95
-CAVE = behind(CAVE_DEG, 0.1)
 CAVE_FACING = (math.cos(math.radians(CAVE_DEG)), math.sin(math.radians(CAVE_DEG)))  # 洞口朝外（離開高台）
-CAVE_R = (3.6, 2.8, 3.4)  # 寬（左右半徑）、高、深（前後半徑）
-CHEST_BACK = 1.6  # 寶箱比山洞中心再往裡面多少
+CAVE_EDGE = behind(CAVE_DEG, 0.0)  # 洞口在崖壁上的位置（崖腳）
+CAVE_R = (3.6, 2.6, 3.4)  # 洞穴的寬（左右半徑）、高、深（往裡面的半徑）；高要比高台低，頭頂才蓋得住草地
+CAVE_IN = 0.5             # 洞穴的前緣比崖腳再往裡面多少：崖面凹凸往裡最多約 0.15，再留岩殼的厚度，才不會從崖面穿出來
+CAVE_MOUTH = (2.2, 1.7)   # 拱形洞口的半寬、高（再高，主頁從低角度就看得到寶箱）
+CAVE = (CAVE_EDGE[0] - CAVE_FACING[0] * CAVE_IN, CAVE_EDGE[1] - CAVE_FACING[1] * CAVE_IN)  # 洞穴的前緣中心
+CHEST_BACK = 1.5  # 寶箱離洞穴前緣多深
 CHEST = (CAVE[0] - CAVE_FACING[0] * CHEST_BACK, CAVE[1] - CAVE_FACING[1] * CHEST_BACK)
+# 以前山洞鼓在崖腳外面時的中心。島上的花草樹木是同一串亂數一棵棵種的，哪裡不能種一變，
+# 附近某棵種不種得下去就跟著變，後面每一棵的位置都會整串換掉。所以「不種東西的地方」照舊用它算：
+# - CAVE_KEEP_OUT：山洞附近不種別的樹、花（以前山洞佔的那一圈）
+# - CAVE_LOOK：寶箱景點的鏡頭對著哪裡（剛好在洞口），視線上不種樹
+_OLD_CAVE = behind(CAVE_DEG, 0.1)
+CAVE_KEEP_OUT = (*_OLD_CAVE, 5.6)
+CAVE_LOOK = (_OLD_CAVE[0] - CAVE_FACING[0] * 1.6, _OLD_CAVE[1] - CAVE_FACING[1] * 1.6)
+
+
+def cave_local(x, z):
+    """(x, z) 在洞口的座標：s 是往洞口右手邊多遠、f 是往洞外多遠（崖腳是 0）"""
+    fx, fz = CAVE_FACING
+    dx, dz = x - CAVE_EDGE[0], z - CAVE_EDGE[1]
+    return dx * -fz + dz * fx, dx * fx + dz * fz
+
+
+def cave_world(s, f):
+    fx, fz = CAVE_FACING
+    return CAVE_EDGE[0] + fx * f - fz * s, CAVE_EDGE[1] + fz * f + fx * s
+
+
+def in_mouth(x, z, y, pad=0.0):
+    """(x, z, y) 在不在拱形洞口裡（崖壁要挖掉的地方）"""
+    s, f = cave_local(x, z)
+    hw, h = CAVE_MOUTH[0] + pad, CAVE_MOUTH[1] + pad
+    return abs(f) < 1.5 and abs(s) < hw and y - LEVEL_GRASS < h * math.sqrt(1 - (s / hw) ** 2)
+
+
+def in_cave_cut(x, z):
+    """地形在這裡要不要挖掉：洞穴前面那一段從草地爬上高台的斜坡（洞穴自己補地板和頭頂的草皮）"""
+    s, f = cave_local(x, z)
+    return abs(s) < CAVE_R[0] + 0.6 and -1.6 < f < 1.0
+
 
 NODES = {
     "gate": (DOCK[0], 31.0),     # 葉山的部屋門口：碼頭、海邊、樹下小路在這裡交會
@@ -377,8 +413,8 @@ def draw_plan(path):
     d.ellipse([at(bx - br, bz - br), at(bx + br, bz + br)], outline="#2F6A4C", width=2)
     d.line([at(x, z) for x, z in SLIME_LOOP + SLIME_LOOP[:1]], fill="#FF5FA2", width=2)
     d.rectangle([at(DOCK[0] - 1, DOCK[1]), at(DOCK[0] + 1, DOCK[2])], fill="#B98E5E")
-    cw = max(CAVE_R[0], CAVE_R[2])
-    d.ellipse([at(CAVE[0] - cw, CAVE[1] - cw), at(CAVE[0] + cw, CAVE[1] + cw)], fill="#B07448")
+    d.polygon([at(*cave_world(CAVE_R[0] * math.sin(a), -CAVE_IN - CAVE_R[2] * math.cos(a)))
+               for a in (math.pi * (k / 16 - 0.5) for k in range(17))], fill="#B07448")
     d.ellipse([at(CHEST[0] - 1, CHEST[1] - 1), at(CHEST[0] + 1, CHEST[1] + 1)], fill="#FFD23F")
     d.ellipse([at(BIKE[0] - 0.6, BIKE[1] - 0.6), at(BIKE[0] + 0.6, BIKE[1] + 0.6)], fill="#7B4DFF")
     for sp in isl.spots:
@@ -458,7 +494,7 @@ CLIFF_ROAD_GAP = 0.8  # 岩壁頂點離路邊這麼近，就壓到路面底下
 
 def build_cliff():
     """上層高台的岩壁：沿著高台邊緣一圈直立的岩面，有一層層的岩層和凹凸，頂上一圈草皮蓋住地形的台階。
-    階梯和上高台的坡道那裡開口"""
+    階梯和上高台的坡道那裡開口，山洞那裡挖一個拱形的洞口"""
     cx, cz = TERRACE_C
     ring = [terrace_point(2 * math.pi * k / 600) for k in range(600)]
     # 斷面：從外側崖腳往上，到頂再往內收成草皮（t 是往內多深、y 是高度、g 是不是草）。原本的斷面放大 K 倍
@@ -466,6 +502,7 @@ def build_cliff():
     prof = [(-0.05 * K, G - 0.2, 0), (-0.1 * K, G + 0.3 * K, 0), (-0.04 * K, G + 0.75 * K, 0),
             (-0.09 * K, G + 1.2 * K, 0), (-0.03 * K, G + 1.6 * K, 0), (-0.02 * K, T - 0.08 * K, 0),
             (0.05 * K, T + 0.03 * K, 1), (0.5 * K, T + 0.02 * K, 1)]
+    SUB, SUB_ROWS = 5, 3  # 下面三段（洞口的高度）每段再切成 5 列：只是在原本的面上多插頂點，形狀、顏色不變，洞口的拱才切得圓
     strata = [hex_rgba(h) for h in ("#C98652", "#B5733F", "#D59866", "#BE7A47")]
     green = TERRAIN_COLORS["terrace"]
     verts, cols, faces = [], [], []
@@ -478,6 +515,7 @@ def build_cliff():
         nx, nz = tz / L, -tx / L  # 往外的法線（邊緣是逆時針）
         if (x - cx) * nx + (z - cz) * nz < 0:
             nx, nz = -nx, -nz
+        col = []
         for t, y, g in prof:
             bulge = 0 if g else 0.12 * K * noise.noise(Vector((x * 0.45, z * 0.45, y * 0.65)))
             vx, vz = x + nx * (bulge - t), z + nz * (bulge - t)
@@ -485,13 +523,23 @@ def build_cliff():
             d, ry = isl.nearest_road(vx, vz)
             if d < CLIFF_ROAD_GAP:
                 y = min(y, ry - 0.03)
-            verts.append((vx, vz, y))
             if g:
-                cols.append(green)
+                c = green
             else:
                 band = int((y - G + 0.25 * K * noise.noise(Vector((x * 0.25, z * 0.25, 7.0)))) / (0.38 * K))
-                cols.append(strata[band % len(strata)])
-    m = len(prof)
+                c = strata[band % len(strata)]
+            col.append(((vx, vz, y), c))
+        for r, (a, b) in enumerate(zip(col, col[1:])):
+            steps = SUB if r < SUB_ROWS else 1
+            for k in range(steps):
+                w = k / steps
+                verts.append(tuple(pa + (pb - pa) * w for pa, pb in zip(a[0], b[0])))
+                cols.append(tuple(ca + (cb - ca) * w for ca, cb in zip(a[1], b[1])))
+        verts.append(col[-1][0])
+        cols.append(col[-1][1])
+    m = len(verts) // n
+    mouth = set()  # 洞口挖掉的面用到的頂點
+    kept = set()
     for i in range(n):
         ends = (ring[i], ring[(i + 1) % n])
         if any(STAIRS[0] < xx < STAIRS[1] and STAIRS[2] < zz < STAIRS[3] for xx, zz in ends):
@@ -499,7 +547,26 @@ def build_cliff():
         if any(near_ramp(xx, zz, 1.0) for xx, zz in ends):
             continue  # 坡道的位置留空
         j = (i + 1) % n
-        faces += [(i * m + r, j * m + r, j * m + r + 1, i * m + r + 1) for r in range(m - 1)]
+        for r in range(m - 1):
+            quad = (i * m + r, j * m + r, j * m + r + 1, i * m + r + 1)
+            mx, mz, my = (sum(verts[q][k] for q in quad) / 4 for k in range(3))
+            if in_mouth(mx, mz, my):
+                mouth.update(quad)
+                continue
+            kept.update(quad)
+            faces.append(quad)
+    # 洞口的邊是一格一格的階梯：邊上的頂點推到拱形上，邊才是圓的
+    hw, h = CAVE_MOUTH
+    for q in mouth & kept:
+        x, z, y = verts[q]
+        s_, f_ = cave_local(x, z)
+        u, v = s_ / hw, max(y - G, 0.0) / h
+        r = math.hypot(u, v) or 1.0
+        if v > 0:
+            s_, y = s_ / r, G + v / r * h
+        else:  # 埋在地下的那一排：只推到洞口兩邊
+            s_ = math.copysign(hw, s_)
+        verts[q] = (*cave_world(s_, f_), y)
     o = mesh_obj(verts, faces, None, angle=50)
     attr = o.data.color_attributes.new("Col", "FLOAT_COLOR", "POINT")
     for k, c in enumerate(cols):
@@ -912,42 +979,120 @@ def build_gull():
     return body
 
 
-def build_cave(x, z, facing):
-    """山洞：半個橢圓球的岩殼（有厚度），朝 facing 那一邊開一個拱形的洞口；底邊埋進地裡。
-    洞裡鋪一圈暗色的地面，洞口兩邊放幾顆大石頭"""
+def build_cave():
+    """山洞：崖壁上的拱形洞口（build_cliff 挖的）往裡面是半個橢圓球的岩洞，整個縮在高台底下，頭頂就是高台的草地。
+    - 岩洞：往裡面的半個橢圓球殼（有厚度），前面一面岩牆把洞口以外封起來，洞口一圈短短的隧道接到崖壁
+    - 地面：地形在洞口前面那段斜坡挖掉了（in_cave_cut），補一片地板（洞外是草地色、洞裡是暗土色）和頭頂的草皮
+    - 洞口兩邊幾顆大石頭"""
     rx, ry, rz = CAVE_R
-    fx, fz = facing
-    sx, sz = -fz, fx  # 洞口的右手邊
-    y0 = ground(x, z)
-    mouth_half, mouth_h = math.radians(40), 1.55  # 洞口左右各開幾度、拱頂多高（再高，主頁從低角度就看得到寶箱）
-    nt, nphi = 48, 12
+    hw, h = CAVE_MOUTH
+    G, T = LEVEL_GRASS, LEVEL_TERRACE
+    front = -CAVE_IN  # 岩洞前緣的 f
+
+    def at(s_, f_, y):
+        return (*cave_world(s_, f_), y)
+
+    # 岩洞：θ 從右手邊（+90°）轉到左手邊（-90°）、φ 從地下一點到頂；前緣（θ = ±90°）不加凹凸，才接得上前面的岩牆
+    nt, nphi = 32, 12
     phis = [-0.15 + (math.pi / 2 + 0.15) * j / nphi for j in range(nphi + 1)]
     verts = []
     for j, phi in enumerate(phis):
-        for i in range(nt):
-            th = 2 * math.pi * i / nt
-            cphi = math.cos(phi)
-            px, py, pz = rz * cphi * math.cos(th), ry * math.sin(phi), rx * cphi * math.sin(th)
-            bump = 1 + 0.08 * noise.noise(Vector((px * 0.6, py * 0.6, pz * 0.6))) if j < nphi else 1
-            verts.append((x + (fx * px + sx * pz) * bump, z + (fz * px + sz * pz) * bump, y0 + py * bump))
-    faces = []
-    for j in range(nphi):
-        for i in range(nt):
-            th = 2 * math.pi * (i + 0.5) / nt
-            th = th - 2 * math.pi if th > math.pi else th
-            h = ry * math.sin((phis[j] + phis[j + 1]) / 2)
-            # 洞口：正前方 ±mouth_half、拱形的高度以下不蓋
-            if abs(th) < mouth_half and h < mouth_h * math.sqrt(max(0.0, 1 - (th / mouth_half) ** 2)):
-                continue
-            a, b = j * nt + i, j * nt + (i + 1) % nt
-            faces.append((a, b, b + nt, a + nt))
-    shell = mesh_obj(verts, faces, mat("#B07448", "cave_rock"), solidify=0.45, angle=35)
-    floor = cyl(x, z, y0 - 0.12, min(rx, rz) - 0.5, 0.16, mat("#5E4A3A", "cave_floor"), verts=32)
-    rocks = [blob(x + fx * (rz + 0.2) + sx * k * 2.6, z + fz * (rz + 0.2) + sz * k * 2.6, y0 + 0.2, 0.7,
-                  mat("#A86C43"), bump=0.25, scale=(1.2, 1.0, 0.8)) for k in (-1, 1)]
-    rocks.append(blob(x - fx * 0.5 + sx * (rx + 0.3), z - fz * 0.5 + sz * (rx + 0.3), y0 + 0.4, 0.9,
-                      mat("#A86C43"), bump=0.25))
-    return join([shell, floor, *rocks], "cave")
+        for i in range(nt + 1):
+            th = math.pi * (i / nt - 0.5)
+            ps, pf, py = rx * math.cos(phi) * math.sin(th), rz * math.cos(phi) * math.cos(th), ry * math.sin(phi)
+            bump = 1 + 0.08 * noise.noise(Vector((ps * 0.6, pf * 0.6, py * 0.6))) * math.cos(th) ** 0.5
+            verts.append(at(ps * bump, front - pf * bump, G + py * bump))
+    faces = [(j * (nt + 1) + i, j * (nt + 1) + i + 1, (j + 1) * (nt + 1) + i + 1, (j + 1) * (nt + 1) + i)
+             for j in range(nphi) for i in range(nt)]
+    dome = mesh_obj(verts, faces, mat("#9A6440", "cave_rock"), solidify=0.4, angle=35)
+    # 洞口的隧道（崖面 → 岩洞前緣）和前面的岩牆（洞口 → 岩洞的邊），沿著拱一圈一起做
+    na = 24
+    al = [-0.1 + (math.pi + 0.2) * k / na for k in range(na + 1)]
+    rows = [[at(hw * math.cos(a), 0.45, G + h * math.sin(a)) for a in al],
+            [at(hw * math.cos(a), front, G + h * math.sin(a)) for a in al],
+            [at((rx + 0.2) * math.cos(a), front, G + (ry + 0.2) * math.sin(a)) for a in al]]
+    verts = [v for row in rows for v in row]
+    faces = [(r * (na + 1) + k, r * (na + 1) + k + 1, (r + 1) * (na + 1) + k + 1, (r + 1) * (na + 1) + k)
+             for r in range(len(rows) - 1) for k in range(na)]
+    wall = mesh_obj(verts, faces, mat("#8A5A3A", "cave_wall"), angle=35)
+    rock = mat("#A86C43")
+    rocks = [blob(*cave_world(k * (hw + 1.0), 0.7), G + 0.2, 0.7, rock, bump=0.25, scale=(1.2, 1.0, 0.8)) for k in (-1, 1)]
+    rocks.append(blob(*cave_world(hw + 2.4, 1.5), G + 0.3, 0.9, rock, bump=0.25))
+    join([dome, wall, *rocks], "cave")
+
+    # 地板和頭頂的草皮：用地形的材質和頂點色，跟旁邊的地面接得看不出來
+    dark = hex_rgba("#4E3C2E")
+    step, half = 0.3, rx + 1.4
+    verts, cols, faces = [], [], []
+
+    def sheet(f0, f1, y, color):
+        base = len(verts)
+        ss = [-half + step * k for k in range(int(2 * half / step) + 1)]
+        ff = [f0 + step * k for k in range(int((f1 - f0) / step) + 1)]
+        for f_ in ff:
+            for s_ in ss:
+                x, z = cave_world(s_, f_)
+                verts.append((x, z, y))
+                cols.append(color(x, z, s_, f_))
+        w = len(ss)
+        faces.extend((base + r * w + c, base + r * w + c + 1, base + (r + 1) * w + c + 1, base + (r + 1) * w + c)
+                     for r in range(len(ff) - 1) for c in range(w - 1))
+
+    sheet(front - rz - 0.4, 2.0, G + 0.015,
+          lambda x, z, s_, f_: mix(dark, terrain_color(x, z, G), smoothstep((f_ + 0.1) / 0.5)))
+    sheet(-2.4, -0.15, T + 0.01, lambda x, z, s_, f_: terrain_color(x, z, T))
+    o = mesh_obj(verts, faces, None, angle=50)
+    attr = o.data.color_attributes.new("Col", "FLOAT_COLOR", "POINT")
+    for k, c in enumerate(cols):
+        attr.data[k].color = c
+    o.data.materials.append(bpy.data.materials["terrain"])
+    o.data.update()
+    for poly in o.data.polygons:  # 面朝上
+        if poly.normal.z < 0:
+            poly.flip()
+    o.name = o.data.name = "cave_ground"
+
+
+# 洞口附近的枯木（素材包的 DeadTree）：(樣子, s, f, 高, 轉角)，s、f 見 cave_local；f 是負的就種在高台上（洞的頭頂）。
+# 都要在 CAVE_KEEP_OUT 裡面（別的樹不會種過來）
+DEAD_TREES = [("DeadTree_2", -4.4, 1.6, 4.2, 0.4), ("DeadTree_5", 4.8, 1.2, 3.4, 2.1),
+              ("DeadTree_7", -4.9, 3.6, 5.0, 4.0), ("DeadTree_9", 1.6, -2.6, 4.6, 1.2)]
+
+
+def build_dead_trees():
+    """洞口附近的枯木，每棵是一個物件（thing_deadtree_<n>），拍照時能當主角"""
+    for n, (kind, s_, f_, h, yaw) in enumerate(DEAD_TREES, 1):
+        o = usn.solid(kind, h) if usn.available() else template([cyl(0, 0, 0, 0.12, h, mat("#7A5C44"), r2=0.04)])
+        x, z = cave_world(s_, f_)
+        o.location = B(x, z, LEVEL_GRASS if f_ > 0 else LEVEL_TERRACE)
+        o.rotation_euler.z = yaw
+        o.name = o.data.name = f"thing_deadtree_{n}"
+
+
+BIG_TREE_LEAVES = "NormalTree_5"  # 大樹的葉子用素材包哪一棵樹的樹冠
+
+
+def build_big_tree():
+    """部屋後面的大樹：樹冠換成素材包的葉子（跟島上其他樹一樣的貼圖）。
+    葉子材質另外複製一份叫 bigtree_leaves：網站的 Breeze 會讓 usn_ 開頭的樹葉自己擺，大樹已經整棵跟著風晃（wind.ts），
+    不要再擺一次（葉子會跟樹枝分家）"""
+    if not usn.available():
+        return room.build_big_tree(BIG_TREE[0], BIG_TREE[1], ground(*BIG_TREE[:2]), BIG_TREE_SCALE)
+    proto = usn.leaves(BIG_TREE_LEAVES, 1.0)
+    own = proto.data.materials[0].copy()
+    own.name = "bigtree_leaves"
+    proto.data.materials[0] = own
+
+    def clump(size):
+        o = proto.copy()
+        o.data = proto.data.copy()
+        o.scale = (size, size, size)
+        bpy.context.scene.collection.objects.link(o)
+        return o
+
+    tree = room.build_big_tree(BIG_TREE[0], BIG_TREE[1], ground(*BIG_TREE[:2]), BIG_TREE_SCALE, leaves=clump)
+    bpy.data.objects.remove(proto)
+    return tree
 
 
 def build_lamps(blocked):
@@ -1102,7 +1247,10 @@ SUNFLOWERS = sunflower_spots()
 check_footprints(SUNFLOWERS)
 
 # 海底色板在 y=-3（網站的 sea.ts），比它再深一點的格子才刪，刪出來的階梯邊才會藏在色板底下
-isl.build_terrain(terrain_color, 80.0, 80.0, step=0.6, keep=-3.3)
+# 山洞前面那段斜坡挖掉（高台上平的草地留著，當洞的頭頂）
+isl.build_terrain(terrain_color, 80.0, 80.0, step=0.6, keep=-3.3,
+                  cut=lambda q: in_cave_cut(sum(v[0] for v in q) / 4, sum(v[1] for v in q) / 4)
+                  and min(v[2] for v in q) < LEVEL_TERRACE - 0.02)
 build_cliff()
 # 能騎的路是紅土色、兩邊有奶油色邊線，像自行車道；走路的步道（FOOT）是畫在地上的淺沙色，沒有線
 isl.build_roads(trail="#C28E68", trail_lines="#FFF6E0")
@@ -1122,7 +1270,7 @@ for bid, fn in (("sigiroll", build_tower), ("lot", build_lot), ("ninmei", build_
 x, z = SPOTS["blog"]
 _, a = build_grown(room.build_room, x, z, ground(x, z))
 anchors["blog"] = grown(a, (x, z, ground(x, z)))
-room.build_big_tree(BIG_TREE[0], BIG_TREE[1], ground(*BIG_TREE[:2]), BIG_TREE_SCALE)
+build_big_tree()
 build_runway()
 bike, _ = room.build_bike(*BIKE, ground(*BIKE))
 bike.scale = bike.scale * K
@@ -1137,7 +1285,8 @@ grow_since(before, (OLD_PLAZA[0], OLD_PLAZA[1], LEVEL_GRASS), (PLAZA[0], PLAZA[1
 _, dock_lamp = build_dock(*DOCK)
 build_boat(*BOAT, name="bld_boat")
 anchors["boat"] = (BOAT[0], BOAT[1], 3.7)  # 桅杆頂再高一點
-build_cave(*CAVE, CAVE_FACING)
+build_cave()
+build_dead_trees()
 for i, (x, z, h) in enumerate(SUNFLOWERS):
     before = names()
     build_sunflower(i, x, z, h)
@@ -1177,8 +1326,8 @@ isl.spot("board", (nx, ground(nx, nz) + 1.0 * K, nz), (nx, nz + 8.0), back=5.0, 
 scx, scz, scy = scarecrow_at
 isl.spot("scarecrow", (scx, scy + 1.2 * K, scz), (scx, scz + 8.0), back=6.0, side=1.5, up=2.0, aim=0.6,
          parts=["field", "scarecrow"], width=4.0, best=(-28.1, 1.9))
-_mouth = (CAVE[0] + CAVE_FACING[0] * 8, CAVE[1] + CAVE_FACING[1] * 8)
-isl.spot("chest", (CHEST[0], ground(*CHEST) + 0.4, CHEST[1]), _mouth, cam=(_mouth[0] + CAVE_FACING[0] * 2,
+_mouth = (_OLD_CAVE[0] + CAVE_FACING[0] * 8, _OLD_CAVE[1] + CAVE_FACING[1] * 8)
+isl.spot("chest", (CAVE_LOOK[0], LEVEL_GRASS + 0.4, CAVE_LOOK[1]), _mouth, cam=(_mouth[0] + CAVE_FACING[0] * 2,
          _mouth[1] + CAVE_FACING[1] * 2), up=1.3, aim=0.8, best=(-4.3, -64.0))
 
 # 真的有東西佔著地的地方（不種樹、不放路燈，也不長草）：每棟建築佔的地（外接圓再加一點）、稻草人的田、
@@ -1186,7 +1335,7 @@ isl.spot("chest", (CHEST[0], ground(*CHEST) + 0.4, CHEST[1]), _mouth, cam=(_mout
 OCCUPIED = [(x, z, math.hypot(w, d) / 2 + 0.6 * K) for _, x, z, w, d in footprint_boxes()] + [
     (gx, gz, math.hypot(w, d) / 2 + 0.4 * K) for gx, gz, w, d in GARDENS.values()] + [
     (x, z, 0.5 * K) for x, z, _ in SUNFLOWERS] + [(0, (STAIRS[2] + STAIRS[3]) / 2, 1.6 * K), BIG_TREE,
-                                                  (*CAVE, max(CAVE_R) + 2.0), (*BIKE, 1.5 * K),
+                                                  CAVE_KEEP_OUT, (*BIKE, 1.5 * K),
                                                   (*COVE, COVE_R + COVE_FADE + 1.0)]
 OCCUPIED += [(x, z, RUNWAY_W / 2 + 1.2) for x in frange(RUNWAY_X[0] - 1.0, RUNWAY_X[1] + 2.5, 1.5)
              for z in (RUNWAY_Z,)] + [(SPOTS["ninmei"][0], z, TAXI_W / 2 + 0.8) for z in frange(18.0, RUNWAY_Z, 1.5)]
@@ -1388,7 +1537,9 @@ def grass_amount(x, z):
         return 0.0
     if STAIRS[0] < x < STAIRS[1] and STAIRS[2] < z < STAIRS[3]:
         return 0.0
-    if any(math.hypot(x - bx, z - bz) < br for bx, bz, br in OCCUPIED):
+    if any(math.hypot(x - bx, z - bz) < br for bx, bz, br in OCCUPIED if (bx, bz, br) != CAVE_KEEP_OUT):
+        return 0.0
+    if math.hypot(*(a - b for a, b in zip((x, z), cave_world(0, 2.0)))) < CAVE_MOUTH[0] + 1.5:  # 洞口前面（洞的頭頂照樣長草）
         return 0.0
     a = smoothstep((s - gf) / 1.5)
     a *= smoothstep((math.hypot(x - PLAZA[0], z - PLAZA[1]) - PLAZA_R - 0.3) / 0.8)
@@ -1425,7 +1576,7 @@ for bid, (x, z, y) in anchors.items():
 export("island", OUT_DIR)
 grass_mask = build_grass_mask()
 isl.write_json("home", OUTLINE, BOAT, lamp_positions, scale=K,
-               mimic=(CHEST[0], ground(*CHEST), CHEST[1], *CAVE_FACING), scenery=SCENERY,
+               mimic=(CHEST[0], LEVEL_GRASS, CHEST[1], *CAVE_FACING), scenery=SCENERY,
                scarecrow=(scarecrow_at[0], scarecrow_at[2], scarecrow_at[1]), grass=grass_mask)
 
 r2 = lambda v: round(v, 2)
