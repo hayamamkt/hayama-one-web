@@ -284,10 +284,37 @@
               }
             </section>
           }
-          @if (canPhoto() && mode() === 'tour') {
-            <button type="button" class="pill snap" (click)="enterPhoto()">
-              📷 {{ r.photo.open }} <kbd class="key">C</kbd>
-            </button>
+          <!-- 逛島：停下來拍照（📷）、邊騎邊自拍（🤳，自拍時多一個快門） -->
+          @if (mode() === 'tour') {
+            <div class="snaps" [class.selfie]="rideSelfie()">
+              @if (canPhoto()) {
+                <button type="button" class="pill" (click)="enterPhoto()">
+                  📷 {{ r.photo.open }} <kbd class="key">C</kbd>
+                </button>
+              }
+              @if (rideSelfie()) {
+                <button
+                  type="button"
+                  class="ride-shutter"
+                  [attr.aria-label]="r.photo.shutter"
+                  [title]="r.photo.shutter + ' (Enter / Shift)'"
+                  (click)="rideShutter()"
+                >
+                  <span aria-hidden="true"></span>
+                </button>
+              }
+              @if (canRideSelfie() || rideSelfie()) {
+                <button
+                  type="button"
+                  class="pill"
+                  [attr.aria-pressed]="rideSelfie()"
+                  (click)="toggleRideSelfie()"
+                >
+                  {{ rideSelfie() ? '👀 ' + r.photo.ahead : '🤳 ' + r.photo.selfie }}
+                  <kbd class="key">E</kbd>
+                </button>
+              }
+            </div>
           }
           @if (mode() === 'challenge') {
             <app-ride-rhythm [rhythm]="rhythm()" />

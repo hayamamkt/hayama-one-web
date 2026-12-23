@@ -21,6 +21,17 @@ export interface Notice {
 
 export const NOTICES: readonly Notice[] = [
   {
+    id: 'ride-selfie',
+    date: '2026-12-23',
+    text: {
+      'zh-tw':
+        '🤳 騎著也能自拍了！逛島時按 🤳（鍵盤 E），鏡頭轉到前面，車子照樣往前騎，邊騎邊按快門。',
+      en: '🤳 Selfies on the move! While touring, press 🤳 (or E): the camera swings round to face you and you keep riding while you snap.',
+      ja: '🤳 走りながら自撮りできるようになりました！島めぐり中に 🤳（キーボードは E）を押すと、カメラが前に回って、走りながらシャッターを切れます。',
+    },
+    link: ['ride', 'home'],
+  },
+  {
     id: 'new-riders',
     date: '2026-12-23',
     text: {
