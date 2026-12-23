@@ -47,8 +47,11 @@ export class Rider {
   /** 頭頂大概多高（公尺，坐在車上）：拍照時的眼睛、換裝時鏡頭看哪裡 */
   readonly eye: number;
   private readonly pieces = new Map<string, Object3D>();
-  /** skin、hair、top… → 材質 */
-  private readonly paints = new Map<string, MeshBasicMaterial>();
+  /**
+   * skin、hair、top… → 材質。同一個名字可能有好幾份：three 載模型時，
+   * 有些部分（例如沒有法線的鞋帶）會另外複製一份材質，名字一樣，要一起上色
+   */
+  private readonly paints = new Map<string, Set<MeshBasicMaterial>>();
   /** 每個材質白天的顏色（晚上拿來乘暗；換裝改色時跟著更新） */
   private readonly base = new Map<MeshBasicMaterial, Color>();
   private readonly morphs: Mesh[] = [];
@@ -78,7 +81,7 @@ export class Rider {
       m.toneMapped = false; // 平塗，顏色跟原圖一樣
       this.base.set(m, m.color.clone());
       const zone = /^outfit_(\w+)$/.exec(m.name);
-      if (zone) this.paints.set(zone[1], m);
+      if (zone) this.paints.set(zone[1], (this.paints.get(zone[1]) ?? new Set()).add(m));
       if (m.name === 'face') {
         this.face = m;
         const t = m.map;
@@ -200,11 +203,11 @@ export class Rider {
   }
 
   private paint(zone: string, hex: string): void {
-    const m = this.paints.get(zone);
-    if (!m) return;
-    m.color.set(`#${hex}`);
-    this.base.set(m, m.color.clone());
-    if (this.night) m.color.multiply(NIGHT);
+    for (const m of this.paints.get(zone) ?? []) {
+      m.color.set(`#${hex}`);
+      this.base.set(m, m.color.clone());
+      if (this.night) m.color.multiply(NIGHT);
+    }
   }
 
   /** 記下一件小東西本來的頂點顏色，找出主色 */
