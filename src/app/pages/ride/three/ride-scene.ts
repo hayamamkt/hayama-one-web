@@ -1264,7 +1264,7 @@ export class RideScene {
     // 東西會動（小帆船出海），每次照它現在的位置量
     const things: Candidate[] = this.things.map(({ id, parts }) => ({ kind: 'thing', id, parts }));
     const mimic = this.mimic ? [this.mimic.candidate()] : [];
-    // 小樹精、石頭怪：字典裡還沒有牠們的名字和評語，先用「東西」的通用評語
+    // 小樹精、石頭怪：算「東西」，各有自己的名字和評語；石頭怪裝成石頭時也認得出來（拍照才會穿幫）
     const monsters: Candidate[] = [
       ...(this.treant ? [{ kind: 'thing' as const, id: 'treant', parts: [this.treant.root] }] : []),
       ...(this.rock

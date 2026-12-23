@@ -97,6 +97,12 @@ describe('scorePhoto', () => {
     }
   });
 
+  it('主角是石頭怪、小樹精：評語講牠自己，不用通用的那組', () => {
+    for (const id of ['rock_monster', 'treant']) {
+      expect(scorePhoto(shot([spot({ kind: 'thing', id })])).comment).toBe(id);
+    }
+  });
+
   it('字典裡還沒有評語的東西（模型裡新加的 thing_<名字>）：用通用的評語', () => {
     expect(scorePhoto(shot([spot({ kind: 'thing', id: 'mailbox' })])).comment).toBe('thing');
   });
