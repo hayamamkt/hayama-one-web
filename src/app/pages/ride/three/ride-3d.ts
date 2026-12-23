@@ -19,6 +19,7 @@ import {
   type RidePhase,
   RideScene,
   type Showcase,
+  type ShowcaseFocus,
 } from './ride-scene';
 
 /**
@@ -54,6 +55,8 @@ export class Ride3d {
   readonly outfit = input.required<Outfit>();
   /** 換裝面板打開時，騎士要讓出畫面的哪一邊 */
   readonly showcase = input<Showcase | null>(null);
+  /** 換裝時鏡頭看整個人，還是蹲低看腳（挑鞋襪） */
+  readonly showcaseFocus = input<ShowcaseFocus>('body');
 
   readonly progress = output<number>();
   readonly phase = output<RidePhase>();
@@ -135,7 +138,8 @@ export class Ride3d {
     });
     effect(() => {
       const mode = this.showcase();
-      this.scene?.setShowcase(mode);
+      const focus = this.showcaseFocus();
+      this.scene?.setShowcase(mode, focus);
     });
     effect(() => {
       const mode = this.mode();
