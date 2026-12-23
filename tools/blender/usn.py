@@ -18,7 +18,7 @@ from kit import join, mat, set_origin
 USN = pathlib.Path(__file__).resolve().parent / "assets" / "usn"
 SMALL = USN / ".small"
 # 貼圖縮成多大（沒列的用 DEFAULT_SIZE）：樹葉近看最明顯，留大一點；草是一條漸層，很小就夠
-SIZE = {"Grass": 64, "Flowers": 256, "Bush_Leaves": 256, "PalmTree_Trunk": 128}
+SIZE = {"Grass": 64, "Flowers": 256, "Bush_Leaves": 256, "PalmTree_Trunk": 128, "Rocks": 512}  # 石頭近看，太小就糊成一片
 DEFAULT_SIZE = {"leaves": 384, "bark": 128}
 # 貼圖染色（RGB 各乘多少）
 TINT = {

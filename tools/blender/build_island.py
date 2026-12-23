@@ -1021,12 +1021,17 @@ def build_cave():
         random.uniform(0, 99)
     if usn.available():
         rocks = []
-        for kind, s_, f_, h, yaw in (("Rock_1", -(hw + 1.0), 0.8, 1.1, 0.3), ("Rock_3", hw + 1.0, 0.8, 0.9, 2.2),
-                                     ("Rock_4", hw + 2.5, 1.7, 1.3, 4.1)):
+        # (樣子, s, f, 高, 轉角, 躺下)：素材包的石頭都是立著、比寬還高，不能硬拉寬（貼圖會跟著拉長）；
+        # 挑最矮胖的立著放，再讓一顆橫躺，才有矮胖的大石頭
+        for kind, s_, f_, h, yaw, lying in (("Rock_2", -(hw + 1.1), 0.9, 1.2, 0.3, False),
+                                            ("Rock_5", hw + 1.0, 0.9, 1.1, 2.2, False),
+                                            ("Rock_1", hw + 2.6, 1.8, 2.0, 4.1, True)):
             o = usn.template(kind, h)
-            o.location = B(*cave_world(s_, f_), G - 0.1)
-            o.rotation_euler.z = yaw
-            o.scale = (1.7, 1.7, 1.0)  # 素材包的石頭瘦瘦高高，壓成矮胖的大石頭
+            o.rotation_euler = (math.pi / 2 if lying else 0.0, 0.0, yaw)
+            o.location = B(*cave_world(s_, f_), 0.0)
+            bpy.context.view_layer.update()
+            low = min((o.matrix_world @ v.co).z for v in o.data.vertices)
+            o.location.z += G - 0.12 - low  # 底部稍微埋進土裡
             rocks.append(o)
         join(rocks, "cave_rocks")
 
