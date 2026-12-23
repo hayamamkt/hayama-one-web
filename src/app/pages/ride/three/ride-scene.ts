@@ -29,7 +29,7 @@ import { LampPool } from '../../../shared/three/lamp-pool';
 import { LIGHT, Look } from '../../../shared/three/look';
 import { type Candidate, type Measured, measure, PHOTO_H, PHOTO_W } from './photo-facts';
 import { tagIsland, tagPlants } from './scenery-tags';
-import type { Outfit } from '../../../core/site/outfit';
+import { DEFAULT_OUTFIT, type Outfit } from '../../../core/site/outfit';
 import { Sea } from '../../../shared/three/sea';
 import { Clouds } from '../../../shared/three/clouds';
 import { Breeze } from '../../../shared/three/breeze';
@@ -205,12 +205,13 @@ const SCARECROW_HEIGHT = 2.4;
 const CAM_BACK = 6.4;
 const CAM_UP = 2.9;
 const CAM_RIGHT = 1.6;
+/** 上面這組跟拍距離是照多高的騎士調的（頭頂離地幾公尺） */
+const CAM_EYE = 1.5;
 const VOYAGE_TIME = 7.5;
 /** 船從多遠的海上開過來 */
 const VOYAGE_FROM = 58;
 const HOP_TIME = 0.9;
-/** 拍照：眼睛離車子的原點多高；抬頭低頭最多幾度；拉近拉遠的視角範圍（度） */
-const EYE = 1.5;
+/** 拍照：抬頭低頭最多幾度；拉近拉遠的視角範圍（度）。眼睛多高看騎士（Bike.eye） */
 const PITCH_MAX = MathUtils.degToRad(70);
 const ZOOM_MIN = 18;
 const ZOOM_MAX = 60;
@@ -413,7 +414,7 @@ export class RideScene {
         if (!r.ok) throw new Error(`${this.opts.island}.json ${r.status}`);
         return r.json() as Promise<RideData>;
       }),
-      Bike.load(this.look),
+      Bike.load(this.look, this.outfit ?? DEFAULT_OUTFIT),
       loadMob('scarecrow').catch((err: unknown) => {
         console.warn('稻草人載入失敗', err);
         return null;
@@ -469,7 +470,7 @@ export class RideScene {
       this.scene.add(rock.root);
     });
     this.bike = bike;
-    if (this.outfit) bike.setOutfit(this.outfit);
+    if (this.outfit) void bike.setOutfit(this.outfit); // 載入途中又換過裝
     this.placeStars();
     // 本島的小帆船是首頁可以點的那艘（bld_boat）
     this.boat = root.getObjectByName('mob_boat') ?? root.getObjectByName('bld_boat') ?? null;
@@ -528,7 +529,7 @@ export class RideScene {
 
   setOutfit(outfit: Outfit): void {
     this.outfit = outfit;
-    this.bike?.setOutfit(outfit);
+    void this.bike?.setOutfit(outfit);
   }
 
   /** 換裝面板打開（null 是關上） */
@@ -795,6 +796,7 @@ export class RideScene {
     else if (this.phase === 'riding') this.ride(dt);
     else if (this.phase === 'photo') this.lookAround(dt);
     this.standStill(dt);
+    this.bike?.tick(dt);
     this.listen(dt);
 
     if (animate) {
@@ -1093,9 +1095,10 @@ export class RideScene {
     v.pitch = MathUtils.clamp(v.pitch + v.tilt * TURN * 0.6 * dt, -PITCH_MAX, PITCH_MAX);
   }
 
-  /** 眼睛的位置：車子的原點往上 EYE */
+  /** 眼睛的位置：車子的原點往上騎士的頭那麼高（小孩騎小台，眼睛低一點） */
   private eye(out: Vector3): Vector3 {
-    return out.copy(this.bike!.root.position).setY(this.bike!.root.position.y + EYE);
+    const b = this.bike!;
+    return out.copy(b.root.position).setY(b.root.position.y + b.eye);
   }
 
   /**
@@ -1218,6 +1221,8 @@ export class RideScene {
     const yawRate = dt ? dyaw / dt : 0;
     const targetLean = MathUtils.clamp(-Math.atan((this.speed * yawRate) / 9.8), -0.35, 0.35);
     this.lean += (targetLean - this.lean) * (1 - Math.exp(-dt * 5));
+    // 把手跟著彎：彎度 = 轉向的角速度 ÷ 速度（太慢的時候不算，免得原地亂轉）
+    bike.setTurn(this.speed > 0.5 ? yawRate / this.speed : 0);
     bike.root.position.set(x, y + ROAD_LIFT, z);
     bike.root.rotation.set(-Math.atan(net.slope(place)), this.yaw, this.lean, 'YXZ');
   }
@@ -1265,13 +1270,15 @@ export class RideScene {
     const fx = Math.sin(this.yaw);
     const fz = Math.cos(this.yaw);
     if (this.showcase) return this.showcaseCamera(b, fx, fz, pos, look);
+    // 跟拍的距離照騎士的身高縮放：小孩騎小台車，鏡頭跟近一點，畫面上才不會變得小小一個
+    const k = MathUtils.clamp(this.bike!.eye / CAM_EYE, 0.75, 1.1);
     // 畫面的右邊是車身的 -x
     pos.set(
-      b.x - fx * CAM_BACK - fz * CAM_RIGHT,
-      b.y + CAM_UP,
-      b.z - fz * CAM_BACK + fx * CAM_RIGHT,
+      b.x - fx * CAM_BACK * k - fz * CAM_RIGHT * k,
+      b.y + CAM_UP * k,
+      b.z - fz * CAM_BACK * k + fx * CAM_RIGHT * k,
     );
-    look.set(b.x + fx * 5, b.y + 1.1, b.z + fz * 5);
+    look.set(b.x + fx * 5, b.y + 1.1 * k, b.z + fz * 5);
   }
 
   /**
@@ -1280,8 +1287,10 @@ export class RideScene {
    */
   private showcaseCamera(b: Vector3, fx: number, fz: number, pos: Vector3, look: Vector3): void {
     // 車身的 +x 在世界座標是 (fz, -fx)；騎士的右手邊是 -x
-    pos.set(b.x + fx * 3.2 - fz * 2.4, b.y + 1.8, b.z + fz * 3.2 + fx * 2.4);
-    look.set(b.x, b.y + 1.0, b.z);
+    // 高度照騎士的頭（小孩矮、大人高），鏡頭才不會對著小孩的頭頂或大人的肚子
+    const eye = this.bike?.eye ?? 1.5;
+    pos.set(b.x + fx * 3.2 - fz * 2.4, b.y + eye + 0.3, b.z + fz * 3.2 + fx * 2.4);
+    look.set(b.x, b.y + eye * 0.66, b.z);
     const forward = look.clone().sub(pos).normalize();
     const left = new Vector3(0, 1, 0).cross(forward).normalize();
     if (this.showcase === 'side') look.addScaledVector(left, 0.9);

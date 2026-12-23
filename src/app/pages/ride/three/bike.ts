@@ -1,233 +1,236 @@
-import { Group, Mesh, MeshStandardMaterial, type Object3D, SpotLight } from 'three';
+import { Group, Mesh, type MeshStandardMaterial, type Object3D, SpotLight, Vector3 } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import type { Look } from '../../../shared/three/look';
 import type { Outfit } from '../../../core/site/outfit';
+import {
+  bikeFor,
+  BIKES,
+  type BikeModel,
+  LOOKS,
+  RIDE,
+  type RiderModel,
+} from '../../../core/site/rider-kit';
+import { Rider } from './rider';
+
+/** 交接來的人和車（gltfpack 壓過，見 tools/ride-kit/README.md） */
+const KIT = '/models/ride/kit';
+const STEER_AXIS = new Vector3(...RIDE.steerAxis).normalize();
+
+/** 一台車（小台或大台）：模型和會動的零件 */
+class Frame {
+  readonly root: Object3D;
+  readonly wheelRadius: number;
+  readonly metresPerTurn: number;
+  /** 前後輪距（公尺）：轉彎時把手要轉多少 */
+  readonly wheelbase: number;
+  /** 車頭燈放哪（車身座標） */
+  readonly lampAt: Vector3;
+  private readonly part: Record<
+    'Front' | 'WheelF' | 'WheelR' | 'Crank' | 'PedalL' | 'PedalR',
+    Object3D
+  >;
+  private readonly paint: MeshStandardMaterial[] = [];
+  private readonly basket: Object3D[] = [];
+
+  constructor(root: Object3D, model: BikeModel, look: Look) {
+    this.root = root;
+    look.adopt(root);
+    this.wheelRadius = BIKES[model].wheelRadius;
+    this.metresPerTurn = BIKES[model].metresPerTurn;
+    const get = (name: string) => {
+      const obj = root.getObjectByName(name);
+      if (!obj) throw new Error(`${model} 少了 ${name}`);
+      return obj;
+    };
+    this.part = {
+      Front: get('Front'),
+      WheelF: get('WheelF'),
+      WheelR: get('WheelR'),
+      Crank: get('Crank'),
+      PedalL: get('PedalL'),
+      PedalR: get('PedalR'),
+    };
+    get('Stand').visible = false; // 停車是人一腳撐地，不用腳架
+    root.traverse((obj) => {
+      if (!(obj instanceof Mesh)) return;
+      const name = (obj.material as MeshStandardMaterial).name;
+      if (name === 'mint') this.paint.push(obj.material as MeshStandardMaterial); // 車架
+    });
+    // 籃子：藤編兩種顏色（wicker、wicker2）加上深色的內襯（dark），都在車頭上
+    this.part.Front.traverse((obj) => {
+      if (
+        obj instanceof Mesh &&
+        /^(wicker2?|dark)$/.test((obj.material as MeshStandardMaterial).name)
+      )
+        this.basket.push(obj);
+    });
+    root.updateMatrixWorld(true);
+    const at = (obj: Object3D) => obj.getWorldPosition(new Vector3());
+    this.wheelbase = at(this.part.WheelF).distanceTo(at(this.part.WheelR));
+    this.lampAt = at(this.part.Front).add(new Vector3(0, 0.05, 0.12));
+  }
+
+  dress(o: Outfit): void {
+    for (const m of new Set(this.paint)) m.color.set(o.frame);
+    for (const b of this.basket) b.visible = o.basket;
+  }
+
+  pose(wheel: number, crank: number, steer: number): void {
+    const p = this.part;
+    p.Front.quaternion.setFromAxisAngle(STEER_AXIS, steer);
+    p.WheelF.rotation.x = p.WheelR.rotation.x = wheel;
+    p.Crank.rotation.x = crank;
+    p.PedalL.rotation.x = p.PedalR.rotation.x = -crank; // 踏板一直平平的
+  }
+}
 
 /**
- * 借你騎的腳踏車和騎士（模型由 tools/blender/ride_bike.py、ride_rider.py 產生：/models/ride/bike.glb）。
- * 車頭朝 +z，原點在兩輪中間的地面。這裡讓輪子轉、曲柄踩，腿依踏板位置擺好角度；
- * 停下來的時候車身往右傾，右腳離開踏板踩在地上撐著。
- * 換裝（setOutfit）：男生、女生的頭髮，上衣的款式，帽子、褲管反摺、籃子都是模型裡的物件，
- * 只顯示用得到的那幾個；顏色照材質名稱 outfit_* 改。
+ * 借你騎的腳踏車和騎士。外面這層（root）讓場景擺位置和方向；
+ * 裡面照換裝挑的人放小台（小孩）或大台（大人）的車，人坐在車上（原點一樣，放進去就坐好了）。
+ * 這裡讓輪子轉、曲柄踩、把手跟著轉彎轉；停下來的時候車身往右斜，右腳放下來踩地（人的 RideStop 動畫）。
+ * 模型載過就留著，換人換回來不用再下載。
  */
-
-// 下面這些尺寸跟 tools/blender/ride_bike.py 一致
-const WHEEL_R = 0.34;
-/** 五通（曲柄中心）的 [高度 y, z] */
-const CRANK: [number, number] = [0.36, -0.04];
-const CRANK_ARM = 0.17;
-/** 踏板中心離車身中線多遠：兩腳各踩自己那一側，不然腳會往中間夾成內八 */
-const PEDAL_X = 0.14;
-/** 鞋底在踏板面上多高 */
-const PEDAL_TOP = 0.03;
-const THIGH = 0.44;
-const SHIN = 0.46;
-/** 停車時車身往右傾多少（弧度），右腳踩在地上的哪裡（車身座標，傾斜之前） */
-const STAND_LEAN = 0.22;
-const STAND_FOOT = { x: -0.3, y: 0.03, z: -0.1 };
-
-interface Leg {
-  thigh: Object3D;
-  shin: Object3D;
-  /** 1 是模型裡的 r、-1 是 l：兩邊的曲柄方向相反 */
-  side: 1 | -1;
-}
-
-interface Point {
-  x: number;
-  y: number;
-  z: number;
-}
-
 export class Bike {
   /** 整台車（含騎士）：場景設定它的位置與方向 */
   readonly root = new Group();
-  /** 停車時往旁邊傾的那一層（繞著輪子著地的線轉） */
+  /** 停車時往旁邊斜的那一層（繞著輪子著地的線轉） */
   private readonly tilt = new Group();
   /** 車頭燈：晚上才亮 */
   readonly lamp = new SpotLight('#fff1c9', 0, 26, 0.55, 0.6, 1.4);
-  private wheels: Object3D[] = [];
-  private crank: Object3D | null = null;
-  private legs: Leg[] = [];
-  /** outfit_<部位> → 那個部位的材質 */
-  private readonly paints = new Map<string, MeshStandardMaterial>();
-  /** 換裝時會藏起來的物件：rider_ 後面的名字 → 物件 */
-  private readonly wear = new Map<string, Object3D>();
-  private basket: Object3D | null = null;
-  private wheelAngle = 0;
-  private crankAngle = 0;
+  private readonly loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  private readonly riders = new Map<RiderModel, Promise<Rider>>();
+  private readonly frames = new Map<BikeModel, Promise<Frame>>();
+  private rider: Rider | null = null;
+  private frame: Frame | null = null;
+  /** 換裝的順序號碼：載入途中又換了，就只穿最後那一套 */
+  private dressing = 0;
+  private night = false;
+  private wheel = 0;
+  private crank = 0;
+  private steer = 0;
+  /** 轉彎的彎度（1/公尺）：把手照這個慢慢轉過去 */
+  private turn = 0;
   /** 停車的程度：0 是在騎、1 是停好一腳著地 */
   private stand = 0;
 
-  static async load(look: Look): Promise<Bike> {
-    const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-    const gltf = await loader.loadAsync('/models/ride/bike.glb');
-    return new Bike(gltf.scene, look);
-  }
-
-  private constructor(model: Object3D, look: Look) {
-    look.adopt(model);
-    this.tilt.add(model);
+  private constructor(private readonly look: Look) {
     this.root.add(this.tilt);
-    const part = (name: string) => model.getObjectByName(name) ?? null;
-    this.wheels = ['bike_wheel_f', 'bike_wheel_r'].map(part).filter((w): w is Object3D => !!w);
-    this.crank = part('bike_crank');
-    for (const [side, s] of [
-      ['l', -1],
-      ['r', 1],
-    ] as const) {
-      const thigh = part(`rider_thigh_${side}`);
-      const shin = part(`rider_shin_${side}`);
-      if (thigh && shin) {
-        // 先在腿自己的平面上彎（x），再往外張開（z）
-        thigh.rotation.order = shin.rotation.order = 'ZXY';
-        this.legs.push({ thigh, shin, side: s });
-      }
-    }
-    model.traverse((obj) => {
-      if (obj instanceof Mesh && obj.material instanceof MeshStandardMaterial) {
-        const m = /^outfit_(\w+)$/.exec(obj.material.name);
-        if (m) this.paints.set(m[1], obj.material);
-      }
-    });
-    for (const name of WEAR) {
-      const obj = part(`rider_${name}`);
-      if (obj) this.wear.set(name, obj);
-    }
-    this.basket = part('bike_basket');
-    // 車頭燈：往前下方照
     this.lamp.visible = false; // 晚上才開（setNight）
-    this.lamp.position.set(0, 0.85, 0.45);
     this.lamp.target.position.set(0, 0, 8);
     this.tilt.add(this.lamp, this.lamp.target);
+  }
+
+  /** 載好那一套要騎的人和車才交出來，第一個畫面就有人在騎 */
+  static async load(look: Look, outfit: Outfit): Promise<Bike> {
+    const bike = new Bike(look);
+    await bike.setOutfit(outfit);
+    return bike;
+  }
+
+  /** 騎士頭頂多高（公尺）：拍照的眼睛、換裝時鏡頭看哪裡 */
+  get eye(): number {
+    return this.rider?.eye ?? 1.4;
+  }
+
+  /** 換裝：換了人就換模型（小孩騎小台、大人騎大台），再換衣服、臉、車子的顏色和籃子 */
+  async setOutfit(o: Outfit): Promise<void> {
+    const ticket = ++this.dressing;
+    const look = LOOKS[o.rider];
+    const [rider, frame] = await Promise.all([
+      this.loadRider(look.model),
+      this.loadFrame(bikeFor(look.model)),
+    ]);
+    if (ticket !== this.dressing) return;
+    if (frame !== this.frame) {
+      if (this.frame) this.tilt.remove(this.frame.root);
+      this.frame = frame;
+      this.tilt.add(frame.root);
+      this.lamp.position.copy(frame.lampAt);
+    }
+    if (rider !== this.rider) {
+      if (this.rider) this.tilt.remove(this.rider.root);
+      this.rider = rider;
+      this.tilt.add(rider.root);
+      rider.setNight(this.night);
+    }
+    rider.setOutfit(o);
+    void rider.setFace(`${KIT}/faces/${look.face}.png`);
+    frame.dress(o);
     this.pose();
   }
 
-  /**
-   * 往前騎了 distance：輪子跟著轉；有踩踏板（pedaling）時曲柄也轉，滑行時曲柄停著（飛輪）
-   */
+  /** 往前騎了 distance：輪子跟著轉；有踩踏板時曲柄也轉，滑行時曲柄停著（飛輪） */
   roll(distance: number, pedaling: boolean): void {
-    this.wheelAngle += distance / WHEEL_R;
-    // 齒比：踩一圈大約前進 2.6
-    if (pedaling) this.crankAngle += (distance / 2.6) * Math.PI * 2;
+    if (!this.frame) return;
+    this.wheel += distance / this.frame.wheelRadius;
+    if (pedaling) this.crank += (distance / this.frame.metresPerTurn) * Math.PI * 2;
     this.pose();
   }
 
-  /** 停車的程度（0～1）：車身往右傾、右腳慢慢伸到地上 */
+  /** 轉彎的彎度（1/公尺，往左是正的）：把手照車子的輪距轉過去 */
+  setTurn(curvature: number): void {
+    this.turn = curvature;
+  }
+
+  /** 停車的程度（0～1）：車身往右斜、右腳慢慢放到地上 */
   setStand(k: number): void {
     if (k === this.stand) return;
     this.stand = k;
-    this.tilt.rotation.z = STAND_LEAN * k; // 往 -x（騎士的右邊）倒
     this.pose();
   }
 
-  /** 換裝：男生或女生、帽子、上衣、褲子、鞋子，車子的顏色和籃子 */
-  setOutfit(o: Outfit): void {
-    const long = o.pants === 'long';
-    const on = new Set<string>([
-      `hair_${o.gender}`,
-      `top_${o.top === 'tee' ? 'tee' : 'sweater'}`, // 帽 T 是大學 T 再加上帽子、口袋
-    ]);
-    if (o.top === 'hoodie') on.add('hood');
-    if (o.gender === 'girl') on.add(o.hat === 'none' ? 'bun' : 'tail'); // 戴帽子就把馬尾綁低一點
-    if (o.hat !== 'none') on.add(`hat_${o.hat}`);
-    if (long) on.add('cuff_l').add('cuff_r');
-    for (const [name, obj] of this.wear) obj.visible = on.has(name);
-
-    const paint = (name: string, color: string) => this.paints.get(name)?.color.set(color);
-    const skin = this.paints.get('skin')?.color;
-    paint('top', o.topColor);
-    paint('pants', o.pantsColor);
-    if (skin) this.paints.get('calf')?.color.set(long ? o.pantsColor : skin); // 短褲：小腿露出來
-    paint('shoe', o.shoe);
-    paint('hat', o.hatColor);
-    paint('frame', o.frame);
-    if (this.basket) this.basket.visible = o.basket;
+  /** 每一格叫一次：把手慢慢轉到該轉的角度、騎士眨眼 */
+  tick(dt: number): void {
+    const frame = this.frame;
+    if (!frame) return;
+    const want =
+      clamp(Math.atan(frame.wheelbase * this.turn), -RIDE.steer, RIDE.steer) * (1 - this.stand);
+    const next = this.steer + (want - this.steer) * (1 - Math.exp(-dt * 6));
+    if (Math.abs(next - this.steer) > 1e-4) {
+      this.steer = next;
+      this.pose();
+    }
+    this.rider?.update(dt);
   }
 
   setNight(night: boolean): void {
+    this.night = night;
     this.lamp.intensity = night ? 18 : 0;
     this.lamp.visible = night; // 白天車燈不亮，連算都不用算
+    this.rider?.setNight(night);
   }
 
   private pose(): void {
-    for (const w of this.wheels) w.rotation.x = this.wheelAngle;
-    if (this.crank) this.crank.rotation.x = this.crankAngle;
-    for (const leg of this.legs) this.poseLeg(leg);
+    const s = this.stand;
+    // 停車的姿勢是照曲柄轉到 0（右腳在下）做的：停下來時曲柄轉回最近的那一圈
+    const crank = this.crank * (1 - s) + Math.round(this.crank / (Math.PI * 2)) * Math.PI * 2 * s;
+    this.tilt.rotation.z = RIDE.stopLean * s; // 往 -x（騎士的右邊）斜
+    this.frame?.pose(this.wheel, crank, this.steer);
+    this.rider?.ride(crank, this.steer, s);
   }
 
-  /** 腳要踩在哪：踏板上，或是停車時（右腳）踩在地上 */
-  private foot({ side }: Leg): Point {
-    const a = this.crankAngle;
-    // 右腳的曲柄一開始朝下，左腳朝上
-    const pedal = {
-      x: side * PEDAL_X,
-      y: CRANK[0] - side * CRANK_ARM * Math.cos(a) + PEDAL_TOP,
-      z: CRANK[1] - side * CRANK_ARM * Math.sin(a),
-    };
-    const k = side < 0 ? this.stand : 0;
-    if (!k) return pedal;
-    // 地上的那一點換到傾斜之後的車身座標：車身往右（-x）倒，地面相對地就往上抬
-    const lean = STAND_LEAN * k;
-    const ground = {
-      x: STAND_FOOT.x * Math.cos(lean) + STAND_FOOT.y * Math.sin(lean),
-      y: -STAND_FOOT.x * Math.sin(lean) + STAND_FOOT.y * Math.cos(lean),
-      z: STAND_FOOT.z,
-    };
-    const e = k * k * (3 - 2 * k);
-    return {
-      x: pedal.x + (ground.x - pedal.x) * e,
-      y: pedal.y + (ground.y - pedal.y) * e,
-      z: pedal.z + (ground.z - pedal.z) * e,
-    };
+  private loadRider(model: RiderModel): Promise<Rider> {
+    let p = this.riders.get(model);
+    if (!p) {
+      p = this.loader.loadAsync(`${KIT}/rider_${model}.glb`).then((gltf) => new Rider(gltf));
+      p.catch(() => this.riders.delete(model)); // 載不到的話，下次再試一次
+      this.riders.set(model, p);
+    }
+    return p;
   }
 
-  /**
-   * 兩節的反向運動學：髖關節固定，腳踩在目標上，膝蓋往前彎。
-   * 先算腿往外張開多少（繞 z，腳往旁邊伸的時候才有），再在張開後的平面上算膝蓋怎麼彎（繞 x）；
-   * 繞 x 轉 α 時，朝下的腿會往 -z 擺（rotation.x 的方向）
-   */
-  private poseLeg(leg: Leg): void {
-    const { thigh, shin } = leg;
-    const p = this.foot(leg);
-    const hip = thigh.position;
-    const dx = p.x - hip.x;
-    const spread = Math.atan2(dx, hip.y - p.y); // 往外張開的角度
-    const down = Math.hypot(dx, hip.y - p.y); // 張開後的平面上，往下多遠
-    const dz = p.z - hip.z;
-    const d = clamp(Math.hypot(down, dz), Math.abs(THIGH - SHIN) + 0.01, THIGH + SHIN - 0.001);
-    const toFoot = Math.atan2(-dz, down);
-    const bend = Math.acos(clamp((THIGH * THIGH + d * d - SHIN * SHIN) / (2 * THIGH * d), -1, 1));
-    const thighAngle = toFoot - bend; // 膝蓋往前（+z）
-    thigh.rotation.set(thighAngle, 0, spread);
-    // 膝蓋的位置：沿著張開後的「下方」走 THIGH·cos，往後走 THIGH·sin
-    const kd = THIGH * Math.cos(thighAngle);
-    const knee = {
-      x: hip.x + kd * Math.sin(spread),
-      y: hip.y - kd * Math.cos(spread),
-      z: hip.z - THIGH * Math.sin(thighAngle),
-    };
-    shin.position.set(knee.x, knee.y, knee.z);
-    const sd = Math.hypot(p.x - knee.x, knee.y - p.y);
-    shin.rotation.set(Math.atan2(-(p.z - knee.z), sd), 0, spread);
+  private loadFrame(model: BikeModel): Promise<Frame> {
+    let p = this.frames.get(model);
+    if (!p) {
+      p = this.loader
+        .loadAsync(`${KIT}/${model}.glb`)
+        .then((gltf) => new Frame(gltf.scene, model, this.look));
+      p.catch(() => this.frames.delete(model));
+      this.frames.set(model, p);
+    }
+    return p;
   }
 }
-
-/** 換裝時要決定顯示或藏起來的物件（模型裡叫 rider_<名字>，見 tools/blender/ride_rider.py） */
-const WEAR = [
-  'hair_girl',
-  'hair_boy',
-  'bun',
-  'tail',
-  'top_sweater',
-  'top_tee',
-  'hood',
-  'hat_helmet',
-  'hat_straw',
-  'hat_cap',
-  'cuff_l',
-  'cuff_r',
-] as const;
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));

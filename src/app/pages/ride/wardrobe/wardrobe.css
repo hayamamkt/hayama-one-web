@@ -51,33 +51,33 @@ h3 {
   color: var(--link);
 }
 
-/* 男生、女生：兩顆大頭照 */
-.genders {
+/* 誰來騎：四張大頭照排一排 */
+.riders {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
 }
-.genders button {
+.riders button {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 8px;
-  min-height: 52px;
+  gap: 4px;
+  padding: 6px 2px 8px;
   border: 2px solid transparent;
-  border-radius: 999px;
+  border-radius: 16px;
   background: var(--card);
   color: var(--ink);
-  font-size: 14px;
+  font-size: 12px;
   font-weight: 800;
 }
-.genders img {
-  width: 44px;
-  height: 44px;
+.riders img {
+  width: 52px;
+  height: 52px;
   border-radius: 50%;
   background: rgb(var(--paper-rgb) / 0.6);
 }
 
-.genders button[aria-pressed='true'] {
+.riders button[aria-pressed='true'] {
   border-color: var(--siroll-500);
   background: rgb(var(--paper-rgb));
   box-shadow: 0 4px 12px rgb(16 35 58 / 0.15);
@@ -89,8 +89,8 @@ h3 {
   margin-bottom: 8px;
 }
 .chips button {
-  min-height: 32px;
-  padding: 0 12px;
+  min-height: 30px;
+  padding: 0 11px;
   border: 0;
   border-radius: 999px;
   background: var(--card);

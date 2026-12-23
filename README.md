@@ -116,12 +116,11 @@ npm run island   # 需要 PATH 裡有 blender（4.x），以及 npm ci 裝好的
 
 ```bash
 npm run ride                                                                # 全部重建（需要 Blender），產出 public/models/ride/（要一起提交）
-blender -b --factory-startup --python tools/blender/build_ride.py -- cape   # 只重建某幾個（bike、fuji、cape、sunflower）
+blender -b --factory-startup --python tools/blender/build_ride.py -- cape   # 只重建某幾座島（fuji、cape、sunflower）
 ```
 
-- `tools/blender/build_ride.py`：入口，依參數建腳踏車或某幾座島
+- `tools/blender/build_ride.py`：入口，依參數建某幾座島
   - `ride_kit.py`：每座島共用的工具（海岸線、路網、地形網格、路面、湖、小房子、匯出）。路的高度沿路平滑、坡度限制在 `MAX_GRADE`，地形再削平或填到路面高度
-  - `ride_bike.py`：腳踏車和騎士 `bike.glb`（輪子、曲柄、大腿小腿分開，網站讓它踩起來）
   - `ride_fuji.py`、`ride_cape.py`、`ride_sunflower.py`：每座島的地形、路網、地標、植物，產出 `<島>.glb`、`<島>.plants.glb` 和 `<島>.json`。島的大小用每支開頭的 `K`／`S` 調（只放大水平尺寸），改了記得重算一圈要多久
   - 樹、花、石頭、羊、向日葵這種一模一樣的東西，用 `template()` 做一個樣板、`scatter()` 撒成共用同一份網格的分身（物件名 `inst_*`），另外匯出成 `<島>.plants.glb`，gltfpack 用 `-mi` 轉成 GPU instancing（網站讀成 `InstancedMesh`）。其餘物件要保留名字（`-kn`），但 `-kn` 會讓 `-mi` 失效，所以才分兩個檔
   - 路網 `<島>.json`：`nodes` 是路口（`dock` 是起點也是終點，碼頭一律在島的南邊），`edges` 是兩個路口之間的路，沿路每 0.5 一點 `[x, y, z]`
@@ -131,10 +130,11 @@ blender -b --factory-startup --python tools/blender/build_ride.py -- cape   # �
   - 新增一座島：寫一支 `ride_<島>.py`（照著現有的三支）、加進 `build_ride.py` 的 `BUILDS`；網站這邊把名稱加進 `src/app/core/site/ride.ts` 的 `RIDE_ISLANDS`、字典的 `ride.islands`（新的路名加進 `ride.roads` 和 `road.ts` 的 `RoadName`）、`scripts/lib/site.mjs` 的 `STATIC_PAGES`，還有 `road.spec.ts` 的島清單；打卡點的 id 加進 `RIDE_SPOTS`、名稱加進字典的 `ride.spots`、郵票加進 `RIDE_STAMPS`
 - `src/app/pages/ride/three/road.ts`：路網的邏輯（在路上的哪裡、到路口能往哪去、左右怎麼排），有單元測試，用每座島真的路網資料測（碼頭只有一條路、沒有死路、至少一個岔路、坡度）
 - 路牌手指一碰到就選（`pointerdown`）：一根手指按住踩踏板時再點別的地方，手機瀏覽器會當成多點觸控手勢、不送 click
+- 騎士和腳踏車：「六夏箱庭」交接的模型（`public/models/ride/kit/`，怎麼壓縮、怎麼重拍大頭照見 `tools/ride-kit/README.md`）。四個人（女孩、男孩騎小台；大姊姊、大哥哥騎大台），衣服清單在 `src/app/core/site/rider-kit.ts`，3D 在 `src/app/pages/ride/three/rider.ts`、`bike.ts`
 - 停下來（還在船上、在碼頭、或騎到一半沒踩）時，車身往右微傾、右腳放到地上撐著
 - `src/app/pages/ride/three/ride-scene.ts`：純 Three.js。開場航行（霧散開）→ 跳上碼頭 → 騎車：按住踩踏板，上坡變慢、下坡變快、轉彎車身內傾；快到岔路時問要走哪邊（沒選就走最直的那條），騎到碼頭自動減速停好
   - 斜後方跟拍；陽光的陰影只照車子附近一塊，跟著車走；晚上車頭燈會亮
-- `src/app/pages/ride/three/bike.ts`：輪子轉、曲柄轉（滑行時曲柄停住），腿用兩節的反向運動學踩在踏板上
+- `src/app/pages/ride/three/bike.ts`：輪子轉、曲柄轉（滑行時曲柄停住）、把手跟著轉彎轉；騎士的腿照曲柄的角度播 `Ride` 動畫（`rider.ts`）
 - 操作：空白鍵／↑／按住畫面踩踏板，↓ 煞車，← → 選岔路；觸控螢幕右下角有踩踏板、煞車按鈕
 - `prefers-reduced-motion` 時跳過開場航行
 
