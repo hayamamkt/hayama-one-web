@@ -753,6 +753,8 @@ export const en: Dict = {
       sail: 'Take the sailboat out',
       unlocked: "🎉 You've explored the home island! The sailboat can set out now",
     },
+    /** 坐街機小螃蟹：上去、下來 */
+    crab: { on: 'Ride the crab', off: 'Back to the bike' },
     photo: {
       title: 'Photo',
       open: 'Take a photo',

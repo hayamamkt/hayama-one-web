@@ -46,7 +46,7 @@ npm run island   # 需要 PATH 裡有 blender（4.x），以及 npm ci 裝好的
   - 外面一圈向日葵圍著（`build_island.py` 的 `SUNFLOWER_RING`），碰到小路自動空出來，所以門口的走道是開的
   - 門口的走道直通前面的木棧碼頭（`build_dock`），旁邊停著一艘小帆船 `bld_boat`（`build_boat`，暫定造型，原點在水線中央，網站讓它上下晃、左右搖）。小帆船可以點，入口按鈕「出海」通往出海騎車（見下面）
 - `tools/blender/harbor.py`：碼頭與小帆船，兩座島共用；圓樹、松樹在 `kit.py`
-- `tools/blender/arcade.py`：Breakout Fever Forever 電玩館。兩層的賽博龐克小樓，重點是誇張招牌：直立的 FEVER、FOREVER 細條、打磚塊遊戲畫面、BREAKOUT 橫招牌和 24H。前面繞圈的四腳機器人「街機小螃蟹」是另外的模型（`public/models/mobs/walker.glb`，動作在 `shared/three/walker.ts`），繞圈的地方是 `build_island.py` 的 `WALKER_PATH`
+- `tools/blender/arcade.py`：Breakout Fever Forever 電玩館。兩層的賽博龐克小樓，重點是誇張招牌：直立的 FEVER、FOREVER 細條、打磚塊遊戲畫面、BREAKOUT 橫招牌和 24H。前面繞圈的四腳機器人「街機小螃蟹」是另外的模型（`public/models/mobs/walker.glb`，動作在 `shared/three/walker.ts`，騎士坐上去在 `pages/ride/three/crab-ride.ts`），繞圈的地方是 `build_island.py` 的 `WALKER_PATH`
   - 霓虹燈管用 `kit.neon(色碼)`：模型裡是淡淡的玻璃管顏色，材質名稱 `neon_<色碼>` 告訴網站晚上要點成什麼顏色
 - `tools/blender/usn.py`：島上的樹、灌木、草、花和沙灘的棕櫚樹用 Quaternius 的 [Ultimate Stylized Nature](https://quaternius.com/packs/ultimatestylizednature.html)（CC0，可商用、不用標示）。素材太大不進 git：
   - 下載整包，把裡面的 `Blends/`、`Textures/` 兩個資料夾放到 `tools/blender/assets/usn/`（已在 `.gitignore`）

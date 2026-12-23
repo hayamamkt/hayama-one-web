@@ -79,6 +79,8 @@ export class Walker {
   private speed = 0;
   private spin = 0;
   private charging = 0;
+  /** 有人要上下車：停下來站好等 */
+  private held = false;
 
   constructor(
     readonly root: Object3D,
@@ -126,24 +128,48 @@ export class Walker {
     if (instant) this.settle();
   }
 
+  /** 停下來等人上下車（在滑的話先煞車、換回腳） */
+  hold(): void {
+    this.held = true;
+  }
+
+  /** 人上（下）好了，馬上出發 */
+  release(): void {
+    this.held = false;
+    if (this.state === 'idle') this.left = 0;
+  }
+
+  /** 停好了，可以上下車 */
+  get waiting(): boolean {
+    return this.held && (this.state === 'idle' || this.state === 'charge');
+  }
+
+  /** 現在多快（公尺／秒） */
+  get velocity(): number {
+    return this.speed * SCALE;
+  }
+
   update(dt: number): void {
     this.clips.update(dt);
     this.left -= dt;
     const { done } = this.clips;
     switch (this.state) {
       case 'idle':
+        if (this.held) break;
         if (this.night) this.go('to_wheels');
         else if (this.left <= 0) this.go('walk');
         break;
       case 'walk':
         this.speed = WALK;
-        if (this.night || this.left <= 0) this.go('to_wheels');
+        if (this.held) this.go('idle');
+        else if (this.night || this.left <= 0) this.go('to_wheels');
         break;
       case 'to_wheels':
-        if (done) this.go('roll');
+        if (done) this.go(this.held ? 'to_feet' : 'roll');
         break;
       case 'roll':
-        if (this.night) this.rollHome(dt);
+        if (this.held) this.go('brake');
+        else if (this.night) this.rollHome(dt);
         else {
           this.speed = Math.min(ROLL, this.speed + ACCEL * dt);
           if (this.left <= 0) this.go('brake');
@@ -163,7 +189,7 @@ export class Walker {
         break;
       }
       case 'charge':
-        if (!this.night) this.go('leave');
+        if (!this.night && !this.held) this.go('leave');
         break;
       case 'leave':
         this.speed = WALK;

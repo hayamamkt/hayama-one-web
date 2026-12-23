@@ -735,6 +735,8 @@ export const ja: Dict = {
       sail: 'ヨットで出航',
       unlocked: '🎉 本島をめぐり終えた！ヨットで出航できるよ',
     },
+    /** 坐街機小螃蟹：上去、下來 */
+    crab: { on: 'カニに乗る', off: '自転車に戻る' },
     photo: {
       title: '写真を撮る',
       open: '写真を撮る',

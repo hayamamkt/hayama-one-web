@@ -709,6 +709,8 @@ export const zhTW = {
       sail: '搭小帆船出海',
       unlocked: '🎉 本島逛完了！小帆船可以出海了',
     },
+    /** 坐街機小螃蟹：上去、下來 */
+    crab: { on: '坐小螃蟹', off: '下來騎車' },
     photo: {
       title: '拍照',
       open: '拍照',
