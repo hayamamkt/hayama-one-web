@@ -7,6 +7,7 @@ import {
   effect,
   inject,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -149,6 +150,8 @@ export class RidePage {
   protected readonly speed = signal(0);
   /** 車子停住了，可以按 📷 */
   protected readonly canPhoto = signal(false);
+  /** 拍照時轉過來自拍 */
+  protected readonly selfie = signal(false);
   /** 拍照時想往前騎：正在問要不要結束拍照 */
   protected readonly askLeave = signal(false);
   /** 每拍一張加一，畫面用它重播白光一閃 */
@@ -235,6 +238,15 @@ export class RidePage {
     effect(() => ambience.set(this.ambienceMix()));
     if (typeof matchMedia !== 'undefined') this.touch.set(matchMedia('(pointer: coarse)').matches);
     effect(() => outfitMemory.set(this.outfit()));
+    // 換裝面板開著的時候出發了（例如按 Enter）：面板收起來
+    effect(() => {
+      if (!this.canDress() && untracked(this.showcase)) this.showcase.set(null);
+    });
+    // 一上島（腳踏車從船上下來）先換裝，換好了才選逛島或挑戰
+    effect(() => {
+      if (this.phase() !== 'riding' || !this.canDress() || this.dressed()) return;
+      untracked(() => this.showcase() || this.toggleWardrobe());
+    });
   }
 
   /** 選玩法（或在碼頭換玩法）：新的一趟 */
@@ -265,8 +277,29 @@ export class RidePage {
     this.ride()?.stroke(foot);
   }
 
+  protected closeWardrobe(): void {
+    this.dressed.set(true);
+    this.showcase.set(null);
+  }
+
+  /**
+   * 換裝只在出發前（選玩法、看出發前的說明）和騎完停在碼頭的時候；一出發就不能換了。
+   * 船還在海上、正在拍照也不行
+   */
+  protected readonly canDress = computed(() => {
+    if (this.state() !== 'ready') return false;
+    const phase = this.phase();
+    if (phase === 'docked') return true;
+    if (phase === 'sailing' || phase === 'photo') return false;
+    return !this.mode() || !this.briefed();
+  });
+
+  /** 這一趟換過裝了（一上島先換裝，按「換好了」才選逛島或挑戰） */
+  private readonly dressed = signal(false);
+
   protected toggleWardrobe(): void {
-    if (this.showcase()) return this.showcase.set(null);
+    if (this.showcase()) return this.closeWardrobe();
+    if (!this.canDress()) return;
     this.showcase.set(matchMedia('(max-width: 640px)').matches ? 'bottom' : 'side');
   }
 
@@ -304,7 +337,9 @@ export class RidePage {
 
   private shortcut(code: string): (() => void) | null {
     // 出發前的說明還開著：Enter 出發，其他鍵（空白鍵、方向鍵）先不給場景，免得還沒看完車就跑了
-    if (this.briefing()) return code === 'Enter' ? () => this.briefed.set(true) : () => {};
+    // 換裝面板開著的時候 Enter 不算（先換好衣服）
+    if (this.briefing())
+      return code === 'Enter' && !this.showcase() ? () => this.briefed.set(true) : () => {};
     if (this.askLeave()) {
       if (code === 'Escape') return () => this.leavePhoto();
       if (!isQuietKey(code)) return () => this.askLeave.set(false);
@@ -315,6 +350,7 @@ export class RidePage {
       if (code === 'KeyX' || code === 'Delete') return () => this.discardShot();
     }
     if (code === 'KeyV' && this.phase() === 'photo') return () => this.turnCamera();
+    if (code === 'KeyE' && this.phase() === 'photo') return () => this.toggleSelfie();
     if (code === 'KeyC' && this.canPhoto() && this.mode() === 'tour' && this.phase() !== 'photo')
       return () => this.enterPhoto();
     if (code === 'KeyB') return () => this.journal()?.show();
@@ -325,7 +361,14 @@ export class RidePage {
 
   protected enterPhoto(): void {
     this.shot.set(null);
+    this.selfie.set(false);
     this.ride()?.enterPhoto();
+  }
+
+  /** 自拍：鏡頭轉過來對著自己，再按一次轉回去 */
+  protected toggleSelfie(): void {
+    this.selfie.update((s) => !s);
+    this.ride()?.setSelfie(this.selfie());
   }
 
   /** 寶箱怪跳出來：喀喀喀 */
@@ -344,6 +387,7 @@ export class RidePage {
 
   protected leavePhoto(): void {
     this.askLeave.set(false);
+    this.selfie.set(false);
     this.shot.set(null);
     this.ride()?.leavePhoto();
   }

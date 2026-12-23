@@ -1,84 +1,112 @@
 @let w = i18n.t().ride.wardrobe;
 @let o = outfit();
+@let now = tab();
 <aside class="wardrobe" [attr.aria-label]="w.title">
+  <!-- 標題、換好了、分頁（兩排）固定在上面，只有下面的內容會捲動 -->
   <header>
     <h2>👕 {{ w.title }}</h2>
     <button type="button" class="done" (click)="closed.emit()">{{ w.close }}</button>
   </header>
-
-  <section>
-    <div class="genders" role="group" [attr.aria-label]="w.gender">
-      @for (g of genders; track g) {
-        <button type="button" [attr.aria-pressed]="o.gender === g" (click)="set('gender', g)">
-          <img [src]="faceImage(g)" alt="" width="44" height="44" />
-          {{ w.genders[g] }}
-        </button>
-      }
-    </div>
-  </section>
-
-  <section>
-    <h3>{{ w.hat }}</h3>
-    <div class="chips">
-      @for (h of hats; track h) {
-        <button type="button" [attr.aria-pressed]="o.hat === h" (click)="set('hat', h)">
-          {{ w.hats[h] }}
-        </button>
-      }
-    </div>
-    @if (o.hat !== 'none') {
-      <app-swatches
-        [colors]="palette.hatColor"
-        [value]="o.hatColor"
-        (pick)="set('hatColor', $event)"
-      />
-    }
-  </section>
-
-  <section>
-    <h3>{{ w.top }}</h3>
-    <div class="chips">
-      @for (t of tops; track t) {
-        <button type="button" [attr.aria-pressed]="o.top === t" (click)="set('top', t)">
-          {{ w.tops[t] }}
-        </button>
-      }
-    </div>
-    <app-swatches
-      [colors]="palette.topColor"
-      [value]="o.topColor"
-      (pick)="set('topColor', $event)"
-    />
-  </section>
-
-  <section>
-    <h3>{{ w.pants }}</h3>
-    <div class="chips">
-      @for (p of pants; track p) {
-        <button type="button" [attr.aria-pressed]="o.pants === p" (click)="set('pants', p)">
-          {{ w.pantsStyles[p] }}
-        </button>
-      }
-    </div>
-    <app-swatches
-      [colors]="palette.pantsColor"
-      [value]="o.pantsColor"
-      (pick)="set('pantsColor', $event)"
-    />
-  </section>
-
-  <section>
-    <h3>{{ w.shoe }}</h3>
-    <app-swatches [colors]="palette.shoe" [value]="o.shoe" (pick)="set('shoe', $event)" />
-  </section>
-
-  <section>
-    <h3>{{ w.bike }}</h3>
-    <div class="chips">
-      <button type="button" [attr.aria-pressed]="o.basket" (click)="set('basket', !o.basket)">
-        🧺 {{ w.basket }}
+  <div class="tabs" role="tablist" [attr.aria-label]="w.title">
+    @for (t of tabs; track t.id) {
+      <button
+        type="button"
+        role="tab"
+        [id]="'wardrobe-tab-' + t.id"
+        aria-controls="wardrobe-panel"
+        [attr.aria-selected]="now === t.id"
+        (click)="tab.set(t.id)"
+      >
+        <span aria-hidden="true">{{ t.icon }}</span>
+        {{ w.tabs[t.id] }}
       </button>
-    </div>
-    <app-swatches [colors]="palette.frame" [value]="o.frame" (pick)="set('frame', $event)" />
-  </section>
+    }
+  </div>
+
+  <div
+    class="panel"
+    id="wardrobe-panel"
+    role="tabpanel"
+    tabindex="0"
+    [attr.aria-labelledby]="'wardrobe-tab-' + now"
+  >
+    @switch (now) {
+      @case ('who') {
+        <section>
+          <h3>{{ w.rider }}</h3>
+          <div class="riders" role="group" [attr.aria-label]="w.rider">
+            @for (r of riders; track r) {
+              <button type="button" [attr.aria-pressed]="o.rider === r" (click)="choose(r)">
+                <img [src]="faceImage(r)" alt="" width="52" height="52" />
+                {{ w.riders[r] }}
+              </button>
+            }
+          </div>
+        </section>
+        <section>
+          <h3>{{ w.parts.skin }}</h3>
+          <app-swatches
+            [colors]="skin"
+            [names]="w.items.skin"
+            [label]="w.parts.skin"
+            [value]="o.pick.skin"
+            (pick)="set('skin', $event)"
+          />
+        </section>
+      }
+      @case ('bike') {
+        <section>
+          <h3>{{ w.bike }}</h3>
+          <div class="chips">
+            <button
+              type="button"
+              [attr.aria-pressed]="o.basket"
+              (click)="setBike('basket', !o.basket)"
+            >
+              🧺 {{ w.basket }}
+            </button>
+          </div>
+          <app-swatches
+            [colors]="frameColors"
+            [label]="w.color"
+            [value]="frameColors.indexOf(o.frame)"
+            (pick)="setBike('frame', frameColors[$event])"
+          />
+        </section>
+      }
+      @default {
+        @let row = rows[now]!;
+        @if (row.part === 'bottom' && bare()) {
+          <p class="note">{{ w.noBottom }}</p>
+        } @else {
+          <section>
+            <h3>{{ w.parts[row.part] }}</h3>
+            <div class="chips">
+              @for (i of options(row.part); track i) {
+                <button
+                  type="button"
+                  [attr.aria-pressed]="o.pick[row.part] === i"
+                  (click)="set(row.part, i)"
+                >
+                  {{ w.items[row.part][i] }}
+                </button>
+              }
+            </div>
+          </section>
+          @if (row.color && showsColor(row)) {
+            <section>
+              <h3>{{ w.parts[row.color] }}</h3>
+              <app-swatches
+                [colors]="row.part === 'hair' ? hairColors : colors(row)"
+                [names]="w.items[row.color]"
+                [label]="w.parts[row.color]"
+                [value]="o.pick[row.color]"
+                (pick)="set(row.color, $event)"
+              />
+            </section>
+          }
+        }
+      }
+    }
+  </div>
 </aside>

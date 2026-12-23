@@ -488,9 +488,12 @@ export class Sea {
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <common>', `#include <common>\n${SEA_GLSL}\n${FLOOR_GLSL}`)
         .replace('#include <fog_fragment>', DISTANCE_GLSL)
-        .replace('#include <color_fragment>', `#include <color_fragment>
+        .replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>
           vec3 seaView = normalize(vWorld - cameraPosition); // 下面的遠方霧要用
-          diffuseColor.rgb = seaFloor(vWorld);`);
+          diffuseColor.rgb = seaFloor(vWorld);`,
+        );
     };
     this.floor = new Mesh(new PlaneGeometry(1200, 1200).rotateX(-Math.PI / 2), floorMaterial);
     this.floor.position.y = -3;
@@ -506,7 +509,11 @@ export class Sea {
     // 匯出後名叫 terrain 的是外面一層空的群組，網格本身改了名，只有材質還叫 terrain
     let material: MeshStandardMaterial | null = null;
     root.traverse((o) => {
-      if (o instanceof Mesh && o.material instanceof MeshStandardMaterial && o.material.name === 'terrain') {
+      if (
+        o instanceof Mesh &&
+        o.material instanceof MeshStandardMaterial &&
+        o.material.name === 'terrain'
+      ) {
         material = o.material;
       }
     });

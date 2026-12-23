@@ -15,6 +15,16 @@
     <div class="zoom">
       <button
         type="button"
+        class="flip"
+        [attr.aria-pressed]="selfie()"
+        [attr.aria-label]="selfie() ? p.ahead : p.selfie"
+        [title]="(selfie() ? p.ahead : p.selfie) + ' (E)'"
+        (click)="flip.emit()"
+      >
+        <span aria-hidden="true">{{ selfie() ? '👀' : '🤳' }}</span>
+      </button>
+      <button
+        type="button"
         class="turn"
         [class.tall]="tall()"
         [attr.aria-label]="tall() ? p.wide : p.tall"

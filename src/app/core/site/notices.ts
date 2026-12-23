@@ -21,6 +21,17 @@ export interface Notice {
 
 export const NOTICES: readonly Notice[] = [
   {
+    id: 'new-riders',
+    date: '2026-12-23',
+    text: {
+      'zh-tw':
+        '🚲 騎車換新人！一上島先換裝：小女孩、小男孩、大姊姊、大哥哥，衣服、帽子、背包、圍巾都能挑顏色。騎到一半停下來，還能跟景點 🤳 自拍合照。',
+      en: '🚲 New riders! Dress up as soon as you land: a girl, a boy, a woman or a man, with clothes, hats, bags and scarves in your colours. Stop along the way for a 🤳 selfie with the sights.',
+      ja: '🚲 ライダーが新しくなりました！島に着いたらまず着替え：女の子、男の子、お姉さん、お兄さんから選んで、服や帽子、カバン、マフラーの色も選べます。途中で止まって名所と 🤳 自撮りもどうぞ。',
+    },
+    link: ['ride', 'home'],
+  },
+  {
     id: 'news-on-board',
     date: '2026-12-22',
     text: {
