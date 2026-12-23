@@ -4,7 +4,8 @@ import { fitHeight, loadMob } from '../../../shared/three/mob-loader';
 import type { RoadNet } from './road';
 
 /**
- * 大噗溜王：其他史萊姆的兩倍大、動作比較慢。隔一陣子從腳踏車前面的路上冒出來，
+ * 大噗溜王：其他史萊姆的兩倍大、動作比較慢。只在史萊姆大量發生的時段來（core/site/slime-rush.ts），
+ * 那時候隔一陣子從腳踏車前面的路上冒出來，
  * 沿著島最外圈的路繞一圈，繞完就縮回地底。牠在外面的時候，島上的史萊姆全部排成一列跟在後面
  * （跟隊的部分在 ride-slimes.ts）。
  *

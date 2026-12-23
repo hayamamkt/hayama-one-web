@@ -103,6 +103,29 @@ describe('scorePhoto', () => {
     }
   });
 
+  it('主角是大噗溜王：有自己的評語，也照樣算史萊姆（稀有印章）', () => {
+    const king = spot({ kind: 'slime', id: 'slime_king' });
+    const r = scorePhoto(shot([king], { rush: true }));
+    expect(r.comment).toBe('slime_king');
+    expect(r.cast[0].id).toBe('slime_king');
+    expect(keys(shot([king], { rush: true }))).toEqual(
+      expect.arrayContaining(['slimeStar', 'rush']),
+    );
+  });
+
+  it('大噗溜王帶著一排史萊姆：主角還是王，不會被跟班搶走', () => {
+    const king = spot({ kind: 'slime', id: 'slime_king', area: 0.1 });
+    const train = [0.3, 0.4, 0.5, 0.6, 0.7].map((x) =>
+      spot({ kind: 'slime', id: undefined, area: 0.05, x }),
+    );
+    const r = scorePhoto(shot([king, ...train]));
+    expect(r.comment).toBe('slime_king');
+    expect(r.cast.slice(0, 2)).toEqual([
+      { id: 'slime_king', n: 1 },
+      { id: 'slime', n: 5 },
+    ]);
+  });
+
   it('字典裡還沒有評語的東西（模型裡新加的 thing_<名字>）：用通用的評語', () => {
     expect(scorePhoto(shot([spot({ kind: 'thing', id: 'mailbox' })])).comment).toBe('thing');
   });

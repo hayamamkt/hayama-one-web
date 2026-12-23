@@ -25,7 +25,6 @@
  */
 export type SubjectKind = 'spot' | 'slime' | 'chest' | 'mimic' | 'thing' | 'me';
 
-/** 有自己評語的東西（Subject.id） */
 /**
  * 有自己評語的東西（字典裡有它的名字和評語）。其他東西（模型裡新加的 thing_<名字>）
  * 一樣會被認出來當主角，評語先用通用的那組（'thing'），名字顯示「沒見過的東西」
@@ -41,13 +40,14 @@ export const THINGS = [
   'robot',
   'rock_monster',
   'treant',
+  'slime_king', // 也是史萊姆（kind 是 slime）：史萊姆的加分、稀有印章都算
 ] as const;
 export type Thing = (typeof THINGS)[number];
 
 /** 一個入鏡的東西（座標都以照片為準，左上 0、右下 1） */
 export interface Subject {
   kind: SubjectKind;
-  /** 景點、東西的 id（史萊姆、寶箱怪沒有） */
+  /** 景點、東西的 id（大噗溜王是 slime_king；一般史萊姆、寶箱怪沒有） */
   id?: string;
   /** 看得到的部分佔照片面積的比例（0～1） */
   area: number;
@@ -255,6 +255,8 @@ const STAR_POWER: Record<SubjectKind, number> = {
   thing: 1,
   slime: 0.8,
 };
+/** 大噗溜王後面永遠跟著一整排史萊姆，要夠搶戲才不會被跟班搶走主角 */
+const KING_POWER = 2.5;
 
 export function scorePhoto(facts: PhotoFacts): PhotoScore {
   const seen = facts.subjects.filter((s) => s.area * s.visible >= SEEN);
@@ -345,9 +347,8 @@ export const starsOf = (score: number): number => Math.max(0, Math.min(5, Math.c
 
 /** 誰比較搶戲：看得到的大小 × 留在照片裡的比例 × 上鏡程度 × 擺得多中間 */
 function presence(s: Subject): number {
-  return (
-    s.area * s.visible * (1 - s.cut) * STAR_POWER[s.kind] * (FOCUS_BASE + FOCUS_CORE * coreOf(s))
-  );
+  const power = s.id === 'slime_king' ? KING_POWER : STAR_POWER[s.kind];
+  return s.area * s.visible * (1 - s.cut) * power * (FOCUS_BASE + FOCUS_CORE * coreOf(s));
 }
 
 /** 主角只是配角：看得到的部分太小，或不大、又不在照片中間 */
@@ -404,10 +405,12 @@ function merge(list: readonly Subject[]): Subject {
   };
 }
 
-/** 入鏡清單的一項：景點、東西用自己的 id，其他用種類（slime、mimic、chest） */
+/** 這是誰：景點、東西、大噗溜王用自己的 id，其他用種類（slime、mimic、chest） */
+export const nameOf = (s: Subject): string => s.id ?? s.kind;
+
+/** 入鏡清單的一項 */
 function member(s: Subject): CastMember {
-  const id = (s.kind === 'spot' || s.kind === 'thing') && s.id ? s.id : s.kind;
-  return { id, n: s.n ?? 1 };
+  return { id: nameOf(s), n: s.n ?? 1 };
 }
 
 /** 照片裡有哪些風景值得一提（超過門檻幾成），越突出的越前面 */
@@ -451,7 +454,8 @@ function pickComment(notes: Note[], score: number, main: Subject | null): Commen
   if (has('tiny')) return 'tiny';
   const talk = notes.find((n) => TALKS.has(n.key));
   if (talk) return talk.key as SpotTalk;
-  if (main?.kind === 'thing') return isThing(main.id) ? main.id : 'thing';
+  if (isThing(main?.id)) return main.id;
+  if (main?.kind === 'thing') return 'thing';
   if (has('blocked')) return 'blocked';
   if (has('cut')) return 'cut';
   if (has('backlit')) return 'backlit';
