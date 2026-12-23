@@ -5,7 +5,8 @@
 - 顏色只取顏色貼圖（法線貼圖丟掉，網站的畫風用不到，檔案也會大很多）
 - 有透明的貼圖（葉子、花）接到 Alpha，中間夾一個 Round，匯出成 glTF 的「透明裁切」（alphaMode MASK）
 - 貼圖縮小（SIZE，遠遠看的島用不到 1024），存一份到 assets/usn/.small/，匯出時包進 .plants.glb
-- 包裡的顏色跟島不搭的，縮小時順便乘上 TINT（白樺黃葉、松針偏黃 → 綠；草太暗 → 跟地面一樣亮）
+- 包裡的顏色跟島不搭的，縮小時順便乘上 TINT（白樺黃葉、松針偏黃 → 綠；草太暗 → 跟地面一樣亮），
+  或用 RECOLOR 重新上色（石頭的灰綠 → 土色）
 """
 import pathlib
 
@@ -44,8 +45,14 @@ def _flowers(im):
     return im
 
 
+def _earth(im):
+    """石頭：原本深灰帶苔綠，換成跟崖壁岩層一樣的土色（只留明暗，深淺拉開再上色）"""
+    shade = ImageOps.autocontrast(ImageOps.grayscale(im), cutoff=1)
+    return ImageOps.colorize(shade, black="#6B4128", mid="#B5733F", white="#E0A877")
+
+
 # 縮小之後再加工的貼圖（TINT 不夠用的）
-RECOLOR = {"Flowers": _flowers}
+RECOLOR = {"Flowers": _flowers, "Rocks": _earth}
 # 樹皮、樹幹做得很細，但大多藏在樹葉裡：減面到這個比例（葉子是一片片的卡片，減了會破，不動）
 BARK_RATIO = 0.25
 _materials = {}

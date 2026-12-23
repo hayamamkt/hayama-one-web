@@ -310,7 +310,7 @@ CAVE_DEG = -95
 CAVE_FACING = (math.cos(math.radians(CAVE_DEG)), math.sin(math.radians(CAVE_DEG)))  # 洞口朝外（離開高台）
 CAVE_EDGE = behind(CAVE_DEG, 0.0)  # 洞口在崖壁上的位置（崖腳）
 CAVE_R = (3.6, 2.6, 3.4)  # 洞穴的寬（左右半徑）、高、深（往裡面的半徑）；高要比高台低，頭頂才蓋得住草地
-CAVE_IN = 0.5             # 洞穴的前緣比崖腳再往裡面多少：崖面凹凸往裡最多約 0.15，再留岩殼的厚度，才不會從崖面穿出來
+CAVE_IN = 0.8             # 洞穴的前緣比崖腳再往裡面多少：崖面凹凸往裡、崖腳的位置也只量到 0.25 一格，再留岩殼的厚度，才不會從崖面穿出來
 CAVE_MOUTH = (2.2, 1.7)   # 拱形洞口的半寬、高（再高，主頁從低角度就看得到寶箱）
 CAVE = (CAVE_EDGE[0] - CAVE_FACING[0] * CAVE_IN, CAVE_EDGE[1] - CAVE_FACING[1] * CAVE_IN)  # 洞穴的前緣中心
 CHEST_BACK = 1.5  # 寶箱離洞穴前緣多深
@@ -983,7 +983,7 @@ def build_cave():
     """山洞：崖壁上的拱形洞口（build_cliff 挖的）往裡面是半個橢圓球的岩洞，整個縮在高台底下，頭頂就是高台的草地。
     - 岩洞：往裡面的半個橢圓球殼（有厚度），前面一面岩牆把洞口以外封起來，洞口一圈短短的隧道接到崖壁
     - 地面：地形在洞口前面那段斜坡挖掉了（in_cave_cut），補一片地板（洞外是草地色、洞裡是暗土色）和頭頂的草皮
-    - 洞口兩邊幾顆大石頭"""
+    - 洞口兩邊幾顆大石頭（素材包的，染成土色）"""
     rx, ry, rz = CAVE_R
     hw, h = CAVE_MOUTH
     G, T = LEVEL_GRASS, LEVEL_TERRACE
@@ -1015,10 +1015,20 @@ def build_cave():
     faces = [(r * (na + 1) + k, r * (na + 1) + k + 1, (r + 1) * (na + 1) + k + 1, (r + 1) * (na + 1) + k)
              for r in range(len(rows) - 1) for k in range(na)]
     wall = mesh_obj(verts, faces, mat("#8A5A3A", "cave_wall"), angle=35)
-    rock = mat("#A86C43")
-    rocks = [blob(*cave_world(k * (hw + 1.0), 0.7), G + 0.2, 0.7, rock, bump=0.25, scale=(1.2, 1.0, 0.8)) for k in (-1, 1)]
-    rocks.append(blob(*cave_world(hw + 2.4, 1.5), G + 0.3, 0.9, rock, bump=0.25))
-    join([dome, wall, *rocks], "cave")
+    join([dome, wall], "cave")
+    # 洞口兩邊的大石頭：素材包的石頭（貼圖染成土色，見 usn.RECOLOR），另外一個物件（有貼圖要帶 UV，岩洞不用）
+    for _ in range(9):  # 以前這裡是三顆 blob，各抽三個亂數；照樣抽掉，島上其他花草的位置才不會跟著換
+        random.uniform(0, 99)
+    if usn.available():
+        rocks = []
+        for kind, s_, f_, h, yaw in (("Rock_1", -(hw + 1.0), 0.8, 1.1, 0.3), ("Rock_3", hw + 1.0, 0.8, 0.9, 2.2),
+                                     ("Rock_4", hw + 2.5, 1.7, 1.3, 4.1)):
+            o = usn.template(kind, h)
+            o.location = B(*cave_world(s_, f_), G - 0.1)
+            o.rotation_euler.z = yaw
+            o.scale = (1.7, 1.7, 1.0)  # 素材包的石頭瘦瘦高高，壓成矮胖的大石頭
+            rocks.append(o)
+        join(rocks, "cave_rocks")
 
     # 地板和頭頂的草皮：用地形的材質和頂點色，跟旁邊的地面接得看不出來
     dark = hex_rgba("#4E3C2E")
