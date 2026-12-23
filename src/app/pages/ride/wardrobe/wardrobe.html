@@ -2,7 +2,7 @@
 @let o = outfit();
 @let now = tab();
 <aside class="wardrobe" [attr.aria-label]="w.title">
-  <!-- 標題、換好了、分頁固定在上面，只有下面的內容會捲動 -->
+  <!-- 標題、換好了、分頁（兩排）固定在上面，只有下面的內容會捲動 -->
   <header>
     <h2>👕 {{ w.title }}</h2>
     <button type="button" class="done" (click)="closed.emit()">{{ w.close }}</button>
@@ -75,30 +75,34 @@
         </section>
       }
       @default {
-        @for (row of rows[now]; track row.part) {
-          @if (shows(row)) {
-            <section>
-              <h3>{{ w.parts[row.part] }}</h3>
-              <div class="chips">
-                @for (i of options(row.part); track i) {
-                  <button
-                    type="button"
-                    [attr.aria-pressed]="o.pick[row.part] === i"
-                    (click)="set(row.part, i)"
-                  >
-                    {{ w.items[row.part][i] }}
-                  </button>
-                }
-              </div>
-              @if (row.color && showsColor(row)) {
-                <app-swatches
-                  [colors]="row.part === 'hair' ? hairColors : colors(row)"
-                  [names]="w.items[row.color]"
-                  [label]="w.parts[row.color]"
-                  [value]="o.pick[row.color]"
-                  (pick)="set(row.color, $event)"
-                />
+        @let row = rows[now]!;
+        @if (row.part === 'bottom' && bare()) {
+          <p class="note">{{ w.noBottom }}</p>
+        } @else {
+          <section>
+            <h3>{{ w.parts[row.part] }}</h3>
+            <div class="chips">
+              @for (i of options(row.part); track i) {
+                <button
+                  type="button"
+                  [attr.aria-pressed]="o.pick[row.part] === i"
+                  (click)="set(row.part, i)"
+                >
+                  {{ w.items[row.part][i] }}
+                </button>
               }
+            </div>
+          </section>
+          @if (row.color && showsColor(row)) {
+            <section>
+              <h3>{{ w.parts[row.color] }}</h3>
+              <app-swatches
+                [colors]="row.part === 'hair' ? hairColors : colors(row)"
+                [names]="w.items[row.color]"
+                [label]="w.parts[row.color]"
+                [value]="o.pick[row.color]"
+                (pick)="set(row.color, $event)"
+              />
             </section>
           }
         }

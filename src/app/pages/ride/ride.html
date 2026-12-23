@@ -100,7 +100,7 @@
   </div>
 
   @if (showcase()) {
-    <app-wardrobe [(outfit)]="outfit" (closed)="showcase.set(null)" />
+    <app-wardrobe [(outfit)]="outfit" (closed)="closeWardrobe()" />
   } @else if (state() === 'ready') {
     @switch (phase()) {
       @case ('sailing') {

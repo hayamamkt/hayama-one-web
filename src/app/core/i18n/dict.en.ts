@@ -393,6 +393,7 @@ export const en: Dict = {
       full: 'Photo book full',
       discard: 'Toss it',
       subjects: {
+        me: 'Me',
         slime: 'Slime',
         mimic: 'Mimic',
         chest: 'Chest',
@@ -418,6 +419,8 @@ export const en: Dict = {
       },
       cast: 'In the shot',
       notes: {
+        selfie: 'Selfie',
+        twoShot: 'Group shot: someone joined you',
         subject: 'Got a subject',
         nothing: 'Nothing in the shot',
         tiny: 'Subject needs a magnifying glass',
@@ -454,6 +457,16 @@ export const en: Dict = {
         mix: 'A mix of things in one shot',
       },
       comments: {
+        selfie: [
+          'Selfie: today you outshine the scenery.',
+          'Steady hand on the stick, steady smile on the face.',
+          'Profile-picture material. Say thanks to your bike.',
+        ],
+        selfieWith: [
+          'A photo with {list}. This one goes on page one.',
+          "You and {list} in one frame. Who's the star? You, obviously.",
+          'Proof you were here: {list} can vouch for it.',
+        ],
         mimic: [
           'Mimic: "I did not consent to this photo."',
           'That is not treasure. Those are teeth.',
@@ -740,7 +753,20 @@ export const en: Dict = {
       rider: "Who's riding",
       riders: { girl: 'Girl', boy: 'Boy', woman: 'Woman', man: 'Man' },
       /** 換裝面板的分頁 */
-      tabs: { who: 'Rider', head: 'Head', clothes: 'Clothes', feet: 'Feet', bike: 'Bike' },
+      tabs: {
+        who: 'Rider',
+        hair: 'Hair',
+        hat: 'Hat',
+        glasses: 'Face',
+        top: 'Top',
+        bottom: 'Bottom',
+        socks: 'Socks',
+        shoes: 'Shoes',
+        wear: 'Extras',
+        bike: 'Bike',
+      },
+      /** 穿洋裝時「下身」那一頁 */
+      noBottom: 'Wearing a dress, so no bottoms needed.',
       parts: {
         skin: 'Skin',
         hair: 'Hairstyle',
@@ -755,6 +781,7 @@ export const en: Dict = {
         shoes: 'Shoes',
         shoes_color: 'Shoe color',
         wear: 'Extras',
+        wear_color: 'Accessory colour',
       },
       items: {
         skin: ['Default', 'Fair', 'Wheat', 'Brown', 'Dark brown'],
@@ -773,7 +800,6 @@ export const en: Dict = {
         hair_color: ['Chestnut', 'Dark brown', 'Blonde', 'Pink', 'Blue-gray', 'Silver'],
         hat: [
           'None',
-          'Dice hair clip',
           'Straw hat',
           'Baseball cap',
           'Beanie',
@@ -787,7 +813,6 @@ export const en: Dict = {
         top: [
           'Strappy top',
           'Striped tee',
-          'Dice tee',
           'School shirt',
           'Sailor top',
           'Hoodie',
@@ -823,7 +848,6 @@ export const en: Dict = {
           'Wide shorts',
           'Jeans',
           'Joggers',
-          'Dice skirt',
           'Pleated skirt',
           'Long skirt',
           'Slacks',
@@ -874,15 +898,17 @@ export const en: Dict = {
           'Ink',
           'Cream',
         ],
-        wear: [
-          'None',
-          'Backpack',
-          'Crossbody bag',
-          'Scarf',
-          'Dice necklace',
-          'Apron',
-          'Safety vest',
-          'ID badge',
+        wear: ['None', 'Backpack', 'Crossbody bag', 'Scarf', 'Apron', 'Safety vest', 'ID badge'],
+        wear_color: [
+          'Original',
+          'Tomato',
+          'Sunshine',
+          'Mint',
+          'Navy',
+          'Sakura',
+          'Coffee',
+          'Ink',
+          'Cream',
         ],
       },
       bike: 'Bike',

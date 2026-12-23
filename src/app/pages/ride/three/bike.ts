@@ -128,6 +128,11 @@ export class Bike {
     return bike;
   }
 
+  /** 騎士本人（自拍時當照片的主角量） */
+  get riderRoot(): Object3D | null {
+    return this.rider?.root ?? null;
+  }
+
   /** 騎士頭頂多高（公尺）：拍照的眼睛、換裝時鏡頭看哪裡 */
   get eye(): number {
     return this.rider?.eye ?? 1.4;

@@ -242,6 +242,11 @@ export class RidePage {
     effect(() => {
       if (!this.canDress() && untracked(this.showcase)) this.showcase.set(null);
     });
+    // 一上島（腳踏車從船上下來）先換裝，換好了才選逛島或挑戰
+    effect(() => {
+      if (this.phase() !== 'riding' || !this.canDress() || this.dressed()) return;
+      untracked(() => this.showcase() || this.toggleWardrobe());
+    });
   }
 
   /** 選玩法（或在碼頭換玩法）：新的一趟 */
@@ -272,6 +277,11 @@ export class RidePage {
     this.ride()?.stroke(foot);
   }
 
+  protected closeWardrobe(): void {
+    this.dressed.set(true);
+    this.showcase.set(null);
+  }
+
   /**
    * 換裝只在出發前（選玩法、看出發前的說明）和騎完停在碼頭的時候；一出發就不能換了。
    * 船還在海上、正在拍照也不行
@@ -284,8 +294,11 @@ export class RidePage {
     return !this.mode() || !this.briefed();
   });
 
+  /** 這一趟換過裝了（一上島先換裝，按「換好了」才選逛島或挑戰） */
+  private readonly dressed = signal(false);
+
   protected toggleWardrobe(): void {
-    if (this.showcase()) return this.showcase.set(null);
+    if (this.showcase()) return this.closeWardrobe();
     if (!this.canDress()) return;
     this.showcase.set(matchMedia('(max-width: 640px)').matches ? 'bottom' : 'side');
   }
@@ -324,7 +337,9 @@ export class RidePage {
 
   private shortcut(code: string): (() => void) | null {
     // 出發前的說明還開著：Enter 出發，其他鍵（空白鍵、方向鍵）先不給場景，免得還沒看完車就跑了
-    if (this.briefing()) return code === 'Enter' ? () => this.briefed.set(true) : () => {};
+    // 換裝面板開著的時候 Enter 不算（先換好衣服）
+    if (this.briefing())
+      return code === 'Enter' && !this.showcase() ? () => this.briefed.set(true) : () => {};
     if (this.askLeave()) {
       if (code === 'Escape') return () => this.leavePhoto();
       if (!isQuietKey(code)) return () => this.askLeave.set(false);

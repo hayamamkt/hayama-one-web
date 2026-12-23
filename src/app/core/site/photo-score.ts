@@ -8,6 +8,7 @@
  * - 構圖：主角落在三分線的交點最加分，正中間也還可以
  * - 被樹、牆擋住扣分；抬頭拍天空、低頭拍地板扣分；對著太陽拍（逆光）扣分
  * - 史萊姆亂入、一次拍到好幾個景點加分；好幾種東西混在一起（混搭）加分；拍到寶箱怪大加分
+ * - 自拍：騎士自己（me）當主角，被照片切到、塞滿畫面都不扣；後面還有景點、東西一起入鏡是合照，再加分
  * - 沒有主角（或主角小到看不見）但拍到一片海、樹、花、雲、石頭、沙灘、路、樓梯、路燈、草地：當風景照，評語講風景
  *
  * 誰是主角：看得到的大小，再看玩家把誰擺在照片中間（core）——旁邊被切一半的東西再大，也搶不走正中間那台腳踏車。
@@ -19,9 +20,10 @@
 
 /**
  * 畫面裡可能出現的東西：景點、史萊姆、寶箱（還沒跳出來）、寶箱怪（跳出來了），
- * 還有島上的東西（thing：小帆船、腳踏車、向日葵、碼頭、躺椅、陽傘，和模型裡取名 thing_<名字> 的東西）
+ * 島上的東西（thing：小帆船、腳踏車、向日葵、碼頭、躺椅、陽傘，和模型裡取名 thing_<名字> 的東西），
+ * 還有自拍時的騎士自己（me）
  */
-export type SubjectKind = 'spot' | 'slime' | 'chest' | 'mimic' | 'thing';
+export type SubjectKind = 'spot' | 'slime' | 'chest' | 'mimic' | 'thing' | 'me';
 
 /** 有自己評語的東西（Subject.id） */
 /**
@@ -130,12 +132,16 @@ export type NoteKey =
   | 'best'
   | 'rush'
   | 'mimic'
+  | 'selfie'
+  | 'twoShot'
   | SpotTalk
   | View;
 
 /** 評語的種類（字典裡每種有好幾句） */
 export type CommentKey =
   | 'mimic'
+  | 'selfie'
+  | 'selfieWith'
   | Thing
   | 'thing'
   | View
@@ -232,6 +238,7 @@ const TALKS = new Set<NoteKey>(Object.values(SPOT_TALK));
 /** 各種東西有多上鏡：同樣大小時誰當主角（寶箱怪最搶戲） */
 const STAR_POWER: Record<SubjectKind, number> = {
   mimic: 3,
+  me: 1.6,
   chest: 1.2,
   spot: 1,
   thing: 1,
@@ -257,16 +264,19 @@ export function scorePhoto(facts: PhotoFacts): PhotoScore {
     if (view) add(view, VIEW_POINTS);
     else add('nothing', 15);
   } else {
+    const selfie = main.kind === 'me';
     add('subject', 40);
-    // 大小
+    // 大小（自拍的臉大大的很正常，塞滿也不扣）
     if (main.area < TINY) add('tiny', 0);
+    else if (selfie && main.area >= GOOD_MIN) add('size', 25);
     else if (main.area < GOOD_MIN) add('small', 8 + (17 * (main.area - TINY)) / (GOOD_MIN - TINY));
     else if (main.area <= GOOD_MAX) add('size', 25);
     else if (main.area <= HUGE) add('size', 18);
     else add('huge', 8);
     // 建築整棟都在照片裡（全貌）加分；切掉一塊就扣，切越多扣越多
+    // （自拍本來就只拍得到上半身，被切到不算）
     if (main.cut <= WHOLE && main.kind === 'spot') add('whole', 10);
-    else if (main.cut > CUT) add('cut', -Math.min(25, 8 + main.cut * 40));
+    else if (main.cut > CUT && !selfie) add('cut', -Math.min(25, 8 + main.cut * 40));
     // 構圖
     const third = Math.min(...THIRDS.map(([x, y]) => Math.hypot(main.x - x, main.y - y))) / DIAG;
     const center = Math.hypot(main.x - 0.5, main.y - 0.5) / DIAG;
@@ -280,6 +290,11 @@ export function scorePhoto(facts: PhotoFacts): PhotoScore {
     // 景點自己的話題
     const talk = main.kind === 'spot' && main.id ? SPOT_TALK[main.id] : undefined;
     if (talk) add(talk, 5);
+    // 自拍；後面還有景點、東西、史萊姆一起入鏡就是合照
+    if (selfie) {
+      add('selfie', 5);
+      if (groups.some((g) => g.kind !== 'me' && g.area * g.visible >= TINY)) add('twoShot', 10);
+    }
   }
 
   // 角度、光線
@@ -413,11 +428,12 @@ export const isBackdrop = (id: string): boolean => BACKDROP.has(id as View);
 
 /**
  * 照最值得講的事挑評語：
- * 寶箱怪 > 風景照 > 沒拍到 > 太小 > 景點自己的話題（施工中、公布欄） > 主角是哪種東西（帆船、腳踏車、向日葵、碼頭） > 其他毛病 > 最佳拍照點 > 混搭 > 全貌 > 好幾棟一起 > 史萊姆亂入 > 照分數講好話
+ * 寶箱怪 > 自拍（有合照講合照） > 風景照 > 沒拍到 > 太小 > 景點自己的話題（施工中、公布欄） > 主角是哪種東西（帆船、腳踏車、向日葵、碼頭） > 其他毛病 > 最佳拍照點 > 混搭 > 全貌 > 好幾棟一起 > 史萊姆亂入 > 照分數講好話
  */
 function pickComment(notes: Note[], score: number, main: Subject | null): CommentKey {
   const has = (key: NoteKey) => notes.some((n) => n.key === key);
   if (has('mimic')) return 'mimic';
+  if (main?.kind === 'me') return has('twoShot') ? 'selfieWith' : 'selfie';
   const view = notes.find((n) => isView(n.key));
   if (view) return view.key as View;
   if (has('nothing')) return 'nothing';

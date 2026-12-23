@@ -1,6 +1,8 @@
 import {
   type AnimationAction,
   AnimationMixer,
+  type BufferAttribute,
+  type InterleavedBufferAttribute,
   Color,
   LoopOnce,
   Mesh,
@@ -26,9 +28,17 @@ const RIDE_CLIPS = ['Ride', 'RideLeft', 'RideRight', 'RideStop'] as const;
 const NIGHT = new Color(0.4, 0.45, 0.66);
 const WHITE = new Color(1, 1, 1);
 
+/** 一件可以染色的小東西：頂點顏色的原本樣子、主色（出現最多次的那個顏色） */
+interface Dye {
+  readonly attr: BufferAttribute | InterleavedBufferAttribute;
+  readonly orig: Float32Array;
+  readonly main: Color;
+}
+
 /**
  * 騎腳踏車的人（模型、衣服、四張臉是「六夏箱庭」交接的，見 tools/ride-kit/README.md）。
  * 模型裡所有衣服都穿在身上，換裝就是把沒穿的藏起來；顏色改材質 outfit_*。
+ * 身上的小東西（背包、圍巾…）的顏色畫在頂點上，換色改頂點顏色（dye）。
  * 材質不吃光（unlit、平塗），晚上自己調暗（setNight）。
  * 人和車的原點一樣（兩輪中間的地面、朝 +z），直接放進車子裡就坐好了。
  */
@@ -52,6 +62,8 @@ export class Rider {
   private faceUv: { offset: Vector2; repeat: Vector2; rotation: number; center: Vector2 } | null =
     null;
   private faceUrl = '';
+  /** 身上的小東西 → 它的頂點顏色（換色用） */
+  private readonly dyes = new Map<string, Dye[]>();
   private night = false;
   /** 下一次眨眼還有幾秒；正在閉眼的話是負的 */
   private blink = 2;
@@ -88,6 +100,8 @@ export class Rider {
       if (PIECE.test(o.name) && !this.pieces.has(o.name) && !this.pieces.has(o.parent?.name ?? ''))
         this.pieces.set(o.name, o);
     });
+    for (const [name, piece] of this.pieces)
+      if (name.startsWith('Wear_')) this.readDye(name, piece);
     this.mixer = new AnimationMixer(this.root);
     const clip = (name: string) => {
       const c = gltf.animations.find((a) => a.name === name);
@@ -125,6 +139,8 @@ export class Rider {
     for (const k of ['top', 'bottom', 'shoes'] as const)
       this.paint(k, opt(`${k}_color`).value || opt(k).color || 'ffffff');
     this.paint('socks', opt('socks').color ?? 'ffffff');
+    const wear = opt('wear');
+    if (wear.value) this.dye(wear.value, wear.fixed ? '' : opt('wear_color').value);
     this.morph('under_hat', includes(RULES.coversHair, id.hat));
     this.morph('snug', id.hair === 'Hair_Buzz');
     this.morph('in_shoes', includes(RULES.closedShoes, id.shoes));
@@ -191,6 +207,59 @@ export class Rider {
     if (this.night) m.color.multiply(NIGHT);
   }
 
+  /** 記下一件小東西本來的頂點顏色，找出主色 */
+  private readDye(name: string, piece: Object3D): void {
+    const list: Dye[] = [];
+    const count = new Map<string, { n: number; c: Color }>();
+    piece.traverse((o) => {
+      const attr = o instanceof Mesh ? o.geometry.getAttribute('color') : undefined;
+      if (!attr) return;
+      const orig = new Float32Array(attr.count * 3);
+      for (let i = 0; i < attr.count; i++) {
+        orig.set([attr.getX(i), attr.getY(i), attr.getZ(i)], i * 3);
+        const key = orig
+          .slice(i * 3, i * 3 + 3)
+          .map((v) => Math.round(v * 64))
+          .join();
+        const hit = count.get(key) ?? { n: 0, c: new Color().fromArray(orig, i * 3) };
+        hit.n++;
+        count.set(key, hit);
+      }
+      list.push({ attr, orig, main: new Color() });
+    });
+    const main = [...count.values()].sort((a, b) => b.n - a.n)[0]?.c;
+    if (!main) return;
+    for (const d of list) d.main.copy(main);
+    this.dyes.set(name, list);
+  }
+
+  /**
+   * 小東西換色：每個頂點照它跟主色的明暗比例，塗成新顏色（陰影、比較亮的那幾面都留著）。
+   * hex 是空字串就換回原色
+   */
+  private dye(name: string, hex: string): void {
+    const target = hex ? new Color(`#${hex}`) : null;
+    for (const { attr, orig, main } of this.dyes.get(name) ?? []) {
+      const lumMain = luminance(main.r, main.g, main.b) || 1;
+      for (let i = 0; i < attr.count; i++) {
+        const [r, g, b] = orig.subarray(i * 3, i * 3 + 3);
+        if (!target) {
+          attr.setXYZ(i, r, g, b);
+          continue;
+        }
+        const k = luminance(r, g, b) / lumMain;
+        attr.setXYZ(
+          i,
+          Math.min(1, target.r * k),
+          Math.min(1, target.g * k),
+          Math.min(1, target.b * k),
+        );
+      }
+      if ('isInterleavedBufferAttribute' in attr) attr.data.needsUpdate = true;
+      else attr.needsUpdate = true;
+    }
+  }
+
   private morph(name: string, on: boolean): void {
     for (const mesh of this.morphs) {
       const i = mesh.morphTargetDictionary?.[name];
@@ -200,3 +269,6 @@ export class Rider {
 }
 
 const includes = (list: readonly string[], v: string) => list.includes(v);
+
+/** 亮度（線性的 RGB） */
+const luminance = (r: number, g: number, b: number) => 0.2126 * r + 0.7152 * g + 0.0722 * b;

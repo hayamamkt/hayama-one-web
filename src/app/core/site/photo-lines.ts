@@ -37,7 +37,7 @@ export function commentLine(
   const line = pickLine(ride.score.comments[comment], seed);
   if (!line.includes('{list}')) return line;
   const names = cast
-    .filter((m) => !isBackdrop(m.id))
+    .filter((m) => !isBackdrop(m.id) && m.id !== 'me') // 自拍的合照：唸跟誰一起，不唸自己
     .slice(0, LIST_MAX)
     .map((m) => castName(ride, m.id));
   const list = new Intl.ListFormat(LANG_INFO[lang].htmlLang, { type: 'conjunction' }).format(names);

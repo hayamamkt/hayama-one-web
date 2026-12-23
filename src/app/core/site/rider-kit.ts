@@ -1,6 +1,7 @@
 /**
  * 騎士的衣櫃：三個人（小孩、女生大人、男生大人）共用的衣服清單、四個人的預設造型、換裝規則、兩台車的數字。
  * 從「六夏箱庭」交接的 catalog.json 轉過來（素材的來龍去脈見 tools/ride-kit/README.md）。
+ * 交接的模型裡還有骰子髮夾、骰子 T 恤、骰子裙、骰子項鍊，衣服不要跟骰子扯上關係，所以沒放進清單（一直藏著）。
  * 每一項的順序就是存檔裡記的號碼，不要插隊或刪掉，要加就加在最後面；
  * 名稱在字典的 ride.wardrobe.items（照這裡的順序一一對應，outfit.spec.ts 會檢查）。
  */
@@ -20,6 +21,7 @@ export const PARTS = [
   'shoes',
   'shoes_color',
   'wear',
+  'wear_color',
 ] as const;
 export type Part = (typeof PARTS)[number];
 
@@ -28,6 +30,8 @@ export interface KitOption {
   readonly value: string;
   /** 衣服本身的顏色（不含 #）：顏色選「原色」時用這個 */
   readonly color?: string;
+  /** 顏色是固定的，不能換色（換裝面板就不放色票） */
+  readonly fixed?: boolean;
 }
 
 export const ITEMS: Record<Part, readonly KitOption[]> = {
@@ -60,7 +64,6 @@ export const ITEMS: Record<Part, readonly KitOption[]> = {
   ],
   hat: [
     { value: '' },
-    { value: 'Hat_Clip' },
     { value: 'Hat_Straw' },
     { value: 'Hat_Cap' },
     { value: 'Hat_Beanie' },
@@ -80,7 +83,6 @@ export const ITEMS: Record<Part, readonly KitOption[]> = {
   top: [
     { value: 'Top_Dress', color: 'e0705c' },
     { value: 'Top_Summer', color: '7fb2d6' },
-    { value: 'Top_Boy', color: 'ecc063' },
     { value: 'Top_Shirt', color: 'f4f1e8' },
     { value: 'Top_Sailor', color: '3d5a85' },
     { value: 'Top_Hood', color: '8fae8b' },
@@ -116,7 +118,6 @@ export const ITEMS: Record<Part, readonly KitOption[]> = {
     { value: 'Bottom_Wide', color: '5a7096' },
     { value: 'Bottom_Jeans', color: '5b7396' },
     { value: 'Bottom_Jogger', color: '565b6b' },
-    { value: 'Bottom_Dice', color: 'd2604e' },
     { value: 'Bottom_Pleat', color: '4d5f86' },
     { value: 'Bottom_Long', color: 'c9a27c' },
     { value: 'Bottom_Slacks', color: '4a4f5e' },
@@ -147,14 +148,14 @@ export const ITEMS: Record<Part, readonly KitOption[]> = {
     { value: 'Socks_Tights', color: '4b4653' },
   ],
   shoes: [
-    { value: '', color: 'ffffff' },
+    { value: '', color: 'ffffff', fixed: true },
     { value: 'Shoes_Boot', color: '8a6248' },
     { value: 'Shoes_Sneaker', color: 'dd7f69' },
     { value: 'Shoes_High', color: '5fa58c' },
-    { value: 'Shoes_Mary', color: '4a3a3c' },
+    { value: 'Shoes_Mary', color: '4a3a3c', fixed: true },
     { value: 'Shoes_Rain', color: 'e7bd4c' },
-    { value: 'Shoes_Sandal', color: 'b98a5e' },
-    { value: 'Shoes_Slip', color: '3f6fb5' },
+    { value: 'Shoes_Sandal', color: 'b98a5e', fixed: true },
+    { value: 'Shoes_Slip', color: '3f6fb5', fixed: true },
   ],
   shoes_color: [
     { value: '' },
@@ -167,15 +168,30 @@ export const ITEMS: Record<Part, readonly KitOption[]> = {
     { value: '45424f' },
     { value: 'f0ece0' },
   ],
+  /**
+   * 身上的小東西：顏色畫在模型的頂點上（不是材質），換色是把主色換掉、明暗留著（rider.ts 的 dye）。
+   * 反光背心（橘配黃條紋）、識別證（細節多）的顏色固定
+   */
   wear: [
+    { value: '', fixed: true },
+    { value: 'Wear_Backpack', color: 'ad7740' },
+    { value: 'Wear_Side', color: '6d7d5c' },
+    { value: 'Wear_Scarf', color: 'c9544a' },
+    { value: 'Wear_Apron', color: '446b56' },
+    { value: 'Wear_Vest', fixed: true },
+    { value: 'Wear_Badge', fixed: true },
+  ],
+  /** 小東西的顏色：跟鞋子同一組 */
+  wear_color: [
     { value: '' },
-    { value: 'Wear_Backpack' },
-    { value: 'Wear_Side' },
-    { value: 'Wear_Scarf' },
-    { value: 'Wear_Dice' },
-    { value: 'Wear_Apron' },
-    { value: 'Wear_Vest' },
-    { value: 'Wear_Badge' },
+    { value: 'd2604e' },
+    { value: 'e2b65a' },
+    { value: '7fb8a4' },
+    { value: '3d5a85' },
+    { value: 'e3a3ad' },
+    { value: '8a6248' },
+    { value: '45424f' },
+    { value: 'f0ece0' },
   ],
 };
 
@@ -202,16 +218,17 @@ export const LOOKS: Record<RiderId, RiderLook> = {
       skin: 0,
       hair: 0,
       hair_color: 0,
-      hat: 1,
+      hat: 0,
       glasses: 0,
       top: 0,
       top_color: 0,
       bottom: 4,
-      bottom_color: 0,
+      bottom_color: 6,
       socks: 0,
       shoes: 1,
       shoes_color: 0,
       wear: 0,
+      wear_color: 0,
     },
   },
   boy: {
@@ -223,14 +240,15 @@ export const LOOKS: Record<RiderId, RiderLook> = {
       hair_color: 1,
       hat: 0,
       glasses: 0,
-      top: 2,
-      top_color: 0,
+      top: 1,
+      top_color: 3,
       bottom: 1,
       bottom_color: 0,
       socks: 2,
       shoes: 3,
       shoes_color: 0,
       wear: 0,
+      wear_color: 0,
     },
   },
   woman: {
@@ -250,6 +268,7 @@ export const LOOKS: Record<RiderId, RiderLook> = {
       shoes: 2,
       shoes_color: 0,
       wear: 0,
+      wear_color: 0,
     },
   },
   man: {
@@ -269,6 +288,7 @@ export const LOOKS: Record<RiderId, RiderLook> = {
       shoes: 2,
       shoes_color: 0,
       wear: 0,
+      wear_color: 0,
     },
   },
 };

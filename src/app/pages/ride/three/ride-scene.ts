@@ -15,6 +15,7 @@ import {
   PCFShadowMap,
   PerspectiveCamera,
   Quaternion,
+  Raycaster,
   Scene,
   Shape,
   SRGBColorSpace,
@@ -210,6 +211,11 @@ const CAM_EYE = 1.5;
 /** 自拍：鏡頭離臉多遠（公尺，照大人的身高；小孩近一點）、從上面往下看一點（弧度） */
 const SELFIE_ARM = 1.9;
 const SELFIE_PITCH = -0.16;
+/** 自拍棒碰到地面、牆、樹：鏡頭停在離它多遠的地方（比鏡頭的近裁切面再遠一點）、最短多長 */
+const SELFIE_GAP = 0.45;
+const SELFIE_MIN = 0.55;
+/** 幾秒量一次自拍棒前面有沒有擋到（每一格都量太花時間） */
+const SELFIE_PROBE = 0.08;
 const VOYAGE_TIME = 7.5;
 /** 船從多遠的海上開過來 */
 const VOYAGE_FROM = 58;
@@ -357,6 +363,12 @@ export class RideScene {
   private showcase: Showcase | null = null;
   /** 拍照時轉過來自拍（鏡頭在騎士面前，騎士入鏡） */
   private selfie = false;
+  /** 自拍棒現在能伸多長（被地面、牆、樹擋住就縮短）、下次什麼時候再量 */
+  private selfieArm = SELFIE_ARM;
+  private selfieProbe = 0;
+  /** 會擋住自拍棒的東西：島（地形、房子、樹）和島上的植物 */
+  private solids: Object3D[] = [];
+  private readonly ray = new Raycaster();
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
@@ -437,6 +449,7 @@ export class RideScene {
     skin?.dressRocks(plants.scene);
     this.breeze.adopt(root, plants.scene);
     this.scene.add(root, plants.scene);
+    this.solids = [root, plants.scene];
     this.grassland = await Grassland.load(`${url}.grass.png`, data.grass, GRASS, this.breeze);
     if (this.disposed) return;
     if (this.grassland) this.scene.add(...this.grassland.meshes);
@@ -600,6 +613,7 @@ export class RideScene {
   setSelfie(on: boolean): void {
     if (this.phase !== 'photo' || on === this.selfie || !this.bike) return;
     this.selfie = on;
+    this.selfieProbe = 0;
     this.bike.root.visible = on;
     this.view.yaw += Math.PI;
     this.view.pitch = on ? SELFIE_PITCH : 0;
@@ -1225,7 +1239,10 @@ export class RideScene {
         ? [{ kind: 'thing' as const, id: 'rock_monster', parts: [this.rock.root] }]
         : []),
     ];
-    return [...list, ...things, ...mimic, ...monsters, ...(this.slimes?.candidates() ?? [])];
+    // 自拍：騎士自己也入鏡
+    const rider = this.bike?.riderRoot;
+    const me: Candidate[] = this.selfie && rider ? [{ kind: 'me', parts: [rider] }] : [];
+    return [...list, ...things, ...mimic, ...monsters, ...(this.slimes?.candidates() ?? []), ...me];
   }
 
   /** 腳踏車擺到路上：方向跟著路轉，上下坡抬頭低頭，轉彎時往內傾 */
@@ -1339,14 +1356,33 @@ export class RideScene {
     this.lookQuat.setFromEuler(EYE_EULER.set(this.view.pitch, this.view.yaw + Math.PI, 0, 'YXZ'));
     const at = this.eye(new Vector3());
     if (this.selfie) {
-      // 小孩頭大身體小，離太近就只剩一顆頭：只縮一點點
-      const arm = SELFIE_ARM * MathUtils.clamp(this.bike!.eye / CAM_EYE, 0.9, 1.1);
-      at.addScaledVector(new Vector3(0, 0, -1).applyQuaternion(this.lookQuat), -arm);
+      const back = new Vector3(0, 0, 1).applyQuaternion(this.lookQuat); // 從頭往鏡頭的方向
+      at.addScaledVector(back, this.selfieReach(at, back, dt));
     }
     this.camera.position.lerp(at, k);
     this.camera.quaternion.slerp(this.lookQuat, 1 - Math.exp(-dt * 12));
     this.zoomTo(this.view.fov, 1 - Math.exp(-dt * 10));
     this.followSun();
+  }
+
+  /**
+   * 自拍棒伸多長：小孩頭大身體小，離太近就只剩一顆頭，所以只縮一點點。
+   * 從頭往鏡頭那邊量，碰到地面、牆、樹就停在它前面，鏡頭才不會鑽進地底或牆裡（縮得快、放得慢）
+   */
+  private selfieReach(head: Vector3, back: Vector3, dt: number): number {
+    const full = SELFIE_ARM * MathUtils.clamp(this.bike!.eye / CAM_EYE, 0.9, 1.1);
+    this.selfieProbe -= dt;
+    let room = full;
+    if (this.selfieProbe <= 0) {
+      this.selfieProbe = SELFIE_PROBE;
+      this.ray.set(head, back);
+      this.ray.far = full + SELFIE_GAP;
+      const hit = this.ray.intersectObjects(this.solids, true).find((h) => h.object.visible);
+      if (hit) room = Math.max(SELFIE_MIN, hit.distance - SELFIE_GAP);
+      this.selfieArm =
+        room < this.selfieArm ? room : this.selfieArm + (room - this.selfieArm) * 0.35;
+    }
+    return this.selfieArm;
   }
 
   /** 視角慢慢變到 fov */

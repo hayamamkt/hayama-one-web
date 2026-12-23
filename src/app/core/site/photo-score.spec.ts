@@ -22,6 +22,21 @@ const shot = (subjects: Subject[], over: Partial<PhotoFacts> = {}): PhotoFacts =
 const keys = (facts: PhotoFacts) => scorePhoto(facts).notes.map((n) => n.key);
 
 describe('scorePhoto', () => {
+  it('自拍：自己被切到、塞滿畫面都不扣，多一條自拍；後面還有景點是合照，評語講合照', () => {
+    const me = spot({ kind: 'me', id: undefined, area: 0.5, cut: 0.4, x: 0.5, y: 0.6 });
+    const alone = scorePhoto(shot([me]));
+    expect(alone.main?.kind).toBe('me');
+    expect(alone.notes.map((n) => n.key)).toContain('selfie');
+    expect(alone.notes.map((n) => n.key)).not.toContain('cut');
+    expect(alone.notes.map((n) => n.key)).not.toContain('huge');
+    expect(alone.comment).toBe('selfie');
+    const together = scorePhoto(shot([me, spot({ area: 0.08, x: 0.8, y: 0.3 })]));
+    expect(together.main?.kind).toBe('me');
+    expect(together.notes.map((n) => n.key)).toContain('twoShot');
+    expect(together.comment).toBe('selfieWith');
+    expect(together.score).toBeGreaterThan(alone.score);
+  });
+
   it('構圖剛好、整棟入鏡的景點拿高分，評語誇全貌', () => {
     const r = scorePhoto(shot([spot()]));
     expect(r.score).toBe(95);

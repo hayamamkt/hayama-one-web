@@ -21,7 +21,7 @@ describe('換裝', () => {
   it('存過的資料原樣讀回來', () => {
     const o: Outfit = {
       rider: 'man',
-      pick: { ...LOOKS.man.pick, hat: 9, top: 12, wear: 6 },
+      pick: { ...LOOKS.man.pick, hat: 8, top: 11, wear: 5, wear_color: 3 },
       frame: FRAME_COLORS[2],
       basket: false,
     };
@@ -63,6 +63,19 @@ describe('換裝', () => {
         for (const name of w.items[p]) expect(name.trim()).not.toBe('');
       }
     }
+  });
+
+  it('衣服不要跟骰子扯上關係：清單和三種語言的名稱都沒有骰子', () => {
+    for (const p of PARTS)
+      for (const o of ITEMS[p]) expect(o.value).not.toMatch(/dice|clip|Top_Boy/i);
+    for (const dict of [zhTW, en, ja])
+      for (const p of PARTS)
+        for (const name of dict.ride.wardrobe.items[p])
+          expect(name).not.toMatch(/骰子|dice|サイコロ/i);
+  });
+
+  it('身上的小東西：能換色的那幾件有自己的原色，顏色固定的不放色票', () => {
+    for (const o of ITEMS.wear) expect(!!o.color, o.value).toBe(!o.fixed);
   });
 
   it('車架色票都是色碼，而且沒有重複', () => {

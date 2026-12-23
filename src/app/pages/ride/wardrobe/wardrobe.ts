@@ -57,8 +57,9 @@ export class Swatches {
   readonly pick = output<number>();
 }
 
-/** 分頁：誰來騎（和膚色）、頭、衣服、鞋襪、車子 */
-export type WardrobeTab = 'who' | 'head' | 'clothes' | 'feet' | 'bike';
+/** 分頁：誰來騎（和膚色）、每個部位一頁、車子 */
+export type WardrobeTab =
+  'who' | 'hair' | 'hat' | 'glasses' | 'top' | 'bottom' | 'socks' | 'shoes' | 'wear' | 'bike';
 
 /** 一個部位的一排款式，後面可能跟著一排顏色 */
 interface Row {
@@ -68,9 +69,9 @@ interface Row {
 }
 
 /**
- * 換裝面板：上面是標題和「換好了」（固定不動），下面分成五頁：
- * 誰來騎（女孩、男孩、大姊姊、大哥哥，各有一套預設的穿搭）和膚色、頭（髮型、頭上、臉上）、
- * 衣服（上衣、下身、身上的小東西）、鞋襪、車子。只有分頁的內容會捲動。
+ * 換裝面板：上面是標題、「換好了」和分頁（兩排，固定不動），下面是那一頁的內容（會捲動）。
+ * 第一頁選誰來騎（女孩、男孩、大姊姊、大哥哥，各有一套預設的穿搭）和膚色，
+ * 再來每個部位一頁（款式＋顏色），最後是車子。顏色固定的那件（例如藍白拖）不放色票。
  * 每按一下 3D 的騎士馬上換上；面板開著的時候，場景會把鏡頭轉到騎士前面。
  */
 @Component({
@@ -93,29 +94,26 @@ export class Wardrobe {
   protected readonly hairColors = hexes('hair_color');
   protected readonly tabs: readonly { id: WardrobeTab; icon: string }[] = [
     { id: 'who', icon: '🙂' },
-    { id: 'head', icon: '💇' },
-    { id: 'clothes', icon: '👕' },
-    { id: 'feet', icon: '👟' },
+    { id: 'hair', icon: '💇' },
+    { id: 'hat', icon: '👒' },
+    { id: 'glasses', icon: '👓' },
+    { id: 'top', icon: '👕' },
+    { id: 'bottom', icon: '👖' },
+    { id: 'socks', icon: '🧦' },
+    { id: 'shoes', icon: '👟' },
+    { id: 'wear', icon: '🎒' },
     { id: 'bike', icon: '🚲' },
   ];
-  /** 每一頁有哪幾排款式（「誰來騎」和「車子」那兩頁是另外排的） */
-  protected readonly rows: Readonly<Record<WardrobeTab, readonly Row[]>> = {
-    who: [],
-    head: [
-      { part: 'hair', color: 'hair_color' },
-      { part: 'hat', color: null },
-      { part: 'glasses', color: null },
-    ],
-    clothes: [
-      { part: 'top', color: 'top_color' },
-      { part: 'bottom', color: 'bottom_color' },
-      { part: 'wear', color: null },
-    ],
-    feet: [
-      { part: 'socks', color: null },
-      { part: 'shoes', color: 'shoes_color' },
-    ],
-    bike: [],
+  /** 每個部位那一頁：款式，和它的顏色（沒有就 null） */
+  protected readonly rows: Readonly<Partial<Record<WardrobeTab, Row>>> = {
+    hair: { part: 'hair', color: 'hair_color' },
+    hat: { part: 'hat', color: null },
+    glasses: { part: 'glasses', color: null },
+    top: { part: 'top', color: 'top_color' },
+    bottom: { part: 'bottom', color: 'bottom_color' },
+    socks: { part: 'socks', color: null },
+    shoes: { part: 'shoes', color: 'shoes_color' },
+    wear: { part: 'wear', color: 'wear_color' },
   };
   protected readonly tab = signal<WardrobeTab>('who');
   /** 穿洋裝就不用挑下身 */
@@ -128,14 +126,9 @@ export class Wardrobe {
     return ITEMS[row.color].map((o, i) => `#${(i === 0 && !o.value ? own : o.value) ?? 'ffffff'}`);
   }
 
-  /** 這一排要不要顯示：下身穿洋裝時藏起來；光腳就不用挑鞋子的顏色 */
-  protected shows(row: Row): boolean {
-    return row.part !== 'bottom' || !this.bare();
-  }
-
+  /** 這件有沒有色票：沒有顏色的部位、顏色固定的那件（光腳、藍白拖、反光背心…）就不放 */
   protected showsColor(row: Row): boolean {
-    if (!row.color) return false;
-    return row.part !== 'shoes' || this.outfit().pick.shoes !== 0;
+    return !!row.color && !ITEMS[row.part][this.outfit().pick[row.part]]?.fixed;
   }
 
   protected options(part: Part): readonly number[] {

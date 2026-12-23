@@ -14,7 +14,7 @@
     }}</span>
   </p>
   @if (subject(); as name) {
-    <p class="subject">📍 {{ name }}</p>
+    <p class="subject">{{ sh.result.main?.kind === 'me' ? '🤳' : '📍' }} {{ name }}</p>
   }
   @if (cast(); as c) {
     <p class="cast">
