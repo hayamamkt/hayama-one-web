@@ -729,6 +729,8 @@ export const en: Dict = {
       anyKey: 'Any key',
       tall: 'Shoot portrait',
       wide: 'Shoot landscape',
+      selfie: 'Selfie',
+      ahead: 'Look ahead',
     },
     sfx: 'Sound effects',
     wardrobe: {
@@ -737,6 +739,8 @@ export const en: Dict = {
       close: 'Done',
       rider: "Who's riding",
       riders: { girl: 'Girl', boy: 'Boy', woman: 'Woman', man: 'Man' },
+      /** 換裝面板的分頁 */
+      tabs: { who: 'Rider', head: 'Head', clothes: 'Clothes', feet: 'Feet', bike: 'Bike' },
       parts: {
         skin: 'Skin',
         hair: 'Hairstyle',

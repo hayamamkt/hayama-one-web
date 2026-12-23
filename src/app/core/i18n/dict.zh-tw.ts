@@ -685,6 +685,8 @@ export const zhTW = {
       anyKey: '任意鍵',
       tall: '直的拍',
       wide: '橫的拍',
+      selfie: '自拍',
+      ahead: '看前面',
     },
     sfx: '音效',
     wardrobe: {
@@ -693,6 +695,8 @@ export const zhTW = {
       close: '換好了',
       rider: '誰來騎',
       riders: { girl: '小女孩', boy: '小男孩', woman: '大姊姊', man: '大哥哥' },
+      /** 換裝面板的分頁 */
+      tabs: { who: '誰來騎', head: '頭', clothes: '衣服', feet: '鞋襪', bike: '車子' },
       /** 部位名稱；items 是每個部位的選項，順序跟 core/site/rider-kit.ts 的 ITEMS 一一對應 */
       parts: {
         skin: '膚色',

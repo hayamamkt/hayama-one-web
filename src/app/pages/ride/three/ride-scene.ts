@@ -207,6 +207,9 @@ const CAM_UP = 2.9;
 const CAM_RIGHT = 1.6;
 /** 上面這組跟拍距離是照多高的騎士調的（頭頂離地幾公尺） */
 const CAM_EYE = 1.5;
+/** 自拍：鏡頭離臉多遠（公尺，照大人的身高；小孩近一點）、從上面往下看一點（弧度） */
+const SELFIE_ARM = 1.9;
+const SELFIE_PITCH = -0.16;
 const VOYAGE_TIME = 7.5;
 /** 船從多遠的海上開過來 */
 const VOYAGE_FROM = 58;
@@ -352,6 +355,8 @@ export class RideScene {
   private disposed = false;
   private outfit: Outfit | null = null;
   private showcase: Showcase | null = null;
+  /** 拍照時轉過來自拍（鏡頭在騎士面前，騎士入鏡） */
+  private selfie = false;
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
@@ -583,14 +588,28 @@ export class RideScene {
     this.view = { yaw: this.yaw, pitch: 0, fov: this.baseFov, turn: 0, tilt: 0 };
     this.pedaling = { key: false, pointer: false, button: false };
     this.braking = false;
+    this.selfie = false;
     this.bike.root.visible = false; // 騎士自己拿著相機，不會入鏡
     this.setPhase('photo');
+  }
+
+  /**
+   * 自拍：鏡頭轉過來對著騎士（騎士和車子入鏡），再按一次轉回去看前面。
+   * 自拍的時候拖曳畫面、按方向鍵，鏡頭繞著騎士的頭轉，像拿著自拍棒挑背景
+   */
+  setSelfie(on: boolean): void {
+    if (this.phase !== 'photo' || on === this.selfie || !this.bike) return;
+    this.selfie = on;
+    this.bike.root.visible = on;
+    this.view.yaw += Math.PI;
+    this.view.pitch = on ? SELFIE_PITCH : 0;
   }
 
   /** 結束拍照，鏡頭回到車後面（騎的人確定要走了） */
   leavePhoto(): void {
     if (this.phase !== 'photo') return;
     this.waitMimic = false;
+    this.selfie = false;
     this.view.turn = this.view.tilt = 0;
     this.touches.clear();
     if (this.bike) this.bike.root.visible = true;
@@ -1311,11 +1330,20 @@ export class RideScene {
     this.followSun();
   }
 
-  /** 拍照：鏡頭飛到騎士的眼睛，朝著 view 的方向看 */
+  /**
+   * 拍照：鏡頭飛到騎士的眼睛，朝著 view 的方向看。
+   * 自拍時鏡頭退到騎士面前一支自拍棒遠的地方，回頭看著騎士的臉
+   */
   private eyeCamera(dt: number): void {
     const k = 1 - Math.exp(-dt * 7);
-    this.camera.position.lerp(this.eye(new Vector3()), k);
     this.lookQuat.setFromEuler(EYE_EULER.set(this.view.pitch, this.view.yaw + Math.PI, 0, 'YXZ'));
+    const at = this.eye(new Vector3());
+    if (this.selfie) {
+      // 小孩頭大身體小，離太近就只剩一顆頭：只縮一點點
+      const arm = SELFIE_ARM * MathUtils.clamp(this.bike!.eye / CAM_EYE, 0.9, 1.1);
+      at.addScaledVector(new Vector3(0, 0, -1).applyQuaternion(this.lookQuat), -arm);
+    }
+    this.camera.position.lerp(at, k);
     this.camera.quaternion.slerp(this.lookQuat, 1 - Math.exp(-dt * 12));
     this.zoomTo(this.view.fov, 1 - Math.exp(-dt * 10));
     this.followSun();

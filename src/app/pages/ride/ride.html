@@ -51,7 +51,7 @@
     <div class="bar">
       <app-notices />
       <app-menu #menu class="buttons">
-        @if (state() === 'ready') {
+        @if (canDress() || showcase()) {
           <button
             round
             type="button"
@@ -119,7 +119,9 @@
         <app-ride-camera
           [asking]="askLeave()"
           [tall]="tall()"
+          [selfie]="selfie()"
           (turn)="turnCamera()"
+          (flip)="toggleSelfie()"
           (shutter)="shutter()"
           (zoom)="zoom($event)"
           (forward)="wantLeave()"

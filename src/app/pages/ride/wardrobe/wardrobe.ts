@@ -6,6 +6,7 @@ import {
   input,
   model,
   output,
+  signal,
 } from '@angular/core';
 import { I18n } from '../../../core/i18n/i18n';
 import { faceImage, FRAME_COLORS, lookOf, noBottom, type Outfit } from '../../../core/site/outfit';
@@ -56,6 +57,9 @@ export class Swatches {
   readonly pick = output<number>();
 }
 
+/** 分頁：誰來騎（和膚色）、頭、衣服、鞋襪、車子 */
+export type WardrobeTab = 'who' | 'head' | 'clothes' | 'feet' | 'bike';
+
 /** 一個部位的一排款式，後面可能跟著一排顏色 */
 interface Row {
   part: Part;
@@ -64,8 +68,9 @@ interface Row {
 }
 
 /**
- * 換裝面板：先選誰來騎（女孩、男孩、大姊姊、大哥哥，各有一套預設的穿搭），
- * 再一件一件挑膚色、頭髮、帽子、臉上、上衣、下身、襪子、鞋子、身上的小東西，最後是車子。
+ * 換裝面板：上面是標題和「換好了」（固定不動），下面分成五頁：
+ * 誰來騎（女孩、男孩、大姊姊、大哥哥，各有一套預設的穿搭）和膚色、頭（髮型、頭上、臉上）、
+ * 衣服（上衣、下身、身上的小東西）、鞋襪、車子。只有分頁的內容會捲動。
  * 每按一下 3D 的騎士馬上換上；面板開著的時候，場景會把鏡頭轉到騎士前面。
  */
 @Component({
@@ -86,16 +91,33 @@ export class Wardrobe {
   /** 膚色、髮色只有顏色，其他是款式（有的後面跟著顏色） */
   protected readonly skin = hexes('skin');
   protected readonly hairColors = hexes('hair_color');
-  protected readonly rows: readonly Row[] = [
-    { part: 'hair', color: 'hair_color' },
-    { part: 'hat', color: null },
-    { part: 'glasses', color: null },
-    { part: 'top', color: 'top_color' },
-    { part: 'bottom', color: 'bottom_color' },
-    { part: 'socks', color: null },
-    { part: 'shoes', color: 'shoes_color' },
-    { part: 'wear', color: null },
+  protected readonly tabs: readonly { id: WardrobeTab; icon: string }[] = [
+    { id: 'who', icon: '🙂' },
+    { id: 'head', icon: '💇' },
+    { id: 'clothes', icon: '👕' },
+    { id: 'feet', icon: '👟' },
+    { id: 'bike', icon: '🚲' },
   ];
+  /** 每一頁有哪幾排款式（「誰來騎」和「車子」那兩頁是另外排的） */
+  protected readonly rows: Readonly<Record<WardrobeTab, readonly Row[]>> = {
+    who: [],
+    head: [
+      { part: 'hair', color: 'hair_color' },
+      { part: 'hat', color: null },
+      { part: 'glasses', color: null },
+    ],
+    clothes: [
+      { part: 'top', color: 'top_color' },
+      { part: 'bottom', color: 'bottom_color' },
+      { part: 'wear', color: null },
+    ],
+    feet: [
+      { part: 'socks', color: null },
+      { part: 'shoes', color: 'shoes_color' },
+    ],
+    bike: [],
+  };
+  protected readonly tab = signal<WardrobeTab>('who');
   /** 穿洋裝就不用挑下身 */
   protected readonly bare = computed(() => noBottom(this.outfit().pick));
 

@@ -711,6 +711,8 @@ export const ja: Dict = {
       anyKey: '任意のキー',
       tall: '縦で撮る',
       wide: '横で撮る',
+      selfie: '自撮り',
+      ahead: '前を見る',
     },
     sfx: '効果音',
     wardrobe: {
@@ -719,6 +721,8 @@ export const ja: Dict = {
       close: 'できた',
       rider: 'だれが乗る？',
       riders: { girl: '女の子', boy: '男の子', woman: 'お姉さん', man: 'お兄さん' },
+      /** 換裝面板的分頁 */
+      tabs: { who: 'だれ', head: 'あたま', clothes: 'ふく', feet: 'くつ', bike: '自転車' },
       parts: {
         skin: '肌の色',
         hair: '髪型',

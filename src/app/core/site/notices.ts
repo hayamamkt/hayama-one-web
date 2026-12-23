@@ -24,9 +24,10 @@ export const NOTICES: readonly Notice[] = [
     id: 'new-riders',
     date: '2026-12-23',
     text: {
-      'zh-tw': '🚲 騎車換新人！小女孩、小男孩、大姊姊、大哥哥都能騎，小孩騎小台、大人騎大台。衣服、帽子、眼鏡、包包一共 68 件，按換裝慢慢挑。',
-      en: '🚲 New riders! Pick a girl, a boy, a woman or a man: kids ride the small bike, grown-ups the big one. Mix and match 68 clothes, hats, glasses and bags in the outfit panel.',
-      ja: '🚲 ライダーが新しくなりました！女の子、男の子、お姉さん、お兄さんから選べて、子どもは小さい自転車、大人は大きい自転車に乗ります。服・帽子・メガネ・カバンなど 68 点を着替えで組み合わせてね。',
+      'zh-tw':
+        '🚲 騎車換新人！小女孩、小男孩、大姊姊、大哥哥都能騎，小孩騎小台、大人騎大台。衣服、帽子、眼鏡、包包一共 68 件，出發前按換裝慢慢挑；騎到一半停下來拍照，還能 🤳 自拍。',
+      en: '🚲 New riders! Pick a girl, a boy, a woman or a man: kids ride the small bike, grown-ups the big one. Mix and match 68 clothes, hats, glasses and bags before you set off, and stop for a 🤳 selfie along the way.',
+      ja: '🚲 ライダーが新しくなりました！女の子、男の子、お姉さん、お兄さんから選べて、子どもは小さい自転車、大人は大きい自転車に乗ります。出発前に服・帽子・メガネ・カバンなど 68 点を組み合わせて、途中で止まって 🤳 自撮りもできます。',
     },
     link: ['ride', 'home'],
   },

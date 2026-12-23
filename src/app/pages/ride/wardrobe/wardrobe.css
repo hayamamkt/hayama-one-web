@@ -1,13 +1,18 @@
-/* 左邊一張直的紙卡；窄螢幕改成底下的抽屜，騎士留在畫面上半部 */
+/*
+ * 左邊一張直的紙卡；窄螢幕改成底下的抽屜，騎士留在畫面上半部。
+ * 高度固定（換分頁時卡片不會忽長忽短），標題和分頁不動，只有 .panel 捲動
+ */
 .wardrobe {
   position: absolute;
   left: 20px;
   top: 50%;
   translate: 0 -50%;
   width: 310px;
-  max-height: calc(100% - 100px);
-  overflow-y: auto;
-  padding: 16px 18px 18px;
+  height: min(560px, calc(100% - 100px));
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 16px 0 0;
   border-radius: 20px;
   background: rgb(var(--paper-rgb) / 0.95);
   color: var(--ink);
@@ -25,7 +30,43 @@ header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 6px;
+  padding: 0 18px;
+}
+
+/* 分頁：一排五個，選到的那頁底下一條紫線 */
+.tabs {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  margin-top: 10px;
+  padding: 0 10px;
+  border-bottom: 1px solid rgb(var(--ink-rgb) / 0.12);
+}
+.tabs button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 4px 0 7px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: none;
+  color: rgb(var(--ink-rgb) / 0.6);
+  font-size: 12px;
+  font-weight: 800;
+}
+.tabs span {
+  font-size: 18px;
+}
+.tabs button[aria-selected='true'] {
+  border-bottom-color: var(--siroll-500);
+  color: var(--ink);
+}
+
+.panel {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 18px 18px;
 }
 h2 {
   margin: 0;
@@ -111,10 +152,12 @@ h3 {
     bottom: 0;
     translate: none;
     width: auto;
-    max-height: 48%;
+    height: 48%;
     border-radius: 20px 20px 0 0;
-    padding-bottom: max(18px, env(safe-area-inset-bottom));
     animation-name: rise;
+  }
+  .panel {
+    padding-bottom: max(18px, env(safe-area-inset-bottom));
   }
 }
 @keyframes rise {

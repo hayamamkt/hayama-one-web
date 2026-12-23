@@ -124,6 +124,15 @@
   box-shadow: 0 4px 14px rgb(16 35 58 / 0.25);
 }
 
+/* 自拍：按下去的時候亮紫色的邊，看得出正在自拍 */
+.zoom .flip {
+  font-size: 20px;
+}
+.zoom .flip[aria-pressed='true'] {
+  outline: 3px solid var(--siroll-500);
+  outline-offset: 2px;
+}
+
 /* 轉直轉橫：按鈕上畫一個現在的相機方向（橫的長方形或直的長方形） */
 .zoom .turn {
   display: grid;
@@ -176,6 +185,27 @@
   .pill {
     padding: 0 14px;
     font-size: 14px;
+    white-space: nowrap;
+  }
+}
+/* 手機直拿：右邊四顆鈕（自拍、轉直轉橫、拉遠、拉近）縮小一點，一排才放得下 */
+@media (max-width: 420px) {
+  .shots {
+    gap: 8px;
+  }
+  .pill {
+    padding: 0 12px;
+  }
+  .zoom {
+    gap: 5px;
+  }
+  .zoom button {
+    width: 38px;
+    height: 38px;
+    font-size: 19px;
+  }
+  .zoom .flip {
+    font-size: 17px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

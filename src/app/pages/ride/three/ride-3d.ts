@@ -188,6 +188,11 @@ export class Ride3d {
     this.scene?.zoom(step);
   }
 
+  /** 拍照時轉過來自拍，或轉回去看前面 */
+  setSelfie(on: boolean): void {
+    this.scene?.setSelfie(on);
+  }
+
   /** 從碼頭再出發：fresh 是重新開始（星星擺回去），不然是繼續找 */
   rideAgain(fresh = true): void {
     this.scene?.rideAgain(fresh);
