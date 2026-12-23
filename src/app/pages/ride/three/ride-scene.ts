@@ -214,6 +214,9 @@ const SELFIE_PITCH = -0.16;
 /** 自拍棒碰到地面、牆、樹：鏡頭停在離它多遠的地方（比鏡頭的近裁切面再遠一點）、最短多長 */
 const SELFIE_GAP = 0.45;
 const SELFIE_MIN = 0.55;
+/** 邊騎邊自拍：鏡頭往旁邊偏多少（弧度，背景才看得到路邊的風景）、轉過去要幾秒 */
+const RIDE_SELFIE_SIDE = 0.4;
+const RIDE_SELFIE_TURN = 0.5;
 /** 幾秒量一次自拍棒前面有沒有擋到（每一格都量太花時間） */
 const SELFIE_PROBE = 0.08;
 const VOYAGE_TIME = 7.5;
@@ -366,6 +369,12 @@ export class RideScene {
   /** 自拍棒現在能伸多長（被地面、牆、樹擋住就縮短）、下次什麼時候再量 */
   private selfieArm = SELFIE_ARM;
   private selfieProbe = 0;
+  /** 邊騎邊自拍（逛島時）：鏡頭在騎士前面回頭看，車子照樣往前走 */
+  private rideSelfie = false;
+  /** 跟拍鏡頭 → 自拍鏡頭轉到哪了（0 是跟拍、1 是自拍） */
+  private selfieBlend = 0;
+  /** 跟拍鏡頭自己的位置（自拍的時候它照樣跟著車子走，轉回來才不會猛然一跳） */
+  private readonly followPos = new Vector3();
   /** 會擋住自拍棒的東西：島（地形、房子、樹）和島上的植物 */
   private solids: Object3D[] = [];
   private readonly ray = new Raycaster();
@@ -607,6 +616,21 @@ export class RideScene {
   }
 
   /**
+   * 邊騎邊自拍（只有逛島）：鏡頭轉到騎士前面回頭看，車子照樣往前騎、選岔路、煞車。
+   * 按快門用 rideShutter；停下來、靠岸、換裝就自己結束
+   */
+  setRideSelfie(on: boolean): void {
+    this.rideSelfie =
+      on && this.phase === 'riding' && this.mode === 'tour' && !this.showcase && !!this.bike;
+    this.selfieProbe = 0;
+  }
+
+  /** 邊騎邊自拍時按快門（鏡頭還在轉過去的路上不算） */
+  rideShutter(): void {
+    if (this.phase === 'riding' && this.rideSelfie && this.selfieBlend >= 1) this.snapping = true;
+  }
+
+  /**
    * 自拍：鏡頭轉過來對著騎士（騎士和車子入鏡），再按一次轉回去看前面。
    * 自拍的時候拖曳畫面、按方向鍵，鏡頭繞著騎士的頭轉，像拿著自拍棒挑背景
    */
@@ -745,7 +769,10 @@ export class RideScene {
       this.resetRun();
     this.phase = phase;
     this.phaseTime = 0;
-    if (phase !== 'riding') this.setCanPhoto(false);
+    if (phase !== 'riding') {
+      this.setCanPhoto(false);
+      this.rideSelfie = false;
+    }
     this.opts.onPhase(phase);
   }
 
@@ -1157,7 +1184,7 @@ export class RideScene {
     const eye = this.camera.position;
     const facts: PhotoFacts = {
       ...this.measure(this.candidates()),
-      pitch: MathUtils.radToDeg(this.view.pitch),
+      pitch: MathUtils.radToDeg(this.rideSelfie ? SELFIE_PITCH : this.view.pitch),
       sun: MathUtils.radToDeg(forward.angleTo(toSun)),
       rush: this.slimes?.rush ?? false,
       best: this.spots
@@ -1241,7 +1268,8 @@ export class RideScene {
     ];
     // 自拍：騎士自己也入鏡
     const rider = this.bike?.riderRoot;
-    const me: Candidate[] = this.selfie && rider ? [{ kind: 'me', parts: [rider] }] : [];
+    const me: Candidate[] =
+      (this.selfie || this.rideSelfie) && rider ? [{ kind: 'me', parts: [rider] }] : [];
     return [...list, ...things, ...mimic, ...monsters, ...(this.slimes?.candidates() ?? []), ...me];
   }
 
@@ -1335,14 +1363,35 @@ export class RideScene {
 
   private followCamera(dt: number): void {
     if (!this.bike) return;
-    if (this.phase === 'photo') return this.eyeCamera(dt);
+    if (this.phase === 'photo') {
+      this.selfieBlend = 0;
+      return this.eyeCamera(dt);
+    }
     const pos = new Vector3();
     const look = new Vector3();
     this.desiredCamera(pos, look);
     const k = 1 - Math.exp(-dt * (this.phase === 'sailing' ? 6 : 3.2));
-    this.camera.position.lerp(pos, k);
+    // 跟拍鏡頭照常跟著車子（沒在自拍時，從鏡頭現在的位置接著跟）
+    if (this.selfieBlend === 0) this.followPos.copy(this.camera.position);
+    this.followPos.lerp(pos, k);
     this.camTarget.lerp(look, 1 - Math.exp(-dt * 6));
+    this.camera.position.copy(this.followPos);
     this.camera.lookAt(this.camTarget);
+    // 邊騎邊自拍：從跟拍鏡頭轉到騎士前面（位置、方向一起慢慢轉，跟著車子走不會落後）
+    const to = this.rideSelfie ? 1 : 0;
+    const step = dt / RIDE_SELFIE_TURN;
+    this.selfieBlend = MathUtils.clamp(this.selfieBlend + (to ? step : -step), 0, 1);
+    if (this.selfieBlend > 0) {
+      const w = MathUtils.smootherstep(this.selfieBlend, 0, 1);
+      this.lookQuat.setFromEuler(
+        EYE_EULER.set(SELFIE_PITCH, this.yaw + RIDE_SELFIE_SIDE, 0, 'YXZ'),
+      );
+      const at = this.eye(new Vector3());
+      const back = new Vector3(0, 0, 1).applyQuaternion(this.lookQuat);
+      at.addScaledVector(back, this.selfieReach(at, back, dt));
+      this.camera.position.lerp(at, w);
+      this.camera.quaternion.slerp(this.lookQuat, w);
+    }
     this.zoomTo(this.baseFov, k);
     this.followSun();
   }

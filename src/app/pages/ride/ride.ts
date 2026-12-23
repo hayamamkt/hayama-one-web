@@ -152,6 +152,8 @@ export class RidePage {
   protected readonly canPhoto = signal(false);
   /** 拍照時轉過來自拍 */
   protected readonly selfie = signal(false);
+  /** 邊騎邊自拍（逛島）：鏡頭在騎士前面回頭看，車子照樣走 */
+  protected readonly rideSelfie = signal(false);
   /** 拍照時想往前騎：正在問要不要結束拍照 */
   protected readonly askLeave = signal(false);
   /** 每拍一張加一，畫面用它重播白光一閃 */
@@ -351,6 +353,9 @@ export class RidePage {
     }
     if (code === 'KeyV' && this.phase() === 'photo') return () => this.turnCamera();
     if (code === 'KeyE' && this.phase() === 'photo') return () => this.toggleSelfie();
+    if (code === 'KeyE' && this.canRideSelfie()) return () => this.toggleRideSelfie();
+    const shutterKey = ['Enter', 'NumpadEnter', 'ShiftLeft', 'ShiftRight'].includes(code);
+    if (shutterKey && this.rideSelfie()) return () => this.rideShutter();
     if (code === 'KeyC' && this.canPhoto() && this.mode() === 'tour' && this.phase() !== 'photo')
       return () => this.enterPhoto();
     if (code === 'KeyB') return () => this.journal()?.show();
@@ -360,9 +365,30 @@ export class RidePage {
   // ---------------------------------------------------------------- 拍照
 
   protected enterPhoto(): void {
+    const selfie = this.rideSelfie();
     this.shot.set(null);
     this.selfie.set(false);
+    this.rideSelfie.set(false);
     this.ride()?.enterPhoto();
+    // 邊騎邊自拍時停下來按 📷：直接接著自拍
+    if (selfie) this.toggleSelfie();
+  }
+
+  /** 正在逛島、騎在路上（出發了）：可以邊騎邊自拍 */
+  protected canRideSelfie(): boolean {
+    return (
+      this.mode() === 'tour' && this.briefed() && this.phase() === 'riding' && !this.showcase()
+    );
+  }
+
+  /** 邊騎邊自拍：鏡頭轉到騎士前面，再按一次轉回後面 */
+  protected toggleRideSelfie(): void {
+    this.rideSelfie.update((s) => !s && this.canRideSelfie());
+    this.ride()?.setRideSelfie(this.rideSelfie());
+  }
+
+  protected rideShutter(): void {
+    this.ride()?.rideShutter();
   }
 
   /** 自拍：鏡頭轉過來對著自己，再按一次轉回去 */
@@ -557,6 +583,7 @@ export class RidePage {
     const from = this.phase();
     if (phase === 'riding' && from !== 'photo') this.sfx.play('bell'); // 拍完照繼續騎不算
     if (phase !== 'photo') this.askLeave.set(false);
+    if (phase !== 'riding') this.rideSelfie.set(false); // 停下來拍照、靠岸：場景那邊也結束了
     // 逛島騎回碼頭：逛完一圈（碼頭是死路，回得來就是繞了一圈）
     if (phase === 'docked' && this.mode() === 'tour') this.complete('tour');
     this.phase.set(phase);

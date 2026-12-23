@@ -188,6 +188,15 @@ export class Ride3d {
     this.scene?.zoom(step);
   }
 
+  /** 邊騎邊自拍（開、關）和按快門 */
+  setRideSelfie(on: boolean): void {
+    this.scene?.setRideSelfie(on);
+  }
+
+  rideShutter(): void {
+    this.scene?.rideShutter();
+  }
+
   /** 拍照時轉過來自拍，或轉回去看前面 */
   setSelfie(on: boolean): void {
     this.scene?.setSelfie(on);
