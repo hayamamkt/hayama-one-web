@@ -403,6 +403,7 @@ export const en: Dict = {
         dock: 'Pier',
         deckchair: 'Deck chair',
         parasol: 'Beach umbrella',
+        deadtree: 'Dead tree',
         thing: 'Something new',
       },
       views: {
@@ -501,6 +502,11 @@ export const en: Dict = {
           'Umbrella: "I\'ll handle the sun. You handle the camera."',
           'Pop open the red and white stripes and the whole beach turns into summer.',
           'The shade under it is the most sought-after spot on the island.',
+        ],
+        deadtree: [
+          'Dead tree: "I\'m not dead, just waiting for spring. It\'s been a few years."',
+          'Bare branches reaching for the sky. More drama than any leafy tree.',
+          "The dead trees stand guard by the cave, as if they know what's hiding inside.",
         ],
         thing: [
           'What is this? Looks important. Photograph first, ask later.',
