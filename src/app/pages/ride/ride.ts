@@ -53,10 +53,10 @@ import { type Outfit, outfitMemory } from '../../core/site/outfit';
 import { PhotoCard, type Shot } from './photo-card/photo-card';
 import { RideCamera } from './camera/ride-camera';
 import { Ride3d } from './three/ride-3d';
-import type { Foot, Fork, Rhythm, RidePhase, Showcase } from './three/ride-scene';
+import type { Foot, Fork, Rhythm, RidePhase, Showcase, ShowcaseFocus } from './three/ride-scene';
 import { RideModes } from './modes/ride-modes';
 import { RideRhythm } from './rhythm/ride-rhythm';
-import { Wardrobe } from './wardrobe/wardrobe';
+import { Wardrobe, type WardrobeTab } from './wardrobe/wardrobe';
 import { ThemeButton } from '../../shared/theme/theme-button';
 import { islandMemory } from '../island/island-memory';
 
@@ -181,6 +181,11 @@ export class RidePage {
   protected readonly outfit = signal<Outfit>(outfitMemory.get());
   /** 換裝面板開著：騎士讓出畫面的哪一邊（窄螢幕面板在下面） */
   protected readonly showcase = signal<Showcase | null>(null);
+  /** 換裝面板在哪一頁；挑襪子、鞋子時鏡頭蹲低對準腳（不然腳剛好被面板擋住） */
+  protected readonly wardrobeTab = signal<WardrobeTab>('who');
+  protected readonly showcaseFocus = computed<ShowcaseFocus>(() =>
+    this.wardrobeTab() === 'socks' || this.wardrobeTab() === 'shoes' ? 'feet' : 'body',
+  );
   /** 腳踏車附近有多少海、多少樹（各 0～1，3D 場景量的） */
   protected readonly surroundings = signal({ sea: 0.5, leaves: 0.3 });
   private readonly ambienceMix = computed(() => {
@@ -282,6 +287,7 @@ export class RidePage {
   protected closeWardrobe(): void {
     this.dressed.set(true);
     this.showcase.set(null);
+    this.wardrobeTab.set('who');
   }
 
   /**

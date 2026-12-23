@@ -21,6 +21,17 @@ export interface Notice {
 
 export const NOTICES: readonly Notice[] = [
   {
+    id: 'cave-and-trees',
+    date: '2026-12-23',
+    text: {
+      'zh-tw':
+        '🌳 島上的樹會跟著風搖了！部屋後面的大樹也長得更茂密。崖壁換上一塊塊的岩面，崖下的寶箱洞改成挖進岩壁的石拱門，長滿苔草、一排石板鋪進洞裡，旁邊還有幾棵枯木，騎到北邊去找找看吧。',
+      en: '🌳 The trees now sway in the wind, and the big tree behind the room has grown fuller. The cliffs are rocky now, and the treasure cave beneath them is a mossy stone arch dug into the rock, with stepping stones leading inside and dead trees by the entrance. Ride up north and find it.',
+      ja: '🌳 島の木が風にゆれるようになりました！部屋の裏の大きな木も葉がたっぷり茂りました。崖はごつごつした岩肌になり、崖下の宝箱の洞くつは苔むした石のアーチに。飛び石が奥まで続き、入り口には枯れ木も。北側まで走って探してみてください。',
+    },
+    link: ['ride', 'home'],
+  },
+  {
     id: 'ride-selfie',
     date: '2026-12-23',
     text: {

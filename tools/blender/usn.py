@@ -5,19 +5,20 @@
 - 顏色只取顏色貼圖（法線貼圖丟掉，網站的畫風用不到，檔案也會大很多）
 - 有透明的貼圖（葉子、花）接到 Alpha，中間夾一個 Round，匯出成 glTF 的「透明裁切」（alphaMode MASK）
 - 貼圖縮小（SIZE，遠遠看的島用不到 1024），存一份到 assets/usn/.small/，匯出時包進 .plants.glb
-- 包裡的顏色跟島不搭的，縮小時順便乘上 TINT（白樺黃葉、松針偏黃 → 綠；草太暗 → 跟地面一樣亮）
+- 包裡的顏色跟島不搭的，縮小時順便乘上 TINT（白樺黃葉、松針偏黃 → 綠；草太暗 → 跟地面一樣亮），
+  或用 RECOLOR 重新上色（石頭的灰綠 → 土色）
 """
 import pathlib
 
 import bpy
 from PIL import Image, ImageEnhance, ImageOps
 
-from kit import join, set_origin
+from kit import join, mat, set_origin
 
 USN = pathlib.Path(__file__).resolve().parent / "assets" / "usn"
 SMALL = USN / ".small"
 # 貼圖縮成多大（沒列的用 DEFAULT_SIZE）：樹葉近看最明顯，留大一點；草是一條漸層，很小就夠
-SIZE = {"Grass": 64, "Flowers": 256, "Bush_Leaves": 256, "PalmTree_Trunk": 128}
+SIZE = {"Grass": 64, "Flowers": 256, "Bush_Leaves": 256, "PalmTree_Trunk": 128, "Rocks": 512}  # 石頭近看，太小就糊成一片
 DEFAULT_SIZE = {"leaves": 384, "bark": 128}
 # 貼圖染色（RGB 各乘多少）
 TINT = {
@@ -44,8 +45,14 @@ def _flowers(im):
     return im
 
 
+def _earth(im):
+    """石頭：原本深灰帶苔綠，換成跟崖壁岩層一樣的土色（只留明暗，深淺拉開再上色）"""
+    shade = ImageOps.autocontrast(ImageOps.grayscale(im), cutoff=1)
+    return ImageOps.colorize(shade, black="#6B4128", mid="#B5733F", white="#E0A877")
+
+
 # 縮小之後再加工的貼圖（TINT 不夠用的）
-RECOLOR = {"Flowers": _flowers}
+RECOLOR = {"Flowers": _flowers, "Rocks": _earth}
 # 樹皮、樹幹做得很細，但大多藏在樹葉裡：減面到這個比例（葉子是一片片的卡片，減了會破，不動）
 BARK_RATIO = 0.25
 _materials = {}
@@ -166,4 +173,92 @@ def template(name, height):
 
 def templates(names, height):
     return [template(n, height) for n in names]
+
+
+def _seamless(im):
+    """把不能重複貼的圖變成能無縫重複：跟錯開半格的自己混合，中間用原圖、越靠邊越用錯開的那張
+    （錯開的那張四邊是原圖的中間，本來就接得起來）"""
+    import numpy as np
+    from PIL import ImageChops
+    w, h = im.size
+    shifted = ImageChops.offset(im, w // 2, h // 2)
+    x = np.minimum(np.arange(w), w - 1 - np.arange(w)) / (w / 2)
+    y = np.minimum(np.arange(h), h - 1 - np.arange(h)) / (h / 2)
+    edge = np.clip(np.minimum.outer(y, x) / 0.35, 0, 1)  # 0 在邊上、離邊 35% 以上是 1
+    mask = Image.fromarray(np.round(255 * edge * edge * (3 - 2 * edge)).astype("uint8"))
+    return Image.composite(im, shifted, mask)
+
+
+def rock_detail(name="rock_detail"):
+    """岩壁用的材質：素材包石頭貼圖的明暗（淺灰，0.6～1），乘上網格自己的頂點色（崖壁的岩層色、洞裡的暗土色）。
+    貼圖只負責一塊塊岩面的細節，顏色交給頂點色，崖壁才不會是一整片糊糊的色塊。網格要有 UV 和頂點色"""
+    if name in _materials:
+        return _materials[name]
+    out = SMALL / "Rocks_detail_seamless_512.jpg"
+    if not out.exists():
+        SMALL.mkdir(parents=True, exist_ok=True)
+        im = Image.open(USN / "Textures" / "Rocks.png").convert("RGB").resize((512, 512), Image.LANCZOS)
+        shade = _seamless(ImageOps.autocontrast(ImageOps.grayscale(im), cutoff=1))
+        shade.point(lambda v: round(165 + v * 90 / 255)).convert("RGB").save(out, quality=85, optimize=True)
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    nodes, links = m.node_tree.nodes, m.node_tree.links
+    bsdf = nodes["Principled BSDF"]
+    bsdf.inputs["Roughness"].default_value = 0.95
+    img = nodes.new("ShaderNodeTexImage")
+    img.image = bpy.data.images.load(str(out), check_existing=True)
+    col = nodes.new("ShaderNodeVertexColor")
+    col.layer_name = "Col"
+    mix = nodes.new("ShaderNodeMix")
+    mix.data_type = "RGBA"
+    mix.blend_type = "MULTIPLY"
+    mix.inputs["Factor"].default_value = 1.0
+    links.new(img.outputs["Color"], mix.inputs["A"])
+    links.new(col.outputs["Color"], mix.inputs["B"])
+    links.new(mix.outputs["Result"], bsdf.inputs["Base Color"])
+    _materials[name] = m
+    return m
+
+
+def leaves(name, size):
+    """只取素材包某棵樹的樹冠（葉子那幾片卡片，樹皮丟掉）：原點在樹冠中心，最長的那一邊縮放到 size。
+    拿來給程式蓋的樹（例如部屋後面的大樹）換上同一種有貼圖的葉子"""
+    o = template(name, 1.0)
+    bpy.ops.object.select_all(action="DESELECT")
+    o.select_set(True)
+    bpy.context.view_layer.objects.active = o
+    bpy.ops.mesh.separate(type="MATERIAL")
+    pieces = list(bpy.context.selected_objects)
+    keep = [p for p in pieces if p.data.materials and not _is_bark(p.data.materials[0])]
+    for p in pieces:
+        if p not in keep:
+            bpy.data.objects.remove(p)
+    o = join(keep, "leaves")
+    vs = [v.co for v in o.data.vertices]
+    lo = [min(c[k] for c in vs) for k in range(3)]
+    hi = [max(c[k] for c in vs) for k in range(3)]
+    k = size / max(h - l for h, l in zip(hi, lo))
+    for v in o.data.vertices:
+        v.co = [(v.co[i] - (lo[i] + hi[i]) / 2) * k for i in range(3)]
+    o.data.update()
+    o.location = (0, 0, 0)
+    return o
+
+
+def solid(name, height):
+    """跟 template 一樣，但貼圖換成貼圖平均色的純色材質：要放進島本體（island.glb，不帶 UV）的東西用，
+    例如要當拍照主角、得有自己名字的枯木。整棵都是樹皮（枯木），跟樹皮一樣減面"""
+    o = template(name, height)
+    mod = o.modifiers.new("slim", "DECIMATE")
+    mod.ratio = BARK_RATIO
+    bpy.context.view_layer.objects.active = o
+    bpy.ops.object.modifier_apply(modifier=mod.name)
+    for slot in o.material_slots:
+        m = slot.material
+        img = next((n.image for n in m.node_tree.nodes if n.type == "TEX_IMAGE"), None) if m and m.use_nodes else None
+        if img is None:
+            continue
+        r, g, b = Image.open(bpy.path.abspath(img.filepath)).convert("RGB").resize((1, 1), Image.BOX).getpixel((0, 0))
+        slot.material = mat(f"#{r:02X}{g:02X}{b:02X}", rough=0.9)
+    return o
 

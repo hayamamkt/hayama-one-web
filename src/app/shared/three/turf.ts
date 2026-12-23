@@ -91,7 +91,7 @@ export class Turf {
   }
 }
 
-/** 草皮的網格：遮罩圖每 STEP 個像素一個頂點，四個角都沒草的格子不建 */
+/** 草皮的網格：遮罩圖每 STEP 個像素一個頂點，四個角都沒草的格子不建（草長多少在著色器裡查遮罩圖，見 turfAmount） */
 function grid(pixels: ImageData, info: GrassMask): InstancedBufferGeometry {
   const { width, data } = pixels;
   const n = Math.floor(width / STEP);
@@ -101,7 +101,6 @@ function grid(pixels: ImageData, info: GrassMask): InstancedBufferGeometry {
   const grass = (i: number, j: number) => data[at(i, j)] / 255;
   const index = new Int32Array((n + 1) * (n + 1)).fill(-1);
   const pos: number[] = [];
-  const amount: number[] = [];
   const faces: number[] = [];
   const vertex = (i: number, j: number) => {
     const k = j * (n + 1) + i;
@@ -113,7 +112,6 @@ function grid(pixels: ImageData, info: GrassMask): InstancedBufferGeometry {
         (data[p + 1] / 255) * info.hmax,
         info.z0 + (j * STEP + 0.5) * cell,
       );
-      amount.push(data[p] / 255);
     }
     return index[k];
   };
@@ -128,7 +126,6 @@ function grid(pixels: ImageData, info: GrassMask): InstancedBufferGeometry {
     }
   const geometry = new InstancedBufferGeometry();
   geometry.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
-  geometry.setAttribute('aGrass', new BufferAttribute(new Float32Array(amount), 1));
   geometry.setIndex(faces);
   geometry.computeVertexNormals();
   return geometry;
@@ -137,9 +134,7 @@ function grid(pixels: ImageData, info: GrassMask): InstancedBufferGeometry {
 const TURF_VERTEX = /* glsl */ `
 uniform float uShells;
 uniform float uThick;
-attribute float aGrass;
 varying float vLayer;
-varying float vGrass;
 varying vec2 vTurfXZ;
 
 vec3 turfShell() {
@@ -148,7 +143,6 @@ vec3 turfShell() {
   p.y += layer * uThick + 0.01;
   p.xz += breeze(position.xz, uTime) * layer * layer * uThick * 1.2;  // 越上層擺越多
   vLayer = layer;
-  vGrass = aGrass;
   vTurfXZ = position.xz;
   return p;
 }
@@ -158,9 +152,22 @@ const TURF_FRAGMENT = /* glsl */ `
 uniform float uDensity;
 uniform vec3 uRoot;
 uniform vec3 uTip;
+uniform sampler2D uTurfMask;
+uniform vec4 uTurfBox;
 varying float vLayer;
-varying float vGrass;
 varying vec2 vTurfXZ;
+
+/**
+ * 這裡長多少草（0～1）：每個像素直接查遮罩圖（線性內插），再加一點雜訊。
+ * 以前用頂點上的值在三角形裡內插，三角形的斜邊都朝同一邊，草跟沙灘的交界斜斜走過網格時就變成一排鋸齒；
+ * 查圖的交界是平滑的曲線，雜訊再讓它彎彎曲曲，像真的草長到沙灘邊
+ */
+float turfAmount(vec2 xz) {
+  float g = texture2D(uTurfMask, (xz - uTurfBox.xy) / uTurfBox.z).r;
+  float wobble = vnoise(xz * 0.7) * 0.6 + vnoise(xz * 2.3) * 0.4 - 0.5;
+  // 遮罩沒草的地方不長（那裡可能沒有草皮的網格，長出來會被網格的邊切成方的）
+  return clamp(g + wobble * 0.3, 0.0, 1.0) * smoothstep(0.0, 0.08, g);
+}
 
 /** 這一層殼在這裡有沒有草（1 有、0 沒有）：每 1/density 公尺一格一根草，隨機高矮、站在格子裡的哪裡，越往上越細 */
 float turfBlade(vec2 xz, float density, float grow, out float r1) {
@@ -174,7 +181,7 @@ float turfBlade(vec2 xz, float density, float grow, out float r1) {
 }
 
 void turfColor(inout vec4 color) {
-  float grow = smoothstep(0.0, 0.6, vGrass);
+  float grow = smoothstep(0.0, 0.6, turfAmount(vTurfXZ));
   // 一根草比一個像素還小就會閃。以前直接改成實心的一層，遠處就變成平平一片、看不到草，
   // 跟鏡頭附近的草葉（meadow.ts）接不起來。現在先把草「變粗」：格子放大一倍、再一倍（最多三次），
   // 遠處也看得到一根根草和草縫；兩級之間照距離混，才不會看到一圈圈的界線。真的太遠了才變實心

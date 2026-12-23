@@ -115,7 +115,8 @@ export class Wardrobe {
     shoes: { part: 'shoes', color: 'shoes_color' },
     wear: { part: 'wear', color: 'wear_color' },
   };
-  protected readonly tab = signal<WardrobeTab>('who');
+  /** 在看哪一頁（外面拿去決定鏡頭：挑鞋襪時對準腳） */
+  readonly tab = model<WardrobeTab>('who');
   /** 穿洋裝就不用挑下身 */
   protected readonly bare = computed(() => noBottom(this.outfit().pick));
 

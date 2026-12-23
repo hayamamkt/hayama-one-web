@@ -4,12 +4,15 @@ import { Mesh, MeshStandardMaterial, Vector2, Vector3, Vector4, type Texture } f
 /**
  * 哪些植物跟著風擺、彎多少（材質名稱 → bend，見 sway）。
  * 花叢的花瓣（Flowers）和莖葉（Bush_Leaves）要一樣，花才不會跟莖分家；灌木也用 Bush_Leaves，它高，所以彎得多
- * 但 bend 不能大
+ * 但 bend 不能大。
+ * 樹很高（6～8 公尺，彎的量跟高度平方成正比），bend 要小很多：樹冠大約晃 20～30 公分。
+ * 樹皮（樹幹）和葉子要同一個 bend，樹冠才不會跟樹幹分家
  */
 const BEND: [RegExp, number][] = [
   [/^usn_Grass/, 0.5],
   [/^usn_Flowers/, 0.25],
   [/^usn_Bush_Leaves/, 0.25],
+  [/^usn_(Normal|Birch|Maple|Pine|Palm)Tree_/, 0.005],
 ];
 
 /**
@@ -17,7 +20,7 @@ const BEND: [RegExp, number][] = [
  * 跟向日葵、稻草人那套（pages/island/three/wind.ts）同一個節奏：從 -x 往 +x 吹，強弱慢慢變、偶爾一陣大的。
  *
  * - ground(地形材質)：綠色的地面加上深淺斑塊、細細的草點，還有一波波掃過去的「草浪」，遠遠看就像整片草被風吹
- * - sway(植物材質, 彎多少)：GPU instancing 的草叢、花叢從根部（每個分身的原點）跟著風彎，越高的地方彎越多
+ * - sway(植物材質, 彎多少)：GPU instancing 的草叢、花叢、樹從根部（每個分身的原點）跟著風彎，越高的地方彎越多
  * - 草皮（meadow.ts）的草葉也用這裡的 BREEZE_GLSL
  */
 export class Breeze {

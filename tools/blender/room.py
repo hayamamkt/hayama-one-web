@@ -283,9 +283,10 @@ def _bike(x, z, y):
 
 # ---------------------------------------------------------------- 大樹
 
-def build_big_tree(x, z, y, scale=1.0):
+def build_big_tree(x, z, y, scale=1.0, leaves=None):
     """房子後面的大樹：彎曲的樹幹分成幾根大枝，枝頭各一團茂密的樹冠。原點在樹根，網站讓它跟著風輕晃。
-    scale 以樹根為中心整棵放大"""
+    scale 以樹根為中心整棵放大。leaves(大小) 回傳一團有貼圖的葉子（素材包的樹冠，見 usn.leaves），
+    樹冠就用它疊；沒給就用程式捏的凹凸球"""
     bark = mat("#7A5236")
     p = [tube([(x, z, y - 0.2, 0.45), (x + 0.15, z - 0.1, y + 1.4, 0.34), (x + 0.55, z + 0.15, y + 2.8, 0.28),
                (x + 0.9, z + 0.3, y + 3.6, 0.22)], bark, res=10)]
@@ -293,17 +294,36 @@ def build_big_tree(x, z, y, scale=1.0):
         p.append(tube([(x, z, y + 0.5, 0.2), (x + 0.55 * math.cos(a), z + 0.55 * math.sin(a), y + 0.02, 0.07)], bark))
     crowns = [(-1.7, -0.6, 4.9, 1.25), (0.2, -1.3, 5.7, 1.35), (1.9, 0.5, 5.6, 1.3), (3.0, 1.6, 4.7, 1.0),
               (0.6, 0.9, 6.3, 1.2), (-0.7, 0.6, 5.4, 1.0)]
+    if leaves:  # 有貼圖的葉子比較稀疏，多補幾團把樹枝之間的空隙填滿
+        crowns += [(1.1, -0.2, 6.6, 1.1), (-1.3, 1.4, 4.6, 0.9), (2.4, -1.0, 5.0, 1.0)]
     for cx, cz, cy, r in crowns:
         mid = (x + 0.6 + cx * 0.45, z + 0.15 + cz * 0.45, y + 3.6 + (cy - 3.6) * 0.45, 0.13)
         p.append(tube([(x + 0.7, z + 0.2, y + 3.0, 0.2), mid, (x + cx * 0.9, z + cz * 0.9, y + cy - r * 0.4, 0.06)], bark))
-    for cx, cz, cy, r in crowns:
+    turn = random.Random(286)  # 葉子團的轉角另外用一個亂數，不動到全域的（島上其他植物的位置靠它）
+    for n, (cx, cz, cy, r) in enumerate(crowns):
         for k in range(6):
-            a, e = random.uniform(0, 2 * math.pi), random.uniform(-0.3, 0.9)
-            d = r * random.uniform(0.3, 0.85)
+            # 前六團的亂數照舊抽（連 blob 抽的那三個），全域亂數的順序才跟以前一樣，島上的花草樹木不會整片換位置
+            draw = n < 6
+            a, e = (random.uniform(0, 2 * math.pi), random.uniform(-0.3, 0.9)) if draw else \
+                (turn.uniform(0, 2 * math.pi), turn.uniform(-0.3, 0.9))
+            d = r * (random.uniform(0.3, 0.85) if draw else turn.uniform(0.3, 0.85))
             dark = e < 0.1
-            p.append(blob(x + cx + d * math.cos(a) * math.cos(e), z + cz + d * math.sin(a) * math.cos(e),
-                          y + cy + d * math.sin(e) * 0.7, r * random.uniform(0.5, 0.72),
-                          mat(TREE_LEAF[3] if dark else random.choice(TREE_LEAF[:3])), bump=0.2, sub=3))
+            size = r * (random.uniform(0.5, 0.72) if draw else turn.uniform(0.5, 0.72))
+            px, pz, py = x + cx + d * math.cos(a) * math.cos(e), z + cz + d * math.sin(a) * math.cos(e), \
+                y + cy + d * math.sin(e) * 0.7
+            color = mat(TREE_LEAF[3] if dark else random.choice(TREE_LEAF[:3]) if draw else TREE_LEAF[0])
+            if not leaves:
+                p.append(blob(px, pz, py, size, color, bump=0.2, sub=3))
+                continue
+            if draw:
+                for _ in range(3):  # blob 會抽的三個
+                    random.uniform(0, 99)
+            if k >= 4:  # 一團葉子很多面，每個樹冠疊四團就夠茂密（亂數照樣抽完）
+                continue
+            clump = leaves(size * 3.3)
+            clump.location = B(px, pz, py)
+            clump.rotation_euler = (turn.uniform(-0.3, 0.3), turn.uniform(-0.3, 0.3), turn.uniform(0, 2 * math.pi))
+            p.append(clump)
     tree = set_origin(join(p, "bigtree"), x, z, y)
     tree.scale = (scale, scale, scale)
     bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)

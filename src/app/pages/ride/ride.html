@@ -15,6 +15,7 @@
         [tall]="tall()"
         [outfit]="outfit()"
         [showcase]="showcase()"
+        [showcaseFocus]="showcaseFocus()"
         (progress)="progress.set($event)"
         (phase)="onPhase($event)"
         (fork)="onFork($event)"
@@ -100,7 +101,7 @@
   </div>
 
   @if (showcase()) {
-    <app-wardrobe [(outfit)]="outfit" (closed)="closeWardrobe()" />
+    <app-wardrobe [(outfit)]="outfit" [(tab)]="wardrobeTab" (closed)="closeWardrobe()" />
   } @else if (state() === 'ready') {
     @switch (phase()) {
       @case ('sailing') {

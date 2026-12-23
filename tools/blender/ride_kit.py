@@ -48,6 +48,10 @@ def clear_scene():
     forget_materials()
 
 
+def _textured(m):
+    return bool(m and m.use_nodes and any(n.type == "TEX_IMAGE" and n.image for n in m.node_tree.nodes))
+
+
 def export(name, out_dir=OUT_DIR):
     """匯出目前場景成兩個檔（放在 out_dir），都帶法線、用 gltfpack 量化＋meshopt 壓縮（網站用 MeshoptDecoder 解開）：
     - <name>.glb：scatter 以外的東西。-kn 保留有名字的物件（網站要找 mob_boat、spin_* 等），-km 保留材質名稱
@@ -64,9 +68,13 @@ def export(name, out_dir=OUT_DIR):
         for o in group:
             o.select_set(True)
         raw = out_dir / f"{out}.raw.glb"
-        # 植物可能有貼圖（Quaternius 的樹，見 usn.py），要帶 UV；其他東西都是純色，不用
+        # 有貼圖的東西（Quaternius 的樹、部屋後面大樹的葉子，見 usn.py）要帶 UV；其他都是純色，UV 拿掉省空間
+        for o in group:
+            if o.type == "MESH" and not any(_textured(m) for m in o.data.materials):
+                while o.data.uv_layers:
+                    o.data.uv_layers.remove(o.data.uv_layers[0])
         bpy.ops.export_scene.gltf(filepath=str(raw), export_format="GLB", export_normals=True,
-                                  export_texcoords=out.endswith(".plants"),
+                                  export_texcoords=True,
                                   export_apply=True, export_yup=True, export_extras=False, use_selection=True)
         # -vp 16：島很大，位置的量化多給幾位，小東西才不會歪掉
         subprocess.run(["npx", "--no-install", "gltfpack", "-i", str(raw), "-o", str(out_dir / f"{out}.glb"), "-cc",
@@ -351,10 +359,11 @@ class Island:
 
     # ------------------------------------------------------------ 建模
 
-    def build_terrain(self, color, hx, hz, step=0.6, keep=-2.5):
+    def build_terrain(self, color, hx, hz, step=0.6, keep=-2.5, cut=None):
         """地形網格：x 在 ±hx、z 在 ±hz 之內，每 step 一格；color(x, z, y) 給頂點顏色。
         海底太深（四個角都低於 keep）的格子不要。刪掉的地方邊緣是一格格的階梯，
-        keep 要比海底色板低，階梯才會藏在色板底下，不會隔著半透明的海水露出一排沙色鋸齒"""
+        keep 要比海底色板低，階梯才會藏在色板底下，不會隔著半透明的海水露出一排沙色鋸齒。
+        cut(四個角的 (x, z, y)) 回傳 True 的格子也不要（挖洞用，洞自己要補地面）"""
         nx, nz = int(2 * hx / step) + 1, int(2 * hz / step) + 1
         xs = [-hx + c * step for c in range(nx)]
         zs = [-hz + r * step for r in range(nz)]
@@ -365,8 +374,11 @@ class Island:
         for r in range(nz - 1):
             for c in range(nx - 1):
                 quad = (grid[r][c], grid[r][c + 1], grid[r + 1][c + 1], grid[r + 1][c])
-                if max(v.co.z for v in quad) >= keep:
-                    bm.faces.new(quad)
+                if max(v.co.z for v in quad) < keep:
+                    continue
+                if cut and cut([(v.co.x, -v.co.y, v.co.z) for v in quad]):
+                    continue
+                bm.faces.new(quad)
         bmesh.ops.triangulate(bm, faces=bm.faces[:])
         bm.normal_update()
         for f in bm.faces:

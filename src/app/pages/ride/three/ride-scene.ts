@@ -89,6 +89,9 @@ import {
 /** 換裝時騎士在畫面的哪裡：side 是面板在左邊（騎士偏右），bottom 是面板在下面（騎士偏上） */
 export type Showcase = 'side' | 'bottom';
 
+/** 換裝時看哪裡：body 是整個人，feet 是蹲低看腳（挑襪子、鞋子） */
+export type ShowcaseFocus = 'body' | 'feet';
+
 export type RidePhase = 'sailing' | 'landing' | 'riding' | 'photo' | 'docked';
 
 /** 挑戰模式踩的是哪隻腳 */
@@ -364,6 +367,7 @@ export class RideScene {
   private disposed = false;
   private outfit: Outfit | null = null;
   private showcase: Showcase | null = null;
+  private showcaseFocus: ShowcaseFocus = 'body';
   /** 拍照時轉過來自拍（鏡頭在騎士面前，騎士入鏡） */
   private selfie = false;
   /** 自拍棒現在能伸多長（被地面、牆、樹擋住就縮短）、下次什麼時候再量 */
@@ -560,8 +564,9 @@ export class RideScene {
   }
 
   /** 換裝面板打開（null 是關上） */
-  setShowcase(mode: Showcase | null): void {
+  setShowcase(mode: Showcase | null, focus: ShowcaseFocus = 'body'): void {
     this.showcase = mode;
+    this.showcaseFocus = focus;
   }
 
   /**
@@ -1347,18 +1352,23 @@ export class RideScene {
 
   /**
    * 換裝：站在騎士的斜前方（車頭前 3.2、騎士右手邊 2.4）看著他。
-   * 看的點往旁邊（或往下）挪一點，騎士就不會被換裝面板擋住
+   * 看的點往旁邊（或往下）挪一點，騎士就不會被換裝面板擋住。
+   * 挑襪子、鞋子時蹲低、靠近一半看著腳，不然腳剛好落在面板後面
    */
   private showcaseCamera(b: Vector3, fx: number, fz: number, pos: Vector3, look: Vector3): void {
     // 車身的 +x 在世界座標是 (fz, -fx)；騎士的右手邊是 -x
     // 高度照騎士的頭（小孩矮、大人高），鏡頭才不會對著小孩的頭頂或大人的肚子
     const eye = this.bike?.eye ?? 1.5;
-    pos.set(b.x + fx * 3.2 - fz * 2.4, b.y + eye + 0.3, b.z + fz * 3.2 + fx * 2.4);
-    look.set(b.x, b.y + eye * 0.66, b.z);
+    // 挑鞋襪：蹲低、靠近一半，看著腳（踩在踏板和地上，大約離地 0.3）
+    const feet = this.showcaseFocus === 'feet';
+    const near = feet ? 0.55 : 1;
+    const high = feet ? 0.75 : eye + 0.3;
+    pos.set(b.x + (fx * 3.2 - fz * 2.4) * near, b.y + high, b.z + (fz * 3.2 + fx * 2.4) * near);
+    look.set(b.x, b.y + (feet ? 0.3 : eye * 0.66), b.z);
     const forward = look.clone().sub(pos).normalize();
     const left = new Vector3(0, 1, 0).cross(forward).normalize();
-    if (this.showcase === 'side') look.addScaledVector(left, 0.9);
-    else look.y -= 1.0;
+    if (this.showcase === 'side') look.addScaledVector(left, 0.9 * near);
+    else look.y -= feet ? 0.8 : 1.0;
   }
 
   private followCamera(dt: number): void {
