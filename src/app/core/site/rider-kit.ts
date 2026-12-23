@@ -152,10 +152,10 @@ export const ITEMS: Record<Part, readonly KitOption[]> = {
     { value: 'Shoes_Boot', color: '8a6248' },
     { value: 'Shoes_Sneaker', color: 'dd7f69' },
     { value: 'Shoes_High', color: '5fa58c' },
-    { value: 'Shoes_Mary', color: '4a3a3c', fixed: true },
+    { value: 'Shoes_Mary', color: '4a3a3c' },
     { value: 'Shoes_Rain', color: 'e7bd4c' },
-    { value: 'Shoes_Sandal', color: 'b98a5e', fixed: true },
-    { value: 'Shoes_Slip', color: '3f6fb5', fixed: true },
+    { value: 'Shoes_Sandal', color: 'b98a5e' },
+    { value: 'Shoes_Slip', color: '3f6fb5' },
   ],
   shoes_color: [
     { value: '' },
