@@ -407,6 +407,7 @@ export const en: Dict = {
         robot: 'Arcade Crab',
         rock_monster: 'Golem',
         treant: 'Little Treant',
+        slime_king: 'Big Puru King',
         thing: 'Something new',
       },
       views: {
@@ -525,6 +526,11 @@ export const en: Dict = {
           'Little Treant: "Shh, I\'m being a tree. The big one is my cover."',
           "It hides behind the big tree to spy on Hayama's Room. This time, someone spied back.",
           "It thinks it's well hidden. Let's not show it this photo.",
+        ],
+        slime_king: [
+          'Big Puru King: "You may photograph me. Once the crown is straight."',
+          'A whole line of slimes follows behind. The King never looks back to count them.',
+          "Twice the size, half the speed. That's how royalty travels.",
         ],
         thing: [
           'What is this? Looks important. Photograph first, ask later.',

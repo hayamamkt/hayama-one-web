@@ -21,6 +21,17 @@ export interface Notice {
 
 export const NOTICES: readonly Notice[] = [
   {
+    id: 'slime-king-lines',
+    date: '2026-12-23',
+    text: {
+      'zh-tw':
+        '👑 相機認得大噗溜王了！拍到牠有專屬評語。不過王很大牌，不是隨時都見得到，哪天島上的史萊姆突然變多，就是牠要來了。',
+      en: '👑 Your camera now recognises the Big Puru King, and he has lines of his own. Royalty keeps its own schedule, though: when the island suddenly fills up with slimes, he is on his way.',
+      ja: '👑 カメラが大ぷるる王を見分けられるようになりました！撮ると専用のコメントがもらえます。ただし王さまは気まぐれ。島のスライムが急に増えたら、おでましの合図です。',
+    },
+    link: ['ride', 'home'],
+  },
+  {
     id: 'arcade-crab',
     date: '2026-12-23',
     text: {
@@ -91,8 +102,8 @@ export const NOTICES: readonly Notice[] = [
     text: {
       'zh-tw':
         '👑 《希戟羅戰記》的怪物上島了！大噗溜王會帶著史萊姆繞島遊行，海邊有一顆會偷偷走路的石頭，部屋後面的大樹好像也躲著誰。',
-      en: '👑 Monsters from Sigiroll Chronicles have moved in! The Slime King leads the slimes on a parade around the island, one of the beach rocks sneaks around, and someone seems to be hiding behind the big tree by the room.',
-      ja: '👑 『シギロール戦記』のモンスターが島にやってきた！スライムキングがスライムを引き連れて島をパレード、浜辺には歩く石がひとつ。部屋の裏の大きな木にも誰か隠れているみたい。',
+      en: '👑 Monsters from Sigiroll Chronicles have moved in! The Big Puru King leads the slimes on a parade around the island, one of the beach rocks sneaks around, and someone seems to be hiding behind the big tree by the room.',
+      ja: '👑 『シギロール戦記』のモンスターが島にやってきた！大ぷるる王がスライムを引き連れて島をパレード、浜辺には歩く石がひとつ。部屋の裏の大きな木にも誰か隠れているみたい。',
     },
     link: ['news', 'island-new-skin-and-monsters'],
   },

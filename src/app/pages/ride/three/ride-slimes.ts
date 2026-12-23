@@ -12,8 +12,7 @@ import { SlimeKing } from './slime-king';
  * 地面跟路差太多（打到屋頂、掉進海裡）就不算。出現時挑離腳踏車不太遠、也不會貼在臉上的地方。
  *
  * 大量發生（rush）的時候：一次一大群，都擠在腳踏車附近，躲一下就又冒出來。
- *
- * 大噗溜王（slime-king.ts）出來遊行的時候，所有史萊姆（躲著的也冒出來）排成一列跟在牠後面；
+ * 大噗溜王（slime-king.ts）也只在這時候來，其他時間不會出現。牠出來遊行的時候，所有史萊姆（躲著的也冒出來）排成一列跟在牠後面；
  * 牠繞完島縮回去，大家就地解散，照舊閒逛。
  */
 
@@ -94,7 +93,10 @@ export class RideSlimes {
     const spawns = findSpawns(net, ground, rush ? 2 : 1);
     if (!spawns.length) return null;
     try {
-      const [model, king] = await Promise.all([loadMob('slime'), SlimeKing.load(net)]);
+      const [model, king] = await Promise.all([
+        loadMob('slime'),
+        rush ? SlimeKing.load(net) : null, // 大噗溜王只在大量發生的時段來
+      ]);
       return new RideSlimes(model, spawns, rush, king);
     } catch (err) {
       console.warn('史萊姆載不到', err);
@@ -134,13 +136,13 @@ export class RideSlimes {
     }
   }
 
-  /** 拍照時入鏡的候選：看得到的史萊姆（大噗溜王也是史萊姆） */
+  /** 拍照時入鏡的候選：看得到的史萊姆（大噗溜王也是史萊姆，另外帶 id，有自己的名字和評語） */
   candidates(): Candidate[] {
-    const king = this.king?.visible ? [this.king.root] : [];
-    return [
-      ...this.slimes.filter((s) => s.root.visible && s.state !== 'down').map((s) => s.root),
-      ...king,
-    ].map((root) => ({ kind: 'slime', parts: [root] }));
+    const list: Candidate[] = this.slimes
+      .filter((s) => s.root.visible && s.state !== 'down')
+      .map((s) => ({ kind: 'slime', parts: [s.root] }));
+    if (this.king?.visible) list.push({ kind: 'slime', id: 'slime_king', parts: [this.king.root] });
+    return list;
   }
 
   /**
