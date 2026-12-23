@@ -495,10 +495,11 @@ export class RideScene {
       this.treant = treant;
       this.scene.add(treant.root);
     });
-    void Walker.load(data.walker).then((walker) => {
+    void Walker.load(data.walker, this.night).then((walker) => {
       if (!walker || this.disposed) return;
+      walker.setNight(this.night, true); // 載入途中換過日夜
       this.walker = walker;
-      this.scene.add(walker.root);
+      this.scene.add(...walker.objects);
     });
     // 石頭怪蹲在海邊的石頭旁邊；島上沒有那種石頭就蹲在路邊
     const rocks = rockSpots(plants.scene);
@@ -563,6 +564,7 @@ export class RideScene {
 
   setNight(night: boolean): void {
     this.night = night;
+    this.walker?.setNight(night, this.opts.reducedMotion);
     this.applyMood();
   }
 

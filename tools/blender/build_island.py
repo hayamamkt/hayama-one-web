@@ -1578,6 +1578,8 @@ WALKER_LOOP = ((WALKER_HOME[0] + 0.6, WALKER_HOME[1] + 4.2), 4.6)   # 清空的�
 WALKER_VIEW = (-3.5, 4.5, 1.0, 11.0)  # 從前面拍它的視線：相對 home 的 x 從、到，z 從、到
 # 繞圈的圓心、半徑：小螃蟹半寬 1.4 公尺，這樣不會碰到電玩館門口的鐵籠、右邊的樹和前面的路
 WALKER_PATH = (WALKER_HOME[0] + 2.0, WALKER_HOME[1] + 5.0, 3.0)
+WALKER_PARK = (WALKER_HOME[0] + 0.7, WALKER_HOME[1] - 0.3)   # 晚上停下來充電的位置（車頭朝 +z）
+WALKER_POST = (WALKER_HOME[0] - 1.1, WALKER_HOME[1])   # 充電座
 
 
 def in_walker_area(x, z, r=0.0):
@@ -1808,7 +1810,8 @@ for bid, (x, z, y) in anchors.items():
 export("island", OUT_DIR)
 grass_mask = build_grass_mask()
 wx, wz, wr = WALKER_PATH
-walker_path = {"at": [round(v, 2) for v in (wx, isl.height(wx, wz), wz)], "r": wr}
+walker_path = {"at": [round(v, 2) for v in (wx, isl.height(wx, wz), wz)], "r": wr,
+               "park": [round(v, 2) for v in WALKER_PARK], "post": [round(v, 2) for v in WALKER_POST]}
 isl.write_json("home", OUTLINE, BOAT, lamp_positions, scale=K,
                mimic=(CHEST[0], LEVEL_GRASS, CHEST[1], *CAVE_FACING), scenery=SCENERY,
                scarecrow=(scarecrow_at[0], scarecrow_at[2], scarecrow_at[1]), grass=grass_mask,

@@ -526,7 +526,7 @@ class Island:
         scenery 是拍照評語要用的風景：樹 [x, y, z, 樹冠半徑]、花 [x, y, z, 這一格幾朵]。
         scarecrow 是稻草人站的地方 (x, y, z)：網站放美術做的稻草人模型。
         grass 是草地遮罩圖（<島>.grass.png）蓋住的範圍和高度上限，見 build_island.py 的 build_grass_mask。
-        walker 是街機小螃蟹繞圈的地方 {at: 圓心 [x, y, z], r: 半徑}"""
+        walker 是街機小螃蟹繞圈的地方 {at: 圓心 [x, y, z], r: 半徑, park: 晚上停的位置 [x, z], post: 充電座 [x, z]}"""
         r2 = lambda v: round(v, 2)
         data = {
             "outline": [[r2(x), r2(z)] for x, z in outline],

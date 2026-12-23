@@ -442,6 +442,7 @@ export class IslandScene {
     this.night = night;
     this.slime?.setNight(night);
     this.gulls?.setNight(night);
+    this.walker?.setNight(night, this.opts.reducedMotion);
     this.applyMood();
   }
 
@@ -634,14 +635,15 @@ export class IslandScene {
 
   /** 街機小螃蟹是電玩館的店員：點牠等於點電玩館 */
   private addWalker(data: IslandData): void {
-    void Walker.load(data.walker).then((walker) => {
+    void Walker.load(data.walker, this.night).then((walker) => {
       if (!walker || this.disposed) return;
       walker.root.userData['building'] = 'breakout' satisfies BuildingId;
       walker.root.traverse((obj) => {
         if (obj instanceof Mesh) this.pickables.push(obj);
       });
+      walker.setNight(this.night, true); // 載入途中換過日夜
       this.walker = walker;
-      this.scene.add(walker.root);
+      this.scene.add(...walker.objects);
     });
   }
 
