@@ -483,6 +483,14 @@ TERRAIN_COLORS = {k: hex_rgba(v) for k, v in {
     "path": "#E8CD98", "plaza": "#D9A074", "plaza2": "#CC9068"}.items()}
 
 
+def is_sand(x, z, y):
+    """沙灘（含小海灣、海底）：地形頂點的顏色和遮罩圖的 B（網站畫沙草交界）都照這個"""
+    if y < 0.05:
+        return True
+    s, gf = coast_dist(x, z), grass_from(x, z)
+    return (y < LEVEL_GRASS - 0.3 and s < gf + 2) or (gf > GRASS_FROM + 0.01 and s < gf - 0.6)
+
+
 def terrain_color(x, z, y):
     """每個頂點的顏色；相鄰頂點的顏色在面上漸變，所以交界都是柔的"""
     c = TERRAIN_COLORS
@@ -493,8 +501,7 @@ def terrain_color(x, z, y):
     ramp = near_ramp(x, z, 2.0)
     if abs(t) < 0.9 and LEVEL_GRASS + 0.4 < y < LEVEL_TERRACE - 0.4 and not ramp:  # 岩壁後面、平常看不到的斜面
         return c["cliff2"]
-    s, gf = coast_dist(x, z), grass_from(x, z)
-    if (y < LEVEL_GRASS - 0.3 and s < gf + 2) or (gf > GRASS_FROM + 0.01 and s < gf - 0.6):  # 沙灘（含小海灣）
+    if is_sand(x, z, y):
         return mix(c["sand"], c["sand2"], 0.5 + 0.5 * n)
     if y > LEVEL_TERRACE - 0.15 or (ramp and y > LEVEL_GRASS + 0.5):
         green = mix(c["terrace"], c["terrace2"], 0.5 + 0.5 * n)
@@ -1551,8 +1558,8 @@ def build_palms(plants):
         # 樹冠歪到路上的不種。位置照樣佔掉、照樣算一棵，亂數的順序才不會變（其他植物都留在原地）
         if over_road(tpl, x, z, ground(x, z), sc, yaw):
             continue
-        plants.append((tpl, x, z, ground(x, z), sc, yaw))
-        SCENERY["trees"].append([x, ground(x, z) + 2.6 * sc, z, 0.9 * sc])
+        plants.append((tpl, x, z, isl.height(x, z), sc, yaw))
+        SCENERY["trees"].append([x, isl.height(x, z) + 2.6 * sc, z, 0.9 * sc])
 
 
 def build_grass(plants, free):
@@ -1563,11 +1570,71 @@ def build_grass(plants, free):
         patch = 0.5 + 0.5 * noise.noise(Vector((x * 0.08, z * 0.08, 9.0)))
         if random.random() > patch or not free(x, z, 0.05):
             continue
-        plants.append((random.choice(tufts), x, z, ground(x, z), random.uniform(0.6, 1.0) * K, random.uniform(0, 6.3)))
+        plants.append((random.choice(tufts), x, z, isl.height(x, z), random.uniform(0.6, 1.0) * K, random.uniform(0, 6.3)))
+
+
+# 機器人站的地方（電玩館旁，見 arcade.py）、它前面要空出來的地方（機器人的前面是 +z）。
+# 繞圈的範圍先留給之後的新模型（西螺畫的四腳機器人，會在這裡繞圈），從前面拍也不會被樹擋住
+WALKER_HOME = (SPOTS["breakout"][0] + 2.55 * K, SPOTS["breakout"][1] + 0.35 * K)
+WALKER_LOOP = ((WALKER_HOME[0] + 0.6, WALKER_HOME[1] + 4.2), 4.6)   # 繞圈的範圍（圓心、半徑，含機器人自己的寬）
+WALKER_VIEW = (-3.5, 4.5, 1.0, 11.0)  # 從前面拍它的視線：相對 home 的 x 從、到，z 從、到
+
+
+def in_walker_area(x, z, r=0.0):
+    (cx, cz), cr = WALKER_LOOP
+    if math.hypot(x - cx, z - cz) < cr + r:
+        return True
+    x0, x1, z0, z1 = WALKER_VIEW
+    hx, hz = WALKER_HOME
+    return hx + x0 - r < x < hx + x1 + r and hz + z0 - r < z < hz + z1 + r
+
+
+def clear_walker_loop(plants, tree_tpls, shrub_tpls):
+    """機器人前面的空地和視線讓出來：樹往旁邊搬到最近的空地，灌木拿掉（花、草留著）。
+    都是種完才搬，不重新抽亂數，其他植物照舊"""
+    trees = [k for k, sp in enumerate(plants) if sp[0] in tree_tpls]
+    gone, moved = [], 0
+    for k in trees:
+        tpl, x, z, y, sc, yaw = plants[k]
+        if not in_walker_area(x, z, 0.4 * sc):
+            continue
+        best = None
+        for step in range(1, 40):  # 從原地往外一圈圈找，找到第一個空的地方
+            for i in range(16):
+                a = 2 * math.pi * i / 16
+                nx, nz = x + 0.8 * step * math.cos(a), z + 0.8 * step * math.sin(a)
+                if in_walker_area(nx, nz, 0.4 * sc) or not isl.free(nx, nz, 1.4):
+                    continue
+                if any(math.hypot(nx - plants[j][1], nz - plants[j][2]) < 1.1 * K for j in trees if j != k):
+                    continue
+                if over_road(tpl, nx, nz, isl.height(nx, nz), sc, yaw):
+                    continue
+                best = (nx, nz)
+                break
+            if best:
+                break
+        for t in SCENERY["trees"]:
+            if (t[0], t[2]) == (x, z):
+                if best:
+                    t[0], t[1], t[2] = best[0], isl.height(*best) + 1.6 * sc, best[1]
+                else:
+                    SCENERY["trees"].remove(t)
+                break
+        if best:
+            plants[k] = (tpl, best[0], best[1], isl.height(*best), sc, yaw)
+            moved += 1
+        else:
+            gone.append(k)
+    shrubs = set(shrub_tpls)
+    gone += [k for k, sp in enumerate(plants) if sp[0] in shrubs and in_walker_area(sp[1], sp[2], 0.3)]
+    for k in sorted(set(gone), reverse=True):
+        plants.pop(k)
+    print("WALKER moved trees", moved, "removed", len(gone))
 
 
 def build_nature():
-    """樹、灌木、花、海邊的石頭：用樣板撒很多分身（GPU instancing），存在 island.plants.glb"""
+    """樹、灌木、花、海邊的石頭：用樣板撒很多分身（GPU instancing），存在 island.plants.glb。
+    高度用 isl.height（地形網格用的那個，路兩邊削平過），不用 ground：坡道旁的路比原本的坡低，地被削下去，用 ground 會浮在半空"""
     def free(x, z, r):
         if not isl.free(x, z, r, shore_gap=GRASS_FROM + 1.0) or foot_dist(x, z) < FOOT_W + 0.4 + r:
             return False
@@ -1609,10 +1676,10 @@ def build_nature():
         yaw = random.uniform(0, 6.3)
         trees += 1
         # 枝葉伸到路上的不種（跟棕櫚樹一樣，位置照樣佔掉、照樣算一棵）
-        if over_road(tpl, x, z, ground(x, z), sc, yaw):
+        if over_road(tpl, x, z, isl.height(x, z), sc, yaw):
             continue
-        plants.append((tpl, x, z, ground(x, z), sc, yaw))
-        SCENERY["trees"].append([x, ground(x, z) + 1.6 * sc, z, 0.95 * sc])  # 樹冠中心、半徑
+        plants.append((tpl, x, z, isl.height(x, z), sc, yaw))
+        SCENERY["trees"].append([x, isl.height(x, z) + 1.6 * sc, z, 0.95 * sc])  # 樹冠中心、半徑
     if usn.available():
         shrubs = usn.templates(["Bush", "Bush_Flowers", "Bush_Small", "Bush_Large",
                                 "Bush_Small_Flowers", "Bush_Large_Flowers"], 0.6)
@@ -1622,7 +1689,7 @@ def build_nature():
         x, z = random.uniform(-72, 72), random.uniform(-78, 56)
         if free(x, z, 0.6) and room_.ok(x, z, 0.8):
             room_.add(x, z, 0.8)
-            plants.append((random.choice(shrubs), x, z, ground(x, z), random.uniform(0.8, 1.2) * K, random.uniform(0, 6.3)))
+            plants.append((random.choice(shrubs), x, z, isl.height(x, z), random.uniform(0.8, 1.2) * K, random.uniform(0, 6.3)))
     if usn.available():
         build_palms(plants)
         build_grass(plants, free)
@@ -1637,9 +1704,10 @@ def build_nature():
     for _ in range(tries):
         x, z = random.uniform(-72, 72), random.uniform(-78, 56)
         if free(x, z, 0.05):
-            plants.append((random.choice(flowers), x, z, ground(x, z), random.uniform(*size), random.uniform(0, 6.3)))
+            plants.append((random.choice(flowers), x, z, isl.height(x, z), random.uniform(*size), random.uniform(0, 6.3)))
             cell = (round(x / FLOWER_CELL), round(z / FLOWER_CELL))
             beds[cell] = beds.get(cell, 0) + per
+    clear_walker_loop(plants, set(leafy_ + blossom + pines), shrubs)
     rocks = rock_templates(["#B9B4AA", "#A39E95"])
     for k in range(110):
         a = random.uniform(0, 2 * math.pi)
@@ -1650,8 +1718,8 @@ def build_nature():
         x, z = x + ox / L * r, z + oz / L * r
         if abs(x - DOCK[0]) < 5 and z > 0 or math.hypot(x - BOAT[0], z - BOAT[1]) < 4:
             continue
-        plants.append((random.choice(rocks), x, z, ground(x, z), random.uniform(0.25, 0.6) * K, random.uniform(0, 6.3)))
-    SCENERY["flowers"] = [[cx * FLOWER_CELL, ground(cx * FLOWER_CELL, cz * FLOWER_CELL), cz * FLOWER_CELL, n]
+        plants.append((random.choice(rocks), x, z, isl.height(x, z), random.uniform(0.25, 0.6) * K, random.uniform(0, 6.3)))
+    SCENERY["flowers"] = [[cx * FLOWER_CELL, isl.height(cx * FLOWER_CELL, cz * FLOWER_CELL), cz * FLOWER_CELL, n]
                           for (cx, cz), n in beds.items()]
     scatter(plants, "plant")
     print("NATURE", {"trees": trees, "plants": len(plants)})
@@ -1686,12 +1754,15 @@ def grass_amount(x, z):
 
 def build_grass_mask():
     """網站種「整片會隨風擺的草」用的遮罩圖 island.grass.png（俯視，第一列是 z0、往下 z 變大）：
-    R 是這裡長多少草，G 是地面高度（0～hmax 公尺，網站拿來把草插在地上）。回傳範圍，寫進 json"""
+    R 是這裡長多少草，G 是地面高度（0～hmax 公尺，網站拿來把草插在地上），
+    B 是沙灘：0.5 剛好在沙草交界、往沙灘那邊變大，交界兩邊各約 1.5 公尺慢慢變到 0、1。
+    地形頂點 0.6 公尺一個，頂點色畫的交界會跟著三角形變成鋸齒；網站改照 B 在每個像素畫交界（Breeze.ground）。回傳範圍，寫進 json"""
+    import numpy as np
     from PIL import Image
     n, m = GRASS_MASK_PX, GRASS_MASK
     cell = m["size"] / n
-    img = Image.new("RGB", (n, n))
-    px = img.load()
+    rgb = np.zeros((n, n, 3), dtype=np.uint8)
+    sand = np.ones((n, n))
     for j in range(n):
         z = m["z0"] + (j + 0.5) * cell
         for i in range(n):
@@ -1700,8 +1771,33 @@ def build_grass_mask():
                 continue
             y = isl.height(x, z)
             g = round(255 * min(max(y, 0.0), m["hmax"]) / m["hmax"])
-            px[i, j] = (round(255 * grass_amount(x, z)), g, 0)
-    img.save(OUT_DIR / "island.grass.png", optimize=True)
+            rgb[j, i, :2] = (round(255 * grass_amount(x, z)), g)
+            sand[j, i] = is_sand(x, z, y)
+    # 交界上的格子（跟旁邊不一樣的）再細分 4×4 取樣，算出沙佔幾成：交界才是真的曲線，不是一格格的方塊
+    pad = np.pad(sand, 1, mode="edge")
+    edge = np.zeros((n, n), dtype=bool)
+    for dj in (0, 1, 2):
+        for di in (0, 1, 2):
+            edge |= pad[dj:dj + n, di:di + n] != sand
+    for j, i in zip(*np.nonzero(edge)):
+        hits = 0
+        for sj in range(4):
+            for si in range(4):
+                x = m["x0"] + (i + (si + 0.5) / 4) * cell
+                z = m["z0"] + (j + (sj + 0.5) / 4) * cell
+                hits += coast_dist(x, z) < 0 or is_sand(x, z, isl.height(x, z))
+        sand[j, i] = hits / 16
+    # 模糊成漸層（方框模糊做三次，接近高斯），0.5 那條線還在交界上；網站靠漸層知道「離沙灘多近」
+    r = 3
+    for _ in range(3):
+        for axis in (0, 1):
+            pad = np.pad(sand, [(r, r) if a == axis else (0, 0) for a in (0, 1)], mode="edge")
+            acc = np.cumsum(np.insert(pad, 0, 0, axis=axis), axis=axis)
+            hi = np.take(acc, range(2 * r + 1, 2 * r + 1 + n), axis=axis)
+            lo = np.take(acc, range(0, n), axis=axis)
+            sand = (hi - lo) / (2 * r + 1)
+    rgb[:, :, 2] = np.round(255 * sand)
+    Image.fromarray(rgb, "RGB").save(OUT_DIR / "island.grass.png", optimize=True)
     return m
 
 

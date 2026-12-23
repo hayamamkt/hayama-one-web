@@ -1710,6 +1710,7 @@ const SUN_OFFSET = new Vector3(-16, 30, 14);
 const THING_NAMES: [RegExp, Thing][] = [
   [/^(mob|bld)_boat$/, 'boat'],
   [/^bld_bike$/, 'bike'],
+  [/^bld_breakout_walker$/, 'robot'],
   [/^sunflower_\d+$/, 'sunflower'],
   [/^dock$/, 'dock'],
 ];
