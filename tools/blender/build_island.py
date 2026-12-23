@@ -336,11 +336,30 @@ def cave_world(s, f):
     return CAVE_EDGE[0] + fx * f - fz * s, CAVE_EDGE[1] + fz * f + fx * s
 
 
-def in_mouth(x, z, y, pad=0.0):
-    """(x, z, y) 在不在拱形洞口裡（崖壁要挖掉的地方）"""
+def mouth_r(a):
+    """洞口的拱在 a 這個方向（0 是右手邊的地面、π/2 是正上方、π 是左手邊）有多遠，以 CAVE_MOUTH 為 1：
+    加一點起伏，洞口才是不規則的岩洞，不是圓規畫的半圓"""
+    a = min(max(a, 0.0), math.pi)
+    return 1 + 0.14 * noise.noise(Vector((math.cos(a) * 1.6, math.sin(a) * 1.6, 3.3)))
+
+
+def mouth_point(a, k=1.0):
+    """拱上 a 方向那一點的 (s, 高度)；k 是往外再放大幾倍"""
+    r = mouth_r(a) * k
+    return CAVE_MOUTH[0] * r * math.cos(a), LEVEL_GRASS + CAVE_MOUTH[1] * r * math.sin(a)
+
+
+def mouth_polar(s, y):
+    """(s, 高度) 在洞口的哪個方向、多遠（以 CAVE_MOUTH 為 1；地面以下算地面那一點）"""
+    u, v = s / CAVE_MOUTH[0], max(y - LEVEL_GRASS, 0.0) / CAVE_MOUTH[1]
+    return math.atan2(v, u), math.hypot(u, v)
+
+
+def in_mouth(x, z, y):
+    """(x, z, y) 在不在洞口裡（崖壁要挖掉的地方）"""
     s, f = cave_local(x, z)
-    hw, h = CAVE_MOUTH[0] + pad, CAVE_MOUTH[1] + pad
-    return abs(f) < 1.5 and abs(s) < hw and y - LEVEL_GRASS < h * math.sqrt(1 - (s / hw) ** 2)
+    a, r = mouth_polar(s, y)
+    return abs(f) < 1.5 and r < mouth_r(a)
 
 
 def in_cave_cut(x, z):
@@ -490,6 +509,7 @@ def terrain_color(x, z, y):
 
 
 CLIFF_ROAD_GAP = 0.8  # 岩壁頂點離路邊這麼近，就壓到路面底下
+CLIFF_TILE = 3.0      # 岩面貼圖每幾公尺重複一次
 
 
 def build_cliff():
@@ -538,6 +558,10 @@ def build_cliff():
         verts.append(col[-1][0])
         cols.append(col[-1][1])
     m = len(verts) // n
+    arc = [0.0]  # 沿著崖腳一圈走了多遠（岩面貼圖的橫向座標）
+    for i in range(n):
+        arc.append(arc[-1] + math.dist(ring[i], ring[(i + 1) % n]))
+    uvs = []  # 每個面四個角的 UV；頂上兩列是草皮，不貼岩面
     mouth = set()  # 洞口挖掉的面用到的頂點
     kept = set()
     for i in range(n):
@@ -555,17 +579,17 @@ def build_cliff():
                 continue
             kept.update(quad)
             faces.append(quad)
-    # 洞口的邊是一格一格的階梯：邊上的頂點推到拱形上，邊才是圓的
-    hw, h = CAVE_MOUTH
+            uvs.append(None if r >= m - 2 else [
+                (arc[i + (q // m != i)] / CLIFF_TILE, verts[q][2] / CLIFF_TILE) for q in quad])
+    # 洞口的邊是一格一格的階梯：邊上的頂點推到拱上，邊才是順的
     for q in mouth & kept:
         x, z, y = verts[q]
         s_, f_ = cave_local(x, z)
-        u, v = s_ / hw, max(y - G, 0.0) / h
-        r = math.hypot(u, v) or 1.0
-        if v > 0:
-            s_, y = s_ / r, G + v / r * h
+        a, _ = mouth_polar(s_, y)
+        if y > G:
+            s_, y = mouth_point(a)
         else:  # 埋在地下的那一排：只推到洞口兩邊
-            s_ = math.copysign(hw, s_)
+            s_ = mouth_point(0.0 if s_ > 0 else math.pi)[0]
         verts[q] = (*cave_world(s_, f_), y)
     o = mesh_obj(verts, faces, None, angle=50)
     attr = o.data.color_attributes.new("Col", "FLOAT_COLOR", "POINT")
@@ -573,6 +597,15 @@ def build_cliff():
         attr.data[k].color = c
     bpy.ops.object.shade_smooth_by_angle(angle=math.radians(50))
     o.data.materials.append(bpy.data.materials["terrain"])
+    if usn.available():  # 岩面貼上素材包石頭的細節（顏色照舊是岩層的頂點色）
+        o.data.materials.append(usn.rock_detail())
+        uv = o.data.uv_layers.new(name="UVMap")
+        for poly, corners in zip(o.data.polygons, uvs):
+            if corners is None:
+                continue
+            poly.material_index = 1
+            for li, c in zip(poly.loop_indices, corners):
+                uv.data[li].uv = c
     # 面朝外：用頂點順序決定；方向反了就翻過來
     o.data.update()
     sample = o.data.polygons[0]
@@ -979,15 +1012,37 @@ def build_gull():
     return body
 
 
+def paint_rock(o, color, tile=1.5):
+    """給 usn.rock_detail 材質用：整個物件塗一個頂點色，UV 照位置投影（洞口的左右、高度，往裡面斜斜帶一點）"""
+    bpy.context.view_layer.update()
+    me = o.data
+    attr = me.color_attributes.new("Col", "FLOAT_COLOR", "POINT")
+    c = hex_rgba(color)
+    for k in range(len(me.vertices)):
+        attr.data[k].color = c
+    uv = me.uv_layers[0] if me.uv_layers else me.uv_layers.new(name="UVMap")
+    for poly in me.polygons:
+        for li in poly.loop_indices:
+            co = o.matrix_world @ me.vertices[me.loops[li].vertex_index].co
+            s_, f_ = cave_local(co.x, -co.y)
+            uv.data[li].uv = ((s_ + 0.6 * f_) / tile, (co.z + 0.4 * f_) / tile)
+    me.materials.clear()
+    me.materials.append(usn.rock_detail())
+    return o
+
+
 def build_cave():
-    """山洞：崖壁上的拱形洞口（build_cliff 挖的）往裡面是半個橢圓球的岩洞，整個縮在高台底下，頭頂就是高台的草地。
-    - 岩洞：往裡面的半個橢圓球殼（有厚度），前面一面岩牆把洞口以外封起來，洞口一圈短短的隧道接到崖壁
+    """山洞（照葉山給的參考圖：岩石拱門的洞口、邊上長滿苔草、石板路走進暗暗的洞裡）：
+    - 崖壁上不規則的拱形洞口（build_cliff 挖的，形狀見 mouth_r），往裡面是半個橢圓球的岩洞，整個縮在高台底下，頭頂就是高台的草地
+    - 岩洞：往裡面的半個橢圓球殼，前面一面岩牆把洞口以外封起來，洞口一圈短短的隧道接到崖壁；都貼岩面、塗暗土色
     - 地面：地形在洞口前面那段斜坡挖掉了（in_cave_cut），補一片地板（洞外是草地色、洞裡是暗土色）和頭頂的草皮
-    - 洞口兩邊幾顆大石頭（素材包的，染成土色）"""
+    - 洞口：沿著拱堆一圈石頭（cave_rocks），兩邊幾顆大石頭；一排石板從洞外鋪進洞裡（cave_steps）
+    - 苔草、小灌木、花：崖頂、石頭上、洞口兩邊（素材包的，放進 plants.glb，跟著風擺）"""
     rx, ry, rz = CAVE_R
     hw, h = CAVE_MOUTH
     G, T = LEVEL_GRASS, LEVEL_TERRACE
     front = -CAVE_IN  # 岩洞前緣的 f
+    rng = random.Random(1015)  # 山洞自己的亂數，不動到全域的（島上其他植物的位置靠它）
 
     def at(s_, f_, y):
         return (*cave_world(s_, f_), y)
@@ -1000,40 +1055,33 @@ def build_cave():
         for i in range(nt + 1):
             th = math.pi * (i / nt - 0.5)
             ps, pf, py = rx * math.cos(phi) * math.sin(th), rz * math.cos(phi) * math.cos(th), ry * math.sin(phi)
-            bump = 1 + 0.08 * noise.noise(Vector((ps * 0.6, pf * 0.6, py * 0.6))) * math.cos(th) ** 0.5
+            bump = 1 + 0.1 * noise.noise(Vector((ps * 0.8, pf * 0.8, py * 0.8))) * math.cos(th) ** 0.5
             verts.append(at(ps * bump, front - pf * bump, G + py * bump))
     faces = [(j * (nt + 1) + i, j * (nt + 1) + i + 1, (j + 1) * (nt + 1) + i + 1, (j + 1) * (nt + 1) + i)
              for j in range(nphi) for i in range(nt)]
-    dome = mesh_obj(verts, faces, mat("#9A6440", "cave_rock"), solidify=0.4, angle=35)
+    dome = mesh_obj(verts, faces, mat("#5E3F2B", "cave_rock"), solidify=0.4, angle=35)
     # 洞口的隧道（崖面 → 岩洞前緣）和前面的岩牆（洞口 → 岩洞的邊），沿著拱一圈一起做
-    na = 24
+    na = 32
     al = [-0.1 + (math.pi + 0.2) * k / na for k in range(na + 1)]
-    rows = [[at(hw * math.cos(a), 0.45, G + h * math.sin(a)) for a in al],
-            [at(hw * math.cos(a), front, G + h * math.sin(a)) for a in al],
+
+    def ring(k, f_):
+        """拱上一圈（a 超出 0～π 的兩端往地下延伸一點）在 f_ 那一層的頂點"""
+        pts = []
+        for a in al:
+            s_, y = mouth_point(min(max(a, 0.0), math.pi), k)
+            pts.append(at(s_, f_, y if 0 <= a <= math.pi else G + h * math.sin(a)))
+        return pts
+
+    rows = [ring(1.0, 0.45), ring(1.0, front),
             [at((rx + 0.2) * math.cos(a), front, G + (ry + 0.2) * math.sin(a)) for a in al]]
     verts = [v for row in rows for v in row]
     faces = [(r * (na + 1) + k, r * (na + 1) + k + 1, (r + 1) * (na + 1) + k + 1, (r + 1) * (na + 1) + k)
              for r in range(len(rows) - 1) for k in range(na)]
-    wall = mesh_obj(verts, faces, mat("#8A5A3A", "cave_wall"), angle=35)
+    wall = mesh_obj(verts, faces, mat("#4E3424", "cave_wall"), angle=35)
+    if usn.available():  # 洞裡貼岩面，越裡面越暗
+        paint_rock(dome, "#6A4630")
+        paint_rock(wall, "#553926")
     join([dome, wall], "cave")
-    # 洞口兩邊的大石頭：素材包的石頭（貼圖染成土色，見 usn.RECOLOR），另外一個物件（有貼圖要帶 UV，岩洞不用）
-    for _ in range(9):  # 以前這裡是三顆 blob，各抽三個亂數；照樣抽掉，島上其他花草的位置才不會跟著換
-        random.uniform(0, 99)
-    if usn.available():
-        rocks = []
-        # (樣子, s, f, 高, 轉角, 躺下)：素材包的石頭都是立著、比寬還高，不能硬拉寬（貼圖會跟著拉長）；
-        # 挑最矮胖的立著放，再讓一顆橫躺，才有矮胖的大石頭
-        for kind, s_, f_, h, yaw, lying in (("Rock_2", -(hw + 1.1), 0.9, 1.2, 0.3, False),
-                                            ("Rock_5", hw + 1.0, 0.9, 1.1, 2.2, False),
-                                            ("Rock_1", hw + 2.6, 1.8, 2.0, 4.1, True)):
-            o = usn.template(kind, h)
-            o.rotation_euler = (math.pi / 2 if lying else 0.0, 0.0, yaw)
-            o.location = B(*cave_world(s_, f_), 0.0)
-            bpy.context.view_layer.update()
-            low = min((o.matrix_world @ v.co).z for v in o.data.vertices)
-            o.location.z += G - 0.12 - low  # 底部稍微埋進土裡
-            rocks.append(o)
-        join(rocks, "cave_rocks")
 
     # 地板和頭頂的草皮：用地形的材質和頂點色，跟旁邊的地面接得看不出來
     dark = hex_rgba("#4E3C2E")
@@ -1066,6 +1114,79 @@ def build_cave():
         if poly.normal.z < 0:
             poly.flip()
     o.name = o.data.name = "cave_ground"
+
+    for _ in range(9):  # 以前這裡是三顆 blob，各抽三個亂數；照樣抽掉，島上其他花草的位置才不會跟著換
+        random.uniform(0, 99)
+    if not usn.available():
+        return
+
+    # 洞口一圈的石頭：(樣子, s, f, 高, 躺下)。素材包的石頭都是立著、比寬還高，不能硬拉寬（貼圖會跟著拉長）
+    def place(kind, s_, f_, y, height, tilt=0.6, lying=False):
+        o = usn.template(kind, height)
+        o.rotation_euler = ((math.pi / 2 if lying else 0.0) + rng.uniform(-tilt, tilt), rng.uniform(-tilt, tilt),
+                            rng.uniform(0, 2 * math.pi))
+        o.location = B(*cave_world(s_, f_), 0.0)
+        bpy.context.view_layer.update()
+        low = min((o.matrix_world @ v.co).z for v in o.data.vertices)
+        o.location.z += y - low
+        return o
+
+    kinds = ["Rock_1", "Rock_2", "Rock_3", "Rock_5"]
+    rocks = [place("Rock_2", -(hw + 1.2), 0.9, G - 0.12, 1.3, 0.15),
+             place("Rock_5", hw + 1.1, 0.9, G - 0.12, 1.2, 0.15),
+             place("Rock_1", hw + 2.7, 1.8, G - 0.12, 2.0, 0.15, lying=True),
+             place("Rock_3", -(hw + 2.6), 1.4, G - 0.12, 0.9, 0.3)]
+    tops = []  # 拱上的石頭頂在哪（等一下長苔草）
+    n_arch = 9
+    for k in range(n_arch):
+        a = 0.08 + (math.pi - 0.16) * k / (n_arch - 1)
+        size = rng.uniform(0.75, 1.15)
+        s_, y = mouth_point(a, 1.0 + 0.32 * size / h)
+        o = place(rng.choice(kinds), s_, 0.35 + rng.uniform(0, 0.2), y - size * 0.45, size, tilt=1.2)
+        rocks.append(o)
+        tops.append((s_, y + size * 0.45))
+    for o in rocks:
+        paint_rock(o, "#B98A62", tile=1.0)
+    join(rocks, "cave_rocks")
+
+    # 石板路：從洞外一路鋪進洞裡，一塊塊灰灰的扁石頭
+    slabs = []
+    f_ = 2.6
+    while f_ > front - 1.0:
+        r = rng.uniform(0.36, 0.48)
+        o = cyl(*cave_world(rng.uniform(-0.25, 0.25), f_), G - 0.06, r, 0.13, mat("#9C8670"), verts=7, bevel=0.04)
+        o.rotation_euler.z = rng.uniform(0, 2 * math.pi)
+        slabs.append(paint_rock(o, "#A08C78", tile=0.8))
+        f_ -= r * 2 + rng.uniform(0.08, 0.2)
+    join(slabs, "cave_steps")
+
+    # 苔草、小灌木、花：放進 plants.glb（跟島上其他植物一樣跟著風擺）
+    grass = usn.templates(["Grass_Large", "Grass_Small"], 0.32)
+    bushes = usn.templates(["Bush_Small", "Bush_Small_Flowers", "Bush"], 0.6)
+    flowers = usn.templates(["Flower_3_Clump", "Flower_5_Clump"], 0.65)
+    spots = []
+
+    def add(tpls, s_, f_, y, sc):
+        spots.append((rng.choice(tpls), *cave_world(s_, f_), y, sc, rng.uniform(0, 2 * math.pi)))
+
+    for _ in range(14):  # 崖頂，洞口正上方那一段：灌木和草垂在邊上
+        add(bushes if rng.random() < 0.55 else grass, rng.uniform(-5.0, 5.0), rng.uniform(-1.1, -0.15), T,
+            rng.uniform(1.4, 2.4))
+    for s_, y in tops:  # 拱上的石頭頂：一叢叢苔草
+        add(grass, s_ + rng.uniform(-0.2, 0.2), 0.45, y - 0.1, rng.uniform(1.4, 2.2))
+    for _ in range(26):  # 洞口兩邊、石板路兩旁
+        side = rng.choice((-1, 1))
+        s_, f_ = side * rng.uniform(0.7, hw + 3.5), rng.uniform(0.1, 2.6)
+        if abs(s_) < hw * mouth_r(0.0 if s_ > 0 else math.pi) and f_ < 0.6:  # 洞口正前方留給石板路
+            s_ = side * rng.uniform(0.6, 0.9)
+        add(flowers if rng.random() < 0.2 else grass, s_, f_, G, rng.uniform(1.2, 2.0))
+    for _ in range(6):  # 洞口裡面一點點
+        add(grass, rng.choice((-1, 1)) * rng.uniform(0.8, 1.7), rng.uniform(front - 0.4, 0.3), G, rng.uniform(1.0, 1.6))
+    used = {sp[0] for sp in spots}
+    for tpl in grass + bushes + flowers:  # 沒抽到的樣板收掉（scatter 只收用過的）
+        if tpl not in used:
+            bpy.data.objects.remove(tpl)
+    scatter(spots, "cave")
 
 
 # 洞口附近的枯木（素材包的 DeadTree）：(樣子, s, f, 高, 轉角)，s、f 見 cave_local；f 是負的就種在高台上（洞的頭頂）。

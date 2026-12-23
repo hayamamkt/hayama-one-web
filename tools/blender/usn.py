@@ -175,6 +175,51 @@ def templates(names, height):
     return [template(n, height) for n in names]
 
 
+def _seamless(im):
+    """把不能重複貼的圖變成能無縫重複：跟錯開半格的自己混合，中間用原圖、越靠邊越用錯開的那張
+    （錯開的那張四邊是原圖的中間，本來就接得起來）"""
+    import numpy as np
+    from PIL import ImageChops
+    w, h = im.size
+    shifted = ImageChops.offset(im, w // 2, h // 2)
+    x = np.minimum(np.arange(w), w - 1 - np.arange(w)) / (w / 2)
+    y = np.minimum(np.arange(h), h - 1 - np.arange(h)) / (h / 2)
+    edge = np.clip(np.minimum.outer(y, x) / 0.35, 0, 1)  # 0 在邊上、離邊 35% 以上是 1
+    mask = Image.fromarray(np.round(255 * edge * edge * (3 - 2 * edge)).astype("uint8"))
+    return Image.composite(im, shifted, mask)
+
+
+def rock_detail(name="rock_detail"):
+    """岩壁用的材質：素材包石頭貼圖的明暗（淺灰，0.6～1），乘上網格自己的頂點色（崖壁的岩層色、洞裡的暗土色）。
+    貼圖只負責一塊塊岩面的細節，顏色交給頂點色，崖壁才不會是一整片糊糊的色塊。網格要有 UV 和頂點色"""
+    if name in _materials:
+        return _materials[name]
+    out = SMALL / "Rocks_detail_seamless_512.jpg"
+    if not out.exists():
+        SMALL.mkdir(parents=True, exist_ok=True)
+        im = Image.open(USN / "Textures" / "Rocks.png").convert("RGB").resize((512, 512), Image.LANCZOS)
+        shade = _seamless(ImageOps.autocontrast(ImageOps.grayscale(im), cutoff=1))
+        shade.point(lambda v: round(165 + v * 90 / 255)).convert("RGB").save(out, quality=85, optimize=True)
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    nodes, links = m.node_tree.nodes, m.node_tree.links
+    bsdf = nodes["Principled BSDF"]
+    bsdf.inputs["Roughness"].default_value = 0.95
+    img = nodes.new("ShaderNodeTexImage")
+    img.image = bpy.data.images.load(str(out), check_existing=True)
+    col = nodes.new("ShaderNodeVertexColor")
+    col.layer_name = "Col"
+    mix = nodes.new("ShaderNodeMix")
+    mix.data_type = "RGBA"
+    mix.blend_type = "MULTIPLY"
+    mix.inputs["Factor"].default_value = 1.0
+    links.new(img.outputs["Color"], mix.inputs["A"])
+    links.new(col.outputs["Color"], mix.inputs["B"])
+    links.new(mix.outputs["Result"], bsdf.inputs["Base Color"])
+    _materials[name] = m
+    return m
+
+
 def leaves(name, size):
     """只取素材包某棵樹的樹冠（葉子那幾片卡片，樹皮丟掉）：原點在樹冠中心，最長的那一邊縮放到 size。
     拿來給程式蓋的樹（例如部屋後面的大樹）換上同一種有貼圖的葉子"""

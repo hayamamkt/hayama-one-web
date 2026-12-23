@@ -15,7 +15,7 @@ import type { SceneryTag } from './photo-facts';
 const BY_NAME: [RegExp, SceneryTag][] = [
   [/^terrain$/, 'ground'],
   [/^(roads|runway)$/, 'road'],
-  [/^(cliff|cave|sea_stacks)$/, 'rocks'],
+  [/^(cliff|cave|cave_rocks|cave_steps|sea_stacks)$/, 'rocks'],
   [/^bigtree$/, 'trees'],
   [/^lamps$/, 'lamps'],
   [
