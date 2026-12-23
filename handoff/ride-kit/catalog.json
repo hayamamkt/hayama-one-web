@@ -1,0 +1,726 @@
+{
+ "items": {
+  "bottom": {
+   "name": "褲子裙子",
+   "options": [
+    {
+     "name": "短褲",
+     "value": "Bottom_Shorts",
+     "color": "56688a"
+    },
+    {
+     "name": "寬短褲",
+     "value": "Bottom_Wide",
+     "color": "5a7096"
+    },
+    {
+     "name": "牛仔褲",
+     "value": "Bottom_Jeans",
+     "color": "5b7396"
+    },
+    {
+     "name": "運動長褲",
+     "value": "Bottom_Jogger",
+     "color": "565b6b"
+    },
+    {
+     "name": "骰子裙",
+     "value": "Bottom_Dice",
+     "color": "d2604e"
+    },
+    {
+     "name": "百褶裙",
+     "value": "Bottom_Pleat",
+     "color": "4d5f86"
+    },
+    {
+     "name": "長裙",
+     "value": "Bottom_Long",
+     "color": "c9a27c"
+    },
+    {
+     "name": "西裝褲",
+     "value": "Bottom_Slacks",
+     "color": "4a4f5e"
+    },
+    {
+     "name": "工作褲",
+     "value": "Bottom_Cargo",
+     "color": "8a8462"
+    },
+    {
+     "name": "七分褲",
+     "value": "Bottom_Capri",
+     "color": "b9a58a"
+    },
+    {
+     "name": "蛋糕裙",
+     "value": "Bottom_Tier",
+     "color": "b98aa8"
+    },
+    {
+     "name": "吊帶褲",
+     "value": "Bottom_Overall",
+     "color": "5f7fa6"
+    }
+   ]
+  },
+  "bottom_color": {
+   "name": "褲裙顏色",
+   "options": [
+    {
+     "name": "原色",
+     "value": ""
+    },
+    {
+     "name": "深抹茶",
+     "value": "4f5a4a"
+    },
+    {
+     "name": "梅子",
+     "value": "6b4f5f"
+    },
+    {
+     "name": "可可",
+     "value": "5f5346"
+    },
+    {
+     "name": "夜空",
+     "value": "4d4a66"
+    },
+    {
+     "name": "牛仔藍",
+     "value": "5b7396"
+    },
+    {
+     "name": "磚紅",
+     "value": "b5594a"
+    },
+    {
+     "name": "卡其",
+     "value": "c4a878"
+    },
+    {
+     "name": "灰",
+     "value": "8b8d96"
+    },
+    {
+     "name": "米白",
+     "value": "e6e0d2"
+    },
+    {
+     "name": "墨色",
+     "value": "45424f"
+    }
+   ]
+  },
+  "glasses": {
+   "name": "臉上",
+   "options": [
+    {
+     "name": "不戴",
+     "value": ""
+    },
+    {
+     "name": "圓眼鏡",
+     "value": "Face_Round"
+    },
+    {
+     "name": "方眼鏡",
+     "value": "Face_Square"
+    },
+    {
+     "name": "太陽眼鏡",
+     "value": "Face_Sun"
+    },
+    {
+     "name": "OK 繃",
+     "value": "Face_Band"
+    }
+   ]
+  },
+  "hair": {
+   "name": "髮型",
+   "options": [
+    {
+     "name": "雙馬尾",
+     "value": "Hair_Tails"
+    },
+    {
+     "name": "短髮",
+     "value": "Hair_Short"
+    },
+    {
+     "name": "翹翹短髮",
+     "value": "Hair_Boy"
+    },
+    {
+     "name": "妹妹頭",
+     "value": "Hair_Bob"
+    },
+    {
+     "name": "長直髮",
+     "value": "Hair_Long"
+    },
+    {
+     "name": "高馬尾",
+     "value": "Hair_Pony"
+    },
+    {
+     "name": "丸子頭",
+     "value": "Hair_Buns"
+    },
+    {
+     "name": "刺刺頭",
+     "value": "Hair_Spiky"
+    },
+    {
+     "name": "捲捲頭",
+     "value": "Hair_Curly"
+    },
+    {
+     "name": "平頭",
+     "value": "Hair_Buzz"
+    }
+   ]
+  },
+  "hair_color": {
+   "name": "髮色",
+   "options": [
+    {
+     "name": "栗子",
+     "value": "8a5a41"
+    },
+    {
+     "name": "黑棕",
+     "value": "4d3c3c"
+    },
+    {
+     "name": "金色",
+     "value": "d9b777"
+    },
+    {
+     "name": "粉紅",
+     "value": "d99aa5"
+    },
+    {
+     "name": "藍灰",
+     "value": "6c7f9e"
+    },
+    {
+     "name": "銀白",
+     "value": "d9d6d8"
+    }
+   ]
+  },
+  "hat": {
+   "name": "頭上",
+   "options": [
+    {
+     "name": "不戴",
+     "value": ""
+    },
+    {
+     "name": "骰子髮夾",
+     "value": "Hat_Clip"
+    },
+    {
+     "name": "草帽",
+     "value": "Hat_Straw"
+    },
+    {
+     "name": "棒球帽",
+     "value": "Hat_Cap"
+    },
+    {
+     "name": "毛帽",
+     "value": "Hat_Beanie"
+    },
+    {
+     "name": "貝雷帽",
+     "value": "Hat_Beret"
+    },
+    {
+     "name": "蝴蝶結",
+     "value": "Hat_Bow"
+    },
+    {
+     "name": "耳機",
+     "value": "Hat_Phones"
+    },
+    {
+     "name": "漁夫帽",
+     "value": "Hat_Bucket"
+    },
+    {
+     "name": "安全帽",
+     "value": "Hat_Helmet"
+    }
+   ]
+  },
+  "shoes": {
+   "name": "鞋子",
+   "options": [
+    {
+     "name": "光腳",
+     "value": "",
+     "color": "ffffff"
+    },
+    {
+     "name": "短靴",
+     "value": "Shoes_Boot",
+     "color": "8a6248"
+    },
+    {
+     "name": "帆布鞋",
+     "value": "Shoes_Sneaker",
+     "color": "dd7f69"
+    },
+    {
+     "name": "高筒鞋",
+     "value": "Shoes_High",
+     "color": "5fa58c"
+    },
+    {
+     "name": "皮鞋",
+     "value": "Shoes_Mary",
+     "color": "4a3a3c"
+    },
+    {
+     "name": "雨鞋",
+     "value": "Shoes_Rain",
+     "color": "e7bd4c"
+    },
+    {
+     "name": "涼鞋",
+     "value": "Shoes_Sandal",
+     "color": "b98a5e"
+    },
+    {
+     "name": "藍白拖",
+     "value": "Shoes_Slip",
+     "color": "3f6fb5"
+    }
+   ]
+  },
+  "shoes_color": {
+   "name": "鞋子顏色",
+   "options": [
+    {
+     "name": "原色",
+     "value": ""
+    },
+    {
+     "name": "番茄",
+     "value": "d2604e"
+    },
+    {
+     "name": "太陽",
+     "value": "e2b65a"
+    },
+    {
+     "name": "薄荷",
+     "value": "7fb8a4"
+    },
+    {
+     "name": "海軍藍",
+     "value": "3d5a85"
+    },
+    {
+     "name": "櫻花",
+     "value": "e3a3ad"
+    },
+    {
+     "name": "咖啡",
+     "value": "8a6248"
+    },
+    {
+     "name": "墨色",
+     "value": "45424f"
+    },
+    {
+     "name": "奶油",
+     "value": "f0ece0"
+    }
+   ]
+  },
+  "skin": {
+   "name": "膚色",
+   "options": [
+    {
+     "name": "原色",
+     "value": "f5d8c6"
+    },
+    {
+     "name": "白一點",
+     "value": "fde9de"
+    },
+    {
+     "name": "小麥",
+     "value": "deb08d"
+    },
+    {
+     "name": "棕色",
+     "value": "b07f5e"
+    },
+    {
+     "name": "深棕",
+     "value": "7d5642"
+    }
+   ]
+  },
+  "socks": {
+   "name": "襪子",
+   "options": [
+    {
+     "name": "不穿",
+     "value": "",
+     "color": "f6f2ea"
+    },
+    {
+     "name": "白短襪",
+     "value": "Socks_Short",
+     "color": "f6f2ea"
+    },
+    {
+     "name": "條紋襪",
+     "value": "Socks_Stripe",
+     "color": "f6f2ea"
+    },
+    {
+     "name": "白長襪",
+     "value": "Socks_Knee",
+     "color": "f6f2ea"
+    },
+    {
+     "name": "黑長襪",
+     "value": "Socks_Knee",
+     "color": "45424f"
+    },
+    {
+     "name": "黑褲襪",
+     "value": "Socks_Tights",
+     "color": "4b4653"
+    }
+   ]
+  },
+  "top": {
+   "name": "上衣",
+   "options": [
+    {
+     "name": "吊帶背心",
+     "value": "Top_Dress",
+     "color": "e0705c"
+    },
+    {
+     "name": "條紋 T 恤",
+     "value": "Top_Summer",
+     "color": "7fb2d6"
+    },
+    {
+     "name": "骰子 T 恤",
+     "value": "Top_Boy",
+     "color": "ecc063"
+    },
+    {
+     "name": "制服襯衫",
+     "value": "Top_Shirt",
+     "color": "f4f1e8"
+    },
+    {
+     "name": "水手服",
+     "value": "Top_Sailor",
+     "color": "3d5a85"
+    },
+    {
+     "name": "連帽衣",
+     "value": "Top_Hood",
+     "color": "8fae8b"
+    },
+    {
+     "name": "運動外套",
+     "value": "Top_Jacket",
+     "color": "4f7fae"
+    },
+    {
+     "name": "無袖背心",
+     "value": "Top_Tank",
+     "color": "e08a5b"
+    },
+    {
+     "name": "POLO 衫",
+     "value": "Top_Polo",
+     "color": "6fa3a8"
+    },
+    {
+     "name": "襯衫外套",
+     "value": "Top_Open",
+     "color": "c96f5a"
+    },
+    {
+     "name": "針織外套",
+     "value": "Top_Cardigan",
+     "color": "c9a86a"
+    },
+    {
+     "name": "羽絨背心",
+     "value": "Top_Puffer",
+     "color": "5c7a9c"
+    },
+    {
+     "name": "西裝",
+     "value": "Top_Suit",
+     "color": "4b5568"
+    },
+    {
+     "name": "高領毛衣",
+     "value": "Top_Knit",
+     "color": "a4584f"
+    },
+    {
+     "name": "風衣",
+     "value": "Top_Coat",
+     "color": "c2a57c"
+    },
+    {
+     "name": "洋裝",
+     "value": "Top_Frock",
+     "color": "8f9fcb"
+    }
+   ]
+  },
+  "top_color": {
+   "name": "上衣顏色",
+   "options": [
+    {
+     "name": "原色",
+     "value": ""
+    },
+    {
+     "name": "抹茶",
+     "value": "86a67f"
+    },
+    {
+     "name": "櫻花",
+     "value": "e3a3ad"
+    },
+    {
+     "name": "太陽",
+     "value": "e2b65a"
+    },
+    {
+     "name": "薰衣草",
+     "value": "a596c8"
+    },
+    {
+     "name": "天空",
+     "value": "7fb2d6"
+    },
+    {
+     "name": "番茄",
+     "value": "d2604e"
+    },
+    {
+     "name": "奶油",
+     "value": "f4f1e8"
+    },
+    {
+     "name": "墨色",
+     "value": "4a4a58"
+    },
+    {
+     "name": "灰",
+     "value": "9aa0a8"
+    },
+    {
+     "name": "海軍藍",
+     "value": "3d5a85"
+    },
+    {
+     "name": "酒紅",
+     "value": "8a4a55"
+    },
+    {
+     "name": "芥末",
+     "value": "c79a3a"
+    },
+    {
+     "name": "深綠",
+     "value": "4c7560"
+    }
+   ]
+  },
+  "wear": {
+   "name": "身上",
+   "options": [
+    {
+     "name": "不戴",
+     "value": ""
+    },
+    {
+     "name": "後背包",
+     "value": "Wear_Backpack"
+    },
+    {
+     "name": "斜背包",
+     "value": "Wear_Side"
+    },
+    {
+     "name": "圍巾",
+     "value": "Wear_Scarf"
+    },
+    {
+     "name": "骰子項鍊",
+     "value": "Wear_Dice"
+    },
+    {
+     "name": "圍裙",
+     "value": "Wear_Apron"
+    },
+    {
+     "name": "反光背心",
+     "value": "Wear_Vest"
+    },
+    {
+     "name": "識別證",
+     "value": "Wear_Badge"
+    }
+   ]
+  }
+ },
+ "looks": {
+  "boy": {
+   "model": "kid",
+   "face": "boy",
+   "pick": {
+    "bottom": 1,
+    "bottom_color": 0,
+    "glasses": 0,
+    "hair": 2,
+    "hair_color": 1,
+    "hat": 0,
+    "shoes": 3,
+    "shoes_color": 0,
+    "skin": 0,
+    "socks": 2,
+    "top": 2,
+    "top_color": 0,
+    "wear": 0
+   }
+  },
+  "girl": {
+   "model": "kid",
+   "face": "girl",
+   "pick": {
+    "bottom": 4,
+    "bottom_color": 0,
+    "glasses": 0,
+    "hair": 0,
+    "hair_color": 0,
+    "hat": 1,
+    "shoes": 1,
+    "shoes_color": 0,
+    "skin": 0,
+    "socks": 0,
+    "top": 0,
+    "top_color": 0,
+    "wear": 0
+   }
+  },
+  "man": {
+   "model": "man",
+   "face": "man",
+   "pick": {
+    "bottom": 0,
+    "bottom_color": 1,
+    "glasses": 0,
+    "hair": 2,
+    "hair_color": 1,
+    "hat": 0,
+    "shoes": 2,
+    "shoes_color": 0,
+    "skin": 0,
+    "socks": 1,
+    "top": 1,
+    "top_color": 1,
+    "wear": 0
+   }
+  },
+  "woman": {
+   "model": "woman",
+   "face": "woman",
+   "pick": {
+    "bottom": 0,
+    "bottom_color": 2,
+    "glasses": 0,
+    "hair": 1,
+    "hair_color": 0,
+    "hat": 0,
+    "shoes": 2,
+    "shoes_color": 0,
+    "skin": 0,
+    "socks": 1,
+    "top": 1,
+    "top_color": 2,
+    "wear": 0
+   }
+  }
+ },
+ "rules": {
+  "coversHair": [
+   "Hat_Straw",
+   "Hat_Cap",
+   "Hat_Beanie",
+   "Hat_Beret",
+   "Hat_Bucket",
+   "Hat_Helmet"
+  ],
+  "closedShoes": [
+   "Shoes_Boot",
+   "Shoes_Sneaker",
+   "Shoes_High",
+   "Shoes_Mary",
+   "Shoes_Rain"
+  ],
+  "longPants": [
+   "Bottom_Jeans",
+   "Bottom_Jogger",
+   "Bottom_Slacks",
+   "Bottom_Cargo",
+   "Bottom_Overall"
+  ],
+  "noBottom": [
+   "Top_Frock"
+  ]
+ },
+ "bikes": {
+  "bike_adult": {
+   "wheelRadius": 0.33,
+   "metresPerTurn": 4.4,
+   "speed": 4.8,
+   "fast": 8.0,
+   "riders": [
+    "man",
+    "woman"
+   ]
+  },
+  "bike_kid": {
+   "wheelRadius": 0.198,
+   "metresPerTurn": 2.8,
+   "speed": 3.4,
+   "fast": 5.5,
+   "riders": [
+    "kid"
+   ]
+  }
+ },
+ "ride": {
+  "steer": 0.35,
+  "stopLean": 0.14,
+  "steerAxis": [
+   0,
+   0.951,
+   -0.309
+  ]
+ }
+}
