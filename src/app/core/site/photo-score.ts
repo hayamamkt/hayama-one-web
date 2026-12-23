@@ -39,6 +39,8 @@ export const THINGS = [
   'parasol',
   'deadtree',
   'robot',
+  'rock_monster',
+  'treant',
 ] as const;
 export type Thing = (typeof THINGS)[number];
 

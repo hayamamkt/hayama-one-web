@@ -21,6 +21,17 @@ export interface Notice {
 
 export const NOTICES: readonly Notice[] = [
   {
+    id: 'monster-lines',
+    date: '2026-12-23',
+    text: {
+      'zh-tw':
+        '📷 相機認得石頭怪和小樹精了！拍到牠們會有專屬評語。海邊那顆石頭看起來怪怪的？拍一張就知道。',
+      en: '📷 Your camera now recognises the Golem and the Little Treant, and they have lines of their own. Does that rock by the sea look suspicious? Take a photo and find out.',
+      ja: '📷 カメラがゴーレムと小さなトレントを見分けられるようになりました！撮ると専用のコメントがもらえます。海辺のあの石、なんだかあやしい？撮ってみればわかります。',
+    },
+    link: ['ride', 'home'],
+  },
+  {
     id: 'cave-and-trees',
     date: '2026-12-23',
     text: {

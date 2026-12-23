@@ -405,6 +405,8 @@ export const en: Dict = {
         parasol: 'Beach umbrella',
         deadtree: 'Dead tree',
         robot: 'Eggbot',
+        rock_monster: 'Golem',
+        treant: 'Little Treant',
         thing: 'Something new',
       },
       views: {
@@ -513,6 +515,16 @@ export const en: Dict = {
           'Eggbot: "Get my good side. I\'m still charging, only three bars left."',
           'A robot plugged in by the door, zoning out. It looks more relaxed than you.',
           'The pixel eyes on its visor just blinked. Was it smiling at you?',
+        ],
+        rock_monster: [
+          'Golem: "I am a rock. Rocks don\'t talk. You heard nothing."',
+          'Over a hundred rocks by the sea, and you picked the one that walks.',
+          'Nobody has ever beaten the Golem at red light, green light.',
+        ],
+        treant: [
+          'Little Treant: "Shh, I\'m being a tree. The big one is my cover."',
+          "It hides behind the big tree to spy on Hayama's Room. This time, someone spied back.",
+          "It thinks it's well hidden. Let's not show it this photo.",
         ],
         thing: [
           'What is this? Looks important. Photograph first, ask later.',
