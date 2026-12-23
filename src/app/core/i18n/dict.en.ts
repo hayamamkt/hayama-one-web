@@ -404,6 +404,7 @@ export const en: Dict = {
         deckchair: 'Deck chair',
         parasol: 'Beach umbrella',
         deadtree: 'Dead tree',
+        robot: 'Eggbot',
         thing: 'Something new',
       },
       views: {
@@ -507,6 +508,11 @@ export const en: Dict = {
           'Dead tree: "I\'m not dead, just waiting for spring. It\'s been a few years."',
           'Bare branches reaching for the sky. More drama than any leafy tree.',
           "The dead trees stand guard by the cave, as if they know what's hiding inside.",
+        ],
+        robot: [
+          'Eggbot: "Get my good side. I\'m still charging, only three bars left."',
+          'A robot plugged in by the door, zoning out. It looks more relaxed than you.',
+          'The pixel eyes on its visor just blinked. Was it smiling at you?',
         ],
         thing: [
           'What is this? Looks important. Photograph first, ask later.',

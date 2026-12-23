@@ -1573,6 +1573,65 @@ def build_grass(plants, free):
         plants.append((random.choice(tufts), x, z, isl.height(x, z), random.uniform(0.6, 1.0) * K, random.uniform(0, 6.3)))
 
 
+# 機器人站的地方（電玩館旁，見 arcade.py）、它前面要空出來的地方（機器人的前面是 +z）。
+# 繞圈的範圍先留給之後的新模型（西螺畫的四腳機器人，會在這裡繞圈），從前面拍也不會被樹擋住
+WALKER_HOME = (SPOTS["breakout"][0] + 2.55 * K, SPOTS["breakout"][1] + 0.35 * K)
+WALKER_LOOP = ((WALKER_HOME[0] + 0.6, WALKER_HOME[1] + 4.2), 4.6)   # 繞圈的範圍（圓心、半徑，含機器人自己的寬）
+WALKER_VIEW = (-3.5, 4.5, 1.0, 11.0)  # 從前面拍它的視線：相對 home 的 x 從、到，z 從、到
+
+
+def in_walker_area(x, z, r=0.0):
+    (cx, cz), cr = WALKER_LOOP
+    if math.hypot(x - cx, z - cz) < cr + r:
+        return True
+    x0, x1, z0, z1 = WALKER_VIEW
+    hx, hz = WALKER_HOME
+    return hx + x0 - r < x < hx + x1 + r and hz + z0 - r < z < hz + z1 + r
+
+
+def clear_walker_loop(plants, tree_tpls, shrub_tpls):
+    """機器人前面的空地和視線讓出來：樹往旁邊搬到最近的空地，灌木拿掉（花、草留著）。
+    都是種完才搬，不重新抽亂數，其他植物照舊"""
+    trees = [k for k, sp in enumerate(plants) if sp[0] in tree_tpls]
+    gone, moved = [], 0
+    for k in trees:
+        tpl, x, z, y, sc, yaw = plants[k]
+        if not in_walker_area(x, z, 0.4 * sc):
+            continue
+        best = None
+        for step in range(1, 40):  # 從原地往外一圈圈找，找到第一個空的地方
+            for i in range(16):
+                a = 2 * math.pi * i / 16
+                nx, nz = x + 0.8 * step * math.cos(a), z + 0.8 * step * math.sin(a)
+                if in_walker_area(nx, nz, 0.4 * sc) or not isl.free(nx, nz, 1.4):
+                    continue
+                if any(math.hypot(nx - plants[j][1], nz - plants[j][2]) < 1.1 * K for j in trees if j != k):
+                    continue
+                if over_road(tpl, nx, nz, isl.height(nx, nz), sc, yaw):
+                    continue
+                best = (nx, nz)
+                break
+            if best:
+                break
+        for t in SCENERY["trees"]:
+            if (t[0], t[2]) == (x, z):
+                if best:
+                    t[0], t[1], t[2] = best[0], isl.height(*best) + 1.6 * sc, best[1]
+                else:
+                    SCENERY["trees"].remove(t)
+                break
+        if best:
+            plants[k] = (tpl, best[0], best[1], isl.height(*best), sc, yaw)
+            moved += 1
+        else:
+            gone.append(k)
+    shrubs = set(shrub_tpls)
+    gone += [k for k, sp in enumerate(plants) if sp[0] in shrubs and in_walker_area(sp[1], sp[2], 0.3)]
+    for k in sorted(set(gone), reverse=True):
+        plants.pop(k)
+    print("WALKER moved trees", moved, "removed", len(gone))
+
+
 def build_nature():
     """樹、灌木、花、海邊的石頭：用樣板撒很多分身（GPU instancing），存在 island.plants.glb。
     高度用 isl.height（地形網格用的那個，路兩邊削平過），不用 ground：坡道旁的路比原本的坡低，地被削下去，用 ground 會浮在半空"""
@@ -1648,6 +1707,7 @@ def build_nature():
             plants.append((random.choice(flowers), x, z, isl.height(x, z), random.uniform(*size), random.uniform(0, 6.3)))
             cell = (round(x / FLOWER_CELL), round(z / FLOWER_CELL))
             beds[cell] = beds.get(cell, 0) + per
+    clear_walker_loop(plants, set(leafy_ + blossom + pines), shrubs)
     rocks = rock_templates(["#B9B4AA", "#A39E95"])
     for k in range(110):
         a = random.uniform(0, 2 * math.pi)
