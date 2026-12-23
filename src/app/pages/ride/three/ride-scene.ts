@@ -42,6 +42,7 @@ import { isQuietKey, type RideMode } from '../../../core/site/ride';
 import { Bike } from './bike';
 import { findSpawns, RideSlimes } from './ride-slimes';
 import { Treant } from '../../../shared/three/treant';
+import { Walker } from '../../../shared/three/walker';
 import { RockMonster, rockSpots } from '../../../shared/three/rock-monster';
 import { Mimic } from './mimic';
 import { paintSky, type SkyLook } from './sky';
@@ -312,6 +313,8 @@ export class RideScene {
   /** 西羅來的怪物：躲在大樹後面的小樹精、裝成石頭的石頭怪 */
   private treant: Treant | null = null;
   private rock: RockMonster | null = null;
+  /** 電玩館前面繞圈的街機小螃蟹 */
+  private walker: Walker | null = null;
   /** 山洞裡的寶箱怪（只有本島有） */
   private mimic: Mimic | null = null;
   /** 寶箱怪跳出來了，等牠撲到洞口張嘴才真的拍（照片裡是牠撲過來的樣子） */
@@ -491,6 +494,11 @@ export class RideScene {
       if (!treant || this.disposed) return;
       this.treant = treant;
       this.scene.add(treant.root);
+    });
+    void Walker.load(data.walker).then((walker) => {
+      if (!walker || this.disposed) return;
+      this.walker = walker;
+      this.scene.add(walker.root);
     });
     // 石頭怪蹲在海邊的石頭旁邊；島上沒有那種石頭就蹲在路邊
     const rocks = rockSpots(plants.scene);
@@ -875,6 +883,7 @@ export class RideScene {
     const eye = this.phase === 'photo' ? this.camera.position : null;
     if (this.bike) this.slimes?.update(t, dt, this.bike.root.position, eye, animate);
     if (animate) this.treant?.update(dt);
+    if (animate) this.walker?.update(dt);
     if (this.bike && animate) this.rock?.update(dt, this.bike.root.position);
     this.mimic?.update(t, dt, eye);
     // 照寶箱怪自己的動畫時間算（畫面卡的時候牆上的時鐘會跑在牠前面）
@@ -1264,12 +1273,13 @@ export class RideScene {
     // 東西會動（小帆船出海），每次照它現在的位置量
     const things: Candidate[] = this.things.map(({ id, parts }) => ({ kind: 'thing', id, parts }));
     const mimic = this.mimic ? [this.mimic.candidate()] : [];
-    // 小樹精、石頭怪：算「東西」，各有自己的名字和評語；石頭怪裝成石頭時也認得出來（拍照才會穿幫）
+    // 小樹精、石頭怪、街機小螃蟹：算「東西」，各有自己的名字和評語；石頭怪裝成石頭時也認得出來（拍照才會穿幫）
     const monsters: Candidate[] = [
       ...(this.treant ? [{ kind: 'thing' as const, id: 'treant', parts: [this.treant.root] }] : []),
       ...(this.rock
         ? [{ kind: 'thing' as const, id: 'rock_monster', parts: [this.rock.root] }]
         : []),
+      ...(this.walker ? [{ kind: 'thing' as const, id: 'robot', parts: [this.walker.root] }] : []),
     ];
     // 自拍：騎士自己也入鏡
     const rider = this.bike?.riderRoot;
@@ -1710,7 +1720,6 @@ const SUN_OFFSET = new Vector3(-16, 30, 14);
 const THING_NAMES: [RegExp, Thing][] = [
   [/^(mob|bld)_boat$/, 'boat'],
   [/^bld_bike$/, 'bike'],
-  [/^bld_breakout_walker$/, 'robot'],
   [/^sunflower_\d+$/, 'sunflower'],
   [/^dock$/, 'dock'],
 ];

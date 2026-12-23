@@ -46,7 +46,7 @@ npm run island   # 需要 PATH 裡有 blender（4.x），以及 npm ci 裝好的
   - 外面一圈向日葵圍著（`build_island.py` 的 `SUNFLOWER_RING`），碰到小路自動空出來，所以門口的走道是開的
   - 門口的走道直通前面的木棧碼頭（`build_dock`），旁邊停著一艘小帆船 `bld_boat`（`build_boat`，暫定造型，原點在水線中央，網站讓它上下晃、左右搖）。小帆船可以點，入口按鈕「出海」通往出海騎車（見下面）
 - `tools/blender/harbor.py`：碼頭與小帆船，兩座島共用；圓樹、松樹在 `kit.py`
-- `tools/blender/arcade.py`：Breakout Fever Forever 電玩館。兩層的賽博龐克小樓，重點是誇張招牌：直立的 FEVER、FOREVER 細條、打磚塊遊戲畫面、BREAKOUT 橫招牌和 24H；旁邊站著雙足機器人「蛋蛋」（腳在 `bld_breakout` 裡，蛋形身體是 `bld_breakout_walker`，原點在髖部）
+- `tools/blender/arcade.py`：Breakout Fever Forever 電玩館。兩層的賽博龐克小樓，重點是誇張招牌：直立的 FEVER、FOREVER 細條、打磚塊遊戲畫面、BREAKOUT 橫招牌和 24H。前面繞圈的四腳機器人「街機小螃蟹」是另外的模型（`public/models/mobs/walker.glb`，動作在 `shared/three/walker.ts`），繞圈的地方是 `build_island.py` 的 `WALKER_PATH`
   - 霓虹燈管用 `kit.neon(色碼)`：模型裡是淡淡的玻璃管顏色，材質名稱 `neon_<色碼>` 告訴網站晚上要點成什麼顏色
 - `tools/blender/usn.py`：島上的樹、灌木、草、花和沙灘的棕櫚樹用 Quaternius 的 [Ultimate Stylized Nature](https://quaternius.com/packs/ultimatestylizednature.html)（CC0，可商用、不用標示）。素材太大不進 git：
   - 下載整包，把裡面的 `Blends/`、`Textures/` 兩個資料夾放到 `tools/blender/assets/usn/`（已在 `.gitignore`）
@@ -65,7 +65,7 @@ npm run island   # 需要 PATH 裡有 blender（4.x），以及 npm ci 裝好的
   - `*Outline` 同 `*Line`；描邊面數太多時在 `MOBS` 裡用 `decimate` 減面、`texture` 縮貼圖
   - 史萊姆（`three/slime.ts`）繞著廣場外圍一大圈散步，戳牠一下會彈起來。路線是 `build_island.py` 的 `SLIME_LOOP`（控制點連成平滑曲線，存進 `island.json` 的 `slimeWalk`），沿途不種樹、不放路燈；建模時會檢查路線離建築、田、階梯至少 `SLIME_ROOM`。晚上走到路線上離稻草人最近的地方攤平睡覺
   - 稻草人站在田邊，高度由 `island-scene.ts` 的 `SCARECROW_HEIGHT` 決定（共用的載入與縮放在 `three/mob-loader.ts`）
-- 霓虹（`three/neon.ts`）：白天不亮；晚上用 shader 點燈，每根燈管各自嗡嗡閃、偶爾暗一下或抖兩下，旁邊的粉紅點光源跟著一起閃。蛋蛋會原地晃頭、張望
+- 霓虹（`three/neon.ts`）：白天不亮；晚上用 shader 點燈，每根燈管各自嗡嗡閃、偶爾暗一下或抖兩下，旁邊的粉紅點光源跟著一起閃
 - 背景音樂（`src/app/shared/music/`）：白天輪播三首搖擺爵士，晚上播 city pop。右上角 ♪ 按了才響（瀏覽器規定），音檔也等那時才下載
   - 播放器是整個網站共用的一個服務（`music.ts`），首頁和出海騎車都有 ♪ 按鈕（`music-button.ts`）和歌名標註（`now-playing.ts`）；從首頁出海時音樂不斷，接著播
   - 音檔在 `public/music/`：AAC 96 kbps、音量統一到 -18 LUFS。播放清單寫在 `player.ts` 的 `PLAYLISTS`

@@ -25,10 +25,9 @@
 - bld_boat       碼頭邊的小帆船：可以點（出海），也會上下晃
 - mob_*          會動的小東西（史萊姆等島民另外放在 public/models/mobs/，見 build_mobs.py）
 - sunflower_<n>  向日葵（花盤是子物件）、bigtree 大樹：網站讓它們跟著風擺
-- bld_breakout_walker  電玩館旁的機器人身體（原點在髖部），網站讓它呼吸、左右看
 - terrain        地形（不投影）；roads 是路面
 - thing_<名字>   拍照時能當主角的東西（同一種好幾個加 _<編號>）；沒有專屬評語就用通用的。見 README 的模型命名規則
-- 材質 window / window_warm / lamp_glow / robot_eye* 夜晚會發光；neon_<色碼> 是霓虹，白天不亮、晚上點亮並閃爍
+- 材質 window / window_warm / lamp_glow 夜晚會發光；neon_<色碼> 是霓虹，白天不亮、晚上點亮並閃爍
 """
 import json, math, random, pathlib, sys
 
@@ -214,7 +213,7 @@ FIELD = P(-6.4, -1.2)  # 稻草人的田
 
 # 每棟建築佔的地（寬, 深），加上旁邊的附屬物（x 偏移, z 偏移, 寬, 深）。原本的尺寸，用的時候乘上 K
 FOOTPRINTS = {
-    "breakout": [(0, 0, 3.6, 3.2), (-2.25, 0.6, 0.6, 0.6), (2.55, 0.4, 1.2, 1.6)],  # 樓、瓦斯桶、機器人
+    "breakout": [(0, 0, 3.6, 3.2), (-2.25, 0.6, 0.6, 0.6), (2.55, 0.4, 1.2, 1.6)],  # 樓、瓦斯桶、以前充電機器人站的地方（留著，改了花草會重新洗牌）
     "sigiroll": [(0, 0, 3.5, 3.5)],
     "lot": [(0, 0, 4.2, 3.6)],
     "blog": [(0, 0, 4.6, 2.8), (0, 1.75, 4.8, 0.8), (2.75, 0.9, 0.4, 0.5)],  # 房子含招牌、門口、信箱
@@ -1456,7 +1455,7 @@ hx, hz = SPOTS["ninmei"]
 isl.spot("hangar", (hx + 1.2 * K, ground(hx, hz) + 1.6 * K, hz), (hx + 2.0, 32.0), back=6.0, side=0.0, up=2.4, aim=0.6,
          best=(31.2, 29.8), parts=["bld_ninmei"], width=5.0)
 isl.spot("arcade", (bx, by + 2.6 * K, bz), (bx + 2.0, -23.0), back=6.0, side=2.0, up=2.4, aim=0.6, fov=50,
-         best=(-36.2, -26.0), parts=["bld_breakout", "bld_breakout_walker"], width=4.0)
+         best=(-36.2, -26.0), parts=["bld_breakout"], width=4.0)
 tx, tz = SPOTS["sigiroll"]
 isl.spot("tower", (tx, ground(tx, tz) + 4.2 * K, tz), (tx - 2.0, -23.0), back=8.0, side=-2.0, up=2.2, aim=0.6, fov=56,
          best=(40.2, -26.6), parts=["bld_sigiroll", "bld_sigiroll_dice"], width=3.0)
@@ -1573,11 +1572,12 @@ def build_grass(plants, free):
         plants.append((random.choice(tufts), x, z, isl.height(x, z), random.uniform(0.6, 1.0) * K, random.uniform(0, 6.3)))
 
 
-# 機器人站的地方（電玩館旁，見 arcade.py）、它前面要空出來的地方（機器人的前面是 +z）。
-# 繞圈的範圍先留給之後的新模型（西螺畫的四腳機器人，會在這裡繞圈），從前面拍也不會被樹擋住
+# 電玩館旁邊要空出來的地方：街機小螃蟹（網站的 walker.ts）在這裡繞圈，從前面拍也不會被樹擋住
 WALKER_HOME = (SPOTS["breakout"][0] + 2.55 * K, SPOTS["breakout"][1] + 0.35 * K)
-WALKER_LOOP = ((WALKER_HOME[0] + 0.6, WALKER_HOME[1] + 4.2), 4.6)   # 繞圈的範圍（圓心、半徑，含機器人自己的寬）
+WALKER_LOOP = ((WALKER_HOME[0] + 0.6, WALKER_HOME[1] + 4.2), 4.6)   # 清空的範圍（圓心、半徑）
 WALKER_VIEW = (-3.5, 4.5, 1.0, 11.0)  # 從前面拍它的視線：相對 home 的 x 從、到，z 從、到
+# 繞圈的圓心、半徑：小螃蟹半寬 1.4 公尺，這樣不會碰到電玩館門口的鐵籠、右邊的樹和前面的路
+WALKER_PATH = (WALKER_HOME[0] + 2.0, WALKER_HOME[1] + 5.0, 3.0)
 
 
 def in_walker_area(x, z, r=0.0):
@@ -1807,9 +1807,12 @@ for bid, (x, z, y) in anchors.items():
 
 export("island", OUT_DIR)
 grass_mask = build_grass_mask()
+wx, wz, wr = WALKER_PATH
+walker_path = {"at": [round(v, 2) for v in (wx, isl.height(wx, wz), wz)], "r": wr}
 isl.write_json("home", OUTLINE, BOAT, lamp_positions, scale=K,
                mimic=(CHEST[0], LEVEL_GRASS, CHEST[1], *CAVE_FACING), scenery=SCENERY,
-               scarecrow=(scarecrow_at[0], scarecrow_at[2], scarecrow_at[1]), grass=grass_mask)
+               scarecrow=(scarecrow_at[0], scarecrow_at[2], scarecrow_at[1]), grass=grass_mask,
+               walker=walker_path)
 
 r2 = lambda v: round(v, 2)
 SIMPLE = 6  # 小地圖畫的路：每 6 點取一點就夠了
@@ -1829,6 +1832,7 @@ data = {
     "neonLight": [r2(neon_light[0]), r2(neon_light[1]), r2(neon_light[2])],
     "scale": K,
     "grass": grass_mask,
+    "walker": walker_path,
 }
 (OUT_DIR / "island.json").write_text(json.dumps(data, ensure_ascii=False))
 print("ISLAND BUILT")

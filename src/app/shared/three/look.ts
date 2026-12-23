@@ -25,7 +25,6 @@ const GLOW: [RegExp, string | null, number, number][] = [
   [/^window_warm$/, '#ffd77a', 0.08, 1.2],
   [/^window_sigil$/, null, 0.35, 1.6],
   [/^lamp_glow$/, '#ffe2a0', 0, 2.2],
-  [/^robot_eye/, null, 0.6, 1.6],
   [/^dice$/, null, 0.15, 0.9],
   [/^sign_yellow$/, null, 0, 0.35],
 ];

@@ -404,7 +404,7 @@ export const en: Dict = {
         deckchair: 'Deck chair',
         parasol: 'Beach umbrella',
         deadtree: 'Dead tree',
-        robot: 'Eggbot',
+        robot: 'Arcade Crab',
         rock_monster: 'Golem',
         treant: 'Little Treant',
         thing: 'Something new',
@@ -512,9 +512,9 @@ export const en: Dict = {
           "The dead trees stand guard by the cave, as if they know what's hiding inside.",
         ],
         robot: [
-          'Eggbot: "Get my good side. I\'m still charging, only three bars left."',
-          'A robot plugged in by the door, zoning out. It looks more relaxed than you.',
-          'The pixel eyes on its visor just blinked. Was it smiling at you?',
+          'Arcade Crab: "Insert coin for poses... oh fine, this one\'s free."',
+          'Tired of walking? It just swaps its feet for wheels. It tours the island better than you do.',
+          'Did you catch it when it lifted its feet to switch to wheels? It has paw pads.',
         ],
         rock_monster: [
           'Golem: "I am a rock. Rocks don\'t talk. You heard nothing."',

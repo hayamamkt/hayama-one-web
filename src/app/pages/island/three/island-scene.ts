@@ -40,6 +40,7 @@ import { growSunflowers } from '../../../shared/three/sunflower';
 import type { GrassMask } from '../../../shared/three/meadow';
 import { Slime } from './slime';
 import { Treant } from '../../../shared/three/treant';
+import { Walker, type WalkerPath } from '../../../shared/three/walker';
 import { RockMonster, rockSpots } from '../../../shared/three/rock-monster';
 import { Wind } from './wind';
 
@@ -77,6 +78,8 @@ export interface IslandData {
   scale?: number;
   /** 草地遮罩圖（island.grass.png）蓋住的範圍 */
   grass?: GrassMask;
+  /** 街機小螃蟹在電玩館前面繞圈的地方 */
+  walker?: WalkerPath;
 }
 
 /** 標籤位置：相對畫面的百分比 */
@@ -174,9 +177,7 @@ export class IslandScene {
   private readonly mobs: {
     dice?: Object3D;
     boat?: Object3D;
-    walker?: Object3D;
   } = {};
-  private walkerBase: { y: number; ry: number } | null = null;
   private diceY = 0;
   /** 島比原本那座小島大幾倍（地面）、建築放大幾倍；鏡頭看的中心 */
   private reach = 1;
@@ -197,6 +198,8 @@ export class IslandScene {
   /** 西羅來的怪物：躲在大樹後面的小樹精、裝成石頭的石頭怪 */
   private treant: Treant | null = null;
   private rock: RockMonster | null = null;
+  /** 電玩館前面繞圈的街機小螃蟹 */
+  private walker: Walker | null = null;
   private gulls: Gulls | null = null;
   private readonly wind = new Wind();
   private readonly breeze = new Breeze();
@@ -348,6 +351,7 @@ export class IslandScene {
       if (/^sunflower_\d+$/.test(obj.name)) this.wind.addSunflower(obj);
     });
     this.addMonsters(root, plants.scene, skin);
+    this.addWalker(data);
     const bigTree = root.getObjectByName('bigtree');
     if (bigTree) this.wind.addTree(bigTree);
     this.mobs.boat = root.getObjectByName('bld_boat');
@@ -376,12 +380,6 @@ export class IslandScene {
     this.neonLight.position.set(...data.neonLight);
     this.look.neon.addLight(this.neonLight, 'ff3fa4', 16);
     this.scene.add(this.neonLight);
-
-    const walker = root.getObjectByName('bld_breakout_walker');
-    if (walker) {
-      this.mobs.walker = walker;
-      this.walkerBase = { y: walker.position.y, ry: walker.rotation.y };
-    }
 
     const sea = Math.ceil(70 * this.reach);
     this.sea = new Sea(data.outline, sea, Math.min(280, Math.ceil(175 * this.reach)));
@@ -634,21 +632,29 @@ export class IslandScene {
     });
   }
 
+  /** 街機小螃蟹是電玩館的店員：點牠等於點電玩館 */
+  private addWalker(data: IslandData): void {
+    void Walker.load(data.walker).then((walker) => {
+      if (!walker || this.disposed) return;
+      walker.root.userData['building'] = 'breakout' satisfies BuildingId;
+      walker.root.traverse((obj) => {
+        if (obj instanceof Mesh) this.pickables.push(obj);
+      });
+      this.walker = walker;
+      this.scene.add(walker.root);
+    });
+  }
+
   private animate(t: number, dt: number): void {
     this.sea?.update(t);
     this.treant?.update(dt);
+    this.walker?.update(dt);
     this.rock?.update(dt, this.camera.position);
     this.clouds?.update(t);
     this.wind.update(t);
     this.breeze.update(t);
     this.look.neon.update(t);
-    const { dice, boat, walker } = this.mobs;
-    if (walker && this.walkerBase) {
-      // 機器人在充電：像呼吸一樣上下、慢慢左右張望
-      walker.position.y = this.walkerBase.y + Math.sin(t * 2.1) * 0.025;
-      walker.rotation.y = this.walkerBase.ry + Math.sin(t * 0.35) * 0.4 + Math.sin(t * 1.1) * 0.05;
-      walker.rotation.x = Math.sin(t * 2.1 + 0.6) * 0.02;
-    }
+    const { dice, boat } = this.mobs;
     if (dice && this.data) {
       dice.rotation.y += dt * 0.7;
       dice.rotation.x = Math.sin(t * 0.6) * 0.3;

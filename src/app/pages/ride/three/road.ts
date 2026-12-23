@@ -1,5 +1,6 @@
 import type { XZ } from '../../../shared/three/geometry';
 import type { GrassMask } from '../../../shared/three/meadow';
+import type { WalkerPath } from '../../../shared/three/walker';
 
 /**
  * 騎腳踏車的路網（資料由 tools/blender/build_ride.py、本島由 build_island.py 產生，放在 /models/ride/<島>.json）。
@@ -75,6 +76,8 @@ export interface RideData {
   };
   /** 草地遮罩圖（<模型>.grass.png）蓋住的範圍（本島）：鋪會隨風擺的草皮 */
   grass?: GrassMask;
+  /** 街機小螃蟹繞圈的地方（本島，電玩館前面） */
+  walker?: WalkerPath;
 }
 
 export const START_NODE = 'dock';
