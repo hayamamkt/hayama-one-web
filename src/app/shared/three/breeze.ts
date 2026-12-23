@@ -1,5 +1,5 @@
 import type { Material, Object3D, WebGLProgramParametersWithUniforms } from 'three';
-import { Mesh, MeshStandardMaterial, Vector2, Vector3, Vector4, type Texture } from 'three';
+import { Color, Mesh, MeshStandardMaterial, Vector2, Vector3, Vector4, type Texture } from 'three';
 
 /**
  * 哪些植物跟著風擺、彎多少（材質名稱 → bend，見 sway）。
@@ -35,6 +35,9 @@ export class Breeze {
     uTurfRoot: { value: new Vector3(1, 1, 1) },
     /** 沒鋪草皮的綠色空地（建築、腳踏車旁邊）乘多少：要跟遠遠看的草皮差不多，才不會亮一截、綠得不一樣 */
     uGroundOpen: { value: new Vector3(1, 1, 1) },
+    /** 沙草交界附近用的沙色、草地綠（Blender 蓋島時 sand／sand2、grass／grass2 的中間） */
+    uSandFlat: { value: new Color('#EAD6A2') },
+    uGrassFlat: { value: new Color('#84BF69') },
   };
 
   update(t: number): void {
@@ -69,15 +72,26 @@ export class Breeze {
       shader.fragmentShader = shader.fragmentShader
         .replace(
           '#include <common>',
-          `#include <common>\nvarying vec2 vGroundXZ;\nuniform sampler2D uTurfMask;\nuniform vec4 uTurfBox;\nuniform vec3 uTurfRoot;\nuniform vec3 uGroundOpen;\n${BREEZE_GLSL}`,
+          `#include <common>\nvarying vec2 vGroundXZ;\nuniform sampler2D uTurfMask;\nuniform vec4 uTurfBox;\nuniform vec3 uTurfRoot;\nuniform vec3 uGroundOpen;\nuniform vec3 uSandFlat;\nuniform vec3 uGrassFlat;\n${BREEZE_GLSL}`,
         )
         .replace(
           '#include <color_fragment>',
           `#include <color_fragment>
           {
+            vec2 p = vGroundXZ;
+            vec4 mask = texture2D(uTurfMask, (p - uTurfBox.xy) / uTurfBox.z);
+            // 沙草交界：頂點 0.6 公尺一個，頂點色在三角形裡漸變，交界會變成一排鋸齒。
+            // 改照遮罩的 B（0.5 是交界、往沙灘變大）每個像素自己決定是沙還是草，交界跟著真的海岸曲線走，
+            // 再加一點雜訊讓它彎彎的。交界附近被頂點色混到的那一圈，換回純的沙色、草色
+            float wiggle = (vnoise(p * 1.3) - 0.5) * 0.08;
+            float sandW = smoothstep(0.47, 0.53, mask.b + wiggle);
+            float shoreband = smoothstep(0.1, 0.2, mask.b) * (1.0 - smoothstep(0.8, 0.9, mask.b));
+            float gr = diffuseColor.g - max(diffuseColor.r, diffuseColor.b);  // 線性色彩：沙約 -0.14、草約 +0.29
+            vec3 grassSide = mix(uGrassFlat, diffuseColor.rgb, smoothstep(0.2, 0.26, gr));
+            vec3 sandSide = mix(uSandFlat, diffuseColor.rgb, 1.0 - smoothstep(-0.13, -0.09, gr));
+            diffuseColor.rgb = mix(diffuseColor.rgb, mix(grassSide, sandSide, sandW), shoreband);
             vec3 c = diffuseColor.rgb;
             float grassy = smoothstep(0.08, 0.2, c.g - max(c.r, c.b));
-            vec2 p = vGroundXZ;
             float patches = vnoise(p * 0.16) * 0.6 + vnoise(p * 0.55) * 0.4;  // 一塊塊深淺
             float speck = vnoise(p * 6.0);                                     // 細細的草點
             float wave = breezeWave(p, uTime);                                 // 草浪：被吹彎的地方亮一點
@@ -85,7 +99,7 @@ export class Breeze {
             diffuseColor.rgb *= mix(1.0, k, grassy);
             // 換顏色只看「是不是綠的」（比上面的寬鬆），沙灘、路不動：
             // 草皮底下換成草根的顏色，沒鋪草皮的空地換成草皮整體的顏色（沒有草皮的島兩個都是 1，不變）
-            float turf = texture2D(uTurfMask, (p - uTurfBox.xy) / uTurfBox.z).r;
+            float turf = mask.r;
             vec3 tint = mix(uGroundOpen, uTurfRoot, turf);
             diffuseColor.rgb *= mix(vec3(1.0), tint, smoothstep(0.03, 0.1, c.g - max(c.r, c.b)));
           }`,
