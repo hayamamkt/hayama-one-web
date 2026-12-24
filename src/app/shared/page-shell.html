@@ -14,6 +14,7 @@
       routerLinkActive="on"
       >{{ t.nav.island }}</a
     >
+    <a [routerLink]="['/', lang, 'works']" routerLinkActive="on">{{ t.nav.works }}</a>
     <a [routerLink]="['/', lang, 'news']" routerLinkActive="on">{{ t.nav.news }}</a>
     <a [href]="blogUrl" target="_blank" rel="noopener"
       >{{ t.nav.blog }} ↗<span class="sr-only">{{ t.nav.external }}</span></a

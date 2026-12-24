@@ -13,6 +13,7 @@ export const en: Dict = {
     island: 'Back to the island',
     games: 'Games',
     news: 'News',
+    works: 'Works',
     blog: 'Blog',
     itch: 'itch.io',
     rss: 'RSS',
@@ -948,6 +949,33 @@ export const en: Dict = {
       color: 'Color',
     },
     failed: "This device can't run the 3D island, so the sailboat can't leave port…",
+  },
+  works: {
+    title: "Hayama's early works",
+    description:
+      'Software, games, websites and graphics made between 2005 and 2017, before the indie games.',
+    lead: 'Before I started making indie games I built plenty of other things. These were moved over from my old portfolio and are arranged by room, each with the tech used back then.',
+    room: 'Room',
+    rooms: {
+      software: {
+        name: 'Software',
+        blurb:
+          'Mobile apps, desktop software, information displays, and frameworks for myself and my team.',
+      },
+      game: { name: 'Games', blurb: 'A racing game and Facebook games, mostly the UI side.' },
+      web: {
+        name: 'Websites',
+        blurb: 'Sites for schools, conferences, a restaurant and friends, some from the Flash era.',
+      },
+      graphics: { name: 'Graphics', blurb: 'Brochures, mugs and character art: the drawing side.' },
+    },
+    count: 'exhibits',
+    year: 'Year',
+    tech: 'Tech',
+    visit: 'Visit',
+    extra: 'More images',
+    undated: 'Year unknown',
+    nav: 'Rooms',
   },
   news: {
     title: 'News',

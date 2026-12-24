@@ -1,0 +1,69 @@
+@let t = i18n.t();
+@let lang = i18n.lang();
+<app-page-shell>
+  <div class="hall">
+    <header class="intro">
+      <p class="eyebrow">hayama.one · 2005–2017</p>
+      <h1>{{ t.works.title }}</h1>
+      <p class="lead">{{ t.works.lead }}</p>
+      <nav class="rooms-nav" [attr.aria-label]="t.works.nav">
+        @for (r of rooms; track r.wing) {
+          <a [href]="'#room-' + r.wing">
+            <span class="no">{{ r.number }}</span>
+            {{ t.works.rooms[r.wing].name }}
+            <span class="n">{{ r.works.length }}</span>
+          </a>
+        }
+      </nav>
+    </header>
+
+    @for (r of rooms; track r.wing) {
+      <section class="room" [id]="'room-' + r.wing" [attr.aria-labelledby]="'h-' + r.wing">
+        <div class="room-head">
+          <p class="room-no">{{ t.works.room }} {{ r.number }}</p>
+          <h2 [id]="'h-' + r.wing">{{ t.works.rooms[r.wing].name }}</h2>
+          <p class="blurb">{{ t.works.rooms[r.wing].blurb }}</p>
+        </div>
+
+        <ul class="wall">
+          @for (w of r.works; track w.images[0]) {
+            <li class="exhibit">
+              <figure class="frame">
+                <div class="mat">
+                  <img
+                    [src]="image(w.images[0])"
+                    [alt]="name(w, lang)"
+                    loading="lazy"
+                    decoding="async"
+                  />
+                </div>
+                @if (w.images.length > 1) {
+                  <div class="extra" [attr.aria-label]="t.works.extra">
+                    @for (img of w.images.slice(1); track img) {
+                      <img [src]="image(img)" alt="" loading="lazy" decoding="async" />
+                    }
+                  </div>
+                }
+              </figure>
+              <div class="plaque">
+                <h3>{{ name(w, lang) }}</h3>
+                <p class="year">{{ w.year ?? t.works.undated }}</p>
+                <p class="desc">{{ w.desc[lang] }}</p>
+                <ul class="tech" [attr.aria-label]="t.works.tech">
+                  @for (x of w.tech; track x) {
+                    <li>{{ x }}</li>
+                  }
+                </ul>
+                @if (w.url) {
+                  <a class="visit" [href]="w.url" target="_blank" rel="noopener"
+                    >{{ t.works.visit }} ↗<span class="sr-only">{{ t.nav.external }}</span></a
+                  >
+                }
+              </div>
+            </li>
+          }
+        </ul>
+      </section>
+    }
+  </div>
+</app-page-shell>

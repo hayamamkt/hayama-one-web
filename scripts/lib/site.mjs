@@ -30,6 +30,7 @@ export const STATIC_PAGES = [
   'games/breakout-fever-forever',
   'games/sigiroll-chronicles',
   'games/not-in-the-job-description',
+  'works',
   'news',
   // 出海騎車的每座島（清單在 src/app/core/site/ride.ts；ride/ 本身是抽島的跳板，不放）
   'ride/home',

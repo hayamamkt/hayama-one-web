@@ -14,7 +14,7 @@ const CLOSED_RIDE_PATHS = SEA_OPEN
   : ['ride', ...CLOSED_ISLANDS.map((island) => `ride/${island}`)];
 
 /**
- * 網址結構：/<lang>/、/<lang>/games/<slug>/、/<lang>/news/、/<lang>/news/<slug>/、/<lang>/ride/<島>/
+ * 網址結構：/<lang>/、/<lang>/games/<slug>/、/<lang>/works/（舊作展）、/<lang>/news/、/<lang>/news/<slug>/、/<lang>/ride/<島>/
  * （/<lang>/ride/ 是出海：瀏覽器在這裡抽一座島再換到那座島的網址）
  * 首頁直接載入，其餘頁面都是延遲載入。
  * 小帆船還沒營業（SEA_OPEN = false）時，/<lang>/ride/ 和離島的網址都導回首頁，只留本島。
@@ -49,6 +49,10 @@ export const routes: Routes = [
       {
         path: 'games/not-in-the-job-description',
         loadComponent: () => import('./pages/games/ninmei/ninmei').then((m) => m.NinmeiPage),
+      },
+      {
+        path: 'works',
+        loadComponent: () => import('./pages/works/works').then((m) => m.WorksPage),
       },
       {
         path: 'news',
