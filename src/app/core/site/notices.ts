@@ -25,9 +25,9 @@ export const NOTICES: readonly Notice[] = [
     date: '2026-12-24',
     text: {
       'zh-tw':
-        '🖼️ 葉山的舊作展開幕了！2005 到 2017 年做過的軟體、遊戲、網站和圖像，35 件作品掛在四間展廳裡。',
-      en: "🖼️ Hayama's early works are on show! 35 pieces of software, games, websites and graphics made between 2005 and 2017 hang in four rooms.",
-      ja: '🖼️ 葉山の旧作展がオープンしました！2005 年から 2017 年までに作ったソフトウェア、ゲーム、サイト、グラフィック 35 点を、四つの展示室に飾っています。',
+        '🖼️ 葉山的舊作展開幕了！2005 到 2017 年做過的軟體、遊戲、網站和圖像，36 件作品掛在四間展廳裡。',
+      en: "🖼️ Hayama's early works are on show! 36 pieces of software, games, websites and graphics made between 2005 and 2017 hang in four rooms.",
+      ja: '🖼️ 葉山の旧作展がオープンしました！2005 年から 2017 年までに作ったソフトウェア、ゲーム、サイト、グラフィック 36 点を、四つの展示室に飾っています。',
     },
     link: ['works'],
   },
