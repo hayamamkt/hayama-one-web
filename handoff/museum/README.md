@@ -31,37 +31,7 @@
 高台上，電玩館和希戟羅之塔的正中間，正對廣場的階梯。`SPOTS` 寫 `(0.0, -9.25)`（放大後是 x 0、z -37）。
 
 ## 接到島上（build_island.py）
-1. `museum.glb` 放到 `tools/blender/assets/`，新增 `tools/blender/museum.py`：
-
-```python
-"""作品陳列館：讀進 assets/museum.glb，擺到島上。模型已經是島上的大小，不用再放大 K 倍"""
-import pathlib, re
-import bpy
-from common import B
-from kit import mat
-
-GLB = pathlib.Path(__file__).parent / "assets" / "museum.glb"
-GLOW = {"window": "#BFE3F2", "window_warm": "#F1E4C4", "lamp_glow": "#FFE9A8"}
-
-
-def place_museum(x, z, y):
-    """回傳 (陳列館, 標籤位置)"""
-    before = set(bpy.data.objects)
-    bpy.ops.import_scene.gltf(filepath=str(GLB))
-    new = {re.sub(r"\.\d+$", "", o.name): o for o in bpy.data.objects if o not in before}
-    building, anchor = new["bld_works"], new["anchor_works"]
-    building.name = "bld_works"
-    building.location = B(x, z, y)
-    # 島上已經有 window 時，讀進來的會變成 window.001，網站就認不得、晚上不亮，所以換回島上那一個
-    for slot in building.material_slots:
-        name = re.sub(r"\.\d+$", "", slot.material.name)
-        if name in GLOW:
-            slot.material = mat(GLOW[name], name)
-    ax, az, ay = anchor.location.x, -anchor.location.y, anchor.location.z
-    bpy.data.objects.remove(anchor)  # build_island 最後會自己建 anchor_works
-    return building, (x + ax, z + az, y + ay)
-```
-
+1. `museum.glb` 放到 `tools/blender/assets/`，這包的 `museum.py` 放到 `tools/blender/`（擺房子、種周圍的樹）。
 2. `build_island.py` 要改的地方：
 
 ```python
@@ -77,16 +47,54 @@ import museum
 # 組裝時，放在 build_big_tree() 前面：
 x, z = SPOTS["works"]
 _, anchors["works"] = museum.place_museum(x, z, ground(x, z))
+# 打卡點，跟其他 isl.spot 放一起（最佳拍照點先放正門口的路上，還沒用評分程式試拍過）：
+wx_, wz_ = SPOTS["works"]
+isl.spot("works", (wx_, ground(wx_, wz_) + 2.4 * K, wz_), (wx_, -22.5), back=5.0, side=1.5, up=2.4, aim=0.7,
+         parts=["bld_works"], width=4.0, best=(wx_, -22.5))
 ```
 
+   周圍的樹（葉山要前後都有樹包圍）：在 `build_nature()` 裡，接在 `clear_walker_loop(...)` 後面。樹用島上原本的樣板，跟其他樹同一套：
+
+```python
+    def museum_ok(tpl, x, z, sc, yaw):
+        """不在路上、步道上、崖邊、山洞上面、小螃蟹的空地，不碰到房子和路燈"""
+        r = 0.4 * sc
+        if isl.nearest_road(x, z, 2)[0] < 1.3 + r or foot_dist(x, z) < FOOT_W + r or terrace_dist(x, z) < 1.6 + r:
+            return False
+        if in_walker_area(x, z, r) or math.hypot(x - CAVE_KEEP_OUT[0], z - CAVE_KEEP_OUT[1]) < CAVE_KEEP_OUT[2]:
+            return False
+        if any(math.hypot(x - q[0], z - q[2]) < 1.2 for q in lamp_positions):
+            return False
+        if any(abs(x - bx) < w / 2 + r and abs(z - bz) < d / 2 + r for _, bx, bz, w, d in footprint_boxes()):
+            return False
+        return not over_road(tpl, x, z, isl.height(x, z), sc, yaw)
+
+    museum.surround(SPOTS["works"], plants, SCENERY["trees"], {"leafy": leafy_, "blossom": blossom, "pines": pines},
+                    isl.height, museum_ok)
+```
+
+   要多種、少種，改 `museum.py` 的 `TREES`。前面的樹刻意矮，而且讓開大門和四面旗子。某棵的位置不能種（太靠路、已經有樹）會自動跳過、印出來。
 3. 網站：`BuildingId`、`BUILDINGS`（`src/app/core/site/island.ts`）加 `works`，連到 `['works']`；字典補名字；SVG 插畫（`tools/art/hub.py`）也要畫一棟。
+
+## 拍照評語（葉山要專屬的）
+名字和三句：
+
+| | 中文 | English | 日本語 |
+|---|---|---|---|
+| 名字（`ride.spots.works`） | 作品陳列館 | Museum | 作品館 |
+| 1 | 陳列館：「請勿觸摸展品。我是最大的那一件。」 | Museum: "Please don't touch the exhibits. I'm the biggest one." | 作品館：「展示品にはお手を触れないでください。いちばん大きい展示品は私です。」 |
+| 2 | 門口的石頭史萊姆：「儘管拍，我們不會眨眼。」 | Stone slimes at the door: "Take all the photos you want. We never blink." | 入口の石のスライム：「好きなだけ撮って。ぼくたち、まばたきしないから。」 |
+| 3 | 裡面有 36 件作品。你拍的這張，可以當第 37 件。 | There are 36 works inside. This photo could be number 37. | 中には 36 点の作品。この写真は 37 点目にできそう。 |
+
+陳列館是景點，不是 `THINGS`，所以照公布欄（`board` → `notice`）的方式接：`RIDE_SPOTS.home` 加 `works`；
+`photo-score.ts` 的 `SpotTalk` 加 `'museum'`、`SPOT_TALK` 加 `works: 'museum'`；三份字典裡凡是有 `notice` 評語、評分說明的地方，都補一個 `museum`。
+以後作品數量變了，第 3 句的數字要跟著改。
 
 ## 要注意
 - 材質換回島上那一個（`place_museum` 裡那段）不能省：直接讀進來會變成 `window.001`，網站認不得，晚上就不亮。
-- 多了一塊佔地，島上的花草樹木會重新洗牌（亂數的順序變了），合併前要看一下樹有沒有擋到別的景點。
+- 多了一塊佔地，島上的花草樹木會重新洗牌（亂數的順序變了），合併前要看一下樹有沒有擋到別的景點。補在陳列館周圍的樹不抽亂數，不會再害別的樹搬家。
 - 門前路邊那盞路燈，從左前方看會擋到一點點門面。
-- 拍照評語還沒寫，要不要專屬的請問葉山。
 
 ## 試過的、沒試過的
-- 試過：上面的改法在 `build_island.py` 的副本跑過（Blender 5.3，沒有 Quaternius 的樹），擺放檢查通過，沒壓到路、沒撞到別的房子。glTF 檢查 0 個錯誤、0 個警告。
-- 沒試過：真的網站（點選、標籤、日夜切換、手機）。照片是在 Blender 裡拍的，夜景是照網站的亮度設定模擬的。
+- 試過：上面的改法在 `build_island.py` 的副本跑過（Blender 5.3，沒有 Quaternius 的樹），擺放檢查通過，沒壓到路、沒撞到別的房子，周圍 25 棵樹種下 21 棵。glTF 檢查 0 個錯誤、0 個警告。
+- 沒試過：真的網站（點選、標籤、日夜切換、手機、拍照評語），還有 Quaternius 的樹種在旁邊的樣子（照片裡是程式捏的樹）。照片是在 Blender 裡拍的，夜景是照網站的亮度設定模擬的。
