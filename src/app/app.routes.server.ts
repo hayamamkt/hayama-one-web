@@ -29,6 +29,7 @@ export const serverRoutes: ServerRoute[] = [
   prerender(':lang/games/breakout-fever-forever'),
   prerender(':lang/games/sigiroll-chronicles'),
   prerender(':lang/games/not-in-the-job-description'),
+  prerender(':lang/works'),
   prerender(':lang/news'),
   prerender(':lang/news/:slug', perNewsPost),
   prerender(':lang/ride'),

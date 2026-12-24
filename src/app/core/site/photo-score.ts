@@ -88,8 +88,8 @@ export type SceneryKind = View | 'sky' | 'buildings';
 /** 照片裡的風景：每一種佔照片面積的比例（0～1），沒有就是 0 */
 export type Scenery = Partial<Record<SceneryKind, number>>;
 
-/** 景點自己的話題：施工中、公布欄 */
-export type SpotTalk = 'wip' | 'notice';
+/** 景點自己的話題：施工中、公布欄、作品陳列館 */
+export type SpotTalk = 'wip' | 'notice' | 'museum';
 
 export interface PhotoFacts {
   subjects: Subject[];
@@ -243,7 +243,7 @@ const DIAG = Math.hypot(1, 1);
  * 有自己話題的景點：拍到它當主角時多一條加分，評語也講它
  * （施工中的空地：搶先看工地；公布欄：停下來看公告）
  */
-const SPOT_TALK: Record<string, SpotTalk> = { lot: 'wip', board: 'notice' };
+const SPOT_TALK: Record<string, SpotTalk> = { lot: 'wip', board: 'notice', works: 'museum' };
 const TALKS = new Set<NoteKey>(Object.values(SPOT_TALK));
 
 /** 各種東西有多上鏡：同樣大小時誰當主角（寶箱怪最搶戲） */

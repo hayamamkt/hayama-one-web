@@ -93,9 +93,20 @@ def lot(i,j,w,d,h):
 box(6.2,1.6,1.8,1.6,0,"#CDB892","#CDB892","#CDB892",lot)
 # 公告欄（最新消息）
 x,y=P(7.6,10.8); items.append((18.6,[f'<rect x="{x-2:.0f}" y="{y-40:.0f}" width="4" height="40" fill="#7F5530"/><rect x="{x+26:.0f}" y="{y-40:.0f}" width="4" height="40" fill="#7F5530"/><rect x="{x-8:.0f}" y="{y-58:.0f}" width="44" height="30" rx="3" fill="#A0703F"/><rect x="{x-3:.0f}" y="{y-53:.0f}" width="14" height="10" fill="#F7F4EE"/><rect x="{x+15:.0f}" y="{y-51:.0f}" width="14" height="12" fill="#FFE27A"/>']))
+# 作品陳列館：白牆、藍色玻璃圓頂，四面旗子
+def museum(i,j,w,d,h):
+    g=[]
+    cx,cy=P(i+w/2,j+d/2,h)
+    g.append(f'<ellipse cx="{cx:.0f}" cy="{cy-8:.0f}" rx="24" ry="16" fill="#BFE3F2"/><ellipse cx="{cx:.0f}" cy="{cy-14:.0f}" rx="16" ry="9" fill="#E8F6FB"/>')
+    for k,col in enumerate(["#3F86D0","#E2574C","#2FA58C","#F0AE2E"]):
+        fx,fy=P(i+.2+k*(w-.4)/3.2,j+d,h-14); g.append(f'<rect x="{fx:.0f}" y="{fy-14:.0f}" width="8" height="14" fill="{col}"/>')
+    dx,dy=P(i+w/2,j+d)
+    g.append(f'<rect x="{dx-7:.0f}" y="{dy-22:.0f}" width="14" height="22" fill="#F1E4C4"/>')
+    return g
+box(4.2,0.5,2.0,1.5,40,"#F7F4EE","#E8DFD0","#CFC6B6",museum)
 for t in [(1.5,6),(1.8,7.2),(4.8,2),(5.2,11),(11.6,5),(12,6.2),(8.2,1.2),(11.5,10.4),(4.6,6.8),(8.6,5.2),(1.6,4.6),(12.2,8.2)]: tree(*t)
 for k,g in sorted(items,key=lambda z:z[0]): base+=g
 base.append('<rect width="1440" height="720" fill="#0B1230" opacity="{{shadeOp}}"/>')
 print("\n".join(base))
-spots={"breakout":P(3.3,3.6,90),"sigiroll":P(9.7,2.9,190),"ninmei":P(9.9,8,80),"blog":P(3.5,9,72),"lot":P(7.1,2.4,70),"news":P(7.9,10.8,70)}
+spots={"breakout":P(3.3,3.6,90),"sigiroll":P(9.7,2.9,190),"ninmei":P(9.9,8,80),"blog":P(3.5,9,72),"lot":P(7.1,2.4,70),"news":P(7.9,10.8,70),"works":P(5.2,1.25,80)}
 print(json.dumps({k:[round(a),round(b)] for k,(a,b) in spots.items()}),file=sys.stderr)

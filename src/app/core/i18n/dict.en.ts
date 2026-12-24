@@ -13,6 +13,7 @@ export const en: Dict = {
     island: 'Back to the island',
     games: 'Games',
     news: 'News',
+    works: 'Works',
     blog: 'Blog',
     itch: 'itch.io',
     rss: 'RSS',
@@ -112,6 +113,13 @@ export const en: Dict = {
         status: 'Updated daily',
         desc: 'Whenever the blog gets a new post, a short summary gets pinned up here.',
         cta: 'Read the board',
+      },
+      works: {
+        label: 'Works Museum',
+        title: "Hayama's early works",
+        status: '36 works',
+        desc: 'Software, games, websites and graphics from 2005 to 2017 hang in four rooms.',
+        cta: 'Step inside',
       },
     },
   },
@@ -372,6 +380,7 @@ export const en: Dict = {
       tower: 'Sigiroll Tower',
       lot: 'The construction site',
       board: 'The notice board',
+      works: 'Museum',
       scarecrow: 'The scarecrow',
       chest: 'Treasure in the cave',
       torii: 'Red torii gate',
@@ -446,6 +455,7 @@ export const en: Dict = {
         best: 'The best photo spot!',
         wip: 'Sneak peek at the site',
         notice: 'Stopped to read the notices',
+        museum: 'Visited the museum',
         rush: 'Rare stamp: slime outbreak',
         mimic: 'You caught a Mimic!',
         whole: 'The whole thing in frame',
@@ -576,6 +586,11 @@ export const en: Dict = {
           'Notice: watch out for slimes on this island. Especially when taking photos.',
           "All the latest news is pinned here. You're the first reporter on the scene.",
           "The notes are pinned crooked. Good thing your framing isn't.",
+        ],
+        museum: [
+          'Museum: "Please don\'t touch the exhibits. I\'m the biggest one."',
+          'Stone slimes at the door: "Take all the photos you want. We never blink."',
+          'There are 36 works inside. This photo could be number 37.',
         ],
         wip: [
           'Under construction. Hard hat on before you press the shutter.',
@@ -948,6 +963,33 @@ export const en: Dict = {
       color: 'Color',
     },
     failed: "This device can't run the 3D island, so the sailboat can't leave port…",
+  },
+  works: {
+    title: "Hayama's early works",
+    description:
+      'Software, games, websites and graphics made between 2005 and 2017, before the indie games.',
+    lead: 'Before I started making indie games I built plenty of other things. These were moved over from my old portfolio and are arranged by room, each with the tech used back then.',
+    room: 'Room',
+    rooms: {
+      software: {
+        name: 'Software',
+        blurb:
+          'Mobile apps, desktop software, information displays, and frameworks for myself and my team.',
+      },
+      game: { name: 'Games', blurb: 'A racing game and Facebook games, mostly the UI side.' },
+      web: {
+        name: 'Websites',
+        blurb: 'Sites for schools, conferences, a restaurant and friends, some from the Flash era.',
+      },
+      graphics: { name: 'Graphics', blurb: 'Brochures, mugs and character art: the drawing side.' },
+    },
+    count: 'exhibits',
+    year: 'Year',
+    tech: 'Tech',
+    visit: 'Visit',
+    extra: 'More images',
+    undated: 'Year unknown',
+    nav: 'Rooms',
   },
   news: {
     title: 'News',

@@ -45,6 +45,7 @@ from ride_kit import (ROAD_W, Island, Spacing, clear_scene, export, face_up, flo
 import arcade  # noqa: E402
 import room  # noqa: E402
 import usn  # noqa: E402
+import museum  # noqa: E402
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 OUT_DIR = ROOT / "public" / "models"
@@ -208,6 +209,7 @@ SPOTS = {k: P(*v) for k, v in {
     "blog": (-9.4, 4.2),
     "ninmei": (7.4, 3.8),
     "news": (-3.6, 6.6),
+    "works": (0.0, -9.25),  # 作品陳列館：高台上，電玩館和希戟羅之塔中間，正對廣場階梯
 }.items()}
 FIELD = P(-6.4, -1.2)  # 稻草人的田
 
@@ -219,8 +221,9 @@ FOOTPRINTS = {
     "blog": [(0, 0, 4.6, 2.8), (0, 1.75, 4.8, 0.8), (2.75, 0.9, 0.4, 0.5)],  # 房子含招牌、門口、信箱
     "ninmei": [(0, 0, 4.6, 4.6), (3.4, -1.6, 2.2, 2.2), (2.8, 1.1, 1.6, 1.3)],
     "news": [(0, 0, 2.3, 0.6)],
+    "works": [(0.25, 0.25, 9.1, 6.3)],
 }
-ON_TERRACE = {"breakout", "sigiroll"}
+ON_TERRACE = {"breakout", "sigiroll", "works"}
 
 
 def footprint_boxes():
@@ -465,6 +468,7 @@ FOOT = [[door("blog", 2.2), (DOCK[0], NODES["gate"][1] - 2.0)],
         [door("news", 0.4), road_point(*door("news", 0.4))],
         [door("breakout", 1.7), road_point(*door("breakout", 1.7))],
         [door("sigiroll", 1.9), road_point(*door("sigiroll", 1.9))],
+        [door("works", 3.4), road_point(*door("works", 3.4))],
         [(PLAZA[0], PLAZA[1] - PLAZA_R + 0.5), (0.0, STAIRS[3] - 0.3)],
         [(PLAZA[0] + PLAZA_R * 0.7, PLAZA[1] + PLAZA_R * 0.7), road_point(PLAZA[0] + PLAZA_R, PLAZA[1] + PLAZA_R)]]
 FOOT_W = 0.55 * K
@@ -1399,7 +1403,7 @@ isl.build_roads(trail="#C28E68", trail_lines="#FFF6E0")
 
 anchors = {}
 RING = {"boat": 2.0, "bike": 1.2 * K, "breakout": 3.2 * K, "sigiroll": 2.3 * K, "lot": 3.0 * K, "blog": 3.0 * K,
-        "ninmei": 3.0 * K, "news": 1.6 * K}  # 選取圈半徑
+        "ninmei": 3.0 * K, "news": 1.6 * K, "works": 5.0 * K}  # 選取圈半徑
 bx, bz = SPOTS["breakout"]
 by = ground(bx, bz)
 _, a, neon = build_grown(arcade.build_arcade, bx, bz, by)
@@ -1412,6 +1416,8 @@ for bid, fn in (("sigiroll", build_tower), ("lot", build_lot), ("ninmei", build_
 x, z = SPOTS["blog"]
 _, a = build_grown(room.build_room, x, z, ground(x, z))
 anchors["blog"] = grown(a, (x, z, ground(x, z)))
+x, z = SPOTS["works"]
+_, anchors["works"] = museum.place_museum(x, z, ground(x, z))
 build_big_tree()
 build_runway()
 bike, _ = room.build_bike(*BIKE, ground(*BIKE))
@@ -1468,6 +1474,10 @@ isl.spot("board", (nx, ground(nx, nz) + 1.0 * K, nz), (nx, nz + 8.0), back=5.0, 
 scx, scz, scy = scarecrow_at
 isl.spot("scarecrow", (scx, scy + 1.2 * K, scz), (scx, scz + 8.0), back=6.0, side=1.5, up=2.0, aim=0.6,
          parts=["field", "scarecrow"], width=4.0, best=(-28.1, 1.9))
+# 作品陳列館：最佳拍照點在正門口的路上（試拍 95 分）
+wx_, wz_ = SPOTS["works"]
+isl.spot("works", (wx_, ground(wx_, wz_) + 2.4 * K, wz_), (wx_, -22.5), back=5.0, side=1.5, up=2.4, aim=0.7,
+         parts=["bld_works"], width=4.0, best=(wx_, -22.5))
 _mouth = (_OLD_CAVE[0] + CAVE_FACING[0] * 8, _OLD_CAVE[1] + CAVE_FACING[1] * 8)
 isl.spot("chest", (CAVE_LOOK[0], LEVEL_GRASS + 0.4, CAVE_LOOK[1]), _mouth, cam=(_mouth[0] + CAVE_FACING[0] * 2,
          _mouth[1] + CAVE_FACING[1] * 2), up=1.3, aim=0.8, best=(-4.3, -64.0))
@@ -1710,6 +1720,22 @@ def build_nature():
             cell = (round(x / FLOWER_CELL), round(z / FLOWER_CELL))
             beds[cell] = beds.get(cell, 0) + per
     clear_walker_loop(plants, set(leafy_ + blossom + pines), shrubs)
+
+    def museum_ok(tpl, x, z, sc, yaw):
+        """不在路上、步道上、崖邊、山洞上面、小螃蟹的空地，不碰到房子和路燈"""
+        r = 0.4 * sc
+        if isl.nearest_road(x, z, 2)[0] < 1.3 + r or foot_dist(x, z) < FOOT_W + r or terrace_dist(x, z) < 1.6 + r:
+            return False
+        if in_walker_area(x, z, r) or math.hypot(x - CAVE_KEEP_OUT[0], z - CAVE_KEEP_OUT[1]) < CAVE_KEEP_OUT[2]:
+            return False
+        if any(math.hypot(x - q[0], z - q[2]) < 1.2 for q in lamp_positions):
+            return False
+        if any(abs(x - bx) < w / 2 + r and abs(z - bz) < d / 2 + r for _, bx, bz, w, d in footprint_boxes()):
+            return False
+        return not over_road(tpl, x, z, isl.height(x, z), sc, yaw)
+
+    museum.surround(SPOTS["works"], plants, SCENERY["trees"], {"leafy": leafy_, "blossom": blossom, "pines": pines},
+                    isl.height, museum_ok)
     rocks = rock_templates(["#B9B4AA", "#A39E95"])
     for k in range(110):
         a = random.uniform(0, 2 * math.pi)
