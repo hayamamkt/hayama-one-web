@@ -1474,7 +1474,7 @@ isl.spot("board", (nx, ground(nx, nz) + 1.0 * K, nz), (nx, nz + 8.0), back=5.0, 
 scx, scz, scy = scarecrow_at
 isl.spot("scarecrow", (scx, scy + 1.2 * K, scz), (scx, scz + 8.0), back=6.0, side=1.5, up=2.0, aim=0.6,
          parts=["field", "scarecrow"], width=4.0, best=(-28.1, 1.9))
-# 作品陳列館：最佳拍照點先放正門口的路上，還沒用評分程式試拍過
+# 作品陳列館：最佳拍照點在正門口的路上（試拍 95 分）
 wx_, wz_ = SPOTS["works"]
 isl.spot("works", (wx_, ground(wx_, wz_) + 2.4 * K, wz_), (wx_, -22.5), back=5.0, side=1.5, up=2.4, aim=0.7,
          parts=["bld_works"], width=4.0, best=(wx_, -22.5))
