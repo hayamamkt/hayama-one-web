@@ -89,6 +89,12 @@ describe('scorePhoto', () => {
     expect(keys(shot([board]))).not.toContain('wip');
   });
 
+  it('作品陳列館：拍到有專屬的話題', () => {
+    const museum = spot({ id: 'works' });
+    expect(keys(shot([museum]))).toContain('museum');
+    expect(scorePhoto(shot([museum])).comment).toBe('museum');
+  });
+
   it('主角是小帆船、腳踏車、向日葵、碼頭、躺椅、陽傘：評語講它，不算「全貌」（全貌是拍建築）', () => {
     for (const id of ['boat', 'bike', 'sunflower', 'dock', 'deckchair', 'parasol']) {
       const r = scorePhoto(shot([spot({ kind: 'thing', id })]));

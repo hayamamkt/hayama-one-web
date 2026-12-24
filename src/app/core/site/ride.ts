@@ -34,7 +34,18 @@ export const rideModel = (island: RideIsland): string =>
  * 名稱在字典的 ride.spots；兩邊的 id 要一樣（road.spec.ts 會檢查）
  */
 export const RIDE_SPOTS = {
-  home: ['room', 'plaza', 'hangar', 'arcade', 'tower', 'lot', 'board', 'scarecrow', 'chest'],
+  home: [
+    'room',
+    'plaza',
+    'hangar',
+    'arcade',
+    'tower',
+    'lot',
+    'board',
+    'scarecrow',
+    'works',
+    'chest',
+  ],
   fuji: ['torii', 'pagoda', 'lake_torii', 'station'],
   cape: ['lighthouse', 'cliff', 'village'],
   sunflower: ['windmill', 'field', 'barn'],

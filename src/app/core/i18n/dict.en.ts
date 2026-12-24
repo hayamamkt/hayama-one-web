@@ -114,6 +114,13 @@ export const en: Dict = {
         desc: 'Whenever the blog gets a new post, a short summary gets pinned up here.',
         cta: 'Read the board',
       },
+      works: {
+        label: 'Works Museum',
+        title: "Hayama's early works",
+        status: '36 works',
+        desc: 'Software, games, websites and graphics from 2005 to 2017 hang in four rooms.',
+        cta: 'Step inside',
+      },
     },
   },
   game: {
@@ -373,6 +380,7 @@ export const en: Dict = {
       tower: 'Sigiroll Tower',
       lot: 'The construction site',
       board: 'The notice board',
+      works: 'Museum',
       scarecrow: 'The scarecrow',
       chest: 'Treasure in the cave',
       torii: 'Red torii gate',
@@ -447,6 +455,7 @@ export const en: Dict = {
         best: 'The best photo spot!',
         wip: 'Sneak peek at the site',
         notice: 'Stopped to read the notices',
+        museum: 'Visited the museum',
         rush: 'Rare stamp: slime outbreak',
         mimic: 'You caught a Mimic!',
         whole: 'The whole thing in frame',
@@ -577,6 +586,11 @@ export const en: Dict = {
           'Notice: watch out for slimes on this island. Especially when taking photos.',
           "All the latest news is pinned here. You're the first reporter on the scene.",
           "The notes are pinned crooked. Good thing your framing isn't.",
+        ],
+        museum: [
+          'Museum: "Please don\'t touch the exhibits. I\'m the biggest one."',
+          'Stone slimes at the door: "Take all the photos you want. We never blink."',
+          'There are 36 works inside. This photo could be number 37.',
         ],
         wip: [
           'Under construction. Hard hat on before you press the shutter.',
