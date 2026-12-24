@@ -136,3 +136,59 @@ li a:hover {
   color: var(--link);
   text-decoration: none;
 }
+
+/* 外面的小橫幅：貼在公告鈕底下、右緣對齊，跟小卡同一個位置；顏色全用主題變數 */
+.banner {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 19;
+  width: min(300px, calc(100vw - 24px));
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 8px 10px 14px;
+  border: 1px solid rgb(var(--ink-rgb) / 0.12);
+  border-radius: 16px;
+  background: var(--paper);
+  color: var(--ink);
+  text-align: left;
+  box-shadow: 0 8px 24px rgb(16 35 58 / 0.22);
+  animation: drop 0.25s ease-out;
+}
+.banner a,
+.banner p {
+  flex: 1;
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink);
+  text-decoration: none;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.banner a:hover {
+  text-decoration: underline;
+}
+.close {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: rgb(var(--ink-rgb) / 0.6);
+  font-size: 13px;
+  cursor: pointer;
+}
+.close:hover {
+  background: rgb(var(--ink-rgb) / 0.1);
+  color: var(--ink);
+}
+@media (prefers-reduced-motion: reduce) {
+  .banner {
+    animation: none;
+  }
+}

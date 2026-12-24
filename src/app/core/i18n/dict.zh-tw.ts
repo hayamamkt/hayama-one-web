@@ -32,6 +32,7 @@ export const zhTW = {
     open: '看公告',
     unseen: '有新公告',
     fresh: '新',
+    dismiss: '關掉這則提示',
     more: '開發日誌在最新消息',
   },
   island: {

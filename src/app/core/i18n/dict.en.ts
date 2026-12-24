@@ -30,6 +30,7 @@ export const en: Dict = {
     open: 'Read notices',
     unseen: 'New notices',
     fresh: 'New',
+    dismiss: 'Dismiss this notice',
     more: 'Dev logs are in News',
   },
   island: {

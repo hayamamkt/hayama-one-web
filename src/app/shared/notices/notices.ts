@@ -18,6 +18,9 @@ import { Icon } from '../icon';
  * 有還沒看過的公告，圓鈕右上角多一顆「N」小圓；打開就算看過了，
  * 這次打開時才剛看到的那幾則，卡片裡標一個「新」。
  *
+ * 有還沒看過的公告時，圓鈕底下先彈出一條小橫幅，直接寫最新一則的標題，不用點開卡片；
+ * 點橫幅會去那則的連結，按 ✕ 就收起來，看過的不會再彈。
+ *
  * 小卡用 position: absolute 對齊「最近一個有定位的祖先」的右緣：
  * 首頁把公告鈕和選單一起包在 .bar 裡（position: relative），手機上小卡才不會跑出畫面左邊。
  * 點外面、按 Esc、再按一次圓鈕都會收起來。
@@ -55,6 +58,12 @@ export class Notices {
       : [];
   });
 
+  /** 外面的小橫幅：最新一則還沒看過的公告（卡片開著時不用再彈一次） */
+  protected readonly banner = computed(() => {
+    const id = this.unseen()[0];
+    return !this.open() && id ? this.notices().find((n) => n.id === id) : undefined;
+  });
+
   constructor() {
     afterNextRender(() => this.seen.set(seenNotices.get()));
   }
@@ -68,6 +77,12 @@ export class Notices {
     seenNotices.add(this.notices().map((n) => n.id));
     this.seen.set(seenNotices.get());
     this.open.set(true);
+  }
+
+  /** 橫幅被關掉或點進去：所有公告都算看過，橫幅和 N 一起收掉 */
+  protected dismiss(): void {
+    seenNotices.add(this.notices().map((n) => n.id));
+    this.seen.set(seenNotices.get());
   }
 
   protected outside(e: PointerEvent): void {
