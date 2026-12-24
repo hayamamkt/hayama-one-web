@@ -27,6 +27,7 @@ import {
 import { Icon } from '../../shared/icon';
 import { Journal } from '../../shared/journal/journal';
 import { Menu } from '../../shared/menu/menu';
+import { NoticeBoard } from '../../shared/notices/notice-board';
 import { Notices } from '../../shared/notices/notices';
 import { Ambience, type AmbienceMix } from '../../shared/sfx/ambience';
 import { SfxButton } from '../../shared/sfx/sfx-button';
@@ -115,6 +116,10 @@ export class IslandPage {
 
   /** 底下的卡片蓋住畫面多高（px）：3D 島選到建築時把它放在卡片上面那塊的正中間 */
   protected readonly cover = signal(0);
+  private readonly board = inject(NoticeBoard);
+  /** 有沒有還沒看過的公告：公告欄標籤上亮「新」 */
+  protected readonly hasNews = computed(() => this.board.unseen().length > 0);
+
   private readonly card = viewChild.required<ElementRef<HTMLElement>>('card');
 
   constructor() {
@@ -179,6 +184,8 @@ export class IslandPage {
 
   protected select(id: BuildingId | null): void {
     this.selectedId.set(id);
+    // 點開公告欄就看到最新文章標題了，「新」徽章可以收起來
+    if (id === 'news') this.board.markAllSeen();
   }
 
   /** 卡片上的左右鍵：手機上標籤收起來時，用它一棟一棟逛；什麼都沒選時從頭（或從尾）開始 */

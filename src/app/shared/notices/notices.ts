@@ -1,16 +1,8 @@
-import {
-  afterNextRender,
-  ChangeDetectionStrategy,
-  Component,
-  computed,
-  ElementRef,
-  inject,
-  signal,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { LatestNews } from '../../core/content/latest-news';
 import { I18n } from '../../core/i18n/i18n';
-import { noticeDate, noticeEntries, seenNotices } from '../../core/site/notices';
+import { noticeDate } from '../../core/site/notices';
+import { NoticeBoard } from './notice-board';
 import { Icon } from '../icon';
 
 /**
@@ -37,27 +29,13 @@ export class Notices {
   protected readonly i18n = inject(I18n);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
-  private readonly news = inject(LatestNews);
-  protected readonly notices = computed(() => noticeEntries(this.i18n.lang(), this.news.posts()));
+  private readonly board = inject(NoticeBoard);
+  protected readonly notices = this.board.notices;
+  protected readonly unseen = this.board.unseen;
   protected readonly noticeDate = noticeDate;
   protected readonly open = signal(false);
-  /** 看過的公告 id（伺服器端讀不到瀏覽器，先當作都看過，N 不會先亮再滅） */
-  private readonly seen = signal<readonly string[] | null>(null);
   /** 這次打開時才第一次看到的（卡片裡標「新」） */
   protected readonly fresh = signal<readonly string[]>([]);
-
-  protected readonly unseen = computed(() => {
-    const seen = this.seen();
-    return seen
-      ? this.notices()
-          .filter((n) => !seen.includes(n.id))
-          .map((n) => n.id)
-      : [];
-  });
-
-  constructor() {
-    afterNextRender(() => this.seen.set(seenNotices.get()));
-  }
 
   protected toggle(): void {
     if (this.open()) {
@@ -65,8 +43,7 @@ export class Notices {
       return;
     }
     this.fresh.set(this.unseen());
-    seenNotices.add(this.notices().map((n) => n.id));
-    this.seen.set(seenNotices.get());
+    this.board.markAllSeen();
     this.open.set(true);
   }
 
