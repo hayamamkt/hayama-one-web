@@ -38,6 +38,9 @@
         (click)="select(b.id)"
       >
         {{ t.island.buildings[b.id].label }}
+        @if (b.id === 'news' && hasNews()) {
+          <span class="pin-new">{{ t.notices.fresh }}</span>
+        }
       </button>
       <!-- 選到的建築：名稱底下直接出現入口按鈕，不用跑去左下角 -->
       @if (selectedId() === b.id) {

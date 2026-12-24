@@ -16,26 +16,6 @@
   }
 </button>
 
-@let b = banner();
-@if (b) {
-  <div class="banner" role="status">
-    @if (b.link) {
-      <a [routerLink]="['/', lang, ...b.link]" (click)="dismiss()">{{ b.text }}</a>
-    } @else {
-      <p>{{ b.text }}</p>
-    }
-    <button
-      type="button"
-      class="close"
-      [attr.aria-label]="n.dismiss"
-      [title]="n.dismiss"
-      (click)="dismiss()"
-    >
-      ✕
-    </button>
-  </div>
-}
-
 @if (open()) {
   <section id="notices-card" class="card" [attr.aria-label]="n.title">
     <h2>{{ n.title }}</h2>

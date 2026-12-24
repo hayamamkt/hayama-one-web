@@ -30,7 +30,6 @@ export const ja: Dict = {
     open: 'お知らせを見る',
     unseen: '新しいお知らせあり',
     fresh: '新着',
-    dismiss: 'このお知らせを閉じる',
     more: '開発日誌は最新情報へ',
   },
   island: {
