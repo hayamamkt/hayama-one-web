@@ -12,6 +12,7 @@ import {
   InstancedMesh,
   LatheGeometry,
   LineBasicMaterial,
+  MeshBasicMaterial,
   LineSegments,
   Matrix4,
   Mesh,
@@ -62,6 +63,8 @@ const GRAVITY = 9.8;
 /** 水柱落下去的圈：離塔中心多遠 */
 const SPLASH_R = 3.7;
 
+/** 丟到 20 開的大花：顏色飽和一點，才看得出跟平常不一樣 */
+const BLOOM_COLORS = ['#FF4F8B', '#FFD21F', '#A66BFF', '#35C8FF', '#FF8A2B', '#FFFFFF'];
 const FLOWER_COLORS = ['#FFFFFF', '#FFC8DD', '#FFE066', '#C9A8FF', '#FF9F6B', '#FF7BAC'];
 const FLOWER_RING = { from: PLAZA_RADIUS + 0.35, to: PLAZA_RADIUS + 1.55, step: 0.62 };
 /** 離路多近的花不種 */
@@ -76,7 +79,7 @@ const KEEP_OUT = WALL.outer + 0.5;
 /** 許願的時間表（秒）：骰子飛進洞 → D20 狂轉 → 揭曉 */
 const FLY_TIME = 0.9;
 const SPIN_TIME = 2.0;
-const GEYSERS = 64;
+const GEYSERS = 160;
 
 export interface PlazaArea {
   center: Vector3;
@@ -246,7 +249,7 @@ export class DiceFountain {
       0.2,
     );
     this.updateWish(since);
-    this.updateBloom(time);
+    this.updateBloom(time, dt);
   }
 
   // ---------------------------------------------------------------- 蓋
@@ -549,18 +552,18 @@ export class DiceFountain {
   private buildBloom(): InstancedMesh {
     const count = Math.max(1, this.flowerSpots.length);
     const mesh = new InstancedMesh(
-      new SphereGeometry(0.2, 10, 8),
-      new MeshStandardMaterial({
-        color: '#FFF3C4',
-        emissive: new Color('#FFE9A0'),
-        emissiveIntensity: 0.6,
-        roughness: 0.4,
-      }),
+      new SphereGeometry(0.42, 10, 8),
+      new MeshBasicMaterial({ color: '#FFFFFF', toneMapped: false }),
       count,
     );
     mesh.frustumCulled = false;
     const hide = new Matrix4().makeScale(0, 0, 0);
-    for (let i = 0; i < count; i++) mesh.setMatrixAt(i, hide);
+    const color = new Color();
+    for (let i = 0; i < count; i++) {
+      mesh.setMatrixAt(i, hide);
+      // 顏色要在第一次畫之前就設好（材質編譯時才知道有沒有每個一色）
+      mesh.setColorAt(i, color.set(BLOOM_COLORS[Math.floor(hash(i * 3) * BLOOM_COLORS.length)]!));
+    }
     return mesh;
   }
 
@@ -579,25 +582,19 @@ export class DiceFountain {
     this.bloomWant = on ? 1 : 0;
   }
 
-  private updateBloom(time: number): void {
-    this.bloomK += (this.bloomWant - this.bloomK) * 0.04;
+  private updateBloom(time: number, dt: number): void {
+    this.bloomK += (this.bloomWant - this.bloomK) * Math.min(1, dt * 2.5);
     if (Math.abs(this.bloomWant - this.bloomK) < 0.002) this.bloomK = this.bloomWant;
-    const mat = this.bloom.material as MeshStandardMaterial;
-    mat.emissiveIntensity = 0.5 + Math.sin(time * 3) * 0.25;
+    // 花不受光影響、顏色飽和，還會閃：看起來像在發光
+    (this.bloom.material as MeshBasicMaterial).color.setScalar(0.92 + Math.sin(time * 3) * 0.1);
     if (Math.abs(this.bloomShown - this.bloomK) < 0.001) return;
     this.bloomShown = this.bloomK;
     const m = new Matrix4();
-    const color = new Color();
     this.flowerSpots.forEach((p, i) => {
-      const k = this.bloomK * (0.8 + hash(i * 17) * 0.5);
+      const k = this.bloomK * (0.9 + hash(i * 17) * 0.6);
       this.bloom.setMatrixAt(i, m.makeScale(k, k, k).setPosition(p.x, 0.42, p.z));
-      this.bloom.setColorAt(
-        i,
-        color.set(FLOWER_COLORS[Math.floor(hash(i * 3) * FLOWER_COLORS.length)]!),
-      );
     });
     this.bloom.instanceMatrix.needsUpdate = true;
-    if (this.bloom.instanceColor) this.bloom.instanceColor.needsUpdate = true;
   }
 
   /**
@@ -669,7 +666,7 @@ export class DiceFountain {
     const dist = Math.hypot(local.x, local.z);
     let alive = false;
     for (let i = 0; i < GEYSERS; i++) {
-      const e = spit ? 1.2 + (i / GEYSERS) * 0.6 : (i / GEYSERS) * (high ? 2.5 : 1.8);
+      const e = spit ? 1.2 + (i / GEYSERS) * 0.6 : (i / GEYSERS) * (high ? 3.5 : 1.8);
       const s = ft - e;
       const r1 = hash(fx.seed + i * 7);
       const r2 = hash(fx.seed + i * 13 + 1);
