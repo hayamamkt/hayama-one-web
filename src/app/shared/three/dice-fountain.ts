@@ -1,5 +1,6 @@
 import {
   BackSide,
+  BoxGeometry,
   Box3,
   CylinderGeometry,
   DoubleSide,
@@ -68,6 +69,28 @@ const ROAD_ROOM = 2.4;
 /** 階梯（在廣場北邊）的寬，兩邊多留一點 */
 const STAIRS_HALF = 3.6;
 
+/** 廣場往外接的走道（騎到定點下車走進來）：寬、離池邊多遠不能走 */
+const PATH_HALF = 1.5;
+const KEEP_OUT = WALL.outer + 0.5;
+
+/** 許願的時間表（秒）：骰子飛進洞 → D20 狂轉 → 揭曉 */
+const FLY_TIME = 0.9;
+const SPIN_TIME = 2.0;
+const GEYSERS = 64;
+
+export interface PlazaArea {
+  center: Vector3;
+  radius: number;
+  /** 池邊往外多遠不能走（水池和塔） */
+  keepOut: number;
+  /** 走道從廣場邊的哪裡出去、通到哪裡（腳踏車停的路邊）、寬的一半 */
+  mouth: Vector3;
+  stop: Vector3;
+  halfWidth: number;
+  /** 廣場鋪面的高度 */
+  surfaceY: number;
+}
+
 const stone = (color: string, rough = 0.7) =>
   new MeshStandardMaterial({ color, roughness: rough, metalness: 0 });
 
@@ -75,12 +98,47 @@ const stone = (color: string, rough = 0.7) =>
 export class DiceFountain {
   readonly root = new Group();
   private readonly drops: InstancedMesh;
-  private readonly dropJets: { angle: number; r0: number; y0: number; flight: number; phase: number }[] = [];
+  private readonly dropJets: {
+    angle: number;
+    r0: number;
+    y0: number;
+    flight: number;
+    phase: number;
+  }[] = [];
   private readonly ripples: Mesh[] = [];
   private readonly d20 = new Group();
   private readonly d20Material: MeshStandardMaterial;
-  private readonly glowMaterials: { material: MeshStandardMaterial; day: number; night: number }[] = [];
+  private readonly glowMaterials: { material: MeshStandardMaterial; day: number; night: number }[] =
+    [];
   private readonly matrix = new Matrix4();
+  private readonly geysers: InstancedMesh;
+  private readonly bloom: InstancedMesh;
+  private readonly flowerSpots: { x: number; z: number }[] = [];
+  private readonly thrown = new Mesh(
+    new BoxGeometry(0.36, 0.36, 0.36),
+    new MeshStandardMaterial({
+      color: '#F7F4EE',
+      emissive: new Color('#7B4DFF'),
+      emissiveIntensity: 0.4,
+      roughness: 0.4,
+    }),
+  );
+  private spin = 0;
+  private bloomK = 0;
+  private bloomWant = 0;
+  private bloomShown = -1;
+  private now = 0;
+  private last = 0;
+  private wishFx: {
+    t0: number;
+    roll: number;
+    from: Vector3;
+    revealed: boolean;
+    onReveal: () => void;
+    seed: number;
+  } | null = null;
+  /** 走進廣場的地方（ride 才有）；沒有就是 null */
+  area: PlazaArea | null = null;
   /** 骰子的紫：鑲邊、圓點。晚上微微發亮 */
   private readonly purple = this.glow('#7B4DFF', 0.04, 0.8);
 
@@ -88,16 +146,39 @@ export class DiceFountain {
   private constructor(
     readonly at: Vector3,
     roads: readonly (readonly XZ[])[],
+    approach: Vector3 | null,
   ) {
     this.root.name = 'thing_dice_fountain';
     this.root.position.copy(at);
     this.root.add(this.buildSlab(), this.buildBasin(), this.buildTower());
     this.drops = this.buildDrops();
     this.d20Material = this.buildD20();
-    this.root.add(this.drops, this.d20, ...this.buildRipples(), this.buildFlowers(roads));
+    this.root.add(
+      this.drops,
+      this.d20,
+      ...this.buildRipples(),
+      this.buildFlowers(
+        approach
+          ? [
+              ...roads,
+              [
+                [at.x, at.z],
+                [approach.x, approach.z],
+              ],
+            ]
+          : roads,
+      ),
+    );
+    this.geysers = this.buildGeysers();
+    this.bloom = this.buildBloom();
+    this.thrown.visible = false;
+    this.root.add(this.geysers, this.bloom, this.thrown);
+    if (approach) this.root.add(this.buildPath(approach));
     this.root.traverse((obj) => {
       if (!(obj instanceof Mesh)) return;
-      obj.castShadow = obj !== this.drops && !this.ripples.includes(obj);
+      obj.castShadow =
+        ![this.drops, this.geysers, this.bloom].includes(obj as InstancedMesh) &&
+        !this.ripples.includes(obj);
       obj.receiveShadow = true;
     });
     this.update(0, false);
@@ -109,14 +190,19 @@ export class DiceFountain {
    * @param plants 樹和花（GPU instancing）
    * @param roads 附近的路（每條是 [x, z] 的折線）
    */
-  static install(root: Object3D, plants: Object3D, roads: readonly (readonly XZ[])[]): DiceFountain | null {
+  static install(
+    root: Object3D,
+    plants: Object3D,
+    roads: readonly (readonly XZ[])[],
+    approach: Vector3 | null = null,
+  ): DiceFountain | null {
     const plaza = root.getObjectByName('plaza');
     if (!plaza) return null;
     root.updateWorldMatrix(false, true);
     const at = plaza.getWorldPosition(new Vector3());
     hideOldStatue(plaza, at);
-    clearPlants(plants, at);
-    const fountain = new DiceFountain(at, roads);
+    clearPlants(plants, at, approach);
+    const fountain = new DiceFountain(at, roads, approach);
     root.add(fountain.root);
     // 加進 root 之後座標要換成 root 的：root 在世界原點，不用換
     return fountain;
@@ -127,18 +213,40 @@ export class DiceFountain {
     for (const g of this.glowMaterials) g.material.emissiveIntensity = night ? g.night : g.day;
   }
 
-  /** 每一格：水柱、漣漪、飄著轉的 D20。animate 是 false（減少動態）就停在好看的一格 */
+  /** 每一格：水柱、漣漪、飄著轉的 D20、許願的動畫。animate 是 false（減少動態）就停在好看的一格 */
   update(t: number, animate: boolean): void {
     const time = animate ? t : 1.3;
-    this.updateDrops(time);
+    const dt = Math.min(0.1, Math.max(0, time - this.last));
+    this.last = time;
+    this.now += animate ? dt : 0;
+    const fx = this.wishFx;
+    const since = fx ? this.now - fx.t0 : 0;
+    // 丟到 1：池子噎到，水柱先停一下
+    const choke =
+      !!fx &&
+      fx.roll === 1 &&
+      fx.revealed &&
+      since > FLY_TIME + SPIN_TIME &&
+      since < FLY_TIME + SPIN_TIME + 1.2;
+    this.updateDrops(time, choke ? 0 : 1);
     this.ripples.forEach((ring, i) => {
       const k = (time * 0.45 + i / this.ripples.length) % 1;
       ring.scale.setScalar(0.55 + k * 0.45);
       (ring.material as MeshStandardMaterial).opacity = 0.55 * (1 - k);
     });
-    // D20：輕輕上下飄、自己慢慢轉；轉軸稍微歪一點才像骰子在飄
-    this.d20.position.y = D20_FLOAT + Math.sin(time * 1.3) * 0.18;
-    this.d20.rotation.set(0.35 + Math.sin(time * 0.5) * 0.12, time * 0.6, 0.2);
+    // D20：輕輕上下飄、自己慢慢轉；許願時狂轉
+    const frenzy = fx && since > FLY_TIME && since < FLY_TIME + SPIN_TIME;
+    const settle = fx && since >= FLY_TIME + SPIN_TIME && since < FLY_TIME + SPIN_TIME + 1.5;
+    const burst = frenzy ? 14 : settle ? 14 * (1 - (since - FLY_TIME - SPIN_TIME) / 1.5) : 0;
+    this.spin += (0.6 + burst) * dt;
+    this.d20.position.y = D20_FLOAT + Math.sin(time * 1.3) * 0.18 + (frenzy ? 0.35 : 0);
+    this.d20.rotation.set(
+      0.35 + Math.sin(time * 0.5) * 0.12 + (frenzy ? this.spin * 0.7 : 0),
+      this.spin,
+      0.2,
+    );
+    this.updateWish(since);
+    this.updateBloom(time);
   }
 
   // ---------------------------------------------------------------- 蓋
@@ -146,7 +254,10 @@ export class DiceFountain {
   /** 鋪面：一整片石板，邊緣一圈深色鑲邊，鑲邊上嵌 20 顆小圓點（D20 的 20） */
   private buildSlab(): Group {
     const g = new Group();
-    const slab = new Mesh(new CylinderGeometry(PLAZA_RADIUS, PLAZA_RADIUS + 0.12, 0.3, 72), stone('#E3D3BC', 0.9));
+    const slab = new Mesh(
+      new CylinderGeometry(PLAZA_RADIUS, PLAZA_RADIUS + 0.12, 0.3, 72),
+      stone('#E3D3BC', 0.9),
+    );
     slab.position.y = -0.03;
     const inlay = new Mesh(
       new RingGeometry(PLAZA_RADIUS - 1.3, PLAZA_RADIUS - 0.8, 72).rotateX(-Math.PI / 2),
@@ -181,11 +292,19 @@ export class DiceFountain {
       new Vector2(inner, height),
     ];
     const wall = new Mesh(new LatheGeometry(profile, 72), stone('#F7F4EE', 0.55));
-    const trim = new Mesh(new RingGeometry(inner + 0.12, outer - 0.12, 72).rotateX(-Math.PI / 2), this.purple);
+    const trim = new Mesh(
+      new RingGeometry(inner + 0.12, outer - 0.12, 72).rotateX(-Math.PI / 2),
+      this.purple,
+    );
     trim.position.y = height + 0.105;
     const water = new Mesh(
       new RingGeometry(0.01, inner + 0.02, 72).rotateX(-Math.PI / 2),
-      new MeshStandardMaterial({ color: '#5BC4E6', roughness: 0.12, transparent: true, opacity: 0.88 }),
+      new MeshStandardMaterial({
+        color: '#5BC4E6',
+        roughness: 0.12,
+        transparent: true,
+        opacity: 0.88,
+      }),
     );
     water.position.y = WATER_Y;
     const bed = new Mesh(new CylinderGeometry(inner, inner, 0.1, 72), stone('#9FD9EC', 0.8));
@@ -222,7 +341,11 @@ export class DiceFountain {
           const a = (k / 10) * Math.PI * 2;
           dots.setMatrixAt(
             k,
-            this.matrix.makeTranslation(Math.cos(a) * (tier.r * 0.95), y + tier.h * 0.45, Math.sin(a) * (tier.r * 0.95)),
+            this.matrix.makeTranslation(
+              Math.cos(a) * (tier.r * 0.95),
+              y + tier.h * 0.45,
+              Math.sin(a) * (tier.r * 0.95),
+            ),
           );
         }
         g.add(dots);
@@ -241,7 +364,10 @@ export class DiceFountain {
       new MeshStandardMaterial({ color: '#05030D', roughness: 1 }),
     );
     floor.position.y = top - 0.88;
-    const cap = new Mesh(new RingGeometry(HOLE_R, TIERS[2]!.r - 0.3, 48).rotateX(-Math.PI / 2), stone('#F7F4EE', 0.5));
+    const cap = new Mesh(
+      new RingGeometry(HOLE_R, TIERS[2]!.r - 0.3, 48).rotateX(-Math.PI / 2),
+      stone('#F7F4EE', 0.5),
+    );
     cap.position.y = top + 0.004;
     const glow = this.glow('#9A7BFF', 0.35, 1.6);
     const rim = new Mesh(new RingGeometry(HOLE_R, HOLE_R + 0.2, 48).rotateX(-Math.PI / 2), glow);
@@ -316,7 +442,7 @@ export class DiceFountain {
     return mesh;
   }
 
-  private updateDrops(t: number): void {
+  private updateDrops(t: number, on: number): void {
     this.dropJets.forEach((p, i) => {
       const k = (t / p.flight + p.phase) % 1; // 0 噴出、1 落水
       const s = k * p.flight;
@@ -324,7 +450,9 @@ export class DiceFountain {
       const vy = (WATER_Y - p.y0) / p.flight + 0.5 * GRAVITY * p.flight;
       const r = p.r0 + vr * s;
       const y = p.y0 + vy * s - 0.5 * GRAVITY * s * s;
-      this.matrix.makeTranslation(Math.cos(p.angle) * r, y, Math.sin(p.angle) * r);
+      this.matrix
+        .makeScale(on, on, on)
+        .setPosition(Math.cos(p.angle) * r, y, Math.sin(p.angle) * r);
       this.drops.setMatrixAt(i, this.matrix);
     });
     this.drops.instanceMatrix.needsUpdate = true;
@@ -335,7 +463,13 @@ export class DiceFountain {
     for (let i = 0; i < 4; i++) {
       const ring = new Mesh(
         new RingGeometry(SPLASH_R - 0.12, SPLASH_R + 0.12, 64).rotateX(-Math.PI / 2),
-        new MeshStandardMaterial({ color: '#FFFFFF', roughness: 0.2, transparent: true, opacity: 0.5, depthWrite: false }),
+        new MeshStandardMaterial({
+          color: '#FFFFFF',
+          roughness: 0.2,
+          transparent: true,
+          opacity: 0.5,
+          depthWrite: false,
+        }),
       );
       ring.position.y = WATER_Y + 0.012;
       this.ripples.push(ring);
@@ -343,11 +477,243 @@ export class DiceFountain {
     return this.ripples;
   }
 
+  // ---------------------------------------------------------------- 走道
+
+  /** 從廣場邊通到路邊（腳踏車停的地方）的石板走道；也記下可以走的範圍 */
+  private buildPath(stop: Vector3): Group {
+    const g = new Group();
+    const dir = new Vector3(stop.x - this.at.x, 0, stop.z - this.at.z);
+    const dist = dir.length();
+    dir.normalize();
+    const mouth = new Vector3(
+      this.at.x + dir.x * (PLAZA_RADIUS - 0.2),
+      this.at.y + 0.14,
+      this.at.z + dir.z * (PLAZA_RADIUS - 0.2),
+    );
+    this.area = {
+      center: this.at.clone(),
+      radius: PLAZA_RADIUS,
+      keepOut: KEEP_OUT,
+      mouth,
+      stop: stop.clone(),
+      halfWidth: PATH_HALF,
+      surfaceY: this.at.y + 0.14,
+    };
+    const start = new Vector3(mouth.x - this.at.x, 0, mouth.z - this.at.z); // 本地座標
+    const length = dist - (PLAZA_RADIUS - 0.2);
+    const rise = stop.y - (this.at.y + 0.14);
+    const tilt = Math.atan2(rise, length);
+    const yaw = Math.atan2(dir.x, dir.z);
+    const slab = (width: number, offset: number, color: string, lift: number) => {
+      const m = new Mesh(
+        new BoxGeometry(width, 0.16, length / Math.cos(tilt) + 0.6),
+        stone(color, 0.9),
+      );
+      const mid = length / 2;
+      m.position.set(
+        start.x + dir.x * mid + dir.z * offset,
+        0.14 - 0.08 + lift + rise * 0.5 + 0,
+        start.z + dir.z * mid - dir.x * offset,
+      );
+      m.rotation.order = 'YXZ';
+      m.rotation.set(-tilt, yaw, 0);
+      return m;
+    };
+    g.add(slab(PATH_HALF * 2, 0, '#E3D3BC', 0));
+    g.add(slab(0.3, PATH_HALF, '#CC9068', 0.01), slab(0.3, -PATH_HALF, '#CC9068', 0.01));
+    return g;
+  }
+
+  // ---------------------------------------------------------------- 許願
+
+  /** 沖天的水柱和花瓣、吐回來的水：一排小圓球，照時間表飛 */
+  private buildGeysers(): InstancedMesh {
+    const mesh = new InstancedMesh(
+      new SphereGeometry(0.13, 8, 6),
+      new MeshStandardMaterial({
+        color: '#FFFFFF',
+        roughness: 0.2,
+        emissive: new Color('#9ED8F0'),
+        emissiveIntensity: 0.2,
+      }),
+      GEYSERS,
+    );
+    mesh.frustumCulled = false;
+    mesh.instanceColor = new InstancedBufferAttribute(new Float32Array(GEYSERS * 3).fill(1), 3);
+    const hide = new Matrix4().makeScale(0, 0, 0);
+    for (let i = 0; i < GEYSERS; i++) mesh.setMatrixAt(i, hide);
+    return mesh;
+  }
+
+  /** 花圈上疊一層發光的大花：丟到 20 的那一天會開 */
+  private buildBloom(): InstancedMesh {
+    const count = Math.max(1, this.flowerSpots.length);
+    const mesh = new InstancedMesh(
+      new SphereGeometry(0.2, 10, 8),
+      new MeshStandardMaterial({
+        color: '#FFF3C4',
+        emissive: new Color('#FFE9A0'),
+        emissiveIntensity: 0.6,
+        roughness: 0.4,
+      }),
+      count,
+    );
+    mesh.frustumCulled = false;
+    const hide = new Matrix4().makeScale(0, 0, 0);
+    for (let i = 0; i < count; i++) mesh.setMatrixAt(i, hide);
+    return mesh;
+  }
+
+  /** 許願的動畫還在演（鏡頭要抬頭看塔頂） */
+  get busy(): boolean {
+    return this.wishFx !== null;
+  }
+
+  /** 塔頂的世界座標：許願時鏡頭看的地方 */
+  get topAt(): Vector3 {
+    return new Vector3(this.at.x, this.at.y + TOP_Y + 1.5, this.at.z);
+  }
+
+  /** 這一天廣場閃閃發光（丟到 20 之後；存在瀏覽器，隔天就沒了） */
+  setSparkle(on: boolean): void {
+    this.bloomWant = on ? 1 : 0;
+  }
+
+  private updateBloom(time: number): void {
+    this.bloomK += (this.bloomWant - this.bloomK) * 0.04;
+    if (Math.abs(this.bloomWant - this.bloomK) < 0.002) this.bloomK = this.bloomWant;
+    const mat = this.bloom.material as MeshStandardMaterial;
+    mat.emissiveIntensity = 0.5 + Math.sin(time * 3) * 0.25;
+    if (Math.abs(this.bloomShown - this.bloomK) < 0.001) return;
+    this.bloomShown = this.bloomK;
+    const m = new Matrix4();
+    const color = new Color();
+    this.flowerSpots.forEach((p, i) => {
+      const k = this.bloomK * (0.8 + hash(i * 17) * 0.5);
+      this.bloom.setMatrixAt(i, m.makeScale(k, k, k).setPosition(p.x, 0.42, p.z));
+      this.bloom.setColorAt(
+        i,
+        color.set(FLOWER_COLORS[Math.floor(hash(i * 3) * FLOWER_COLORS.length)]!),
+      );
+    });
+    this.bloom.instanceMatrix.needsUpdate = true;
+    if (this.bloom.instanceColor) this.bloom.instanceColor.needsUpdate = true;
+  }
+
+  /**
+   * 丟骰子：小骰子從 from（人站的地方）飛進塔頂的洞，D20 狂轉，然後揭曉（onReveal）並照點數出效果：
+   * 點數越高水柱越高，20 水柱沖天、花瓣漫天、整圈花開，1 池子噎到再把骰子吐回來、噴人一身水。
+   * 減少動態：不演，直接揭曉。
+   */
+  wish(roll: number, from: Vector3, animate: boolean, onReveal: () => void): void {
+    this.wishFx = {
+      t0: this.now,
+      roll,
+      from: from.clone(),
+      revealed: false,
+      onReveal,
+      seed: Math.random() * 1000,
+    };
+    if (!animate) {
+      this.wishFx.revealed = true;
+      onReveal();
+      if (roll === 20) this.setSparkle(true);
+      this.wishFx = null;
+      return;
+    }
+    const colors = this.geysers.instanceColor!;
+    const color = new Color();
+    for (let i = 0; i < GEYSERS; i++) {
+      color.set(roll === 20 ? FLOWER_COLORS[i % FLOWER_COLORS.length]! : '#DDF6FF');
+      color.toArray(colors.array as Float32Array, i * 3);
+    }
+    colors.needsUpdate = true;
+  }
+
+  private updateWish(since: number): void {
+    const fx = this.wishFx;
+    const hide = new Matrix4().makeScale(0, 0, 0);
+    if (!fx) {
+      this.thrown.visible = false;
+      return;
+    }
+    const reveal = FLY_TIME + SPIN_TIME;
+    const local = new Vector3(
+      fx.from.x - this.at.x,
+      fx.from.y - this.at.y + 1.4,
+      fx.from.z - this.at.z,
+    );
+    const hole = new Vector3(0, TOP_Y + 0.1, 0);
+    // 骰子：飛進洞；丟到 1 的時候，揭曉後停一下再從洞飛回人的身上
+    const back = fx.roll === 1 && since > reveal + 1.2;
+    const k = back ? (since - reveal - 1.2) / FLY_TIME : since / FLY_TIME;
+    this.thrown.visible = k >= 0 && k <= 1;
+    if (this.thrown.visible) {
+      const a = back ? hole : local;
+      const b = back ? local : hole;
+      this.thrown.position.lerpVectors(a, b, k);
+      this.thrown.position.y += Math.sin(k * Math.PI) * 3;
+      this.thrown.rotation.set(k * 14, k * 9, 0);
+    }
+    if (!fx.revealed && since >= reveal) {
+      fx.revealed = true;
+      fx.onReveal();
+      if (fx.roll === 20) this.setSparkle(true);
+    }
+    // 水柱、花瓣、吐出來的水
+    const ft = since - reveal;
+    const spit = fx.roll === 1;
+    const high = fx.roll === 20;
+    const h = high ? 15 : 1.5 + (fx.roll / 20) * 6;
+    const aim = Math.atan2(local.z, local.x);
+    const dist = Math.hypot(local.x, local.z);
+    let alive = false;
+    for (let i = 0; i < GEYSERS; i++) {
+      const e = spit ? 1.2 + (i / GEYSERS) * 0.6 : (i / GEYSERS) * (high ? 2.5 : 1.8);
+      const s = ft - e;
+      const r1 = hash(fx.seed + i * 7);
+      const r2 = hash(fx.seed + i * 13 + 1);
+      let x = 0;
+      let y = 0;
+      let z = 0;
+      let live = false;
+      if (s >= 0 && fx.revealed) {
+        if (spit) {
+          const vy = 5.5 + r1 * 1.5;
+          const flight = (2 * vy) / GRAVITY;
+          const ang = aim + (r2 - 0.5) * 0.5;
+          const rr = ((dist * (0.75 + r1 * 0.35)) / flight) * s;
+          x = Math.cos(ang) * rr;
+          z = Math.sin(ang) * rr;
+          y = TOP_Y + vy * s - 0.5 * GRAVITY * s * s;
+          live = y > 0.3 && s < flight + 0.3;
+        } else {
+          const vy = Math.sqrt(2 * GRAVITY * h) * (0.85 + r1 * 0.15);
+          const ang = r2 * Math.PI * 2;
+          const drift = (high ? 1.4 : 0.6) * r1 * s;
+          x = Math.cos(ang) * drift;
+          z = Math.sin(ang) * drift;
+          y = TOP_Y + vy * s - 0.5 * GRAVITY * s * s;
+          live = y > WATER_Y && s < 6;
+        }
+      }
+      alive ||= live;
+      this.matrix.makeScale(live ? 1 : 0, live ? 1 : 0, live ? 1 : 0).setPosition(x, y, z);
+      this.geysers.setMatrixAt(i, live ? this.matrix : hide);
+    }
+    this.geysers.instanceMatrix.needsUpdate = true;
+    if (fx.revealed && !alive && ft > (spit ? 4 : 3)) this.wishFx = null;
+  }
+
   /** 廣場外圈的花：兩排，一叢是一團綠葉加幾朵小花；路口、階梯前面留空 */
   private buildFlowers(roads: readonly (readonly XZ[])[]): Group {
     const spots: { x: number; z: number; s: number; heads: number }[] = [];
     const { x: cx, z: cz } = this.at;
-    for (let r = FLOWER_RING.from, row = 0; r <= FLOWER_RING.to; r += (FLOWER_RING.to - FLOWER_RING.from) / 2, row++) {
+    for (
+      let r = FLOWER_RING.from, row = 0;
+      r <= FLOWER_RING.to;
+      r += (FLOWER_RING.to - FLOWER_RING.from) / 2, row++
+    ) {
       const n = Math.floor((Math.PI * 2 * r) / FLOWER_RING.step);
       for (let i = 0; i < n; i++) {
         const a = ((i + (row % 2) * 0.5) / n) * Math.PI * 2;
@@ -358,8 +724,17 @@ export class DiceFountain {
         spots.push({ x: x - cx, z: z - cz, s: 0.8 + hash(i * 3 + row) * 0.6, heads: 3 });
       }
     }
-    const leaves = new InstancedMesh(new SphereGeometry(0.28, 8, 6), stone('#5FA55A', 0.9), spots.length);
-    const heads = new InstancedMesh(new SphereGeometry(0.13, 8, 6), stone('#FFFFFF', 0.6), spots.length * 3);
+    this.flowerSpots.push(...spots.map((p) => ({ x: p.x, z: p.z })));
+    const leaves = new InstancedMesh(
+      new SphereGeometry(0.28, 8, 6),
+      stone('#5FA55A', 0.9),
+      spots.length,
+    );
+    const heads = new InstancedMesh(
+      new SphereGeometry(0.13, 8, 6),
+      stone('#FFFFFF', 0.6),
+      spots.length * 3,
+    );
     const color = new Color();
     const m = new Matrix4();
     const colors = new Float32Array(spots.length * 9);
@@ -371,7 +746,9 @@ export class DiceFountain {
         const d = 0.12 * p.s;
         heads.setMatrixAt(
           i * 3 + h,
-          m.makeScale(p.s, p.s, p.s).setPosition(p.x + Math.cos(a) * d, 0.33 + h * 0.06 * p.s, p.z + Math.sin(a) * d),
+          m
+            .makeScale(p.s, p.s, p.s)
+            .setPosition(p.x + Math.cos(a) * d, 0.33 + h * 0.06 * p.s, p.z + Math.sin(a) * d),
         );
         color.set(FLOWER_COLORS[(base + (h === 2 ? 1 : 0)) % FLOWER_COLORS.length]!);
         color.toArray(colors, (i * 3 + h) * 3);
@@ -419,10 +796,21 @@ function hideOldStatue(plaza: Object3D, at: Vector3): void {
 }
 
 /** 廣場範圍內的草、花、樹（InstancedMesh 的每一個）縮成 0：鋪面蓋住的地方不要穿出來 */
-function clearPlants(plants: Object3D, at: Vector3): void {
+function clearPlants(plants: Object3D, at: Vector3, approach: Vector3 | null): void {
   const m = new Matrix4();
   const p = new Vector3();
   const zero = new Matrix4().makeScale(0, 0, 0);
+  // 走道：從廣場中心到路邊的線段兩側都清掉
+  const ax = at.x;
+  const az = at.z;
+  const dx = approach ? approach.x - ax : 0;
+  const dz = approach ? approach.z - az : 0;
+  const len2 = dx * dx + dz * dz;
+  const onPath = (x: number, z: number) => {
+    if (!approach) return false;
+    const k = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / len2));
+    return Math.hypot(x - ax - dx * k, z - az - dz * k) < PATH_HALF + 0.9;
+  };
   plants.updateWorldMatrix(false, true);
   plants.traverse((obj) => {
     if (!(obj instanceof InstancedMesh)) return;
@@ -430,7 +818,7 @@ function clearPlants(plants: Object3D, at: Vector3): void {
     for (let i = 0; i < obj.count; i++) {
       obj.getMatrixAt(i, m);
       p.setFromMatrixPosition(m).applyMatrix4(obj.matrixWorld);
-      if (Math.hypot(p.x - at.x, p.z - at.z) < PLAZA_RADIUS + 0.2) {
+      if (Math.hypot(p.x - at.x, p.z - at.z) < PLAZA_RADIUS + 0.2 || onPath(p.x, p.z)) {
         obj.setMatrixAt(i, zero);
         changed = true;
       }

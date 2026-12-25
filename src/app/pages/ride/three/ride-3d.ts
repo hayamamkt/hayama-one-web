@@ -10,10 +10,12 @@ import {
   output,
 } from '@angular/core';
 import type { Outfit } from '../../../core/site/outfit';
+import { loadState, sparkling, today } from '../../../core/site/wish-store';
 import type { PhotoFacts } from '../../../core/site/photo-score';
 import { HOME_ISLAND, type RideIsland, type RideMode, rideModel } from '../../../core/site/ride';
 import {
   type CrabState,
+  type PlazaState,
   type Foot,
   type Fork,
   type Rhythm,
@@ -71,6 +73,7 @@ export class Ride3d {
   readonly canPhoto = output<boolean>();
   /** 小螃蟹能不能坐、坐上去了沒 */
   readonly crab = output<CrabState | null>();
+  readonly plaza = output<PlazaState | null>();
   /** 拍照時想往前騎：問要不要結束拍照 */
   readonly askLeave = output<boolean>();
   /** 拍照時按了滑鼠右鍵：相機轉直、轉橫 */
@@ -110,6 +113,7 @@ export class Ride3d {
           onStars: (got, total) => this.stars.emit({ got, total }),
           onCanPhoto: (can) => this.canPhoto.emit(can),
           onCrab: (state) => this.crab.emit(state),
+          onPlaza: (state) => this.plaza.emit(state),
           onAskLeave: (stray) => this.askLeave.emit(stray),
           onTurn: () => this.turn.emit(),
           onMimic: () => this.mimic.emit(),
@@ -119,6 +123,7 @@ export class Ride3d {
         }));
         scene.setMode(this.mode());
         scene.setNight(this.night());
+        scene.setSparkle(sparkling(loadState(), today()));
         scene.setOutfit(this.outfit());
         scene.setTall(this.tall());
         await scene.load();
@@ -204,6 +209,23 @@ export class Ride3d {
   /** 坐上小螃蟹、下來 */
   toggleCrab(): void {
     this.scene?.toggleCrab();
+  }
+
+  /** 下車逛骰子廣場、走回腳踏車；走路、丟骰子許願、廣場閃閃發光 */
+  togglePlaza(): void {
+    this.scene?.togglePlaza();
+  }
+
+  walkInput(forward: number, turn: number): void {
+    this.scene?.walkInput(forward, turn);
+  }
+
+  throwDice(roll: number, onReveal: () => void): void {
+    this.scene?.throwDice(roll, onReveal);
+  }
+
+  setSparkle(on: boolean): void {
+    this.scene?.setSparkle(on);
   }
 
   rideShutter(): void {

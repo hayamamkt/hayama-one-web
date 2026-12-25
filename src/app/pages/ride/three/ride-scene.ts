@@ -46,6 +46,7 @@ import { Treant } from '../../../shared/three/treant';
 import { Walker } from '../../../shared/three/walker';
 import { RockMonster, rockSpots } from '../../../shared/three/rock-monster';
 import { CrabRide } from './crab-ride';
+import { PlazaWalk } from './plaza-walk';
 import { Mimic } from './mimic';
 import { paintSky, type SkyLook } from './sky';
 import {
@@ -103,6 +104,9 @@ export type RidePhase = 'sailing' | 'landing' | 'riding' | 'photo' | 'docked';
 /** 小螃蟹：near 是在旁邊、可以坐上去；busy 是正在上下車；on 是坐在上面 */
 export type CrabState = 'near' | 'busy' | 'on';
 
+/** 骰子廣場：near 是車停在定點、可以下車；walking 是在廣場上走；pool 是走到池邊（可以許願） */
+export type PlazaState = 'near' | 'walking' | 'pool';
+
 /** 挑戰模式踩的是哪隻腳 */
 export type Foot = 'L' | 'R';
 
@@ -143,6 +147,8 @@ export interface RideSceneOptions {
   onCanPhoto?: (can: boolean) => void;
   /** 小螃蟹能不能坐、坐上去了沒（null 是離牠很遠） */
   onCrab?: (state: CrabState | null) => void;
+  /** 骰子廣場能不能下車、走到哪（null 是離廣場很遠） */
+  onPlaza?: (state: PlazaState | null) => void;
   /** 拍照時按了 Esc（stray 是 false）或沒用到的鍵（stray 是 true）：問騎的人要不要結束拍照 */
   onAskLeave?: (stray: boolean) => void;
   /** 拍照時按了滑鼠右鍵：相機轉直、轉橫 */
@@ -246,6 +252,8 @@ const TURN = 1.6;
 const DRAG_TURN = 0.005;
 /** 離小螃蟹繞圈的圓心多近可以坐 */
 const CRAB_NEAR = 8;
+/** 車子停在離廣場定點多近，就能下車逛廣場 */
+const PLAZA_NEAR = 4;
 /** 坐著時的鏡頭：在牠繞的空地上（沒有樹擋著），離圓心多遠、落後牠多少弧度、比牠高多少、看牠的哪裡 */
 const CRAB_CAM = { r: 4, behind: 1.9, up: 2.8, look: 1.3 };
 /** 車子比這個慢就算停住，可以拍照；比 FOOT_DOWN 慢、又沒在踩，騎士就一腳踩地撐著 */
@@ -335,6 +343,9 @@ export class RideScene {
   private walkerAt: readonly number[] | null = null;
   private crabRide: CrabRide | null = null;
   private crab: CrabState | null = null;
+  private foot: PlazaWalk | null = null;
+  private sparkle = false;
+  private plaza: PlazaState | null = null;
   /** 山洞裡的寶箱怪（只有本島有） */
   private mimic: Mimic | null = null;
   /** 寶箱怪跳出來了，等牠撲到洞口張嘴才真的拍（照片裡是牠撲過來的樣子） */
@@ -485,17 +496,29 @@ export class RideScene {
     skin?.dressRocks(plants.scene);
     this.breeze.adopt(root, plants.scene);
     this.scene.add(root, plants.scene);
-    this.fountain = DiceFountain.install(
-      root,
-      plants.scene,
-      data.edges.map((e) => e.pts.map(([x, , z]): [number, number] => [x, z])),
-    );
-    this.fountain?.setNight(this.night);
     this.solids = [root, plants.scene];
     this.grassland = await Grassland.load(`${url}.grass.png`, data.grass, GRASS, this.breeze);
     if (this.disposed) return;
     if (this.grassland) this.scene.add(...this.grassland.meshes);
     this.net = new RoadNet(data);
+    // 骰子廣場的噴水骰塔；車子可以停在離廣場最近的那條路邊，下車走進去
+    const plazaAt = root.getObjectByName('plaza')?.getWorldPosition(new Vector3());
+    // 停車處選「通往廣場」那條路上離廣場最近的一點（高台上的路要隔著崖，走不下來）
+    const hits = plazaAt
+      ? this.net.edges
+          .filter((e) => e.data.name === 'plaza')
+          .map((edge) => ({ edge, ...edge.nearest(plazaAt.x, plazaAt.z) }))
+      : [];
+    const hit = hits.sort((a, b) => a.d - b.d)[0];
+    const [sx, sy, sz] = hit ? hit.edge.at(hit.s) : [0, 0, 0];
+    this.fountain = DiceFountain.install(
+      root,
+      plants.scene,
+      data.edges.map((e) => e.pts.map(([x, , z]): [number, number] => [x, z])),
+      hit && hit.d < 30 ? new Vector3(sx, sy, sz) : null,
+    );
+    this.fountain?.setNight(this.night);
+    this.fountain?.setSparkle(this.sparkle);
     this.spots = data.spots ?? [];
     // 稻草人：放進島裡（取名 scarecrow），拍照時是景點的一部分，也會擋住後面的東西
     if (scarecrow && data.scarecrow) {
@@ -701,6 +724,67 @@ export class RideScene {
     this.opts.onSpeed(kmh);
   }
 
+  private setPlaza(state: PlazaState | null): void {
+    if (state === this.plaza) return;
+    this.plaza = state;
+    this.opts.onPlaza?.(state);
+  }
+
+  /** 車子停在廣場的定點附近嗎 */
+  private nearPlaza(): boolean {
+    const area = this.fountain?.area;
+    if (!area || !this.canPhoto || !this.bike) return false;
+    const b = this.bike.root.position;
+    return Math.hypot(b.x - area.stop.x, b.z - area.stop.z) < PLAZA_NEAR;
+  }
+
+  /** 下車逛廣場；已經在廣場上就走回腳踏車 */
+  togglePlaza(): void {
+    if (this.foot) return this.foot.leave();
+    const area = this.fountain?.area;
+    if (this.plaza !== 'near' || !area || !this.bike) return;
+    this.setRideSelfie(false);
+    this.foot = PlazaWalk.start(this.bike, this.scene, area);
+    if (!this.foot) return;
+    this.setCanPhoto(false);
+    this.setPlaza('walking');
+  }
+
+  /** 在廣場上走：前進後退、左右轉（鍵盤和畫面上的按鈕共用） */
+  walkInput(forward: number, turn: number): void {
+    if (this.foot) this.foot.input = { forward, turn };
+  }
+
+  /** 騎士在廣場上：鏡頭跟著人，走到池邊就可以許願 */
+  private footTrip(dt: number): void {
+    const foot = this.foot;
+    if (!foot) return;
+    if (foot.update(dt)) {
+      this.foot = null;
+      this.pedaling = { key: false, pointer: false, button: false };
+      this.stand = 1;
+      this.placeBike(0);
+      this.setPlaza(null);
+      return;
+    }
+    this.yaw = foot.yaw;
+    this.setPlaza(foot.atPool ? 'pool' : 'walking');
+    this.showSpeed(0);
+  }
+
+  /** 丟骰子許願：骰子飛進塔頂的洞，D20 狂轉，揭曉點數（onReveal）並出水柱、開花的效果 */
+  throwDice(roll: number, onReveal: () => void): void {
+    const from = this.foot?.position;
+    if (!this.fountain || !from) return onReveal();
+    this.fountain.wish(roll, from, !this.opts.reducedMotion, onReveal);
+  }
+
+  /** 這一天廣場閃閃發光（以前丟到過 20） */
+  setSparkle(on: boolean): void {
+    this.sparkle = on;
+    this.fountain?.setSparkle(on);
+  }
+
   /** 車子停在小螃蟹附近嗎 */
   private nearCrab(): boolean {
     if (!this.canPhoto || !this.walkerAt || !this.bike) return false;
@@ -871,6 +955,7 @@ export class RideScene {
     if (phase !== 'riding') {
       this.setCanPhoto(false);
       this.setCrab(null);
+      this.setPlaza(null);
       this.rideSelfie = false;
     }
     this.opts.onPhase(phase);
@@ -973,6 +1058,7 @@ export class RideScene {
     if (animate) this.treant?.update(dt);
     if (animate) this.walker?.update(dt);
     this.crabTrip(dt);
+    this.footTrip(dt);
     if (this.bike && animate) this.rock?.update(dt, this.bike.root.position);
     this.mimic?.update(t, dt, eye);
     // 照寶箱怪自己的動畫時間算（畫面卡的時候牆上的時鐘會跑在牠前面）
@@ -1048,7 +1134,7 @@ export class RideScene {
   private ride(dt: number): void {
     const { net, place, bike } = this;
     if (!net || !place || !bike) return;
-    if (this.crabRide) return; // 騎士不在車上
+    if (this.crabRide || this.foot) return; // 騎士不在車上
 
     // 上下坡、踩踏板、阻力、煞車（挑戰模式的踩踏板在 stroke 裡一腳一腳推）
     const pedal = this.isPedaling();
@@ -1073,6 +1159,7 @@ export class RideScene {
     this.watchFork();
     this.setCanPhoto(this.mode === 'tour' && !this.showcase && this.speed < STILL && !pedal);
     this.setCrab(this.nearCrab() ? 'near' : null);
+    this.setPlaza(this.nearPlaza() ? 'near' : null);
     this.showSpeed(this.speed);
     if (this.mode === 'challenge') {
       if (!this.showcase) this.tickLap(dt);
@@ -1258,6 +1345,7 @@ export class RideScene {
   /** 眼睛的位置：車子的原點往上騎士的頭那麼高（小孩騎小台，眼睛低一點） */
   private eye(out: Vector3): Vector3 {
     if (this.crabRide) return this.crabRide.head(out);
+    if (this.foot) return this.foot.head(out);
     const b = this.bike!;
     return out.copy(b.root.position).setY(b.root.position.y + b.eye);
   }
@@ -1432,7 +1520,7 @@ export class RideScene {
       look.copy(this.boat.position).add(new Vector3(0, 3, -20));
       return;
     }
-    const on = this.crabRide?.focus;
+    const on = this.crabRide?.focus ?? this.foot?.focus;
     const riding = !!on && on === this.walker?.root;
     const b = (on ?? this.bike!.root).position;
     if (riding) return this.crabCamera(b, pos, look);
@@ -1448,6 +1536,8 @@ export class RideScene {
       b.z - fz * CAM_BACK * k + fx * CAM_RIGHT * k,
     );
     look.set(b.x + fx * 5, b.y + 1.1 * k, b.z + fz * 5);
+    // 許願的時候抬頭看塔頂：骰子飛進洞、D20 狂轉、水柱沖天都在那裡
+    if (this.foot && this.fountain?.busy) look.copy(this.fountain.topAt);
   }
 
   /** 坐小螃蟹：從圓圈對面偏後的地方看著牠繞 */
@@ -1565,7 +1655,9 @@ export class RideScene {
     const c =
       this.phase === 'sailing' && this.boat
         ? this.boat.position
-        : (this.crabRide?.focus ?? this.bike.root).getWorldPosition(new Vector3());
+        : (this.crabRide?.focus ?? this.foot?.focus ?? this.bike.root).getWorldPosition(
+            new Vector3(),
+          );
     this.sun.target.position.copy(c);
     this.sun.position.copy(c).add(SUN_OFFSET);
   }
@@ -1727,6 +1819,35 @@ export class RideScene {
       if (down && target?.closest('button, a') && (e.code === 'Space' || e.code === 'Enter'))
         return;
       if (this.photoKey(e, down)) e.preventDefault();
+      return;
+    }
+    if (this.foot) {
+      // 在廣場上走：上下前進後退、左右轉身（其他鍵交給頁面）
+      const input = this.foot.input;
+      const set = (k: 'forward' | 'turn', v: number) => {
+        input[k] = down ? v : input[k] === v ? 0 : input[k];
+      };
+      switch (e.code) {
+        case 'ArrowUp':
+        case 'KeyW':
+          set('forward', 1);
+          break;
+        case 'ArrowDown':
+        case 'KeyS':
+          set('forward', -1);
+          break;
+        case 'ArrowLeft':
+        case 'KeyA':
+          set('turn', 1);
+          break;
+        case 'ArrowRight':
+        case 'KeyD':
+          set('turn', -1);
+          break;
+        default:
+          return;
+      }
+      if (!target?.closest('button, a')) e.preventDefault();
       return;
     }
     const challenge = this.mode === 'challenge';

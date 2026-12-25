@@ -1,0 +1,84 @@
+@let t = i18n.t().ride.wish;
+<header>
+  <h2>{{ t.title }}</h2>
+  <button type="button" class="x" [attr.aria-label]="t.close" (click)="closed.emit()">✕</button>
+</header>
+
+@switch (view()) {
+  @case ('pick') {
+    @if (done()) {
+      <p>{{ t.done }}</p>
+      <div class="row">
+        <button type="button" class="pill primary" (click)="showToday()">🎴 {{ t.today }}</button>
+        <button type="button" class="pill" (click)="showBook()">📖 {{ t.book }}</button>
+      </div>
+    } @else {
+      <p>{{ t.pick }}</p>
+      <div class="wishes">
+        @for (w of wishes(); track w.id) {
+          <button type="button" class="wish" (click)="throwFor(w.id)">
+            {{ w.name[i18n.lang()] }}
+          </button>
+        }
+      </div>
+      <div class="row">
+        <button type="button" class="pill" (click)="showBook()">📖 {{ t.book }}</button>
+      </div>
+    }
+  }
+  @case ('throwing') {
+    <p class="throwing" role="status">🎲 {{ t.throwing }}</p>
+  }
+  @case ('card') {
+    <p class="name">{{ wishName(shownWish()) }}</p>
+    <p class="roll">
+      {{ t.roll }} <b>{{ rollText }}</b>
+    </p>
+    @if (fortune(); as text) {
+      <blockquote class="fortune">{{ text }}</blockquote>
+    } @else if (failed()) {
+      <p>{{ t.failed }}</p>
+    }
+    @if (lucky20) {
+      <p class="note">✨ {{ t.lucky }}</p>
+    } @else if (choke) {
+      <p class="note">💦 {{ t.choke }}</p>
+    }
+    <div class="row">
+      <button type="button" class="pill" (click)="showBook()">📖 {{ t.book }}</button>
+      <button type="button" class="pill primary" (click)="backToPick()">{{ t.back }}</button>
+    </div>
+  }
+  @case ('book') {
+    <p>
+      {{ t.bookHint }} <b>{{ t.count.replace('{n}', '' + count()) }}</b>
+    </p>
+    <div class="book">
+      @for (g of groups; track g) {
+        <h3>{{ groupNames[g][i18n.lang()] }}</h3>
+        @for (w of inGroup(g); track w.id) {
+          <div class="line">
+            <span class="wn">{{ w.name[i18n.lang()] }}</span>
+            <span class="slots">
+              @for (b of bands; track $index; let i = $index) {
+                <button
+                  type="button"
+                  class="slot"
+                  [class.got]="has(w.id, i)"
+                  [disabled]="!has(w.id, i)"
+                  [attr.aria-label]="has(w.id, i) ? bandLabel(i) : t.empty"
+                  (click)="openSlot(w.id, i)"
+                >
+                  {{ has(w.id, i) ? bandLabel(i) : '？' }}
+                </button>
+              }
+            </span>
+          </div>
+        }
+      }
+    </div>
+    <div class="row">
+      <button type="button" class="pill primary" (click)="backToPick()">{{ t.back }}</button>
+    </div>
+  }
+}
