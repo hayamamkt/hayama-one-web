@@ -169,6 +169,8 @@ export class RidePage {
   );
   /** 骰子廣場：車停在定點（near）、下車在廣場上走（walking）、走到池邊（pool，可以許願）；離很遠是 null */
   protected readonly plaza = signal<PlazaState | null>(null);
+  /** 長椅：can 可以坐、on 坐著 */
+  protected readonly seat = signal<'can' | 'on' | null>(null);
   protected readonly walking = computed(
     () => this.plaza() === 'walking' || this.plaza() === 'pool',
   );
@@ -374,6 +376,7 @@ export class RidePage {
       return code === 'Enter' && !this.showcase() ? () => this.briefed.set(true) : () => {};
     if (this.wishOpen()) return code === 'Escape' ? () => this.wishOpen.set(false) : () => {};
     if (code === 'KeyF' && this.plaza()) return () => this.togglePlaza();
+    if (code === 'KeyT' && this.seat()) return () => this.toggleSeat();
     if (code === 'KeyG' && this.plaza() === 'pool') return () => this.openWish();
     if (this.askLeave()) {
       if (code === 'Escape') return () => this.leavePhoto();
@@ -439,6 +442,16 @@ export class RidePage {
     this.sfx.play('choose');
     this.wishOpen.set(false);
     this.ride()?.togglePlaza();
+  }
+
+  /** 坐下／起身 */
+  protected toggleSeat(): void {
+    this.sfx.play('choose');
+    this.ride()?.toggleSeat();
+  }
+
+  protected onSeat(state: 'can' | 'on' | null): void {
+    this.seat.set(state);
   }
 
   protected onPlaza(state: PlazaState | null): void {

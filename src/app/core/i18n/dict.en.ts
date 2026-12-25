@@ -785,6 +785,8 @@ export const en: Dict = {
       down: 'Back',
       left: 'Turn left',
       right: 'Turn right',
+      sit: 'Sit down',
+      stand: 'Stand up',
     },
     /** Dice Plaza wishing pool (fortunes live in public/wishes, encoded) */
     wish: {

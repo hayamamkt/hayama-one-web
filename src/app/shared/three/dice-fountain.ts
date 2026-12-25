@@ -737,7 +737,7 @@ export class DiceFountain {
         const d = 0.1 + hash(i * 17 + h) * 0.28;
         pos.set(p.x + Math.cos(a) * d, 0.1, p.z + Math.sin(a) * d);
         quat.setFromAxisAngle(this.dropUp, hash(i * 19 + h * 3) * Math.PI * 2);
-        const sc = p.s * 0.8 * (0.9 + hash(i * 23 + h) * 0.5);
+        const sc = 0.85 + hash(i * 23 + h) * 0.3;
         scl.set(sc, sc, sc);
         const idx = used[k]!++;
         meshes[k]!.setMatrixAt(idx, m.compose(pos, quat, scl).multiply(src.lin));

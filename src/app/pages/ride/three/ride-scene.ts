@@ -48,7 +48,7 @@ import { Treant } from '../../../shared/three/treant';
 import { Walker } from '../../../shared/three/walker';
 import { RockMonster, rockSpots } from '../../../shared/three/rock-monster';
 import { CrabRide } from './crab-ride';
-import { PlazaWalk } from './plaza-walk';
+import { type Bench, PlazaWalk } from './plaza-walk';
 import { Mimic } from './mimic';
 import { paintSky, type SkyLook } from './sky';
 import {
@@ -151,6 +151,8 @@ export interface RideSceneOptions {
   onCrab?: (state: CrabState | null) => void;
   /** 骰子廣場能不能下車、走到哪（null 是離廣場很遠） */
   onPlaza?: (state: PlazaState | null) => void;
+  /** 長椅：can 走到椅子旁邊可以坐、on 坐著 */
+  onSeat?: (state: 'can' | 'on' | null) => void;
   /** 拍照時按了 Esc（stray 是 false）或沒用到的鍵（stray 是 true）：問騎的人要不要結束拍照 */
   onAskLeave?: (stray: boolean) => void;
   /** 拍照時按了滑鼠右鍵：相機轉直、轉橫 */
@@ -422,6 +424,9 @@ export class RideScene {
   private solids: Object3D[] = [];
   /** 鏡頭不能鑽進去的建築 */
   private blockers: Object3D[] = [];
+  /** 廣場的長椅（人不能穿過去，可以坐） */
+  private benches: Bench[] = [];
+  private seat: 'can' | 'on' | null = null;
   /** 樹幹（鏡頭不能鑽進去）：位置、半徑、高度，照 8 m 一格分開放 */
   private trunks = new Map<string, { x: number; z: number; r: number; y: number; top: number }[]>();
   private readonly ray = new Raycaster();
@@ -506,10 +511,6 @@ export class RideScene {
     this.breeze.adopt(root, plants.scene);
     this.scene.add(root, plants.scene);
     this.solids = [root, plants.scene];
-    root.traverse((o) => {
-      if (/^(bld_(?!bike$|boat$)|village$|lighthouse$|pagoda$|hut$|barn$|windmill$)/.test(o.name))
-        this.blockers.push(o);
-    });
     this.net = new RoadNet(data);
     // 骰子廣場的噴水骰塔；車子可以停在離廣場最近的那條路邊，下車走進去
     const plazaAt = root.getObjectByName('plaza')?.getWorldPosition(new Vector3());
@@ -530,6 +531,8 @@ export class RideScene {
     this.fountain?.setNight(this.night);
     this.fountain?.setSparkle(this.sparkle);
     this.collectTrunks(plants.scene); // 廣場清掉的樹不算
+    this.collectBlockers(root, this.fountain?.root); // 塔另外用圓柱算
+    if (this.fountain) this.benches = findBenches(root, this.fountain.at);
     // 草皮要等廣場和走道的位置定了才鋪：廣場和走道上不長草
     const fx = this.fountain;
     this.grassland = await Grassland.load(
@@ -766,10 +769,24 @@ export class RideScene {
     const area = this.fountain?.area;
     if (this.plaza !== 'near' || !area || !this.bike) return;
     this.setRideSelfie(false);
-    this.foot = PlazaWalk.start(this.bike, this.scene, area);
+    this.foot = PlazaWalk.start(this.bike, this.scene, area, this.benches);
     if (!this.foot) return;
     this.setCanPhoto(false);
     this.setPlaza('walking');
+  }
+
+  /** 長椅：坐下／起身 */
+  toggleSeat(): void {
+    const foot = this.foot;
+    if (!foot) return;
+    if (foot.sitting) foot.standUp();
+    else foot.sit();
+  }
+
+  private setSeat(state: 'can' | 'on' | null): void {
+    if (state === this.seat) return;
+    this.seat = state;
+    this.opts.onSeat?.(state);
   }
 
   /** 在廣場上走：前進後退、左右轉（鍵盤和畫面上的按鈕共用） */
@@ -786,10 +803,12 @@ export class RideScene {
       this.pedaling = { key: false, pointer: false, button: false };
       this.stand = 1;
       this.placeBike(0);
+      this.setSeat(null);
       this.setPlaza(null);
       return;
     }
     this.yaw = foot.yaw;
+    this.setSeat(foot.sitting ? 'on' : foot.benchNear ? 'can' : null);
     this.setPlaza(foot.atPool ? 'pool' : 'walking');
     this.showSpeed(0);
   }
@@ -1703,9 +1722,44 @@ export class RideScene {
     if (!who) return;
     const origin = who.getWorldPosition(new Vector3());
     origin.y += 1.3;
-    const dir = pos.clone().sub(origin);
+    const want = pos.clone();
+    const dist = pos.distanceTo(origin);
+    if (dist < 0.5 || this.cameraReach(origin, want) >= dist) return;
+    // 被擋住了：先換個位置（往上抬、往旁邊繞），找得到沒被擋的就用它，障礙物才不會塞滿畫面
+    const turns = [0, 0.5, -0.5, 1, -1, 1.5, -1.5];
+    const lifts = [0, 2, 4, 6];
+    let best = want;
+    let bestReach = -1;
+    for (const lift of lifts) {
+      for (const turn of turns) {
+        const cand = want.clone().sub(origin);
+        const c = Math.cos(turn);
+        const sn = Math.sin(turn);
+        cand.set(cand.x * c - cand.z * sn, cand.y + lift, cand.x * sn + cand.z * c).add(origin);
+        const full = cand.distanceTo(origin);
+        const reach = this.cameraReach(origin, cand);
+        if (reach >= full) {
+          pos.copy(cand);
+          return;
+        }
+        const score = reach / full;
+        if (score > bestReach) {
+          bestReach = score;
+          best = cand;
+        }
+      }
+    }
+    // 哪裡都被擋：選擋得最少的，拉到障礙物前面
+    const dir = best.clone().sub(origin);
+    const full = dir.length();
+    dir.divideScalar(full);
+    pos.copy(origin).addScaledVector(dir, Math.max(0.8, bestReach * full - 0.35));
+  }
+
+  /** 從 origin 往 target 看，最遠看得到哪裡（公尺）：塔、樹幹、建築擋住就停在那裡 */
+  private cameraReach(origin: Vector3, target: Vector3): number {
+    const dir = target.clone().sub(origin);
     const dist = dir.length();
-    if (dist < 0.5) return;
     dir.divideScalar(dist);
     let reach = dist;
     // 塔：半徑 2.9 的圓柱，6.4 m 高（再往上就是塔頂，鏡頭在上面不會鑽進去）
@@ -1721,6 +1775,12 @@ export class RideScene {
         const t = (-b - Math.sqrt(disc)) / (2 * a);
         if (t > 0 && t < reach && origin.y + dir.y * t < at.y + TOWER_BLOCK_H) reach = t;
       }
+      // 目標點本身在塔裡面也算擋住
+      if (
+        Math.hypot(target.x - at.x, target.z - at.z) < TOWER_BLOCK_R &&
+        target.y < at.y + TOWER_BLOCK_H
+      )
+        reach = Math.min(reach, Math.max(0.1, dist - 0.5));
     }
     // 樹幹：圓柱，跟塔一樣算
     const cx0 = Math.floor(origin.x / 8);
@@ -1731,7 +1791,7 @@ export class RideScene {
         for (const t of this.trunks.get(`${gx},${gz}`) ?? []) {
           const ox = origin.x - t.x;
           const oz = origin.z - t.z;
-          const rr = t.r + 0.25;
+          const rr = t.r + 0.3;
           const a = dir.x * dir.x + dir.z * dir.z;
           const b = 2 * (ox * dir.x + oz * dir.z);
           const c = ox * ox + oz * oz - rr * rr;
@@ -1745,11 +1805,29 @@ export class RideScene {
     if (this.blockers.length) {
       this.ray.set(origin, dir);
       this.ray.far = reach;
-      const hit = this.ray.intersectObjects(this.blockers, true).find((h) => h.object.visible);
+      const hit = this.ray.intersectObjects(this.blockers, false).find((h) => h.object.visible);
       if (hit) reach = Math.min(reach, hit.distance);
       this.ray.far = Infinity;
     }
-    if (reach < dist) pos.copy(origin).addScaledVector(dir, Math.max(0.6, reach - 0.35));
+    // 留一點距離，鏡頭才不會貼在障礙物上
+    return reach < dist ? Math.max(0, reach - 0.35) : dist;
+  }
+
+  /** 鏡頭擋住的東西：島上除了地形、路、崖壁這種大片的以外，所有固定的物件（樓梯、矮牆、建築、燈柱…） */
+  private collectBlockers(root: Object3D, skip: Object3D | undefined): void {
+    root.updateWorldMatrix(false, true);
+    const box = new Box3();
+    root.traverse((o) => {
+      if (!(o instanceof Mesh) || o instanceof InstancedMesh || !o.visible) return;
+      for (let p: Object3D | null = o; p; p = p.parent) if (p === skip) return;
+      if (/^(bld_bike|bld_boat|mob_)/.test(o.name) || /^mob_/.test(o.parent?.name ?? '')) return;
+      const index = o.geometry.index;
+      const tris = (index ? index.count : o.geometry.attributes['position']!.count) / 3;
+      box.setFromObject(o);
+      const size = box.getSize(new Vector3());
+      if (Math.max(size.x, size.z) > 30 || tris > 60000 || size.y < 0.3) return;
+      this.blockers.push(o);
+    });
   }
 
   /** 樹幹的位置和粗細：從樹皮模型的底部量，樹葉不算 */
@@ -2100,4 +2178,66 @@ export function findThings(root: Object3D): { id: string; parts: Object3D[] }[] 
   };
   visit(root);
   return found;
+}
+
+/**
+ * 廣場上的長椅：從島模型找出椅面（木頭色的那種材質），照位置分成一張一張，
+ * 各量出中心、長邊方向、長寬和椅面高度。人不能穿過去，走近可以坐。
+ */
+export function findBenches(root: Object3D, at: Vector3): Bench[] {
+  root.updateWorldMatrix(false, true);
+  const pts: Vector3[] = [];
+  root.traverse((o) => {
+    if (!(o instanceof Mesh) || o instanceof InstancedMesh) return;
+    if ((o.material as { name?: string }).name !== 'r_A0703F') return;
+    const pos = o.geometry.attributes['position']!;
+    for (let i = 0; i < pos.count; i++) {
+      const v = new Vector3(pos.getX(i), pos.getY(i), pos.getZ(i)).applyMatrix4(o.matrixWorld);
+      if (Math.hypot(v.x - at.x, v.z - at.z) < 14) pts.push(v);
+    }
+  });
+  // 模型是一個個方塊（每個 24 個頂點）：先分成方塊，椅面和椅背的中心很近，併成同一張椅子
+  const boxes: Vector3[][] = [];
+  for (let i = 0; i < pts.length; i += 24) boxes.push(pts.slice(i, i + 24));
+  const center = (g: Vector3[]) => ({
+    x: g.reduce((a, v) => a + v.x, 0) / g.length,
+    z: g.reduce((a, v) => a + v.z, 0) / g.length,
+  });
+  const groups: Vector3[][] = [];
+  for (const box of boxes) {
+    const c = center(box);
+    const g = groups.find((list) => {
+      const d = center(list);
+      return Math.hypot(d.x - c.x, d.z - c.z) < 1.8;
+    });
+    if (g) g.push(...box);
+    else groups.push([...box]);
+  }
+  return groups
+    .filter((g) => g.length >= 24)
+    .map((g) => {
+      const n = g.length;
+      const cx = g.reduce((a, v) => a + v.x, 0) / n;
+      const cz = g.reduce((a, v) => a + v.z, 0) / n;
+      let sxx = 0;
+      let szz = 0;
+      let sxz = 0;
+      for (const v of g) {
+        sxx += (v.x - cx) ** 2;
+        szz += (v.z - cz) ** 2;
+        sxz += (v.x - cx) * (v.z - cz);
+      }
+      const angle = 0.5 * Math.atan2(2 * sxz, sxx - szz);
+      const ax = Math.cos(angle);
+      const az = Math.sin(angle);
+      let hl = 0;
+      let hw = 0;
+      let top = -Infinity;
+      for (const v of g) {
+        hl = Math.max(hl, Math.abs((v.x - cx) * ax + (v.z - cz) * az));
+        hw = Math.max(hw, Math.abs(-(v.x - cx) * az + (v.z - cz) * ax));
+        top = Math.max(top, v.y);
+      }
+      return { x: cx, z: cz, ax, az, hl, hw, seatY: top };
+    });
 }

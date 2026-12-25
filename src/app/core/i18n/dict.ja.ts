@@ -767,6 +767,8 @@ export const ja: Dict = {
       down: '後ろへ',
       left: '左へ回る',
       right: '右へ回る',
+      sit: '座る',
+      stand: '立ち上がる',
     },
     /** サイコロ広場の願いの池（おみくじは public/wishes にエンコード済み） */
     wish: {

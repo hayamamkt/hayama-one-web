@@ -741,6 +741,8 @@ export const zhTW = {
       down: '後退',
       left: '左轉',
       right: '右轉',
+      sit: '坐下',
+      stand: '起身',
     },
     /** 骰子廣場的許願池（籤文在 public/wishes，編碼過） */
     wish: {

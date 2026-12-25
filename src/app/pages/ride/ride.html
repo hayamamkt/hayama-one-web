@@ -23,6 +23,7 @@
         (canPhoto)="canPhoto.set($event)"
         (crab)="onCrab($event)"
         (plaza)="onPlaza($event)"
+        (seat)="onSeat($event)"
         (askLeave)="wantLeave($event)"
         (turn)="turnCamera()"
         (mimic)="onMimic()"
@@ -308,6 +309,12 @@
                   {{ p === 'near' ? '🌼 ' + r.plaza.stop : '🚲 ' + r.plaza.back }}
                   <kbd class="key">F</kbd>
                 </button>
+                @if (seat(); as sit) {
+                  <button type="button" class="pill" (click)="toggleSeat()">
+                    {{ sit === 'on' ? '🧍 ' + r.plaza.stand : '🪑 ' + r.plaza.sit }}
+                    <kbd class="key">T</kbd>
+                  </button>
+                }
                 @if (p === 'pool' && !wishOpen()) {
                   <button type="button" class="pill primary" (click)="openWish()">
                     🎲 {{ r.plaza.wish }} <kbd class="key">G</kbd>
