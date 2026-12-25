@@ -24,6 +24,8 @@ import {
   Quaternion,
   Vector3,
 } from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import type { XZ } from './geometry';
 
 /**
@@ -42,23 +44,19 @@ const OLD_STATUE_R = 3;
 const WALL = { outer: 4.7, inner: 4.2, height: 0.95 };
 /** 水面高度（離地） */
 const WATER_Y = 0.66;
-/** 塔的三層：半徑、高度 */
-const TIERS: readonly { r: number; h: number; color: string }[] = [
-  { r: 2.5, h: 1.5, color: '#F7F4EE' },
-  { r: 1.8, h: 1.9, color: '#E7DCCB' },
-  { r: 1.3, h: 2.7, color: '#F7F4EE' },
-];
-const HOLE_R = 0.62;
-/** 塔頂的洞離地多高 */
-const TOP_Y = 0.2 + TIERS.reduce((sum, t) => sum + t.h, 0);
-const D20_R = 1.1;
-const D20_FLOAT = TOP_Y + 1.7 + D20_R;
-
-/** 水柱：從哪一層的邊邊噴、噴幾條、飛多久（秒） */
-const JETS = [
-  { tier: 0, count: 12, flight: 0.9, spin: 0 },
-  { tier: 1, count: 8, flight: 1.1, spin: Math.PI / 8 },
+/** 塔頂洞口的半徑、洞口中心離地多高（骰塔模型 handoff/dice-tower 的尺寸） */
+const HOLE_R = 0.95;
+const TOP_Y = 5.62;
+/** D20 浮在哪（中心離地多高） */
+const D20_FLOAT = 8.42;
+/** 出水口：每一圈幾個、離塔心多遠、離地多高、轉多少角度起算 */
+const OUTLETS = [
+  { count: 12, r: 2.28, y: 1.24, flight: 0.9, turn: 0 },
+  { count: 6, r: 2.01, y: 2.42, flight: 1.1, turn: Math.PI / 6 },
 ] as const;
+/** 塔的模型：發光材質（neon_色碼）白天微亮、晚上很亮 */
+const TOWER_URL = '/models/dicetower.glb';
+
 const DROPS_PER_JET = 56;
 const GRAVITY = 9.8;
 /** 水柱落下去的圈：離塔中心多遠 */
@@ -111,7 +109,6 @@ export class DiceFountain {
   }[] = [];
   private readonly ripples: Mesh[] = [];
   private readonly d20 = new Group();
-  private readonly d20Material: MeshStandardMaterial;
   private readonly glowMaterials: { material: MeshStandardMaterial; day: number; night: number }[] =
     [];
   private readonly matrix = new Matrix4();
@@ -133,6 +130,7 @@ export class DiceFountain {
     }),
   );
   private spin = 0;
+  private night = false;
   private bloomK = 0;
   private bloomWant = 0;
   private bloomShown = -1;
@@ -159,9 +157,8 @@ export class DiceFountain {
   ) {
     this.root.name = 'thing_dice_fountain';
     this.root.position.copy(at);
-    this.root.add(this.buildSlab(), this.buildBasin(), this.buildTower());
+    this.root.add(this.buildSlab(), this.buildBasin());
     this.drops = this.buildDrops();
-    this.d20Material = this.buildD20();
     this.root.add(
       this.drops,
       this.d20,
@@ -213,12 +210,14 @@ export class DiceFountain {
     clearPlants(plants, at, approach);
     const fountain = new DiceFountain(at, roads, approach);
     root.add(fountain.root);
+    void fountain.loadTower();
     // 加進 root 之後座標要換成 root 的：root 在世界原點，不用換
     return fountain;
   }
 
   /** 白天晚上：晚上骰子和洞口會亮 */
   setNight(night: boolean): void {
+    this.night = night;
     for (const g of this.glowMaterials) g.material.emissiveIntensity = night ? g.night : g.day;
   }
 
@@ -322,68 +321,40 @@ export class DiceFountain {
     return g;
   }
 
-  /** 塔：三層往上縮的圓台，頂上是一圈圓框、中間有個洞，洞口鑲一圈會發光的紫邊 */
-  private buildTower(): Group {
-    const g = new Group();
-    let y = 0.2;
-    for (const [i, tier] of TIERS.entries()) {
-      // 最上層不封頂：頂上要露出洞
-      const body = new Mesh(
-        new CylinderGeometry(tier.r * 0.96, tier.r, tier.h, 48, 1, i === TIERS.length - 1),
-        stone(tier.color, 0.5),
-      );
-      body.position.y = y + tier.h / 2;
-      const last = i === TIERS.length - 1;
-      const lipRing = [
-        new Vector2(tier.r - (last ? 0.3 : 0.45), 0),
-        new Vector2(tier.r + 0.1, 0),
-        new Vector2(tier.r + 0.1, 0.17),
-        new Vector2(tier.r - (last ? 0.3 : 0.45), 0.17),
-      ];
-      const lip = new Mesh(new LatheGeometry(lipRing, 48), this.purple);
-      lip.position.y = y + tier.h - 0.16;
-      g.add(body, lip);
-      if (i === TIERS.length - 1) {
-        // 最上層：骰子的點（一圈小圓點）
-        const dots = new InstancedMesh(new SphereGeometry(0.13, 10, 8), this.purple, 10);
-        for (let k = 0; k < 10; k++) {
-          const a = (k / 10) * Math.PI * 2;
-          dots.setMatrixAt(
-            k,
-            this.matrix.makeTranslation(
-              Math.cos(a) * (tier.r * 0.95),
-              y + tier.h * 0.45,
-              Math.sin(a) * (tier.r * 0.95),
-            ),
-          );
-        }
-        g.add(dots);
+  /** 載入骰塔模型：塔身放在中央，D20 搬到會飄會轉的那一組裡；載不到就只剩水池 */
+  private async loadTower(): Promise<void> {
+    try {
+      const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(TOWER_URL);
+      const tower = gltf.scene.getObjectByName('thing_dicetower') ?? gltf.scene;
+      const d20 = tower.getObjectByName('thing_dicetower_d20');
+      if (d20) {
+        // 軸心在正中間，搬進 this.d20 之後由 update() 讓它飄、讓它轉
+        d20.removeFromParent();
+        d20.position.set(0, 0, 0);
+        d20.rotation.set(0, 0, 0);
+        this.d20.add(d20);
       }
-      y += tier.h;
+      tower.getObjectByName('thing_dicetower_hole')?.removeFromParent();
+      const turned = new Set<string>();
+      for (const root of [tower, this.d20]) {
+        root.traverse((obj) => {
+          if (!(obj instanceof Mesh)) return;
+          obj.castShadow = true;
+          obj.receiveShadow = true;
+          const m = obj.material as MeshStandardMaterial;
+          const neon = /^neon_([0-9a-f]{6})$/i.exec(m.name);
+          if (!neon || turned.has(m.uuid)) return;
+          turned.add(m.uuid);
+          m.emissive = new Color(`#${neon[1]}`);
+          m.emissiveIntensity = 0.3;
+          this.glowMaterials.push({ material: m, day: 0.3, night: 1.5 });
+        });
+      }
+      this.root.add(tower);
+      this.setNight(this.night);
+    } catch (e) {
+      console.warn('骰塔模型載入失敗', e);
     }
-    // 塔頂：洞（往下挖一截的黑筒子）和洞口一圈發光的環
-    const top = TOP_Y;
-    const shaft = new Mesh(
-      new CylinderGeometry(HOLE_R, HOLE_R, 0.9, 32, 1, true),
-      new MeshStandardMaterial({ color: '#17102B', roughness: 1, side: BackSide }),
-    );
-    shaft.position.y = top - 0.44;
-    const floor = new Mesh(
-      new RingGeometry(0.001, HOLE_R, 32).rotateX(-Math.PI / 2),
-      new MeshStandardMaterial({ color: '#05030D', roughness: 1 }),
-    );
-    floor.position.y = top - 0.88;
-    const cap = new Mesh(
-      new RingGeometry(HOLE_R, TIERS[2]!.r - 0.3, 48).rotateX(-Math.PI / 2),
-      stone('#F7F4EE', 0.5),
-    );
-    cap.position.y = top + 0.004;
-    const glow = this.glow('#9A7BFF', 0.35, 1.6);
-    const rim = new Mesh(new RingGeometry(HOLE_R, HOLE_R + 0.2, 48).rotateX(-Math.PI / 2), glow);
-    rim.position.y = top + 0.012;
-    rim.renderOrder = 1;
-    g.add(shaft, floor, cap, rim);
-    return g;
   }
 
   /** 會發光的材質：白天微亮、晚上很亮 */
@@ -399,25 +370,9 @@ export class DiceFountain {
     return material;
   }
 
-  /** 飄在塔頂的 D20：二十面體、邊緣描白線，像放大的骰子 */
-  private buildD20(): MeshStandardMaterial {
-    const material = this.glow('#8A63FF', 0.28, 0.9);
-    material.flatShading = true;
-    material.roughness = 0.3;
-    const geometry = new IcosahedronGeometry(D20_R, 0);
-    const body = new Mesh(geometry, material);
-    const edges = new LineSegments(
-      new EdgesGeometry(geometry),
-      new LineBasicMaterial({ color: '#FFFFFF', transparent: true, opacity: 0.9 }),
-    );
-    this.d20.add(body, edges);
-    this.d20.position.y = D20_FLOAT;
-    return material;
-  }
-
   /** 水柱的水珠：每條水柱一串小圓球，照拋物線飛出去、落進水池 */
   private buildDrops(): InstancedMesh {
-    const total = JETS.reduce((n, j) => n + j.count * DROPS_PER_JET, 0);
+    const total = OUTLETS.reduce((n, j) => n + j.count * DROPS_PER_JET, 0);
     const mesh = new InstancedMesh(
       new SphereGeometry(0.055, 6, 5),
       new MeshStandardMaterial({
@@ -431,23 +386,19 @@ export class DiceFountain {
       total,
     );
     mesh.frustumCulled = false;
-    let top = 0.2;
-    TIERS.forEach((tier, i) => {
-      top += tier.h;
-      const jet = JETS.find((j) => j.tier === i);
-      if (!jet) return;
-      for (let k = 0; k < jet.count; k++) {
+    for (const o of OUTLETS) {
+      for (let k = 0; k < o.count; k++) {
         for (let d = 0; d < DROPS_PER_JET; d++) {
           this.dropJets.push({
-            angle: (k / jet.count) * Math.PI * 2 + jet.spin,
-            r0: tier.r - 0.1,
-            y0: top + 0.05,
-            flight: jet.flight,
+            angle: Math.PI / 2 - ((k / o.count) * Math.PI * 2 + o.turn),
+            r0: o.r,
+            y0: o.y,
+            flight: o.flight,
             phase: d / DROPS_PER_JET,
           });
         }
       }
-    });
+    }
     return mesh;
   }
 
