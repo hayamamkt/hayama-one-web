@@ -34,6 +34,7 @@ import { fitHeight, loadMob } from '../../../shared/three/mob-loader';
 import { MOON, Sea } from '../../../shared/three/sea';
 import { Clouds } from '../../../shared/three/clouds';
 import { Breeze } from '../../../shared/three/breeze';
+import { DiceFountain } from '../../../shared/three/dice-fountain';
 import { Grassland } from '../../../shared/three/grassland';
 import { IslandSkin } from '../../../shared/three/island-skin';
 import { growSunflowers } from '../../../shared/three/sunflower';
@@ -201,6 +202,8 @@ export class IslandScene {
   /** 電玩館前面繞圈的街機小螃蟹 */
   private walker: Walker | null = null;
   private gulls: Gulls | null = null;
+  /** 廣場中央的噴水骰塔 */
+  private fountain: DiceFountain | null = null;
   private readonly wind = new Wind();
   private readonly breeze = new Breeze();
   private grassland: Grassland | null = null;
@@ -325,6 +328,8 @@ export class IslandScene {
     skin?.dressRocks(plants.scene);
     this.breeze.adopt(root, plants.scene);
     this.scene.add(root, plants.scene);
+    this.fountain = DiceFountain.install(root, plants.scene, data.paths);
+    this.fountain?.setNight(this.night);
     this.grassland = await Grassland.load(`${MODEL_URL}.grass.png`, data.grass, GRASS, this.breeze);
     if (this.disposed) return data;
     if (this.grassland) this.scene.add(...this.grassland.meshes);
@@ -443,6 +448,7 @@ export class IslandScene {
     this.slime?.setNight(night);
     this.gulls?.setNight(night);
     this.walker?.setNight(night, this.opts.reducedMotion);
+    this.fountain?.setNight(night);
     this.applyMood();
   }
 
@@ -651,6 +657,7 @@ export class IslandScene {
     this.sea?.update(t);
     this.treant?.update(dt);
     this.walker?.update(dt);
+    this.fountain?.update(t, true);
     this.rock?.update(dt, this.camera.position);
     this.clouds?.update(t);
     this.wind.update(t);

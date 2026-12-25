@@ -21,6 +21,17 @@ export interface Notice {
 
 export const NOTICES: readonly Notice[] = [
   {
+    id: 'dice-fountain',
+    date: '2026-12-25',
+    text: {
+      'zh-tw':
+        '⛲ 骰子廣場變成噴水池了！廣場放大一圈，中間是一座圓形骰塔，水從塔身一層層噴出來；塔頂有個洞，上面飄著一顆慢慢轉的 D20，外圍種了一圈花。',
+      en: '⛲ The Dice Plaza is now a fountain! The plaza is bigger, with a round dice tower in the middle spraying water tier by tier. There is a hole at the top, a slowly spinning D20 floating above it, and a ring of flowers around the edge.',
+      ja: '⛲ サイコロ広場が噴水になりました！広場がひとまわり広がり、まん中の丸いサイコロ塔から水が段々に噴き出します。てっぺんには穴があいていて、その上でゆっくり回る D20 がふわふわ。まわりにはぐるりと花が咲いています。',
+    },
+    link: ['ride', 'home'],
+  },
+  {
     id: 'works-hall',
     date: '2026-12-24',
     text: {

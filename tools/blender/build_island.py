@@ -238,7 +238,7 @@ BIKE = (SPOTS["blog"][0] - 4.4 * K, SPOTS["blog"][1] + room.BIKE_AT[1] * K)
 
 # 廣場和往上層的階梯：原本廣場中心在高台前緣往前 6.44 的地方，階梯跨在前緣上。整組照比例放大 K 倍，貼著前緣擺
 OLD_EDGE = -4.44           # 原本高台前緣（x = 0）的 z
-OLD_PLAZA, OLD_PLAZA_R = (0.0, 2.0), 3.6
+OLD_PLAZA, OLD_PLAZA_R = (0.0, 2.0), 4.8  # 半徑 4.8 × K = 9.6：跟 dice-fountain.ts 的 PLAZA_RADIUS 一樣大
 
 
 def front_edge():
@@ -923,13 +923,11 @@ def build_beach(x, z):
 
 
 def build_plaza():
-    """廣場中央的骰子雕像、長椅；往上層的階梯。照原本的尺寸、原本的位置蓋（之後整組放大，搬到高台前緣）"""
+    """廣場的長椅；往上層的階梯（中央的噴水骰塔由網站生）。照原本的尺寸、原本的位置蓋（之後整組放大，搬到高台前緣）"""
     y = LEVEL_GRASS
     px0, pz0 = OLD_PLAZA
-    p = [cyl(px0, pz0, y - 0.05, 1.3, 0.4, mat("#E7DCCB"), verts=48, bevel=0.06),
-         cyl(px0, pz0, y + 0.35, 0.9, 0.5, mat("#D8CDBA"), verts=48, bevel=0.06),
-         box(px0, pz0, y + 0.85, 1.1, 1.1, 1.1, mat("#F7F4EE", rough=0.5), rot=math.pi / 4, bevel=0.12)]
-    p.append(box(px0 + 0.39, pz0 + 0.39, y + 1.92, 0.2, 0.2, 0.05, mat("#7B4DFF", rough=0.4), rot=math.pi / 4, bevel=0.02))
+    # 中央的骰塔（噴水池、洞、D20）不在這裡蓋：網站載入時用程式生出來（src/app/shared/three/dice-fountain.ts）
+    p = []
     for a in (0.3, 2.4, 4.4):
         bx, bz = px0 + 2.7 * math.cos(a), pz0 + 2.7 * math.sin(a)
         rot = -a + math.pi / 2

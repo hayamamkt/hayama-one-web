@@ -34,6 +34,7 @@ import { DEFAULT_OUTFIT, type Outfit } from '../../../core/site/outfit';
 import { Sea } from '../../../shared/three/sea';
 import { Clouds } from '../../../shared/three/clouds';
 import { Breeze } from '../../../shared/three/breeze';
+import { DiceFountain } from '../../../shared/three/dice-fountain';
 import { Grassland } from '../../../shared/three/grassland';
 import { IslandSkin } from '../../../shared/three/island-skin';
 import { growSunflowers } from '../../../shared/three/sunflower';
@@ -328,6 +329,8 @@ export class RideScene {
   private rock: RockMonster | null = null;
   /** 電玩館前面繞圈的街機小螃蟹 */
   private walker: Walker | null = null;
+  /** 廣場中央的噴水骰塔（只有本島有） */
+  private fountain: DiceFountain | null = null;
   /** 小螃蟹繞圈的圓心 [x, y, z]；騎士正坐著（或正在上下車）；告訴畫面的狀態 */
   private walkerAt: readonly number[] | null = null;
   private crabRide: CrabRide | null = null;
@@ -482,6 +485,12 @@ export class RideScene {
     skin?.dressRocks(plants.scene);
     this.breeze.adopt(root, plants.scene);
     this.scene.add(root, plants.scene);
+    this.fountain = DiceFountain.install(
+      root,
+      plants.scene,
+      data.edges.map((e) => e.pts.map(([x, , z]): [number, number] => [x, z])),
+    );
+    this.fountain?.setNight(this.night);
     this.solids = [root, plants.scene];
     this.grassland = await Grassland.load(`${url}.grass.png`, data.grass, GRASS, this.breeze);
     if (this.disposed) return;
@@ -583,6 +592,7 @@ export class RideScene {
   setNight(night: boolean): void {
     this.night = night;
     this.walker?.setNight(night, this.opts.reducedMotion);
+    this.fountain?.setNight(night);
     this.applyMood();
   }
 
@@ -954,6 +964,7 @@ export class RideScene {
       this.clouds?.update(t);
       this.breeze.update(t);
       this.look.neon.update(t);
+      this.fountain?.update(t, true);
       for (const s of this.spinners) s.obj.rotation[s.axis] = t * SPIN;
     }
     this.bobBoat(t, animate);
