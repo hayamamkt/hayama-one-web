@@ -15,6 +15,8 @@ import {
   PCFShadowMap,
   PerspectiveCamera,
   Quaternion,
+  InstancedMesh,
+  Matrix4,
   Raycaster,
   Scene,
   Shape,
@@ -420,6 +422,8 @@ export class RideScene {
   private solids: Object3D[] = [];
   /** 鏡頭不能鑽進去的建築 */
   private blockers: Object3D[] = [];
+  /** 樹幹（鏡頭不能鑽進去）：位置、半徑、高度，照 8 m 一格分開放 */
+  private trunks = new Map<string, { x: number; z: number; r: number; y: number; top: number }[]>();
   private readonly ray = new Raycaster();
 
   constructor(
@@ -525,6 +529,7 @@ export class RideScene {
     );
     this.fountain?.setNight(this.night);
     this.fountain?.setSparkle(this.sparkle);
+    this.collectTrunks(plants.scene); // 廣場清掉的樹不算
     // 草皮要等廣場和走道的位置定了才鋪：廣場和走道上不長草
     const fx = this.fountain;
     this.grassland = await Grassland.load(
@@ -1717,6 +1722,26 @@ export class RideScene {
         if (t > 0 && t < reach && origin.y + dir.y * t < at.y + TOWER_BLOCK_H) reach = t;
       }
     }
+    // 樹幹：圓柱，跟塔一樣算
+    const cx0 = Math.floor(origin.x / 8);
+    const cz0 = Math.floor(origin.z / 8);
+    const span = Math.ceil(dist / 8) + 1;
+    for (let gx = cx0 - span; gx <= cx0 + span; gx++) {
+      for (let gz = cz0 - span; gz <= cz0 + span; gz++) {
+        for (const t of this.trunks.get(`${gx},${gz}`) ?? []) {
+          const ox = origin.x - t.x;
+          const oz = origin.z - t.z;
+          const rr = t.r + 0.25;
+          const a = dir.x * dir.x + dir.z * dir.z;
+          const b = 2 * (ox * dir.x + oz * dir.z);
+          const c = ox * ox + oz * oz - rr * rr;
+          const disc = b * b - 4 * a * c;
+          if (a < 1e-6 || c <= 0 || disc <= 0) continue;
+          const hitT = (-b - Math.sqrt(disc)) / (2 * a);
+          if (hitT > 0 && hitT < reach && origin.y + dir.y * hitT < t.y + t.top) reach = hitT;
+        }
+      }
+    }
     if (this.blockers.length) {
       this.ray.set(origin, dir);
       this.ray.far = reach;
@@ -1725,6 +1750,58 @@ export class RideScene {
       this.ray.far = Infinity;
     }
     if (reach < dist) pos.copy(origin).addScaledVector(dir, Math.max(0.6, reach - 0.35));
+  }
+
+  /** 樹幹的位置和粗細：從樹皮模型的底部量，樹葉不算 */
+  private collectTrunks(plants: Object3D): void {
+    plants.updateWorldMatrix(false, true);
+    const im = new Matrix4();
+    const world = new Matrix4();
+    const base = new Vector3();
+    plants.traverse((obj) => {
+      if (!(obj instanceof InstancedMesh)) return;
+      const material = obj.material as { name?: string };
+      if (!/(Bark|Trunk)$/.test(material.name ?? '')) return;
+      const pos = obj.geometry.attributes['position']!;
+      obj.geometry.computeBoundingBox();
+      const box = obj.geometry.boundingBox!;
+      const low = box.min.y + (box.max.y - box.min.y) * 0.12;
+      let n = 0;
+      let cx = 0;
+      let cz = 0;
+      for (let i = 0; i < pos.count; i++) {
+        if (pos.getY(i) > low) continue;
+        cx += pos.getX(i);
+        cz += pos.getZ(i);
+        n++;
+      }
+      if (!n) return;
+      cx /= n;
+      cz /= n;
+      let reach = 0;
+      for (let i = 0; i < pos.count; i++) {
+        if (pos.getY(i) > low) continue;
+        reach = Math.max(reach, Math.hypot(pos.getX(i) - cx, pos.getZ(i) - cz));
+      }
+      for (let i = 0; i < obj.count; i++) {
+        obj.getMatrixAt(i, im);
+        world.multiplyMatrices(obj.matrixWorld, im);
+        const e = world.elements;
+        const scale = Math.hypot(e[0]!, e[1]!, e[2]!);
+        if (scale < 1e-6) continue; // 清掉的（縮成 0）
+        base.set(cx, box.min.y, cz).applyMatrix4(world);
+        const key = `${Math.floor(base.x / 8)},${Math.floor(base.z / 8)}`;
+        const list = this.trunks.get(key) ?? [];
+        list.push({
+          x: base.x,
+          z: base.z,
+          r: Math.max(0.25, reach * scale),
+          y: base.y,
+          top: (box.max.y - box.min.y) * scale * 0.5,
+        });
+        this.trunks.set(key, list);
+      }
+    });
   }
 
   private snapCamera(): void {
