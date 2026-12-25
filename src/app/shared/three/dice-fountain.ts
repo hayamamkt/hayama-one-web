@@ -58,7 +58,7 @@ const JETS = [
   { tier: 0, count: 12, flight: 0.9, spin: 0 },
   { tier: 1, count: 8, flight: 1.1, spin: Math.PI / 8 },
 ] as const;
-const DROPS_PER_JET = 16;
+const DROPS_PER_JET = 56;
 const GRAVITY = 9.8;
 /** 水柱落下去的圈：離塔中心多遠 */
 const SPLASH_R = 3.7;
@@ -413,7 +413,7 @@ export class DiceFountain {
   private buildDrops(): InstancedMesh {
     const total = JETS.reduce((n, j) => n + j.count * DROPS_PER_JET, 0);
     const mesh = new InstancedMesh(
-      new SphereGeometry(0.075, 8, 6),
+      new SphereGeometry(0.055, 6, 5),
       new MeshStandardMaterial({
         color: '#DDF6FF',
         emissive: new Color('#9ED8F0'),

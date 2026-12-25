@@ -15,8 +15,6 @@ const TURN = 2.4;
 /** 停車處旁邊可以走的半徑、站在腳踏車旁邊多遠 */
 const START_R = 2.6;
 const BIKE_BESIDE = 0.45;
-/** 繞著池走的圈（半徑）：從廣場回走道時沿這圈繞，不會穿過水池 */
-const RING_R = 7.4;
 /** 離池邊多近算「在池邊」，可以許願 */
 export const POOL_REACH = 6.6;
 
@@ -71,25 +69,13 @@ export class PlazaWalk {
     return !this.back && Math.hypot(x - this.area.center.x, z - this.area.center.z) < POOL_REACH;
   }
 
-  /** 要走了：走回腳踏車 */
+  /** 要走了：廣場上任何地方都能上車，車直接到身邊，不用走回圓圈 */
   leave(): void {
     if (this.back) return;
     this.input = { forward: 0, turn: 0 };
-    const { center, mouth, stop } = this.area;
-    const p = this.body.position;
-    const route: Vector3[] = [];
-    if (Math.hypot(p.x - center.x, p.z - center.z) < this.area.radius - 0.2) {
-      // 還在廣場裡：沿著繞池的圈走到走道口，才不會穿過水池
-      const from = Math.atan2(p.z - center.z, p.x - center.x);
-      const to = Math.atan2(mouth.z - center.z, mouth.x - center.x);
-      let diff = to - from;
-      diff = Math.atan2(Math.sin(diff), Math.cos(diff));
-      const steps = Math.max(1, Math.ceil(Math.abs(diff) / 0.5));
-      route.push(this.ring(from));
-      for (let i = 1; i <= steps; i++) route.push(this.ring(from + (diff * i) / steps));
-    }
-    route.push(mouth.clone(), stop.clone(), this.besideBike());
-    this.back = route;
+    const spot = this.besideBike();
+    this.place(spot.x, spot.z);
+    this.back = [spot];
   }
 
   /** 每一格叫一次；回到腳踏車上了就回傳 true */
@@ -148,15 +134,6 @@ export class PlazaWalk {
 
   private face(): void {
     this.body.quaternion.setFromAxisAngle(UP, this.yaw);
-  }
-
-  private ring(angle: number): Vector3 {
-    const { center, surfaceY } = this.area;
-    return new Vector3(
-      center.x + Math.cos(angle) * RING_R,
-      surfaceY,
-      center.z + Math.sin(angle) * RING_R,
-    );
   }
 
   /** 腳踏車靠廣場的那一側 */
