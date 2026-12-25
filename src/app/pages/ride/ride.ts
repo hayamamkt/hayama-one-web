@@ -55,6 +55,7 @@ import { RideCamera } from './camera/ride-camera';
 import { Ride3d } from './three/ride-3d';
 import type {
   CrabState,
+  PlazaState,
   Foot,
   Fork,
   Rhythm,
@@ -63,6 +64,7 @@ import type {
   ShowcaseFocus,
 } from './three/ride-scene';
 import { RideModes } from './modes/ride-modes';
+import { RideWish } from './wish/ride-wish';
 import { RideRhythm } from './rhythm/ride-rhythm';
 import { Wardrobe, type WardrobeTab } from './wardrobe/wardrobe';
 import { ThemeButton } from '../../shared/theme/theme-button';
@@ -112,6 +114,7 @@ import { islandMemory } from '../island/island-memory';
     NowPlaying,
     SfxButton,
     Wardrobe,
+    RideWish,
     Icon,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -161,7 +164,18 @@ export class RidePage {
   /** 小螃蟹：在旁邊可以坐、正在上下車、坐在上面；離很遠是 null */
   protected readonly crab = signal<CrabState | null>(null);
   /** 騎士在腳踏車上（不是去坐小螃蟹）：踩踏板、岔路的按鈕才出來 */
-  protected readonly onBike = computed(() => this.crab() !== 'busy' && this.crab() !== 'on');
+  protected readonly onBike = computed(
+    () => this.crab() !== 'busy' && this.crab() !== 'on' && !this.walking(),
+  );
+  /** 骰子廣場：車停在定點（near）、下車在廣場上走（walking）、走到池邊（pool，可以許願）；離很遠是 null */
+  protected readonly plaza = signal<PlazaState | null>(null);
+  /** 長椅：can 可以坐、on 坐著 */
+  protected readonly seat = signal<'can' | 'on' | null>(null);
+  protected readonly walking = computed(
+    () => this.plaza() === 'walking' || this.plaza() === 'pool',
+  );
+  /** 許願池的面板開著 */
+  protected readonly wishOpen = signal(false);
   /** 拍照時轉過來自拍 */
   protected readonly selfie = signal(false);
   /** 邊騎邊自拍（逛島）：鏡頭在騎士前面回頭看，車子照樣走 */
@@ -360,6 +374,10 @@ export class RidePage {
     // 換裝面板開著的時候 Enter 不算（先換好衣服）
     if (this.briefing())
       return code === 'Enter' && !this.showcase() ? () => this.briefed.set(true) : () => {};
+    if (this.wishOpen()) return code === 'Escape' ? () => this.wishOpen.set(false) : () => {};
+    if (code === 'KeyF' && this.plaza()) return () => this.togglePlaza();
+    if (code === 'KeyT' && this.seat()) return () => this.toggleSeat();
+    if (code === 'KeyG' && this.plaza() === 'pool') return () => this.openWish();
     if (this.askLeave()) {
       if (code === 'Escape') return () => this.leavePhoto();
       if (!isQuietKey(code)) return () => this.askLeave.set(false);
@@ -401,7 +419,8 @@ export class RidePage {
       this.briefed() &&
       this.phase() === 'riding' &&
       !this.showcase() &&
-      this.crab() !== 'busy'
+      this.crab() !== 'busy' &&
+      !this.walking()
     );
   }
 
@@ -418,6 +437,48 @@ export class RidePage {
   }
 
   /** 場景說小螃蟹怎麼了；上下車的時候自拍會自己結束 */
+  /** 下車逛骰子廣場、走回腳踏車 */
+  protected togglePlaza(): void {
+    this.sfx.play('choose');
+    this.wishOpen.set(false);
+    this.ride()?.togglePlaza();
+  }
+
+  /** 坐下／起身 */
+  protected toggleSeat(): void {
+    this.sfx.play('choose');
+    this.ride()?.toggleSeat();
+  }
+
+  protected onSeat(state: 'can' | 'on' | null): void {
+    this.seat.set(state);
+  }
+
+  protected onPlaza(state: PlazaState | null): void {
+    this.plaza.set(state);
+    if (state === 'near' || state === null) this.wishOpen.set(false);
+    if (state === 'walking' || state === 'pool') this.rideSelfie.set(false);
+  }
+
+  /** 畫面上的方向鈕：按住走、放開停 */
+  protected walk(forward: number, turn: number): void {
+    this.ride()?.walkInput(forward, turn);
+  }
+
+  protected openWish(): void {
+    this.sfx.play('choose');
+    this.ride()?.walkInput(0, 0);
+    this.wishOpen.set(true);
+  }
+
+  protected onCast(e: { roll: number; reveal: () => void }): void {
+    this.ride()?.throwDice(e.roll, e.reveal);
+  }
+
+  protected onLucky(): void {
+    this.ride()?.setSparkle(true);
+  }
+
   protected onCrab(state: CrabState | null): void {
     this.crab.set(state);
     if (state === 'busy') this.rideSelfie.set(false);

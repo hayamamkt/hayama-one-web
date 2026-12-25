@@ -32,6 +32,8 @@ export class Grassland {
     info: GrassMask | undefined,
     opts: GrasslandOptions,
     breeze: Breeze,
+    /** 這個位置（世界座標 x、z）不長草：廣場、走道 */
+    clear?: (x: number, z: number) => boolean,
   ) {
     if (!info) return null;
     const mask = await new TextureLoader().loadAsync(url).catch(() => null);
@@ -41,7 +43,15 @@ export class Grassland {
     mask.minFilter = mask.magFilter = LinearFilter;
     mask.generateMipmaps = false;
     const phone = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
-    const turf = new Turf(pixelsOf(mask.image as HTMLImageElement), info, opts.turf, breeze, phone);
+    const pixels = pixelsOf(mask.image as HTMLImageElement);
+    if (clear) carve(pixels, info, clear);
+    const canvas = document.createElement('canvas');
+    canvas.width = pixels.width;
+    canvas.height = pixels.height;
+    canvas.getContext('2d')!.putImageData(pixels, 0, 0);
+    mask.image = canvas as unknown as HTMLImageElement;
+    mask.needsUpdate = true;
+    const turf = new Turf(pixels, info, opts.turf, breeze, phone);
     const meadows = [opts.meadow, opts.far]
       .filter((o) => !!o)
       .map((o) => new Meadow(mask, info, o, breeze, phone));
@@ -73,4 +83,16 @@ function pixelsOf(image: HTMLImageElement): ImageData {
   const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
   ctx.drawImage(image, 0, 0);
   return ctx.getImageData(0, 0, image.width, image.height);
+}
+
+/** 把不長草的地方在遮罩上抹掉（R 是長多少草） */
+function carve(pixels: ImageData, info: GrassMask, clear: (x: number, z: number) => boolean): void {
+  const { width, height, data } = pixels;
+  for (let j = 0; j < height; j++) {
+    for (let i = 0; i < width; i++) {
+      const x = info.x0 + ((i + 0.5) / width) * info.size;
+      const z = info.z0 + ((j + 0.5) / height) * info.size;
+      if (clear(x, z)) data[(j * width + i) * 4] = 0;
+    }
+  }
 }

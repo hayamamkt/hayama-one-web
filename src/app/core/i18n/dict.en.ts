@@ -776,6 +776,36 @@ export const en: Dict = {
     },
     /** 坐街機小螃蟹：上去、下來 */
     crab: { on: 'Ride the crab', off: 'Back to the bike' },
+    /** Dice Plaza: dismount, walk back to the bike, walking buttons */
+    plaza: {
+      stop: 'Walk the plaza',
+      back: 'Back to the bike',
+      wish: 'Make a wish',
+      up: 'Forward',
+      down: 'Back',
+      left: 'Turn left',
+      right: 'Turn right',
+      sit: 'Sit down',
+      stand: 'Stand up',
+    },
+    /** Dice Plaza wishing pool (fortunes live in public/wishes, encoded) */
+    wish: {
+      title: 'Wishing pool',
+      pick: 'Pick a wish (6 new ones each day), then toss your die into the hole at the top of the tower.',
+      throwing: 'The die flew into the hole…',
+      roll: 'Roll',
+      done: 'You already made a wish today. Come back tomorrow.',
+      today: 'Today’s fortune',
+      book: 'Fortune book',
+      bookHint: 'Fortunes you have drawn are kept here. Tap a slot to read it again.',
+      empty: 'Not drawn yet',
+      count: '{n} / 120 collected',
+      close: 'Close',
+      back: 'Back to wishing',
+      lucky: 'The water shoots skyward and every flower blooms! The plaza sparkles all day.',
+      choke: 'The pool choked and spat the die back out…',
+      failed: 'The fortune blew away. Try again in a bit.',
+    },
     photo: {
       title: 'Photo',
       open: 'Take a photo',

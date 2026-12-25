@@ -21,6 +21,17 @@ export interface Notice {
 
 export const NOTICES: readonly Notice[] = [
   {
+    id: 'dice-fountain',
+    date: '2026-12-25',
+    text: {
+      'zh-tw':
+        '⛲ 骰子廣場變成噴水池了！放大一圈，中間是圓形骰塔，外圍種了一圈花。逛島時把車停在廣場旁的路邊，就能下車走進去，在池邊丟骰子許願：20 種願望、120 張籤，一天一次，抽到的收進籤簿。',
+      en: '⛲ The Dice Plaza is now a fountain! It is bigger, with a round dice tower in the middle and a ring of flowers around it. In Explore mode, park by the road next to the plaza, hop off and walk in, then toss a die at the pool to make a wish: 20 wishes, 120 fortunes, once a day, and every one you draw goes into your fortune book.',
+      ja: '⛲ サイコロ広場が噴水になりました！ひとまわり広がり、まん中に丸いサイコロ塔、まわりには花の輪。島めぐりで広場のそばの道に自転車を止めて降り、池のふちでサイコロを投げて願いごとができます。願いは 20 種類、おみくじは 120 枚。一日一回、引いたものはおみくじ帳に残ります。',
+    },
+    link: ['ride', 'home'],
+  },
+  {
     id: 'works-hall',
     date: '2026-12-24',
     text: {

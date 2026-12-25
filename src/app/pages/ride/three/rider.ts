@@ -5,6 +5,7 @@ import {
   type InterleavedBufferAttribute,
   Color,
   LoopOnce,
+  LoopRepeat,
   Mesh,
   type MeshBasicMaterial,
   type Object3D,
@@ -15,7 +16,7 @@ import {
   Vector3,
 } from 'three';
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { ITEMS, type Part, RIDE, RULES } from '../../../core/site/rider-kit';
+import { ITEMS, type Part, RIDE, RULES, type RiderModel } from '../../../core/site/rider-kit';
 import { type Outfit } from '../../../core/site/outfit';
 
 /** 換裝時決定穿哪一件的部位（其他部位是顏色） */
@@ -26,6 +27,26 @@ const PIECE = /^(Hair|Top|Bottom|Socks|Shoes|Hat|Face|Wear)_/;
 const RIDE_CLIPS = ['Ride', 'RideLeft', 'RideRight', 'RideStop'] as const;
 /** 下車走路的兩段：站著、走（Walk 一輪是左右腳各一步） */
 const FOOT_CLIPS = ['Idle', 'Walk'] as const;
+/** 坐長椅的三段（西羅做的，handoff/sit）：坐下、坐著、起身 */
+const SIT_CLIPS = ['SitDown', 'SitIdle', 'StandUp'] as const;
+export type SitClip = (typeof SIT_CLIPS)[number];
+
+/**
+ * 坐長椅的數字（公尺，人沒縮放時）：
+ * - edge：臀部離椅子前緣多遠（不要坐正中間，不然小腿插進椅子）
+ * - slide：站的地方離坐的地方多遠（動作是原地的，坐下時程式要把人往後移，腳才不滑）
+ * - down、up：動作播到幾成（0～1）的時候在滑
+ * - hip：坐好後臀部離腳底多高
+ */
+export const SIT: Record<
+  RiderModel,
+  { edge: number; slide: number; down: [number, number]; up: [number, number] }
+> = {
+  kid: { edge: 0.17, slide: 0.292, down: [0.38, 0.78], up: [0.12, 0.52] },
+  woman: { edge: 0.16, slide: 0.402, down: [0.1, 0.85], up: [0.15, 0.9] },
+  man: { edge: 0.16, slide: 0.412, down: [0.1, 0.85], up: [0.15, 0.9] },
+};
+export const SIT_HIP = 0.5;
 /** 走一輪前進多遠：身高（eye）的幾倍（量兩隻腳前後擺多開） */
 const STRIDE = 0.75;
 /** 晚上：材質不吃光，自己把顏色乘暗一點、偏藍一點，才跟月光下的島搭得起來 */
@@ -61,7 +82,7 @@ export class Rider {
   private readonly morphs: Mesh[] = [];
   private readonly mixer: AnimationMixer;
   private readonly act: Record<
-    (typeof RIDE_CLIPS)[number] | (typeof FOOT_CLIPS)[number],
+    (typeof RIDE_CLIPS)[number] | (typeof FOOT_CLIPS)[number] | SitClip,
     AnimationAction
   >;
   private face: MeshBasicMaterial | null = null;
@@ -80,7 +101,10 @@ export class Rider {
   /** 下一次眨眼還有幾秒；正在閉眼的話是負的 */
   private blink = 2;
 
-  constructor(gltf: GLTF) {
+  constructor(
+    gltf: GLTF,
+    readonly model: RiderModel = 'kid',
+  ) {
     this.root = gltf.scene;
     this.root.traverse((o) => {
       if (!(o instanceof Mesh)) return;
@@ -131,7 +155,11 @@ export class Rider {
       RideStop: clip('RideStop'),
       Idle: clip('Idle'),
       Walk: clip('Walk'),
+      SitDown: clip('SitDown'),
+      SitIdle: clip('SitIdle'),
+      StandUp: clip('StandUp'),
     };
+    this.act.SitIdle.setLoop(LoopRepeat, Infinity).clampWhenFinished = false;
     this.ride(0);
     const head = this.root.getObjectByName('Head');
     this.root.updateMatrixWorld(true);
@@ -200,7 +228,7 @@ export class Rider {
       this.act[name].setEffectiveWeight(w[name] * (1 - stand));
     }
     this.act.RideStop.setEffectiveWeight(stand);
-    for (const name of FOOT_CLIPS) this.act[name].setEffectiveWeight(0);
+    for (const name of [...FOOT_CLIPS, ...SIT_CLIPS]) this.act[name].setEffectiveWeight(0);
     this.mixer.update(0);
   }
 
@@ -211,10 +239,34 @@ export class Rider {
     Idle.time = (Idle.time + dt) % Idle.getClip().duration;
     const cycle = Walk.getClip().duration;
     Walk.time = (Walk.time + (distance / (STRIDE * this.eye)) * cycle) % cycle;
-    for (const name of RIDE_CLIPS) this.act[name].setEffectiveWeight(0);
+    for (const name of [...RIDE_CLIPS, ...SIT_CLIPS]) this.act[name].setEffectiveWeight(0);
     Idle.setEffectiveWeight(1 - this.pace);
     Walk.setEffectiveWeight(this.pace);
     this.mixer.update(0);
+  }
+
+  /** 動作多長（秒） */
+  sitLength(clip: SitClip): number {
+    return this.act[clip].getClip().duration;
+  }
+
+  /** 坐長椅的姿勢：clip 播到 time 秒（SitIdle 會自己循環）。其他動作的權重歸零 */
+  sit(clip: SitClip, time: number): void {
+    for (const name of [...RIDE_CLIPS, ...FOOT_CLIPS]) this.act[name].setEffectiveWeight(0);
+    for (const name of SIT_CLIPS) this.act[name].setEffectiveWeight(name === clip ? 1 : 0);
+    const a = this.act[clip];
+    const length = a.getClip().duration;
+    a.time = clip === 'SitIdle' ? time % length : Math.min(time, length);
+    this.mixer.update(0);
+  }
+
+  /** 坐下／起身的時候，原點要在「坐的地方」前面幾公尺（t 是動作播到幾成，0～1） */
+  sitAhead(clip: 'SitDown' | 'StandUp', t: number): number {
+    const { slide, down, up } = SIT[this.model];
+    const [a, b] = clip === 'StandUp' ? up : down;
+    const s = Math.min(Math.max((t - a) / (b - a), 0), 1);
+    const k = s * s * (3 - 2 * s);
+    return slide * (clip === 'StandUp' ? k : 1 - k);
   }
 
   /** 每一格叫一次：偶爾眨個眼 */

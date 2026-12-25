@@ -22,6 +22,8 @@
         (speed)="speed.set($event)"
         (canPhoto)="canPhoto.set($event)"
         (crab)="onCrab($event)"
+        (plaza)="onPlaza($event)"
+        (seat)="onSeat($event)"
         (askLeave)="wantLeave($event)"
         (turn)="turnCamera()"
         (mimic)="onMimic()"
@@ -286,6 +288,14 @@
               }
             </section>
           }
+          @if (wishOpen()) {
+            <app-ride-wish
+              class="docked wish"
+              (cast)="onCast($event)"
+              (lucky)="onLucky()"
+              (closed)="wishOpen.set(false)"
+            />
+          }
           <!-- 逛島：停下來拍照（📷）、邊騎邊自拍（🤳，自拍時多一個快門） -->
           @if (mode() === 'tour') {
             <div class="snaps" [class.selfie]="rideSelfie()">
@@ -293,6 +303,23 @@
                 <button type="button" class="pill" (click)="enterPhoto()">
                   📷 {{ r.photo.open }} <kbd class="key">C</kbd>
                 </button>
+              }
+              @if (plaza(); as p) {
+                <button type="button" class="pill" (click)="togglePlaza()">
+                  {{ p === 'near' ? '🌼 ' + r.plaza.stop : '🚲 ' + r.plaza.back }}
+                  <kbd class="key">F</kbd>
+                </button>
+                @if (seat(); as sit) {
+                  <button type="button" class="pill" (click)="toggleSeat()">
+                    {{ sit === 'on' ? '🧍 ' + r.plaza.stand : '🪑 ' + r.plaza.sit }}
+                    <kbd class="key">T</kbd>
+                  </button>
+                }
+                @if (p === 'pool' && !wishOpen()) {
+                  <button type="button" class="pill primary" (click)="openWish()">
+                    🎲 {{ r.plaza.wish }} <kbd class="key">G</kbd>
+                  </button>
+                }
               }
               @if (crab() === 'near' || crab() === 'on') {
                 <button type="button" class="pill" (click)="toggleCrab()">
@@ -346,6 +373,50 @@
                 </button>
               </div>
             }
+          }
+          @if (touch() && walking() && !wishOpen()) {
+            <div class="pads walk">
+              <button
+                type="button"
+                class="pad"
+                (pointerdown)="walk(0, 1)"
+                (pointerup)="walk(0, 0)"
+                (pointerleave)="walk(0, 0)"
+                (pointercancel)="walk(0, 0)"
+              >
+                ⟲ {{ r.plaza.left }}
+              </button>
+              <button
+                type="button"
+                class="pad"
+                (pointerdown)="walk(1, 0)"
+                (pointerup)="walk(0, 0)"
+                (pointerleave)="walk(0, 0)"
+                (pointercancel)="walk(0, 0)"
+              >
+                ▲ {{ r.plaza.up }}
+              </button>
+              <button
+                type="button"
+                class="pad"
+                (pointerdown)="walk(-1, 0)"
+                (pointerup)="walk(0, 0)"
+                (pointerleave)="walk(0, 0)"
+                (pointercancel)="walk(0, 0)"
+              >
+                ▼ {{ r.plaza.down }}
+              </button>
+              <button
+                type="button"
+                class="pad"
+                (pointerdown)="walk(0, -1)"
+                (pointerup)="walk(0, 0)"
+                (pointerleave)="walk(0, 0)"
+                (pointercancel)="walk(0, 0)"
+              >
+                ⟳ {{ r.plaza.right }}
+              </button>
+            </div>
           }
           @if (touch() && mode() === 'tour' && onBike()) {
             <div class="pads">

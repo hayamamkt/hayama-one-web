@@ -1,0 +1,155 @@
+:host {
+  display: block;
+  color: var(--ink);
+  text-align: left;
+}
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+h2 {
+  margin: 0 0 6px;
+  font-size: 22px;
+  font-weight: 900;
+}
+h3 {
+  margin: 14px 0 6px;
+  font-size: 14px;
+  font-weight: 900;
+  color: var(--siroll-500);
+}
+p {
+  margin: 0 0 12px;
+}
+.x {
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 50%;
+  background: rgb(var(--ink-rgb) / 0.08);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 900;
+  cursor: pointer;
+}
+.wishes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.wish {
+  min-height: 52px;
+  padding: 8px 12px;
+  border: 3px solid transparent;
+  border-radius: 14px;
+  background: var(--siroll-100);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+}
+.wish:hover,
+.wish:focus-visible {
+  border-color: var(--siroll-500);
+}
+.row {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.pill {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 800;
+  box-shadow: 0 4px 14px rgb(16 35 58 / 0.22);
+  cursor: pointer;
+}
+.pill.primary {
+  background: var(--siroll-500);
+  color: #fff;
+}
+.throwing {
+  text-align: center;
+  font-weight: 800;
+}
+.name {
+  margin: 0;
+  font-weight: 800;
+  color: var(--siroll-500);
+}
+.roll {
+  margin: 0 0 8px;
+}
+.roll b {
+  font-size: 40px;
+  font-weight: 900;
+  line-height: 1;
+}
+.fortune {
+  margin: 0 0 12px;
+  padding: 14px 16px;
+  border-left: 5px solid var(--siroll-500);
+  border-radius: 12px;
+  background: var(--siroll-100);
+  font-size: 18px;
+  font-weight: 800;
+}
+.note {
+  font-weight: 800;
+}
+.book {
+  max-height: 38vh;
+  overflow-y: auto;
+  margin-bottom: 12px;
+}
+.line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 0;
+}
+.wn {
+  font-size: 14px;
+  font-weight: 700;
+}
+.slots {
+  display: flex;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.slot {
+  min-width: 36px;
+  height: 30px;
+  padding: 0 4px;
+  border: 2px dashed rgb(var(--ink-rgb) / 0.3);
+  border-radius: 8px;
+  background: transparent;
+  color: rgb(var(--ink-rgb) / 0.5);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 800;
+}
+.slot.got {
+  border: 2px solid var(--siroll-500);
+  background: var(--siroll-100);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+/* 骰子飛的時候：整個面板藏起來，只留一行字，免得擋住塔頂 */
+:host(.quiet) header {
+  visibility: hidden;
+  height: 0;
+}

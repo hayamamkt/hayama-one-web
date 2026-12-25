@@ -248,7 +248,7 @@ export class Bike {
   private loadRider(model: RiderModel): Promise<Rider> {
     let p = this.riders.get(model);
     if (!p) {
-      p = this.loader.loadAsync(`${KIT}/rider_${model}.glb`).then((gltf) => new Rider(gltf));
+      p = this.loader.loadAsync(`${KIT}/rider_${model}.glb`).then((gltf) => new Rider(gltf, model));
       p.catch(() => this.riders.delete(model)); // 載不到的話，下次再試一次
       this.riders.set(model, p);
     }

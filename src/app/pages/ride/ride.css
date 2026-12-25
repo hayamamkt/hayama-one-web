@@ -552,3 +552,32 @@
   width: 104px;
   height: 104px;
 }
+
+/* 骰子廣場的許願池：電腦放左邊（右邊留給噴水池看）、手機放上面 */
+.docked.wish {
+  left: 20px;
+  top: 176px; /* 左上角「騎腳踏車／本島」標籤的下面 */
+  translate: none;
+  width: min(340px, calc(100% - 40px));
+  max-height: calc(100% - 300px);
+  overflow-y: auto;
+  text-align: left;
+}
+.docked.wish.quiet {
+  background: none;
+  box-shadow: none;
+  pointer-events: none;
+}
+@media (max-width: 700px) {
+  .docked.wish {
+    left: 50%;
+    top: 128px; /* 右上角的時速牌下面 */
+    translate: -50% 0;
+    max-height: calc(100% - 290px);
+  }
+}
+/* 下車走路的方向鈕：四顆排在畫面下面 */
+.pads.walk {
+  flex-wrap: wrap;
+  max-width: 340px;
+}
