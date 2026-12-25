@@ -52,12 +52,12 @@ const D20_FLOAT = 8.42;
 /** 出水口：每一圈幾個、離塔心多遠、離地多高、轉多少角度起算 */
 const OUTLETS = [
   { count: 12, r: 2.28, y: 1.24, flight: 0.9, turn: 0 },
-  { count: 6, r: 2.01, y: 2.42, flight: 1.1, turn: Math.PI / 6 },
+  { count: 6, r: 2.01, y: 2.42, flight: 1.1, turn: 0 },
 ] as const;
 /** 塔的模型：發光材質（neon_色碼）白天微亮、晚上很亮 */
 const TOWER_URL = '/models/dicetower.glb';
 
-const DROPS_PER_JET = 56;
+const DROPS_PER_JET = 34;
 const GRAVITY = 9.8;
 /** 水柱落下去的圈：離塔中心多遠 */
 const SPLASH_R = 3.7;
@@ -213,6 +213,18 @@ export class DiceFountain {
     void fountain.loadTower();
     // 加進 root 之後座標要換成 root 的：root 在世界原點，不用換
     return fountain;
+  }
+
+  /** 這個位置（世界座標）在廣場或走道上嗎：草皮不長在這裡 */
+  clears(x: number, z: number): boolean {
+    const { x: cx, z: cz } = this.at;
+    if (Math.hypot(x - cx, z - cz) < PLAZA_RADIUS + 0.6) return true;
+    const stop = this.area?.stop;
+    if (!stop) return false;
+    const dx = stop.x - cx;
+    const dz = stop.z - cz;
+    const k = Math.max(0, Math.min(1, ((x - cx) * dx + (z - cz) * dz) / (dx * dx + dz * dz || 1)));
+    return Math.hypot(x - cx - dx * k, z - cz - dz * k) < PATH_HALF + 1.2;
   }
 
   /** 白天晚上：晚上骰子和洞口會亮 */
@@ -374,7 +386,7 @@ export class DiceFountain {
   private buildDrops(): InstancedMesh {
     const total = OUTLETS.reduce((n, j) => n + j.count * DROPS_PER_JET, 0);
     const mesh = new InstancedMesh(
-      new SphereGeometry(0.055, 6, 5),
+      new SphereGeometry(0.062, 7, 6),
       new MeshStandardMaterial({
         color: '#DDF6FF',
         emissive: new Color('#9ED8F0'),
@@ -416,7 +428,7 @@ export class DiceFountain {
       const speed = this.dropDir.length();
       this.dropDir.divideScalar(speed || 1);
       this.dropQuat.setFromUnitVectors(this.dropUp, this.dropDir);
-      const stretch = 1 + speed * 0.5;
+      const stretch = 1 + speed * 0.1;
       this.dropScale.set(on, on * stretch, on);
       this.dropPos.set(Math.cos(p.angle) * r, y, Math.sin(p.angle) * r);
       this.matrix.compose(this.dropPos, this.dropQuat, this.dropScale);
@@ -770,7 +782,7 @@ function clearPlants(plants: Object3D, at: Vector3, approach: Vector3 | null): v
   const onPath = (x: number, z: number) => {
     if (!approach) return false;
     const k = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / len2));
-    return Math.hypot(x - ax - dx * k, z - az - dz * k) < PATH_HALF + 0.9;
+    return Math.hypot(x - ax - dx * k, z - az - dz * k) < PATH_HALF + 1.5;
   };
   plants.updateWorldMatrix(false, true);
   plants.traverse((obj) => {
@@ -779,7 +791,7 @@ function clearPlants(plants: Object3D, at: Vector3, approach: Vector3 | null): v
     for (let i = 0; i < obj.count; i++) {
       obj.getMatrixAt(i, m);
       p.setFromMatrixPosition(m).applyMatrix4(obj.matrixWorld);
-      if (Math.hypot(p.x - at.x, p.z - at.z) < PLAZA_RADIUS + 0.2 || onPath(p.x, p.z)) {
+      if (Math.hypot(p.x - at.x, p.z - at.z) < PLAZA_RADIUS + 0.55 || onPath(p.x, p.z)) {
         obj.setMatrixAt(i, zero);
         changed = true;
       }

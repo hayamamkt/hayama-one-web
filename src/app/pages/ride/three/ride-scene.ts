@@ -497,9 +497,6 @@ export class RideScene {
     this.breeze.adopt(root, plants.scene);
     this.scene.add(root, plants.scene);
     this.solids = [root, plants.scene];
-    this.grassland = await Grassland.load(`${url}.grass.png`, data.grass, GRASS, this.breeze);
-    if (this.disposed) return;
-    if (this.grassland) this.scene.add(...this.grassland.meshes);
     this.net = new RoadNet(data);
     // 骰子廣場的噴水骰塔；車子可以停在離廣場最近的那條路邊，下車走進去
     const plazaAt = root.getObjectByName('plaza')?.getWorldPosition(new Vector3());
@@ -519,6 +516,17 @@ export class RideScene {
     );
     this.fountain?.setNight(this.night);
     this.fountain?.setSparkle(this.sparkle);
+    // 草皮要等廣場和走道的位置定了才鋪：廣場和走道上不長草
+    const fx = this.fountain;
+    this.grassland = await Grassland.load(
+      `${url}.grass.png`,
+      data.grass,
+      GRASS,
+      this.breeze,
+      (x, z) => !!fx?.clears(x, z),
+    );
+    if (this.disposed) return;
+    if (this.grassland) this.scene.add(...this.grassland.meshes);
     this.spots = data.spots ?? [];
     // 稻草人：放進島裡（取名 scarecrow），拍照時是景點的一部分，也會擋住後面的東西
     if (scarecrow && data.scarecrow) {
@@ -1537,7 +1545,13 @@ export class RideScene {
     );
     look.set(b.x + fx * 5, b.y + 1.1 * k, b.z + fz * 5);
     // 許願的時候抬頭看塔頂：骰子飛進洞、D20 狂轉、水柱沖天都在那裡
-    if (this.foot && this.fountain?.busy) look.copy(this.fountain.topAt);
+    if (this.foot && this.fountain?.busy) {
+      const c = this.fountain.at;
+      const away = new Vector3(b.x - c.x, 0, b.z - c.z).setLength(13);
+      // 退到池外、拉高，才看得到塔頂的洞（塔有 5.6 m 高，站在池邊只看得到塔身）
+      pos.set(c.x + away.x, c.y + 10, c.z + away.z);
+      look.copy(this.fountain.topAt);
+    }
   }
 
   /** 坐小螃蟹：從圓圈對面偏後的地方看著牠繞 */

@@ -330,7 +330,14 @@ export class IslandScene {
     this.scene.add(root, plants.scene);
     this.fountain = DiceFountain.install(root, plants.scene, data.paths);
     this.fountain?.setNight(this.night);
-    this.grassland = await Grassland.load(`${MODEL_URL}.grass.png`, data.grass, GRASS, this.breeze);
+    const fx = this.fountain;
+    this.grassland = await Grassland.load(
+      `${MODEL_URL}.grass.png`,
+      data.grass,
+      GRASS,
+      this.breeze,
+      (x, z) => !!fx?.clears(x, z),
+    );
     if (this.disposed) return data;
     if (this.grassland) this.scene.add(...this.grassland.meshes);
     this.pickables = [];
