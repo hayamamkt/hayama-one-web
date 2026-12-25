@@ -21,6 +21,7 @@ import {
   RingGeometry,
   SphereGeometry,
   Vector2,
+  Quaternion,
   Vector3,
 } from 'three';
 import type { XZ } from './geometry';
@@ -114,6 +115,11 @@ export class DiceFountain {
   private readonly glowMaterials: { material: MeshStandardMaterial; day: number; night: number }[] =
     [];
   private readonly matrix = new Matrix4();
+  private readonly dropQuat = new Quaternion();
+  private readonly dropDir = new Vector3();
+  private readonly dropUp = new Vector3(0, 1, 0);
+  private readonly dropScale = new Vector3();
+  private readonly dropPos = new Vector3();
   private readonly geysers: InstancedMesh;
   private readonly bloom: InstancedMesh;
   private readonly flowerSpots: { x: number; z: number }[] = [];
@@ -453,9 +459,16 @@ export class DiceFountain {
       const vy = (WATER_Y - p.y0) / p.flight + 0.5 * GRAVITY * p.flight;
       const r = p.r0 + vr * s;
       const y = p.y0 + vy * s - 0.5 * GRAVITY * s * s;
-      this.matrix
-        .makeScale(on, on, on)
-        .setPosition(Math.cos(p.angle) * r, y, Math.sin(p.angle) * r);
+      // 水珠順著飛行方向拉長，連起來才像一條水
+      const vyNow = vy - GRAVITY * s;
+      this.dropDir.set(Math.cos(p.angle) * vr, vyNow, Math.sin(p.angle) * vr);
+      const speed = this.dropDir.length();
+      this.dropDir.divideScalar(speed || 1);
+      this.dropQuat.setFromUnitVectors(this.dropUp, this.dropDir);
+      const stretch = 1 + speed * 0.5;
+      this.dropScale.set(on, on * stretch, on);
+      this.dropPos.set(Math.cos(p.angle) * r, y, Math.sin(p.angle) * r);
+      this.matrix.compose(this.dropPos, this.dropQuat, this.dropScale);
       this.drops.setMatrixAt(i, this.matrix);
     });
     this.drops.instanceMatrix.needsUpdate = true;
