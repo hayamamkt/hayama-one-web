@@ -1,19 +1,15 @@
 import {
-  BackSide,
+  BufferGeometry,
+  Material,
   BoxGeometry,
   Box3,
   CylinderGeometry,
   DoubleSide,
-  EdgesGeometry,
   Color,
   Group,
-  IcosahedronGeometry,
   InstancedBufferAttribute,
   InstancedMesh,
   LatheGeometry,
-  LineBasicMaterial,
-  MeshBasicMaterial,
-  LineSegments,
   Matrix4,
   Mesh,
   MeshStandardMaterial,
@@ -57,13 +53,12 @@ const OUTLETS = [
 /** 塔的模型：發光材質（neon_色碼）白天微亮、晚上很亮 */
 const TOWER_URL = '/models/dicetower.glb';
 
-const DROPS_PER_JET = 34;
+const DROPS_PER_JET = 60;
 const GRAVITY = 9.8;
 /** 水柱落下去的圈：離塔中心多遠 */
 const SPLASH_R = 3.7;
 
-/** 丟到 20 開的大花：顏色飽和一點，才看得出跟平常不一樣 */
-const BLOOM_COLORS = ['#FF4F8B', '#FFD21F', '#A66BFF', '#35C8FF', '#FF8A2B', '#FFFFFF'];
+/** 丟到 20 時漫天花瓣的顏色 */
 const FLOWER_COLORS = ['#FFFFFF', '#FFC8DD', '#FFE066', '#C9A8FF', '#FF9F6B', '#FF7BAC'];
 const FLOWER_RING = { from: PLAZA_RADIUS + 0.35, to: PLAZA_RADIUS + 1.55, step: 0.62 };
 /** 離路多近的花不種 */
@@ -118,7 +113,14 @@ export class DiceFountain {
   private readonly dropScale = new Vector3();
   private readonly dropPos = new Vector3();
   private readonly geysers: InstancedMesh;
-  private readonly bloom: InstancedMesh;
+  private readonly ringFlowers: {
+    mesh: InstancedMesh;
+    index: number;
+    pos: Vector3;
+    quat: Quaternion;
+    scale: number;
+    lin: Matrix4;
+  }[] = [];
   private readonly flowerSpots: { x: number; z: number }[] = [];
   private readonly thrown = new Mesh(
     new BoxGeometry(0.36, 0.36, 0.36),
@@ -154,6 +156,7 @@ export class DiceFountain {
     readonly at: Vector3,
     roads: readonly (readonly XZ[])[],
     approach: Vector3 | null,
+    plants: Object3D,
   ) {
     this.root.name = 'thing_dice_fountain';
     this.root.position.copy(at);
@@ -164,6 +167,7 @@ export class DiceFountain {
       this.d20,
       ...this.buildRipples(),
       this.buildFlowers(
+        plants,
         approach
           ? [
               ...roads,
@@ -176,15 +180,13 @@ export class DiceFountain {
       ),
     );
     this.geysers = this.buildGeysers();
-    this.bloom = this.buildBloom();
     this.thrown.visible = false;
-    this.root.add(this.geysers, this.bloom, this.thrown);
+    this.root.add(this.geysers, this.thrown);
     if (approach) this.root.add(this.buildPath(approach));
     this.root.traverse((obj) => {
       if (!(obj instanceof Mesh)) return;
       obj.castShadow =
-        ![this.drops, this.geysers, this.bloom].includes(obj as InstancedMesh) &&
-        !this.ripples.includes(obj);
+        ![this.drops, this.geysers].includes(obj as InstancedMesh) && !this.ripples.includes(obj);
       obj.receiveShadow = true;
     });
     this.update(0, false);
@@ -208,7 +210,7 @@ export class DiceFountain {
     const at = plaza.getWorldPosition(new Vector3());
     hideOldStatue(plaza, at);
     clearPlants(plants, at, approach);
-    const fountain = new DiceFountain(at, roads, approach);
+    const fountain = new DiceFountain(at, roads, approach, plants);
     root.add(fountain.root);
     void fountain.loadTower();
     // 加進 root 之後座標要換成 root 的：root 在世界原點，不用換
@@ -311,7 +313,10 @@ export class DiceFountain {
       new Vector2(inner + 0.08, height + 0.1),
       new Vector2(inner, height),
     ];
-    const wall = new Mesh(new LatheGeometry(profile, 72), stone('#F7F4EE', 0.55));
+    // 內側的牆面也要畫（雙面），從池外隔著池看對面內壁才不會穿透
+    const wallMaterial = stone('#F7F4EE', 0.55);
+    wallMaterial.side = DoubleSide;
+    const wall = new Mesh(new LatheGeometry(profile, 72), wallMaterial);
     const trim = new Mesh(
       new RingGeometry(inner + 0.12, outer - 0.12, 72).rotateX(-Math.PI / 2),
       this.purple,
@@ -386,9 +391,9 @@ export class DiceFountain {
   private buildDrops(): InstancedMesh {
     const total = OUTLETS.reduce((n, j) => n + j.count * DROPS_PER_JET, 0);
     const mesh = new InstancedMesh(
-      new SphereGeometry(0.062, 7, 6),
+      new SphereGeometry(0.055, 7, 6),
       new MeshStandardMaterial({
-        color: '#DDF6FF',
+        color: '#FFFFFF',
         emissive: new Color('#9ED8F0'),
         emissiveIntensity: 0.25,
         roughness: 0.15,
@@ -411,6 +416,13 @@ export class DiceFountain {
         }
       }
     }
+    // 水珠深淺交錯：水珠往前飛，深淺的條紋跟著移動，才看得出水在流（不然連成一條會像凍住的管子）
+    const tone = new Color();
+    for (let i = 0; i < total; i++) {
+      const d = i % DROPS_PER_JET;
+      tone.set(d % 4 < 2 ? '#BEE8F7' : '#F4FCFF');
+      mesh.setColorAt(i, tone);
+    }
     return mesh;
   }
 
@@ -428,7 +440,7 @@ export class DiceFountain {
       const speed = this.dropDir.length();
       this.dropDir.divideScalar(speed || 1);
       this.dropQuat.setFromUnitVectors(this.dropUp, this.dropDir);
-      const stretch = 1 + speed * 0.1;
+      const stretch = 1 + speed * 0.4;
       this.dropScale.set(on, on * stretch, on);
       this.dropPos.set(Math.cos(p.angle) * r, y, Math.sin(p.angle) * r);
       this.matrix.compose(this.dropPos, this.dropQuat, this.dropScale);
@@ -524,25 +536,6 @@ export class DiceFountain {
     return mesh;
   }
 
-  /** 花圈上疊一層發光的大花：丟到 20 的那一天會開 */
-  private buildBloom(): InstancedMesh {
-    const count = Math.max(1, this.flowerSpots.length);
-    const mesh = new InstancedMesh(
-      new SphereGeometry(0.42, 10, 8),
-      new MeshBasicMaterial({ color: '#FFFFFF', toneMapped: false }),
-      count,
-    );
-    mesh.frustumCulled = false;
-    const hide = new Matrix4().makeScale(0, 0, 0);
-    const color = new Color();
-    for (let i = 0; i < count; i++) {
-      mesh.setMatrixAt(i, hide);
-      // 顏色要在第一次畫之前就設好（材質編譯時才知道有沒有每個一色）
-      mesh.setColorAt(i, color.set(BLOOM_COLORS[Math.floor(hash(i * 3) * BLOOM_COLORS.length)]!));
-    }
-    return mesh;
-  }
-
   /** 許願的動畫還在演（鏡頭要抬頭看塔頂） */
   get busy(): boolean {
     return this.wishFx !== null;
@@ -561,16 +554,19 @@ export class DiceFountain {
   private updateBloom(time: number, dt: number): void {
     this.bloomK += (this.bloomWant - this.bloomK) * Math.min(1, dt * 2.5);
     if (Math.abs(this.bloomWant - this.bloomK) < 0.002) this.bloomK = this.bloomWant;
-    // 花不受光影響、顏色飽和，還會閃：看起來像在發光
-    (this.bloom.material as MeshBasicMaterial).color.setScalar(0.92 + Math.sin(time * 3) * 0.1);
-    if (Math.abs(this.bloomShown - this.bloomK) < 0.001) return;
+    // 整圈的花一起長大、輕輕搖：開花的時候島上那種花變成大大的一朵
+    if (this.bloomK === 0 && this.bloomShown === 0) return;
+    const sway = this.bloomK > 0 ? Math.sin(time * 2.2) * 0.06 : 0;
     this.bloomShown = this.bloomK;
     const m = new Matrix4();
-    this.flowerSpots.forEach((p, i) => {
-      const k = this.bloomK * (0.9 + hash(i * 17) * 0.6);
-      this.bloom.setMatrixAt(i, m.makeScale(k, k, k).setPosition(p.x, 0.42, p.z));
+    const scl = new Vector3();
+    this.ringFlowers.forEach((f, i) => {
+      const k = f.scale * (1 + this.bloomK * (0.8 + hash(i * 17) * 0.5 + sway));
+      f.mesh.setMatrixAt(f.index, m.compose(f.pos, f.quat, scl.set(k, k, k)).multiply(f.lin));
     });
-    this.bloom.instanceMatrix.needsUpdate = true;
+    for (const mesh of new Set(this.ringFlowers.map((f) => f.mesh))) {
+      mesh.instanceMatrix.needsUpdate = true;
+    }
   }
 
   /**
@@ -679,8 +675,8 @@ export class DiceFountain {
   }
 
   /** 廣場外圈的花：兩排，一叢是一團綠葉加幾朵小花；路口、階梯前面留空 */
-  private buildFlowers(roads: readonly (readonly XZ[])[]): Group {
-    const spots: { x: number; z: number; s: number; heads: number }[] = [];
+  private buildFlowers(plants: Object3D, roads: readonly (readonly XZ[])[]): Group {
+    const spots: { x: number; z: number; s: number }[] = [];
     const { x: cx, z: cz } = this.at;
     for (
       let r = FLOWER_RING.from, row = 0;
@@ -694,42 +690,73 @@ export class DiceFountain {
         const x = cx + Math.cos(a) * (r + (jitter - 0.5) * 0.3);
         const z = cz + Math.sin(a) * (r + (jitter - 0.5) * 0.3);
         if (nearRoad(x, z, roads) || (z < cz && Math.abs(x - cx) < STAIRS_HALF)) continue;
-        spots.push({ x: x - cx, z: z - cz, s: 0.8 + hash(i * 3 + row) * 0.6, heads: 3 });
+        spots.push({ x: x - cx, z: z - cz, s: 0.8 + hash(i * 3 + row) * 0.6 });
       }
     }
     this.flowerSpots.push(...spots.map((p) => ({ x: p.x, z: p.z })));
-    const leaves = new InstancedMesh(
-      new SphereGeometry(0.28, 8, 6),
-      stone('#5FA55A', 0.9),
-      spots.length,
-    );
-    const heads = new InstancedMesh(
-      new SphereGeometry(0.13, 8, 6),
-      stone('#FFFFFF', 0.6),
-      spots.length * 3,
-    );
-    const color = new Color();
+    // 跟島上其他地方的花一模一樣：借島上那幾種單朵花的模型和材質，沿著圈種
+    const sources: { geometry: BufferGeometry; material: Material; lin: Matrix4 }[] = [];
     const m = new Matrix4();
-    const colors = new Float32Array(spots.length * 9);
+    const pos = new Vector3();
+    const quat = new Quaternion();
+    const scl = new Vector3();
+    plants.traverse((obj) => {
+      if (!(obj instanceof InstancedMesh) || obj.count < 100) return;
+      const material = obj.material as Material;
+      const vertices = obj.geometry.attributes['position']!.count;
+      if (material.name !== 'usn_Flowers' || vertices > 120) return;
+      // 島上這種花從根到花瓣的大小：節點（含上層）的縮放，乘上第一朵花自己的大小
+      obj.getMatrixAt(0, m);
+      m.decompose(pos, quat, scl);
+      const lin = obj.matrixWorld.clone().setPosition(0, 0, 0);
+      lin.multiply(new Matrix4().makeScale(scl.x, scl.y, scl.z));
+      // 模型的座標很大（量化過），根不在原點：先把花根（底部正中央）移到原點，才好種在指定的位置
+      obj.geometry.computeBoundingBox();
+      const box = obj.geometry.boundingBox!;
+      lin.multiply(
+        new Matrix4().makeTranslation(
+          -(box.min.x + box.max.x) / 2,
+          -box.min.y,
+          -(box.min.z + box.max.z) / 2,
+        ),
+      );
+      sources.push({ geometry: obj.geometry, material, lin });
+    });
+    const g = new Group();
+    if (!sources.length) return g;
+    const HEADS = 4;
+    const meshes = sources.map(
+      (src) => new InstancedMesh(src.geometry, src.material, spots.length * HEADS),
+    );
+    const used = sources.map(() => 0);
     spots.forEach((p, i) => {
-      leaves.setMatrixAt(i, m.makeScale(p.s, p.s * 0.7, p.s).setPosition(p.x, 0.18, p.z));
-      const base = Math.floor(hash(i * 11) * FLOWER_COLORS.length);
-      for (let h = 0; h < 3; h++) {
-        const a = hash(i * 5 + h) * Math.PI * 2;
-        const d = 0.12 * p.s;
-        heads.setMatrixAt(
-          i * 3 + h,
-          m
-            .makeScale(p.s, p.s, p.s)
-            .setPosition(p.x + Math.cos(a) * d, 0.33 + h * 0.06 * p.s, p.z + Math.sin(a) * d),
-        );
-        color.set(FLOWER_COLORS[(base + (h === 2 ? 1 : 0)) % FLOWER_COLORS.length]!);
-        color.toArray(colors, (i * 3 + h) * 3);
+      for (let h = 0; h < HEADS; h++) {
+        const k = (i * HEADS + h + Math.floor(hash(i * 5 + h) * 3)) % sources.length;
+        const src = sources[k]!;
+        const a = hash(i * 13 + h * 7) * Math.PI * 2;
+        const d = 0.1 + hash(i * 17 + h) * 0.28;
+        pos.set(p.x + Math.cos(a) * d, 0.1, p.z + Math.sin(a) * d);
+        quat.setFromAxisAngle(this.dropUp, hash(i * 19 + h * 3) * Math.PI * 2);
+        const sc = p.s * 0.8 * (0.9 + hash(i * 23 + h) * 0.5);
+        scl.set(sc, sc, sc);
+        const idx = used[k]!++;
+        meshes[k]!.setMatrixAt(idx, m.compose(pos, quat, scl).multiply(src.lin));
+        this.ringFlowers.push({
+          mesh: meshes[k]!,
+          index: idx,
+          pos: pos.clone(),
+          quat: quat.clone(),
+          scale: sc,
+          lin: src.lin,
+        });
       }
     });
-    heads.instanceColor = new InstancedBufferAttribute(colors, 3);
-    const g = new Group();
-    g.add(leaves, heads);
+    meshes.forEach((mesh, k) => {
+      mesh.count = used[k]!;
+      mesh.frustumCulled = false;
+      mesh.instanceMatrix.needsUpdate = true;
+      g.add(mesh);
+    });
     return g;
   }
 }
@@ -782,7 +809,7 @@ function clearPlants(plants: Object3D, at: Vector3, approach: Vector3 | null): v
   const onPath = (x: number, z: number) => {
     if (!approach) return false;
     const k = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / len2));
-    return Math.hypot(x - ax - dx * k, z - az - dz * k) < PATH_HALF + 1.5;
+    return Math.hypot(x - ax - dx * k, z - az - dz * k) < PATH_HALF + 2.2;
   };
   plants.updateWorldMatrix(false, true);
   plants.traverse((obj) => {
@@ -791,7 +818,7 @@ function clearPlants(plants: Object3D, at: Vector3, approach: Vector3 | null): v
     for (let i = 0; i < obj.count; i++) {
       obj.getMatrixAt(i, m);
       p.setFromMatrixPosition(m).applyMatrix4(obj.matrixWorld);
-      if (Math.hypot(p.x - at.x, p.z - at.z) < PLAZA_RADIUS + 0.55 || onPath(p.x, p.z)) {
+      if (Math.hypot(p.x - at.x, p.z - at.z) < FLOWER_RING.to + 0.3 || onPath(p.x, p.z)) {
         obj.setMatrixAt(i, zero);
         changed = true;
       }

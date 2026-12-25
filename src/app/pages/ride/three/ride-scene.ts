@@ -253,6 +253,9 @@ const DRAG_TURN = 0.005;
 /** 離小螃蟹繞圈的圓心多近可以坐 */
 const CRAB_NEAR = 8;
 /** 車子停在離廣場定點多近，就能下車逛廣場 */
+/** 骰塔擋住鏡頭的範圍（半徑、高度） */
+const TOWER_BLOCK_R = 2.9;
+const TOWER_BLOCK_H = 6.4;
 const PLAZA_NEAR = 4;
 /** 坐著時的鏡頭：在牠繞的空地上（沒有樹擋著），離圓心多遠、落後牠多少弧度、比牠高多少、看牠的哪裡 */
 const CRAB_CAM = { r: 4, behind: 1.9, up: 2.8, look: 1.3 };
@@ -415,6 +418,8 @@ export class RideScene {
   private readonly followPos = new Vector3();
   /** 會擋住自拍棒的東西：島（地形、房子、樹）和島上的植物 */
   private solids: Object3D[] = [];
+  /** 鏡頭不能鑽進去的建築 */
+  private blockers: Object3D[] = [];
   private readonly ray = new Raycaster();
 
   constructor(
@@ -497,6 +502,10 @@ export class RideScene {
     this.breeze.adopt(root, plants.scene);
     this.scene.add(root, plants.scene);
     this.solids = [root, plants.scene];
+    root.traverse((o) => {
+      if (/^(bld_(?!bike$|boat$)|village$|lighthouse$|pagoda$|hut$|barn$|windmill$)/.test(o.name))
+        this.blockers.push(o);
+    });
     this.net = new RoadNet(data);
     // 骰子廣場的噴水骰塔；車子可以停在離廣場最近的那條路邊，下車走進去
     const plazaAt = root.getObjectByName('plaza')?.getWorldPosition(new Vector3());
@@ -1592,6 +1601,7 @@ export class RideScene {
     const pos = new Vector3();
     const look = new Vector3();
     this.desiredCamera(pos, look);
+    this.keepCameraOut(pos);
     const k = 1 - Math.exp(-dt * (this.phase === 'sailing' ? 6 : 3.2));
     // 跟拍鏡頭照常跟著車子（沒在自拍時，從鏡頭現在的位置接著跟）
     if (this.selfieBlend === 0) this.followPos.copy(this.camera.position);
@@ -1676,9 +1686,51 @@ export class RideScene {
     this.sun.position.copy(c).add(SUN_OFFSET);
   }
 
+  /**
+   * 鏡頭不要鑽進東西裡：從人的頭往鏡頭的方向看，塔和建築擋在中間，就把鏡頭拉到它前面。
+   * 塔用一個圓柱算（便宜）；建築用射線（只對建築，不對地形和樹，不然每格太貴）。
+   * 樹葉沒擋（鑽進樹葉裡看起來還好）。
+   */
+  private keepCameraOut(pos: Vector3): void {
+    if (this.phase === 'sailing' || this.phase === 'photo' || this.showcase || this.crabRide)
+      return;
+    const who = this.foot?.focus ?? this.bike?.root;
+    if (!who) return;
+    const origin = who.getWorldPosition(new Vector3());
+    origin.y += 1.3;
+    const dir = pos.clone().sub(origin);
+    const dist = dir.length();
+    if (dist < 0.5) return;
+    dir.divideScalar(dist);
+    let reach = dist;
+    // 塔：半徑 2.9 的圓柱，6.4 m 高（再往上就是塔頂，鏡頭在上面不會鑽進去）
+    const at = this.fountain?.at;
+    if (at) {
+      const ox = origin.x - at.x;
+      const oz = origin.z - at.z;
+      const a = dir.x * dir.x + dir.z * dir.z;
+      const b = 2 * (ox * dir.x + oz * dir.z);
+      const c = ox * ox + oz * oz - TOWER_BLOCK_R * TOWER_BLOCK_R;
+      const disc = b * b - 4 * a * c;
+      if (a > 1e-6 && c > 0 && disc > 0) {
+        const t = (-b - Math.sqrt(disc)) / (2 * a);
+        if (t > 0 && t < reach && origin.y + dir.y * t < at.y + TOWER_BLOCK_H) reach = t;
+      }
+    }
+    if (this.blockers.length) {
+      this.ray.set(origin, dir);
+      this.ray.far = reach;
+      const hit = this.ray.intersectObjects(this.blockers, true).find((h) => h.object.visible);
+      if (hit) reach = Math.min(reach, hit.distance);
+      this.ray.far = Infinity;
+    }
+    if (reach < dist) pos.copy(origin).addScaledVector(dir, Math.max(0.6, reach - 0.35));
+  }
+
   private snapCamera(): void {
     const pos = new Vector3();
     this.desiredCamera(pos, this.camTarget);
+    this.keepCameraOut(pos);
     this.camera.position.copy(pos);
     this.camera.lookAt(this.camTarget);
   }
