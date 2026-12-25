@@ -173,17 +173,17 @@ export class PlazaWalk {
     return this.seat !== null && this.phase !== 'idle';
   }
 
-  /** 坐下：坐在椅面靠水池這一側（離前緣 edge），面向水池；從站的地方往後坐 */
+  /** 坐下：坐在椅面靠外側（離外側前緣 edge），背對水池、面向廣場外面；從站的地方往後坐 */
   sit(): void {
     const b = this.benchNear;
     if (!b) return;
     this.input = { forward: 0, turn: 0 };
     this.seat = b;
     const c = this.area.center;
-    // 椅子長邊的法線，指向水池的那一邊
+    // 椅子長邊的法線，指向外側（離開水池的那一邊）
     let nx = -b.az;
     let nz = b.ax;
-    if ((c.x - b.x) * nx + (c.z - b.z) * nz < 0) {
+    if ((c.x - b.x) * nx + (c.z - b.z) * nz > 0) {
       nx = -nx;
       nz = -nz;
     }

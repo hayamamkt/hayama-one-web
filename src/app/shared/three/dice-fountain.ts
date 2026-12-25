@@ -36,6 +36,8 @@ import type { XZ } from './geometry';
 export const PLAZA_RADIUS = 9.6;
 /** 舊雕像的範圍：半徑在這之內、又蓋在廣場中心的零件是雕像（長椅、階梯都比這大或不在中心） */
 const OLD_STATUE_R = 3;
+/** 長椅要墊高多少（公尺） */
+const BENCH_RAISE = 0.1;
 
 const WALL = { outer: 4.7, inner: 4.2, height: 0.95 };
 /** 水面高度（離地） */
@@ -209,6 +211,7 @@ export class DiceFountain {
     root.updateWorldMatrix(false, true);
     const at = plaza.getWorldPosition(new Vector3());
     hideOldStatue(plaza, at);
+    raiseBenches(root, BENCH_RAISE);
     clearPlants(plants, at, approach);
     const fountain = new DiceFountain(at, roads, approach, plants);
     root.add(fountain.root);
@@ -796,6 +799,55 @@ function hideOldStatue(plaza: Object3D, at: Vector3): void {
 }
 
 /** 廣場範圍內的草、花、樹（InstancedMesh 的每一個）縮成 0：鋪面蓋住的地方不要穿出來 */
+/**
+ * 長椅墊高：島模型的椅面離地約 0.4 m，坐姿動作是照 0.5 m 做的（腳才踩得到地、臀部坐在椅面）。
+ * 椅面往上抬，椅腳從地面往上拉長，兩邊接得起來。
+ */
+function raiseBenches(root: Object3D, by: number): void {
+  root.updateWorldMatrix(false, true);
+  const seats: Mesh[] = [];
+  const legs: Mesh[] = [];
+  root.traverse((o) => {
+    if (!(o instanceof Mesh) || o instanceof InstancedMesh) return;
+    const name = (o.material as { name?: string }).name;
+    if (name === 'r_A0703F') seats.push(o);
+    else if (name === 'r_5E4A3A') legs.push(o);
+  });
+  if (!seats.length || isRaised(seats[0]!)) return;
+  const box = new Box3();
+  for (const leg of legs) {
+    box.setFromObject(leg);
+    const base = box.min.y;
+    const k = (box.max.y - box.min.y + by) / (box.max.y - box.min.y);
+    shift(
+      leg,
+      new Matrix4()
+        .makeTranslation(0, base, 0)
+        .multiply(new Matrix4().makeScale(1, k, 1))
+        .multiply(new Matrix4().makeTranslation(0, -base, 0)),
+    );
+  }
+  for (const seat of seats) shift(seat, new Matrix4().makeTranslation(0, by, 0));
+}
+
+function isRaised(o: Object3D): boolean {
+  return o.userData['benchRaised'] === true;
+}
+
+/** 在世界座標下變形一個物件（島的根在原點、沒縮放，所以世界座標就是上層座標） */
+function shift(o: Mesh, m: Matrix4): void {
+  const parent = o.parent;
+  if (parent) parent.updateWorldMatrix(true, false);
+  o.updateMatrix();
+  const local = parent
+    ? new Matrix4().copy(parent.matrixWorld).invert().multiply(m).multiply(parent.matrixWorld)
+    : m;
+  o.matrix.premultiply(local);
+  o.matrixAutoUpdate = false;
+  o.userData['benchRaised'] = true;
+  o.updateWorldMatrix(false, true);
+}
+
 function clearPlants(plants: Object3D, at: Vector3, approach: Vector3 | null): void {
   const m = new Matrix4();
   const p = new Vector3();

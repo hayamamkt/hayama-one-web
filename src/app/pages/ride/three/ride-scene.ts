@@ -1578,6 +1578,11 @@ export class RideScene {
       b.z - fz * CAM_BACK * k + fx * CAM_RIGHT * k,
     );
     look.set(b.x + fx * 5, b.y + 1.1 * k, b.z + fz * 5);
+    // 坐在長椅上：人背對水池、面向外面，鏡頭繞到他前面偏一側，看得到臉和腳，也不會被塔擋住
+    if (this.foot && (this.foot.sitting || this.foot.seatMoving)) {
+      pos.set(b.x + fx * 3.6 + fz * 1.3 * k, b.y + 1.5 * k, b.z + fz * 3.6 - fx * 1.3 * k);
+      look.set(b.x, b.y + 0.85 * k, b.z);
+    }
     // 許願的時候抬頭看塔頂：骰子飛進洞、D20 狂轉、水柱沖天都在那裡
     if (this.foot && this.fountain?.busy) {
       const c = this.fountain.at;
