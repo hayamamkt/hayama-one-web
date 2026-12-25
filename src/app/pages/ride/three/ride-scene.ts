@@ -779,6 +779,7 @@ export class RideScene {
   toggleSeat(): void {
     const foot = this.foot;
     if (!foot) return;
+    if (foot.seatMoving) return;
     if (foot.sitting) foot.standUp();
     else foot.sit();
   }
@@ -808,7 +809,7 @@ export class RideScene {
       return;
     }
     this.yaw = foot.yaw;
-    this.setSeat(foot.sitting ? 'on' : foot.benchNear ? 'can' : null);
+    this.setSeat(foot.sitting || foot.seatMoving ? 'on' : foot.benchNear ? 'can' : null);
     this.setPlaza(foot.atPool ? 'pool' : 'walking');
     this.showSpeed(0);
   }

@@ -1,7 +1,7 @@
 import { type Object3D, type Scene, Vector3 } from 'three';
 import type { PlazaArea } from '../../../shared/three/dice-fountain';
 import type { Bike } from './bike';
-import type { Rider } from './rider';
+import { SIT, SIT_HIP, type Rider } from './rider';
 
 /**
  * 下車逛骰子廣場：腳踏車停在路邊的定點，騎士下車，沿著石板走道走進廣場，在噴水池邊走來走去、許願；
@@ -33,8 +33,6 @@ export interface Bench {
 /** 人的身體多寬（離長椅、水池要留的距離）、離多近可以坐下 */
 const BODY = 0.35;
 const SIT_REACH = 0.9;
-/** 坐著的時候臀部離腳底多高（照身高縮放） */
-const HIP = 0.42;
 
 export class PlazaWalk {
   /** 方向輸入：forward 前進（1）後退（-1）、turn 轉向（1 往左、-1 往右） */
@@ -44,6 +42,11 @@ export class PlazaWalk {
   private back: Vector3[] | null = null;
   /** 坐在哪張長椅上（沒坐就是 null）、坐下前站的地方 */
   private seat: Bench | null = null;
+  /** 坐的地方（臀部）、面向水池的單位方向；現在播到哪一段、播了幾秒 */
+  private sitSpot = new Vector3();
+  private sitFace = new Vector3();
+  private phase: 'down' | 'idle' | 'up' = 'idle';
+  private phaseT = 0;
   private readonly tmp = new Vector3();
 
   private constructor(
@@ -106,12 +109,7 @@ export class PlazaWalk {
   /** 每一格叫一次；回到腳踏車上了就回傳 true */
   update(dt: number): boolean {
     if (this.back) return this.walkBack(dt);
-    if (this.seat) {
-      // 坐著：按前進、後退就起身
-      this.rider.ride(0, 0, 0);
-      if (this.input.forward !== 0) this.standUp();
-      return false;
-    }
+    if (this.seat) return this.sitUpdate(dt);
     const { forward, turn } = this.input;
     this.yaw += turn * TURN * dt;
     const step = forward * PACE * this.rider.eye * dt;
@@ -119,9 +117,10 @@ export class PlazaWalk {
       const p = this.body.position;
       const nx = p.x + Math.sin(this.yaw) * step;
       const nz = p.z + Math.cos(this.yaw) * step;
-      if (this.valid(nx, nz)) this.place(nx, nz);
-      else if (this.valid(nx, p.z)) this.place(nx, p.z);
-      else if (this.valid(p.x, nz)) this.place(p.x, nz);
+      const loose = !this.valid(p.x, p.z);
+      if (this.valid(nx, nz, loose)) this.place(nx, nz);
+      else if (this.valid(nx, p.z, loose)) this.place(nx, p.z);
+      else if (this.valid(p.x, nz, loose)) this.place(p.x, nz);
     }
     this.rider.stroll(dt, Math.abs(step));
     this.face();
@@ -130,11 +129,12 @@ export class PlazaWalk {
 
   // ---------------------------------------------------------------- 範圍
 
-  private valid(x: number, z: number): boolean {
+  /** loose：人已經卡在不能站的地方（例如起身後貼著池邊）時放寬，才走得出來 */
+  private valid(x: number, z: number, loose = false): boolean {
     const { center, radius, keepOut, mouth, stop, halfWidth } = this.area;
     const d = Math.hypot(x - center.x, z - center.z);
-    if (d < keepOut) return false;
-    if (this.benches.some((b) => this.inBench(b, x, z, BODY))) return false;
+    if (d < (loose ? keepOut - 0.5 : keepOut)) return false;
+    if (this.benches.some((b) => this.inBench(b, x, z, loose ? 0.03 : BODY))) return false;
     if (d <= radius - 0.3) return true;
     if (Math.hypot(x - stop.x, z - stop.z) < START_R) return true;
     // 走道：口子到停車處這條線段兩側
@@ -163,43 +163,86 @@ export class PlazaWalk {
     return this.benches.find((b) => this.inBench(b, x, z, BODY + SIT_REACH)) ?? null;
   }
 
+  /** 坐著（待機中，可以按起身）；正在坐下或起身的那一段不算 */
   get sitting(): boolean {
-    return this.seat !== null;
+    return this.seat !== null && this.phase === 'idle';
   }
 
-  /** 坐下：坐在椅面中間，面向水池（背對外面） */
+  /** 正在坐下或起身（按鈕先停用） */
+  get seatMoving(): boolean {
+    return this.seat !== null && this.phase !== 'idle';
+  }
+
+  /** 坐下：坐在椅面靠水池這一側（離前緣 edge），面向水池；從站的地方往後坐 */
   sit(): void {
     const b = this.benchNear;
     if (!b) return;
     this.input = { forward: 0, turn: 0 };
     this.seat = b;
-    // 面向水池
     const c = this.area.center;
-    this.yaw = Math.atan2(c.x - b.x, c.z - b.z);
-    this.body.position.set(b.x, b.seatY - HIP * this.rider.eye, b.z);
+    // 椅子長邊的法線，指向水池的那一邊
+    let nx = -b.az;
+    let nz = b.ax;
+    if ((c.x - b.x) * nx + (c.z - b.z) * nz < 0) {
+      nx = -nx;
+      nz = -nz;
+    }
+    const k = this.body.scale.y;
+    const edge = SIT[this.rider.model].edge * k;
+    this.sitFace.set(nx, 0, nz);
+    this.sitSpot.set(b.x + nx * (b.hw - edge), b.seatY - SIT_HIP * k, b.z + nz * (b.hw - edge));
+    this.yaw = Math.atan2(nx, nz);
     this.face();
-    this.rider.ride(0, 0, 0);
+    this.phase = 'down';
+    this.phaseT = 0;
+    this.sitUpdate(0);
   }
 
-  /** 起身：站到椅子前面（面向水池那一側） */
+  /** 起身：播起身的動作，站回椅子前面 */
   standUp(): void {
-    const b = this.seat;
-    if (!b) return;
-    this.seat = null;
-    const c = this.area.center;
-    const side = Math.sign((c.x - b.x) * -b.az + (c.z - b.z) * b.ax) || 1;
-    const nx = -b.az * side;
-    const nz = b.ax * side;
-    const out = b.hw + BODY + 0.3;
-    const front = { x: b.x + nx * out, z: b.z + nz * out };
-    const back = { x: b.x - nx * out, z: b.z - nz * out };
-    const useFront = this.valid(front.x, front.z);
-    const spot = useFront ? front : back;
-    this.place(spot.x, spot.z);
-    const k = useFront ? 1 : -1;
-    this.yaw = Math.atan2(nx * k, nz * k);
-    this.face();
-    this.rider.stroll(0, 0);
+    if (!this.seat || this.phase !== 'idle') return;
+    this.phase = 'up';
+    this.phaseT = 0;
+  }
+
+  /** 坐下／坐著／起身，每一格 */
+  private sitUpdate(dt: number): boolean {
+    const r = this.rider;
+    this.phaseT += dt;
+    if (this.phase === 'idle') {
+      r.sit('SitIdle', this.phaseT);
+      if (this.input.forward !== 0) this.standUp();
+      this.putSeated(0);
+      return false;
+    }
+    const clip = this.phase === 'down' ? 'SitDown' : 'StandUp';
+    const length = r.sitLength(clip);
+    const t = Math.min(this.phaseT / length, 1);
+    r.sit(clip, this.phaseT);
+    this.putSeated(r.sitAhead(clip, t) * this.body.scale.y);
+    if (t >= 1) {
+      if (this.phase === 'down') {
+        this.phase = 'idle';
+        this.phaseT = 0;
+      } else {
+        // 站在椅子前面（動作結束的地方）
+        const x = this.sitSpot.x + this.sitFace.x * SIT[r.model].slide * this.body.scale.y;
+        const z = this.sitSpot.z + this.sitFace.z * SIT[r.model].slide * this.body.scale.y;
+        this.seat = null;
+        this.place(x, z);
+        r.stroll(0, 0);
+      }
+    }
+    return false;
+  }
+
+  /** 人放在「坐的地方」前面 ahead 公尺 */
+  private putSeated(ahead: number): void {
+    this.body.position.set(
+      this.sitSpot.x + this.sitFace.x * ahead,
+      this.sitSpot.y,
+      this.sitSpot.z + this.sitFace.z * ahead,
+    );
   }
 
   /** 腳下的高度：廣場是鋪面，走道一路緩緩接到路邊 */

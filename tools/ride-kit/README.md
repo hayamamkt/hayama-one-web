@@ -1,6 +1,6 @@
 # 騎腳踏車的人和車（交接來的素材）
 
-騎車頁的騎士、衣服、大小兩台腳踏車是「六夏箱庭」工作階段做的，從 `handoff/ride-kit` 分支（commit 4dccd76）交過來。
+騎車頁的騎士、衣服、大小兩台腳踏車是「六夏箱庭」工作階段做的，從 `handoff/ride-kit` 分支（commit 4dccd76）交過來。人物後來換成 `handoff/ride-kit` 最新版 796abb1（後背包、圍巾、鞋子修過），並加了坐長椅的動作（`handoff/sit`：`SitDown`、`SitIdle`、`StandUp`，數字在 `rider.ts` 的 `SIT`）。
 原檔（沒壓縮、一個人約 3.7 MB）留在那個分支；網站用的是壓過的，放在 `public/models/ride/kit/`。
 
 | 檔案 | 是什麼 |

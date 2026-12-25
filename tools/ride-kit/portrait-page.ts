@@ -18,7 +18,7 @@ async function shoot(id: RiderId): Promise<string> {
   renderer.outputColorSpace = SRGBColorSpace;
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   const look = LOOKS[id];
-  const rider = new Rider(await loader.loadAsync(`${KIT}/rider_${look.model}.glb`));
+  const rider = new Rider(await loader.loadAsync(`${KIT}/rider_${look.model}.glb`), look.model);
   rider.setOutfit(lookOf(id));
   await rider.setFace(`${KIT}/faces/${look.face}.png`);
   const scene = new Scene();
