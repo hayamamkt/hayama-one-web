@@ -54,13 +54,13 @@ def _textured(m):
 
 def export(name, out_dir=OUT_DIR):
     """匯出目前場景成兩個檔（放在 out_dir），都帶法線、用 gltfpack 量化＋meshopt 壓縮（網站用 MeshoptDecoder 解開）：
-    - <name>.glb：scatter 以外的東西。-kn 保留有名字的物件（網站要找 mob_boat、spin_* 等），-km 保留材質名稱
+    - <name>.glb：scatter 以外的東西。-kn 保留有名字的物件（網站要找 mob_boat、spin_* 等），-km 保留材質名稱，-kv 保留河水面的 UV（純色的材質 gltfpack 預設會把 UV 丟掉），-vtf 存浮點 UV（量化的 UV 靠貼圖變換還原，沒貼圖的水面會被壓成 0～1）
     - <name>.plants.glb：scatter 種的樹、花（inst_ 開頭）。-mi 存成 GPU instancing：一種樹只存一份網格加上每棵的位置。
       gltfpack 開了 -kn 就不做 instancing，所以分開存"""
     out_dir.mkdir(parents=True, exist_ok=True)
     objs = list(bpy.context.scene.objects)
     plants = [o for o in objs if o.name.startswith("inst_")]
-    for out, group, flags in ((name, [o for o in objs if o not in plants], ["-kn", "-km"]),
+    for out, group, flags in ((name, [o for o in objs if o not in plants], ["-kn", "-km", "-kv", "-vtf"]),
                               (f"{name}.plants", plants, ["-mi"])):
         if not group:
             continue
@@ -70,7 +70,7 @@ def export(name, out_dir=OUT_DIR):
         raw = out_dir / f"{out}.raw.glb"
         # 有貼圖的東西（Quaternius 的樹、部屋後面大樹的葉子，見 usn.py）要帶 UV；其他都是純色，UV 拿掉省空間
         for o in group:
-            if o.type == "MESH" and not any(_textured(m) for m in o.data.materials):
+            if o.type == "MESH" and o.name != "thing_river" and not any(_textured(m) for m in o.data.materials):  # 河的水面要 UV（水紋靠它流動）
                 while o.data.uv_layers:
                     o.data.uv_layers.remove(o.data.uv_layers[0])
         bpy.ops.export_scene.gltf(filepath=str(raw), export_format="GLB", export_normals=True,

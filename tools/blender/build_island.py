@@ -131,6 +131,7 @@ def coast_dist(x, z):
 from mountain_shape import PEAKS, PEAK_C as MTN_C, PEAK_R as MTN_R, mountain as _mountain, alpine  # noqa: E402
 
 
+PAD_DISCS = []
 PAD_BOXES = None  # 建築、廣場的地基（footprint_boxes 定義後才會填）：整座島是斜的，地基墊成一塊平台
 PAD_MARGIN, PAD_BLEND = 1.5, 7.0
 
@@ -145,9 +146,13 @@ def mountain(x, z):
     for bx, bz, w, dd, target in PAD_BOXES:
         d = math.hypot(max(abs(x - bx) - w / 2, 0.0), max(abs(z - bz) - dd / 2, 0.0))
         if best is None or d < best[0]:
-            best = (d, target)
-    d, target = best
-    return target + (h - target) * smoothstep((d - PAD_MARGIN) / PAD_BLEND)
+            best = (d, target, PAD_MARGIN, PAD_BLEND)
+    for cx, cz, r, target, margin, blend in PAD_DISCS:
+        d = max(math.hypot(x - cx, z - cz) - r, 0.0)
+        if best is None or d < best[0]:
+            best = (d, target, margin, blend)
+    d, target, margin, blend = best
+    return target + (h - target) * smoothstep((d - margin) / blend)
 
 
 SNOW_FROM = 11.0       # 高原之上超過這個高度是雪頂（看尖峰的高度 alpine，不是海拔）
@@ -188,8 +193,9 @@ def near_ramp(x, z, pad):
 
 
 # 河：從山腰的瀑布流下來，經過島中間，在南邊流進海裡。控制點平滑連起來；每 RIVER_STEP 公尺取一個點
-RIVER_CTRL = [(-2.5, -54.0), (-3.0, -49.0), (-3.5, -45.5), (-8.5, -35.0), (-13.5, -23.0), (-14.5, -8.0), (-14.0, 2.0),
-              (-13.0, 20.0), (-12.0, 40.0), (-9.0, 60.0), (-8.0, 74.0)]
+# 廣場附近（z -30～14）往西移 9～10 公尺，廣場四周到河岸留 8 公尺以上的空地；南北兩端平順接回原本的路徑
+RIVER_CTRL = [(-2.5, -54.0), (-3.0, -49.0), (-3.5, -45.5), (-9.5, -36.0), (-17.0, -28.0), (-23.0, -20.0), (-24.0, -8.0),
+              (-24.0, 2.0), (-21.0, 12.0), (-16.5, 22.0), (-12.5, 34.0), (-11.5, 44.0), (-9.0, 60.0), (-8.0, 74.0)]
 RIVER_STEP = 1.0
 RIVER_BANK = 1.8        # 水道兩邊的岸坡多寬
 RIVER_DEPTH = 1.05      # 河床比兩岸的草地低多少
@@ -327,7 +333,7 @@ SPOTS = {
     "news": (-26.0, 28.0),
     "works": (8.0, -32.0),  # 作品陳列館：山腳下，電玩館和希戟羅之塔中間
 }
-FIELD = P(-6.4, -1.2)  # 稻草人的田（沒動）
+FIELD = (-41.0, -5.0)  # 稻草人的田：河西移之後跟著往西挪，在稻草人小路的北邊
 
 # 每棟建築佔的地（寬, 深），加上旁邊的附屬物（x 偏移, z 偏移, 寬, 深）。原本的尺寸，用的時候乘上 K
 FOOTPRINTS = {
@@ -359,7 +365,12 @@ BIKE = (SPOTS["blog"][0] - 4.4 * K, SPOTS["blog"][1] + room.BIKE_AT[1] * K)
 OLD_PLAZA, OLD_PLAZA_R = (0.0, 2.0), 4.8  # 半徑 4.8 × K = 9.6：跟 dice-fountain.ts 的 PLAZA_RADIUS 一樣大
 PLAZA = (0.0, -5.0)
 PLAZA_R = OLD_PLAZA_R * K
-PAD_BOXES.append((PLAZA[0], PLAZA[1], 2 * PLAZA_R + 2, 2 * PLAZA_R + 2, _mountain(PLAZA[0], PLAZA[1])))
+# 廣場是圓的平台（圓形地基，往外 PLAZA_MARGIN 之後用 PLAZA_BLEND 慢慢接回坡面，邊緣才不會歪）
+PAD_DISCS = [(PLAZA[0], PLAZA[1], PLAZA_R + 0.4, _mountain(PLAZA[0], PLAZA[1]), 2.5, 9.0)]
+# 稻草人的田（連稻草人腳下）和向日葵田也墊平，不然田是一塊平板放在斜坡上，一邊懸空一邊埋土
+PAD_BOXES.append((FIELD[0], FIELD[1], 3.4 * K + 1.5, 2.4 * K + 1.5, _mountain(*FIELD)))
+PAD_BOXES.append((FIELD[0] + 0.2 * K, FIELD[1] - 1.6 * K, 1.8 * K + 1.5, 0.8 * K + 1.5, _mountain(*FIELD)))
+PAD_BOXES.append((20.0, -12.0, 16.0 + 1.5, 9.0 + 1.5, _mountain(20.0, -12.0)))
 
 
 def from_plaza(x, z):
@@ -422,12 +433,12 @@ EDGES = [
     # 山腳路：從東邊繞到山腳前面，在電玩館旁邊過河，再到西邊
     ("terrace", "east", "west", "trail", "terrace",
      [NODES["east"], (50.0, -8.0), (46.0, -18.0), (32.0, -24.0), (16.0, -23.0), (0.0, -22.5), (-10.5, -23.0),
-      (-17.5, -23.0), (-32.0, -24.0), (-46.0, -18.0), NODES["west"]]),
+      (-31.0, -23.5), (-38.0, -24.0), (-46.0, -18.0), NODES["west"]]),
     ("grove", "west", "gate", "trail", "grove",
      [NODES["west"], (-55.0, 10.0), (-52.0, 20.0), (-46.0, 27.5), NODES["gate"]]),
     # 稻草人小路：從西邊走河的西岸到海邊路，經過稻草人的田（田在路的北邊，稻草人站在田後面）
     ("scarecrow", "west", "bank", "trail", "scarecrow",
-     [NODES["west"], (-42.0, 0.3), (-31.0, 1.5), (-24.0, 5.0), (-21.0, 20.0), NODES["bank"]]),
+     [NODES["west"], (-44.0, 1.0), (-38.0, 3.5), (-33.0, 7.0), (-29.5, 12.0), (-29.0, 19.0), (-31.0, 24.5), (-31.0, 29.0), (-27.0, 32.0), NODES["bank"]]),
 ]
 
 isl = Island(natural, coast_dist, DOCK, NODES, EDGES, road_base=height0, fill_weight=river_fill)
@@ -512,6 +523,11 @@ def foot_dist(x, z):
     return min(seg_dist((x, z), a, b) for a, b in FOOT)
 
 
+def foot_paint_dist(x, z):
+    """畫在地形顏色上的步道（廣場那條是獨立網格，不在這裡畫）"""
+    return min(seg_dist((x, z), a, b) for a, b in FOOT[:-1])
+
+
 # ---------------------------------------------------------------- 地形
 
 TERRAIN_COLORS = {k: hex_rgba(v) for k, v in {
@@ -565,10 +581,9 @@ def terrain_color(x, z, y):
     if sd < SHELF_R + 2.5:  # 龍窩的岩台
         green = mix(mc["shelf"], green, smoothstep((sd - SHELF_R + 1.0) / 3.0))
     pd = math.hypot(x - PLAZA[0], z - PLAZA[1])
-    if pd < PLAZA_R + 0.6:
-        ring = c["plaza"] if int(pd / (0.9 * K)) % 2 == 0 else c["plaza2"]
-        green = mix(ring, green, smoothstep((pd - PLAZA_R) / 0.6))
-    green = mix(c["path"], green, smoothstep((foot_dist(x, z) - FOOT_W) / 0.7))
+    if pd < PLAZA_R + 0.3:  # 廣場的同心圓是獨立的貼地網格（build_plaza），地形只鋪一個底色
+        green = mix(c["plaza2"], green, smoothstep((pd - PLAZA_R + 0.1) / 0.25))
+    green = mix(c["path"], green, smoothstep((foot_paint_dist(x, z) - FOOT_W) / 0.7))
     d, hw, bed, water = river_channel(x, z)
     if d < hw + 2.4:  # 河床和岸邊的碎石、泥沙
         gravel = mix(mc["gravel"], mc["gravel2"], 0.5 + 0.5 * n)
@@ -883,8 +898,42 @@ def build_plaza():
         for s in (-0.5, 0.5):
             p.append(box(bx + s * math.cos(rot), bz - s * math.sin(rot), y - 0.05, 0.1, 0.36, 0.38, mat("#5E4A3A"),
                          rot=rot, bevel=0.02))
+    # 地上的同心圓：獨立的貼地網格（圓環），不靠地形的頂點色，邊緣才乾淨、左右對稱
+    ring_w, segs, lift = OLD_PLAZA_R / 6, 96, 0.05
+    for i in range(6):
+        r0, r1 = i * ring_w, (i + 1) * ring_w
+        col = mat("#D9A074" if i % 2 == 0 else "#CC9068", rough=0.95)
+        verts, faces = [], []
+        for k in range(segs):
+            t = 2 * math.pi * k / segs
+            verts.append((px0 + r1 * math.cos(t), pz0 + r1 * math.sin(t), y + lift))
+            if r0 > 0:
+                verts.append((px0 + r0 * math.cos(t), pz0 + r0 * math.sin(t), y + lift))
+        if r0 > 0:
+            faces = [(2 * k, 2 * k + 1, 2 * ((k + 1) % segs) + 1, 2 * ((k + 1) % segs)) for k in range(segs)]
+        else:
+            faces = [tuple(range(segs))]
+        p.append(face_up(mesh_obj(verts, faces, col, angle=80)))
     o = join(p, "plaza")
     return set_origin(o, px0, pz0, y)  # 原點放在廣場中心：網站的噴水池擺在這個物件的位置
+
+
+def build_plaza_walk():
+    """廣場通到路上的小徑：貼地的一條沙色帶子（獨立網格，邊緣乾淨），不再畫在地形的頂點色上"""
+    a, b = FOOT[-1]
+    L = math.hypot(b[0] - a[0], b[1] - a[1])
+    n = max(2, int(math.ceil(L / 0.8)))
+    ux, uz = (b[0] - a[0]) / L, (b[1] - a[1]) / L
+    nx, nz = -uz * FOOT_W, ux * FOOT_W
+    verts, faces = [], []
+    for i in range(n + 1):
+        x, z = a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n
+        for side in (-1, 1):
+            vx, vz = x + nx * side, z + nz * side
+            verts.append((vx, vz, ground(vx, vz) + 0.05))
+    for i in range(n):
+        faces.append((2 * i, 2 * i + 1, 2 * i + 3, 2 * i + 2))
+    return join([face_up(mesh_obj(verts, faces, mat("#E8CD98", rough=0.95), angle=80))], "plaza_walk")
 
 
 def build_field(x, z):
@@ -1311,6 +1360,7 @@ scarecrow_at = grown(scarecrow_old, (fx, fz, ground(fx, fz)))
 before = names()
 build_plaza()
 grow_since(before, (OLD_PLAZA[0], OLD_PLAZA[1], LEVEL_GRASS), (PLAZA[0], PLAZA[1], ground(*PLAZA)))  # 廣場在斜坡上：墊的平台有多高，椅子和噴水骰塔就搬到多高
+build_plaza_walk()
 _, dock_lamp = build_dock(*DOCK)
 build_boat(*BOAT, name="bld_boat")
 anchors["boat"] = (BOAT[0], BOAT[1], 3.7)  # 桅杆頂再高一點
