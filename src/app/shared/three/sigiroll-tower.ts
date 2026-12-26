@@ -218,17 +218,16 @@ function buildIslet(): Group {
   const top = NEST.y;
   const profile: [number, number][] = [
     [0, top],
-    [6.2, top],
-    [8, top - 0.35],
-    [9.4, top - 0.8],
-    [10.4, top - 1.1],
-    [11.6, top - 1.8],
-    [11.2, -3.5],
-    [8.5, -7],
+    [8, top],
+    [10, top - 0.4],
+    [12, top - 0.8],
+    [13.5, top - 1.3],
+    [13, -3.5],
+    [9.5, -7],
     [0, -7],
   ];
   const lathe = new LatheGeometry(
-    profile.map(([r, y]) => new Vector2(r, y)),
+    profile.map(([r, y]) => new Vector2(r, y)).reverse(), // 底下往上排，面才朝外
     18,
   );
   const geo: BufferGeometry = lathe.toNonIndexed();
@@ -244,7 +243,7 @@ function buildIslet(): Group {
     const r = Math.hypot(x, z);
     // 座標決定的抖動：縫線兩邊的點抖得一樣，不會裂開
     const bump = r > 0.5 && pos.getY(i) > -6.5 ? Math.sin(x * 1.7) * Math.cos(z * 1.3) * 0.35 : 0;
-    pos.setY(i, pos.getY(i) + (r > 6.4 ? bump : 0));
+    pos.setY(i, pos.getY(i) + (r > 8 ? bump : 0));
     const y = pos.getY(i);
     if (y > top - 0.3) c.copy(grass);
     else if (y > top - 1.6) c.copy(sand);
