@@ -66,12 +66,18 @@ def outline_radius(a):
     return 1 + 0.07 * math.sin(3 * a + 0.4) + 0.05 * math.sin(5 * a + 1.3) + 0.03 * math.sin(9 * a + 2.0)
 
 
-ISLAND_RX, ISLAND_RZ, ISLAND_CZ = 17.6 * S, 16.2 * S, -2.0 * S  # 比原本寬一點、往北多留一點地：高台後面要能走一條崖下小路
+ISLAND_RX, ISLAND_RZ, ISLAND_CZ = 17.6 * S + 7.0, 16.2 * S, -2.0 * S  # 東西各外擴 7 公尺
+ISLAND_NORTH = 38.0   # 北半邊再多 38 公尺（山背面要有一塊夠寬的平地）：山的背面有一片能走、能騎車的平地
+
+
+def _rz(sin_a):
+    """北邊（z 比中心小）的半徑多 ISLAND_NORTH，南邊照舊；在東西兩端（sin=0）接起來"""
+    return ISLAND_RZ + (ISLAND_NORTH if sin_a < 0 else 0.0)
 
 
 def outline_point(a):
     r = outline_radius(a)
-    return ISLAND_RX * r * math.cos(a), ISLAND_CZ + ISLAND_RZ * r * math.sin(a)
+    return ISLAND_RX * r * math.cos(a), ISLAND_CZ + _rz(math.sin(a)) * r * math.sin(a)
 
 
 OUTLINE = [outline_point(2 * math.pi * k / 144) for k in range(144)]
@@ -116,12 +122,13 @@ def signed_dist(p, poly):
 def coast_dist(x, z):
     """離海岸多遠（島內為正）。海岸線是繞著 (0, ISLAND_CZ) 的極座標曲線：
     先用角度找到海岸上那一點，再只跟附近幾段比，比整圈一段段算快很多"""
-    a = math.atan2((z - ISLAND_CZ) / ISLAND_RZ, x / ISLAND_RX)
+    rz = ISLAND_RZ + (ISLAND_NORTH if z < ISLAND_CZ else 0.0)
+    a = math.atan2((z - ISLAND_CZ) / rz, x / ISLAND_RX)
     n = len(OUTLINE)
     k = round(a / (2 * math.pi) * n)
     near = [OUTLINE[(k + j) % n] for j in range(-6, 7)]
     d = min(seg_dist((x, z), p, q) for p, q in zip(near, near[1:]))
-    r = math.hypot(x / ISLAND_RX, (z - ISLAND_CZ) / ISLAND_RZ)
+    r = math.hypot(x / ISLAND_RX, (z - ISLAND_CZ) / rz)
     return d if r < outline_radius(a) else -d
 
 
@@ -136,9 +143,23 @@ PAD_BOXES = None  # 建築、廣場的地基（footprint_boxes 定義後才會�
 PAD_MARGIN, PAD_BLEND = 1.5, 7.0
 
 
+# 山背面的平地（山洞前的空地）：矩形 (中心 x, 中心 z, 半寬 x, 半寬 z)，地面墊成固定高度 y，往外 blend 公尺接回坡面
+YARD = (-2.0, -91.0, 28.0, 11.0, 2.6, 8.0)
+
+
+def _yard_d(x, z):
+    cx, cz, hx, hz = YARD[:4]
+    return math.hypot(max(abs(x - cx) - hx, 0.0), max(abs(z - cz) - hz, 0.0))
+
+
+def _yard(x, z, h):
+    w = 1.0 - smoothstep(_yard_d(x, z) / YARD[5])
+    return h + (YARD[4] - h) * w if w > 0 else h
+
+
 def pad_dist(x, z):
     """離最近的平台（建築、廣場、田）邊緣多遠（在平台上是 0）：平台上的地面不加起伏，東西才不會浮在地上或被地面蓋住"""
-    best = math.inf
+    best = _yard_d(x, z)
     for bx, bz, w, dd, _t in (PAD_BOXES or []):
         best = min(best, math.hypot(max(abs(x - bx) - w / 2, 0.0), max(abs(z - bz) - dd / 2, 0.0)))
     for cx, cz, r, _t, _m, _b in PAD_DISCS:
@@ -167,7 +188,7 @@ def mountain(x, z):
 
 SNOW_FROM = 11.0       # 高原之上超過這個高度是雪頂（看尖峰的高度 alpine，不是海拔）
 ROCK_FROM = 6.0        # 高原之上超過這個高度是岩石
-SHELF = (9.0, -46.5, 12.8)  # 龍的窩：山南面的岩台（中心 x、z，高度）；岩台半徑 SHELF_R，往外 SHELF_FADE 收回山坡
+SHELF = (-19.0, -63.0, 13.3)  # 龍的窩：山背面（北面）的岩台，腳踏車騎不上去，只能從背後的路用望遠鏡看（中心 x、z，高度）；岩台半徑 SHELF_R，往外 SHELF_FADE 收回山坡
 SHELF_R, SHELF_FADE = 6.5, 5.0
 MTN_STEP = 0.02
 
@@ -268,7 +289,7 @@ def height0(x, z, bumps=False):
         w = 1 - smoothstep((math.hypot(x - sx, z - sz) - SHELF_R) / SHELF_FADE)
         if w > 0:  # 龍窩的岩台：削平成一塊平地
             h += (sy - h) * w
-    return h
+    return _yard(x, z, h)
 
 
 CORRIDOR = None  # 廣場通到路上的小徑走廊：(起點, 終點, 起點高度, 終點高度, 平的半寬, 往外接回坡面的寬度)，建好路之後才設
@@ -458,6 +479,7 @@ NODES = {
     "beach": (-2.0, 34.0),       # 海邊往北岔進廣場
     "east": (52.0, 4.0),         # 東邊：山腳路、廣場路
     "west": (-52.0, 0.0),        # 西邊：山腳路、稻草人小路、樹下小路
+    "cave": (12.0, -91.0),       # 山背面：山洞前面（路的終點）
 }
 # 全島只有兩座橋：海邊路過河一座（在 seaside_w 上），山腳路在電玩館旁邊過河一座（在 terrace 上）；其他路都不跨河
 EDGES = [
@@ -477,6 +499,10 @@ EDGES = [
       (-31.0, -23.5), (-38.0, -24.0), (-46.0, -18.0), NODES["west"]]),
     ("grove", "west", "gate", "trail", "grove",
      [NODES["west"], (-55.0, 10.0), (-52.0, 20.0), (-46.0, 27.5), NODES["gate"]]),
+    # 山背後的路：從西邊沿著山的西側往北，繞到山背面的空地，走到山洞前面
+    ("back", "west", "cave", "trail", "back",
+     [NODES["west"], (-54.0, -16.0), (-53.0, -32.0), (-49.0, -46.0), (-45.0, -60.0), (-40.0, -72.0), (-32.0, -82.0),
+      (-20.0, -90.0), (-6.0, -92.0), NODES["cave"]]),
     # 稻草人小路：從西邊走河的西岸到海邊路，經過稻草人的田（田在路的北邊，稻草人站在田後面）
     ("scarecrow", "west", "bank", "trail", "scarecrow",
      [NODES["west"], (-44.0, 1.0), (-38.0, 3.5), (-33.0, 7.0), (-29.5, 12.0), (-29.0, 19.0), (-31.0, 24.5), (-31.0, 29.0), (-27.0, 32.0), NODES["bank"]]),
@@ -994,6 +1020,123 @@ def walk():
     return _WALK[0]
 
 
+# ---------------------------------------------------------------- 山背面的山洞（寶箱怪）
+
+# 山洞開在山背面的岩壁腳下，洞口朝北，對著山背後的空地和小路。洞是一座岩石小丘（半個橢圓球殼），貼著岩壁，
+# 洞口是拱形的，往裡面是暗暗的洞穴；腳踏車眼睛 1.5 公尺高，從洞口前面的路上剛好看得到裡面。
+# 洞裡沒放寶箱模型，網站直接放一隻蓋著蓋子的寶箱怪（write_json 的 mimic）。
+CAVE_E = (12.0, -84.5)            # 洞口在岩壁上的位置（崖腳）
+CAVE_FACING = (0.0, -1.0)         # 洞口朝北
+CAVE_Y = YARD[4]                  # 洞外平地的高度
+CAVE_R = (3.6, 2.6, 3.4)          # 洞穴的寬（左右半徑）、高、深
+CAVE_IN = 0.8                     # 洞穴前緣比崖腳再往裡面多少
+CAVE_MOUTH = (2.2, 1.7)           # 拱形洞口的半寬、高
+CHEST_BACK = 1.5                  # 寶箱離洞穴前緣多深
+
+
+def cave_world(s, f):
+    fx, fz = CAVE_FACING
+    return CAVE_E[0] + fx * f - fz * s, CAVE_E[1] + fz * f + fx * s
+
+
+def mouth_r(a):
+    a = min(max(a, 0.0), math.pi)
+    return 1 + 0.14 * noise.noise(Vector((math.cos(a) * 1.6, math.sin(a) * 1.6, 3.3)))
+
+
+def mouth_point(a, k=1.0):
+    r = mouth_r(a) * k
+    return CAVE_MOUTH[0] * r * math.cos(a), CAVE_Y + CAVE_MOUTH[1] * r * math.sin(a)
+
+
+CAVE_FRONT = cave_world(0.0, -CAVE_IN)                     # 洞穴前緣中心
+CHEST = cave_world(0.0, -CAVE_IN - CHEST_BACK)             # 寶箱的位置
+CAVE_LOOK = cave_world(0.0, -CAVE_IN - 1.2)                # 寶箱景點的鏡頭看哪裡（洞口裡一點）
+CAVE_KEEP_OUT = (*cave_world(0.0, 5.0), 8.0)               # 洞口前面不種東西
+
+
+def build_back_cave():
+    """山洞：岩洞（半個橢圓球殼）＋洞口隧道和前面的岩牆（拱形洞口）＋洞裡暗色的地板＋洞口一圈的石頭"""
+    rx, ry, rz = CAVE_R
+    hw, h = CAVE_MOUTH
+    G = CAVE_Y
+    front = -CAVE_IN
+    rng = random.Random(1015)  # 山洞自己的亂數，不動到全域的（島上其他植物的位置靠它）
+
+    def at(s_, f_, y):
+        return (*cave_world(s_, f_), y)
+
+    nt, nphi = 32, 12
+    phis = [-0.15 + (math.pi / 2 + 0.15) * j / nphi for j in range(nphi + 1)]
+    verts = []
+    for phi in phis:
+        for i in range(nt + 1):
+            th = math.pi * (i / nt - 0.5)
+            ps, pf, py = rx * math.cos(phi) * math.sin(th), rz * math.cos(phi) * math.cos(th), ry * math.sin(phi)
+            bump = 1 + 0.1 * noise.noise(Vector((ps * 0.8, pf * 0.8, py * 0.8))) * math.cos(th) ** 0.5
+            verts.append(at(ps * bump, front - pf * bump, G + py * bump))
+    faces = [(j * (nt + 1) + i, j * (nt + 1) + i + 1, (j + 1) * (nt + 1) + i + 1, (j + 1) * (nt + 1) + i)
+             for j in range(nphi) for i in range(nt)]
+    dome = mesh_obj(verts, faces, mat("#4A3B30", "cave_rock"), solidify=0.4, angle=35)
+    na = 32
+    al = [-0.1 + (math.pi + 0.2) * k / na for k in range(na + 1)]
+
+    def ring(k, f_):
+        pts = []
+        for a in al:
+            s_, y = mouth_point(min(max(a, 0.0), math.pi), k)
+            pts.append(at(s_, f_, y if 0 <= a <= math.pi else G + h * math.sin(a)))
+        return pts
+
+    rows = [ring(1.0, 0.45), ring(1.0, front),
+            [at((rx + 0.2) * math.cos(a), front, G + (ry + 0.2) * math.sin(a)) for a in al]]
+    verts = [v for row in rows for v in row]
+    faces = [(r * (na + 1) + k, r * (na + 1) + k + 1, (r + 1) * (na + 1) + k + 1, (r + 1) * (na + 1) + k)
+             for r in range(len(rows) - 1) for k in range(na)]
+    wall = mesh_obj(verts, faces, mat("#5A4A3C", "cave_wall"), angle=35)
+    # 洞裡的地板：暗色的土（半個橢圓＋洞口前面一小塊）
+    ts = [math.pi * k / 24 for k in range(25)]
+    fv = [at(0.0, front - 0.5 * rz, G + 0.04)] + [at(rx * 0.97 * math.cos(t), front - rz * 0.97 * math.sin(t), G + 0.04) for t in ts]
+    ff = [(0, k, k + 1) for k in range(1, 25)] + [(0, 25, 1)]
+    floor = mesh_obj(fv, ff, mat("#4E3C2E", "cave_floor", rough=1.0), angle=60)
+    for pl in floor.data.polygons:  # 面朝上
+        if pl.normal.z < 0:
+            pl.flip()
+    join([dome, wall, floor], "cave")
+    if not usn.available():
+        return
+
+    def place(kind, s_, f_, y, height, tilt=0.6, lying=False):
+        o = usn.template(kind, height)
+        o.rotation_euler = ((math.pi / 2 if lying else 0.0) + rng.uniform(-tilt, tilt), rng.uniform(-tilt, tilt),
+                            rng.uniform(0, 2 * math.pi))
+        o.location = B(*cave_world(s_, f_), 0.0)
+        bpy.context.view_layer.update()
+        low = min((o.matrix_world @ v.co).z for v in o.data.vertices)
+        o.location.z += y - low
+        return o
+
+    kinds = ["Rock_1", "Rock_2", "Rock_3", "Rock_5"]
+    rocks = [place("Rock_2", -(hw + 1.2), 0.9, G - 0.12, 1.3, 0.15), place("Rock_5", hw + 1.1, 0.9, G - 0.12, 1.2, 0.15),
+             place("Rock_1", hw + 2.7, 1.8, G - 0.12, 2.0, 0.15, lying=True), place("Rock_3", -(hw + 2.6), 1.4, G - 0.12, 0.9, 0.3)]
+    n_arch = 9
+    for k in range(n_arch):
+        a = 0.08 + (math.pi - 0.16) * k / (n_arch - 1)
+        size = rng.uniform(0.75, 1.15)
+        s_, y = mouth_point(a, 1.0 + 0.32 * size / h)
+        rocks.append(place(rng.choice(kinds), s_, 0.35 + rng.uniform(0, 0.2), y - size * 0.45, size, tilt=1.2))
+    join(rocks, "cave_rocks")
+    slabs = []  # 石板路：從洞外鋪進洞裡
+    f_ = 2.6
+    while f_ > front - 1.0:
+        r = rng.uniform(0.36, 0.48)
+        o = cyl(*cave_world(rng.uniform(-0.25, 0.25), f_), G - 0.06, r, 0.13, mat("#9C8670"), verts=7, bevel=0.04)
+        o.rotation_euler.z = rng.uniform(0, 2 * math.pi)
+        slabs.append(o)
+        f_ -= r * 2 + rng.uniform(0.08, 0.2)
+    join(slabs, "cave_steps")
+
+
 def build_plaza_walk():
     """廣場通到路上的小徑：貼地的一條沙色帶子（獨立網格，邊緣乾淨），不再畫在地形的頂點色上"""
     a, b = walk()
@@ -1416,7 +1559,7 @@ SUNFLOWERS = RING_SUNFLOWERS + FIELD_SUNFLOWERS
 check_footprints(RING_SUNFLOWERS)
 
 # 海底色板在 y=-3（網站的 sea.ts），比它再深一點的格子才刪，刪出來的階梯邊才會藏在色板底下
-isl.build_terrain(terrain_color, 80.0, 80.0, step=0.6, keep=-3.3)
+isl.build_terrain(terrain_color, 94.0, 106.0, step=0.6, keep=-3.3, cz=-24.0)
 # 能騎的路是紅土色、兩邊有奶油色邊線，像自行車道；走路的步道（FOOT）是畫在地上的淺沙色，沒有線
 isl.build_roads(trail="#C28E68", trail_lines="#FFF6E0")
 
@@ -1450,6 +1593,7 @@ before = names()
 build_plaza()
 grow_since(before, (OLD_PLAZA[0], OLD_PLAZA[1], LEVEL_GRASS), (PLAZA[0], PLAZA[1], ground(*PLAZA)))  # 廣場在斜坡上：墊的平台有多高，椅子和噴水骰塔就搬到多高
 build_plaza_walk()
+build_back_cave()
 _, dock_lamp = build_dock(*DOCK)
 build_boat(*BOAT, name="bld_boat")
 anchors["boat"] = (BOAT[0], BOAT[1], 3.7)  # 桅杆頂再高一點
@@ -1502,7 +1646,11 @@ isl.spot("scarecrow", (scx, scy + 1.2 * K, scz), (scx, scz + 8.0), back=6.0, sid
 wx_, wz_ = SPOTS["works"]
 isl.spot("works", (wx_, ground(wx_, wz_) + 2.4 * K, wz_), (wx_, -22.5), back=5.0, side=1.5, up=2.4, aim=0.7,
          parts=["bld_works"], width=4.0, best=(wx_, -22.7))
-# 龍的窩在山南面的岩台上：不是打卡景點，從路上用望遠鏡頭拍就會被認成 thing_sigiroll_nest（網站載入龍窩時放的）
+# 山背面的山洞（寶箱怪）：鏡頭在洞口前面的路上，看進洞裡
+_mouth = cave_world(0.0, 8.0)
+isl.spot("chest", (CAVE_LOOK[0], CAVE_Y + 0.4, CAVE_LOOK[1]), _mouth, cam=cave_world(0.0, 10.0), up=1.3, aim=0.8,
+         best=cave_world(0.0, 6.5))
+# 龍的窩在山背面的岩台上：不是打卡景點，從路上用望遠鏡頭拍就會被認成 thing_sigiroll_nest（網站載入龍窩時放的）
 
 # 真的有東西佔著地的地方（不種樹、不放路燈，也不長草）：每棟建築佔的地（外接圓再加一點）、稻草人的田、
 # 向日葵、階梯、大樹、寶箱、腳踏車、小海灣，還有跑道和滑行道（跑道燈另外有）
@@ -1674,6 +1822,12 @@ def build_nature():
     """樹、灌木、花、海邊的石頭：用樣板撒很多分身（GPU instancing），存在 island.plants.glb。
     高度用 isl.height（地形網格用的那個，路兩邊削平過），不用 ground：坡道旁的路比原本的坡低，地被削下去，用 ground 會浮在半空"""
     def free(x, z, r):
+        if math.hypot(x - CAVE_KEEP_OUT[0], z - CAVE_KEEP_OUT[1]) < CAVE_KEEP_OUT[2] + r:  # 山洞前面
+            return False
+        if math.hypot(x - cave_world(0.0, -3.5)[0], z - cave_world(0.0, -3.5)[1]) < 6.0 + r:  # 山洞的岩丘上
+            return False
+        if seg_dist((x, z), (-36.0, -76.0), (SHELF[0], SHELF[1])) < 4.5 + r:  # 從背後的路看龍窩的視線
+            return False
         if not isl.free(x, z, r, shore_gap=GRASS_FROM + 1.0) or foot_dist(x, z) < FOOT_W + 0.4 + r:
             return False
         if math.hypot(x - PLAZA[0], z - PLAZA[1]) < PLAZA_R + 1.5:
@@ -1945,7 +2099,7 @@ walker_path = {"at": [round(v, 2) for v in (wx, isl.height(wx, wz), wz)], "r": w
 isl.write_json("home", OUTLINE, BOAT, lamp_positions, scale=K,
                scenery=SCENERY,
                scarecrow=(scarecrow_at[0], scarecrow_at[2], scarecrow_at[1]), grass=grass_mask,
-               walker=walker_path)
+               walker=walker_path, mimic=(CHEST[0], CAVE_Y, CHEST[1], *CAVE_FACING))
 
 r2 = lambda v: round(v, 2)
 SIMPLE = 6  # 小地圖畫的路：每 6 點取一點就夠了
