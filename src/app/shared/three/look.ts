@@ -87,18 +87,53 @@ export class Look {
         .replace('#include <common>', '#include <common>\nvarying vec2 vFlowUv;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFlowUv = uv;');
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying vec2 vFlowUv;\nuniform float uFlow;')
+        .replace(
+          '#include <common>',
+          `#include <common>
+          varying vec2 vFlowUv;
+          uniform float uFlow;
+          float rvHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+          float rvNoise(vec2 p) {
+            vec2 i = floor(p);
+            vec2 f = fract(p);
+            vec2 u = f * f * (3.0 - 2.0 * f);
+            return mix(mix(rvHash(i), rvHash(i + vec2(1.0, 0.0)), u.x),
+                       mix(rvHash(i + vec2(0.0, 1.0)), rvHash(i + vec2(1.0, 1.0)), u.x), u.y);
+          }
+          // 水紋：兩層不同大小的雜訊
+          float rvRipple(vec2 p) { return rvNoise(p) * 0.6 + rvNoise(p * 2.3 + 7.0) * 0.4; }`,
+        )
         .replace(
           '#include <color_fragment>',
           `#include <color_fragment>
-          float across = vFlowUv.x * 6.2831;
-          float band = sin((vFlowUv.y - uFlow * 0.35) * 6.2831 * 2.0 + sin(across * 1.5 + vFlowUv.y * 3.0) * 1.4);
-          float band2 = sin((vFlowUv.y * 1.7 - uFlow * 0.55) * 6.2831 * 2.0 + across * 2.0);
-          float glint = smoothstep(0.55, 1.0, band * 0.6 + band2 * 0.4);
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0), glint * 0.22);
-          // 河口的頂點透明度用三次方收尾：水在海邊淡得更快，邊緣不會露出一塊淺色多邊形
-          float va = clamp(diffuseColor.a / 0.8, 0.0, 1.0);
-          diffuseColor.a = 0.8 * va * va * va;`,
+          // 河面的座標（公尺）：橫跨約 7 公尺、沿河 v 每 6 公尺加 1
+          float rvU = vFlowUv.x;
+          float rvEdge = min(rvU, 1.0 - rvU) * 2.0; // 岸邊 0、河中央 1
+          vec2 rvP = vec2(rvU * 7.0, vFlowUv.y * 6.0);
+          // 流向圖（兩個相位交錯）：水紋順著河往下游推，每個相位推一段就淡出、換另一個相位接手，不會重複也不會拉長
+          float rvT = uFlow * 0.28;
+          float rvT1 = fract(rvT);
+          float rvT2 = fract(rvT + 0.5);
+          float rvW = abs(1.0 - 2.0 * rvT1);
+          float rvR = mix(rvRipple(rvP * 0.8 + vec2(3.1, -rvT2 * 3.2)), rvRipple(rvP * 0.8 - vec2(0.0, rvT1 * 3.2)), rvW);
+          // 水紋讓水色亮暗起伏，亮點是細碎的反光
+          diffuseColor.rgb *= 0.86 + rvR * 0.32;
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0), smoothstep(0.7, 0.92, rvR) * 0.2);
+          // 岸邊：水越淺越透明，貼岸一圈碎碎的泡沫（跟海邊同一種）
+          float rvLace = smoothstep(0.34, 0.66, rvNoise(rvP * 2.4 + vec2(0.0, -uFlow * 0.7)) * 0.6 + rvNoise(rvP * 5.1 - vec2(0.0, uFlow * 0.5)) * 0.4);
+          float rvFoam = (1.0 - smoothstep(0.04, 0.3, rvEdge)) * rvLace;
+          float rvVa = clamp(diffuseColor.a / 0.8, 0.0, 1.0);
+          // 河口：頂點透明度三次方淡出，接進海
+          diffuseColor.a = 0.8 * rvVa * rvVa * rvVa * smoothstep(0.0, 0.22, rvEdge);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0), rvFoam * 0.85 * rvVa);
+          diffuseColor.a = max(diffuseColor.a, rvFoam * 0.7 * rvVa * rvVa * rvVa);`,
+        )
+        .replace(
+          '#include <normal_fragment_maps>',
+          `#include <normal_fragment_maps>
+          // 水紋的小起伏：用水紋高度的螢幕導數歪一下法線，光線才會在水面上閃
+          vec2 rvSlope = vec2(dFdx(rvR), dFdy(rvR));
+          normal = normalize(normal + vec3(clamp(rvSlope * 14.0, -0.5, 0.5), 0.0));`,
         );
     };
     mesh.material = m;
