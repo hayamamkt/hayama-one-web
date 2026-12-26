@@ -333,7 +333,9 @@ def _make_riverbed():
     for b in bed:
         lo = min(lo, b)
         run.append(lo)
+    # 河口：水面高度在離海岸 5 公尺內慢慢降到海面以下 0.25，水沉進海裡，不會變成浮在海上的一片水
     water = [max(b + WATER_DEPTH, 0.1) for b in run]
+    water = [w + (-0.25 - w) * smoothstep((5.0 - cs) / 5.0) for w, cs in zip(water, _RIVER_COAST)]
     wl = math.inf
     for i, w in enumerate(water):
         wl = min(wl, w)
@@ -626,12 +628,16 @@ def terrain_color(x, z, y):
     if pd < PLAZA_R + 0.3:  # 廣場的同心圓是獨立的貼地網格（build_plaza），地形只鋪一個底色
         green = mix(c["plaza2"], green, smoothstep((pd - PLAZA_R + 0.1) / 0.25))
     green = mix(c["path"], green, smoothstep((foot_paint_dist(x, z) - FOOT_W) / 0.7))
+    # 廣場小徑：網格底下鋪同色，兩側往草地慢慢漸層（不留一條暗綠色的硬邊）
+    green = mix(c["path"], green, smoothstep((seg_dist((x, z), *walk()) - FOOT_W * 0.8) / 1.3))
     d, hw, bed, water = river_channel(x, z)
     wet = 1.1 + 0.9 * noise.noise(Vector((x * 0.23, z * 0.23, 9.0)))  # 岸帶寬度用雜訊變化：窄、邊緣不整齊
     if d < hw + 2.2:  # 河床和岸邊的濕泥、細沙
         gravel = mix(mc["gravel"], mc["gravel2"], 0.5 + 0.5 * n)
         gravel = mix(gravel, mix(c["sand2"], mc["wetsoil"], 0.5), 0.55)
         green = mix(gravel, green, smoothstep((d - hw * 0.9) / max(wet, 0.5)))
+    if d < hw + 0.9:  # 水邊一圈很窄的濕沙色
+        green = mix(mix(c["sand2"], mc["wetsoil"], 0.7), green, smoothstep((d - hw) / 0.9))
     return isl.shoulder(x, z, green, c["path"])
 
 
@@ -962,9 +968,29 @@ def build_plaza():
     return set_origin(o, px0, pz0, y)  # 原點放在廣場中心：網站的噴水池擺在這個物件的位置
 
 
+def _walk_end():
+    """廣場小徑的終點：走到路面邊緣就停（不要鋪到路中間，跟路面網格重疊會露出暗綠色的碎片）"""
+    a, b = FOOT[-1]
+    for k in range(101):
+        t = k / 100
+        x, z = a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t
+        if isl.nearest_road(x, z, 2)[0] < 0.1:
+            return a, (x, z)
+    return a, b
+
+
+_WALK = []
+
+
+def walk():
+    if not _WALK:
+        _WALK.append(_walk_end())
+    return _WALK[0]
+
+
 def build_plaza_walk():
     """廣場通到路上的小徑：貼地的一條沙色帶子（獨立網格，邊緣乾淨），不再畫在地形的頂點色上"""
-    a, b = FOOT[-1]
+    a, b = walk()
     L = math.hypot(b[0] - a[0], b[1] - a[1])
     n = max(2, int(math.ceil(L / 0.8)))
     ux, uz = (b[0] - a[0]) / L, (b[1] - a[1]) / L
@@ -1259,7 +1285,7 @@ def river_water():
     m.node_tree.links.new(vc.outputs["Alpha"], nodes["Principled BSDF"].inputs["Alpha"])  # 頂點色的 alpha 要接到材質，匯出才會留下（河口漸漸透明）
     m.surface_render_method = "BLENDED"
     nodes["Principled BSDF"].inputs["Roughness"].default_value = 0.2
-    last = max(i for i, cs in enumerate(_RIVER_COAST) if cs > -9.0)  # 水面一直鋪進海裡，最後一段漸漸變透明
+    last = max(i for i, cs in enumerate(_RIVER_COAST) if cs > -0.8)  # 水面停在海岸線附近，不再鋪進海裡
     left, right, verts, cols = [], [], [], []
     deep, shallow, foam = hex_rgba("#2F9DC4"), hex_rgba("#8ADBD8"), hex_rgba("#FFFFFF")
     for i in range(last + 1):
@@ -1271,6 +1297,9 @@ def river_water():
         cs = _RIVER_COAST[i]
         mouth = smoothstep((8.0 - cs) / 12.0)
         hw = river_half(i) + 0.3
+        # 河口收成圓弧：最後 5 公尺寬度照圓的弧線縮小，最後一點收成尖（不是整排頂點同時切齊）
+        tip = min(max((cs + 0.8) / 5.0, 0.0), 1.0)
+        hw *= math.sqrt(max(tip, 0.0)) if i < last else 0.0
         y = RIVER_WATER[i]
         alpha = 1.0 - smoothstep((-0.5 - cs) / 8.0)  # 到海岸前後約 6 公尺，水面漸漸透明，融進海水
         drop = (RIVER_WATER[max(i - 1, 0)] - RIVER_WATER[min(i + 1, len(RIVER_WATER) - 1)]) / (2 * RIVER_STEP)
@@ -1279,9 +1308,11 @@ def river_water():
             wob = 1.0 + 0.3 * mouth * noise.noise(Vector((i * 0.31, side * 3.7, 1.3)))  # 河口的邊緣不整齊
             verts.append((x + nx * hw * wob * side, z + nz * hw * wob * side, y))
             c = mix(shallow, foam, fall * 0.8)
+            c = mix(c, hex_rgba("#7FD3D6"), 0.75 * mouth)  # 河口的水往海的淺青色靠
             cols.append((c[0], c[1], c[2], alpha ** 1.6))
         verts.append((x, z, y))
         c = mix(deep, foam, fall)
+        c = mix(c, hex_rgba("#5CC3D0"), 0.7 * mouth)
         cols.append((c[0], c[1], c[2], alpha))
     n = 3
     faces = []
