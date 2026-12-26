@@ -515,7 +515,9 @@ EDGES = [
      [NODES["west"], (-44.0, 1.0), (-38.0, 3.5), (-33.0, 7.0), (-29.5, 12.0), (-29.0, 19.0), (-31.0, 24.5), (-31.0, 29.0), (-27.0, 32.0), NODES["bank"]]),
 ]
 
-isl = Island(natural, coast_dist, DOCK, NODES, EDGES, road_base=height0, fill_weight=river_fill)
+# 山背面的兩條路沿著山坡，側坡陡：中心線兩側 2.6 公尺整平，往外 3.5 公尺接回坡面（路邊不會懸空、也不會被土牆擠著）
+isl = Island(natural, coast_dist, DOCK, NODES, EDGES, road_base=height0, fill_weight=river_fill,
+             wide={"back": (2.6, 3.5), "back_e": (2.6, 3.5)})
 
 
 # ---------------------------------------------------------------- 配置圖（--plan）
@@ -1141,7 +1143,7 @@ def build_back_cave():
     f_ = 2.6
     while f_ > front - 1.0:
         r = rng.uniform(0.36, 0.48)
-        o = cyl(*cave_world(rng.uniform(-0.25, 0.25), f_), G - 0.06, r, 0.13, mat("#9C8670"), verts=7, bevel=0.04)
+        o = cyl(*cave_world(rng.uniform(-0.25, 0.25), f_), G + 0.02, r, 0.13, mat("#9C8670"), verts=7, bevel=0.04)
         o.rotation_euler.z = rng.uniform(0, 2 * math.pi)
         slabs.append(o)
         f_ -= r * 2 + rng.uniform(0.08, 0.2)

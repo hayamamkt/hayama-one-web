@@ -273,9 +273,10 @@ class Island:
     CELL = 4.0  # 找最近的路：路點放進這麼大的格子裡
 
     def __init__(self, natural, coast_dist, dock, nodes, edges, road_floor=LEVEL_GRASS - 0.2, road_base=None,
-                 fill_weight=None):
+                 fill_weight=None, wide=None):
         # road_base：算路面高度時用的地面（河床、挖掉的水道不算，路才會橫跨過去）；fill_weight：路邊削平的力道（水道裡是 0）
         self.natural, self.coast_dist = natural, coast_dist
+        self.wide = wide or {}  # eid -> (中心線兩側完全整平的半寬, 往外接回坡面的寬度)：側坡很陡的路段用，路邊不會一邊懸空、一邊高牆
         self.fill_weight = fill_weight or (lambda x, z: 1.0)
         base = road_base or natural
         self.dock_x, self.dock_from, self.dock_to = dock
@@ -304,6 +305,10 @@ class Island:
             for x, y, z in pts:
                 self.buckets.setdefault((int(x // self.CELL), int(z // self.CELL)), []).append(
                     (x, y, z, ROAD_W[self.kind[eid]] / 2))
+        self.wbuckets = {}
+        for eid, (_flat, _blend) in self.wide.items():
+            for x, y, z in self.road[eid]:
+                self.wbuckets.setdefault((int(x // self.CELL), int(z // self.CELL)), []).append((x, y, z, _flat, _blend))
         self.blocked = []  # 種樹時要避開的圓 (x, z, 半徑)：房子、地標
         self.spots = []    # 打卡點（明信片），見 spot()
 
@@ -333,11 +338,25 @@ class Island:
 
     def height(self, x, z):
         """地面高度：路兩邊削平（填平）成路面高度，往外慢慢接回原本的地形"""
-        h = self.natural(x, z)
+        base = h = self.natural(x, z)
         d, ry = self.nearest_road(x, z)
+        w_old = 0.0
         if d < 6 and not self.on_dock(x, z) and self.coast_dist(x, z) > 0.5:  # 邊坡放寬一點，才不會削出一道硬邊
             # 路邊 0.6 以內完全削平：地形網格一格比路點疏，削得太貼邊，三角形會從路邊拱上來戳穿路面
-            h = h + (ry - 0.03 - h) * (1 - smoothstep((d - 0.6) / 5.5)) * self.fill_weight(x, z)
+            w_old = (1 - smoothstep((d - 0.6) / 5.5)) * self.fill_weight(x, z)
+            h = base + (ry - 0.03 - base) * w_old
+        if self.wbuckets and self.coast_dist(x, z) > 0.5:
+            # 寬整平：離中心線 flat 公尺內地面 = 路面高度 - 0.07，往外 blend 公尺接回原本的地面（側坡再陡也一樣）
+            best = None
+            cx, cz = int(x // self.CELL), int(z // self.CELL)
+            for i in range(cx - 2, cx + 3):
+                for j in range(cz - 2, cz + 3):
+                    for px, py, pz, flat, blend in self.wbuckets.get((i, j), ()):
+                        dc = math.hypot(x - px, z - pz)
+                        if dc < flat + blend and (best is None or dc < best[2]):
+                            best = (1.0 - smoothstep((dc - flat) / blend), py, dc)
+            if best and best[0] >= w_old:
+                h = base + (best[1] - 0.07 - base) * best[0] * self.fill_weight(x, z)
         if self.on_dock(x, z):  # 碼頭底下的沙挖低一點，木板才不會被沙埋掉
             h = min(h, DOCK_Y - 0.2)
         return h
