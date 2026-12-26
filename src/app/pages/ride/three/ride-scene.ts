@@ -10,6 +10,7 @@ import {
   type Material,
   MathUtils,
   Mesh,
+  PointLight,
   MeshStandardMaterial,
   type Object3D,
   PCFShadowMap,
@@ -1479,6 +1480,10 @@ export class RideScene {
       if (this.disposed) return;
       this.mimic = mimic;
       this.scene.add(mimic.root);
+      // 洞裡很暗：寶箱上方一盞小小的暖光，從洞口往裡看才看得到寶箱的輪廓（不投影，照不遠）
+      const glow = new PointLight('#ffd9a0', 30, 7, 2);
+      glow.position.set(home.x + facing[0] * 1.0, home.y + 1.7, home.z + facing[1] * 1.0);
+      this.scene.add(glow);
     });
   }
 
