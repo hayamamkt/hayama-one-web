@@ -22,52 +22,56 @@
           <span>{{ t.growth.range }}</span>
         </li>
       </ul>
-
-      <div class="cmp">
-        <figure class="compare" [style.--split.%]="split()">
-          <img class="img-now" [src]="image(latest.image)" [alt]="latest.title[lang]" />
-          <img class="img-then" [src]="image(first.image)" [alt]="first.title[lang]" />
-          <span class="divider" aria-hidden="true"><span class="knob">⇆</span></span>
-          <input
-            type="range"
-            min="0"
-            max="100"
-            step="0.5"
-            [value]="split()"
-            (input)="setSplit($event)"
-            [attr.aria-label]="t.growth.slider"
-          />
-        </figure>
-        <p class="tags" aria-hidden="true">
-          <span class="tag">{{ t.growth.then }} · {{ md(first.date) }}</span>
-          <span class="tag">{{ t.growth.now }} · {{ md(latest.date) }}</span>
-        </p>
-      </div>
-      <p class="hint">{{ t.growth.hint }}</p>
     </header>
 
-    <ol class="timeline" [attr.aria-label]="t.growth.title">
-      @for (g of steps; track g.image; let i = $index) {
-        <li class="step" [class.right]="i % 2 === 1">
-          <span class="dot" aria-hidden="true"></span>
-          @if (newDay(i)) {
-            <span class="day">{{ md(g.date) }}</span>
-          }
-          <article class="card">
-            <button type="button" class="shot" (click)="show(i)">
-              <img [src]="image(g.image)" [alt]="g.title[lang]" loading="lazy" decoding="async" />
-              <span class="no">{{ i + 1 }}</span>
-              <span class="zoom" aria-hidden="true">⤢</span>
-              <span class="sr-only">{{ t.growth.zoom }}</span>
-            </button>
-            <div class="words">
-              <h2>{{ g.title[lang] }}</h2>
-              <p>{{ g.desc[lang] }}</p>
-            </div>
-          </article>
-        </li>
-      }
-    </ol>
+    <div class="layout">
+      <aside class="left">
+        <div class="cmp">
+          <figure class="compare" [style.--split.%]="split()">
+            <img class="img-now" [src]="image(latest.image)" [alt]="latest.title[lang]" />
+            <img class="img-then" [src]="image(first.image)" [alt]="first.title[lang]" />
+            <span class="divider" aria-hidden="true"><span class="knob">⇆</span></span>
+            <input
+              type="range"
+              min="0"
+              max="100"
+              step="0.5"
+              [value]="split()"
+              (input)="setSplit($event)"
+              [attr.aria-label]="t.growth.slider"
+            />
+          </figure>
+          <p class="tags" aria-hidden="true">
+            <span class="tag">{{ t.growth.then }} · {{ md(first.date) }}</span>
+            <span class="tag">{{ t.growth.now }} · {{ md(latest.date) }}</span>
+          </p>
+        </div>
+        <p class="hint">{{ t.growth.hint }}</p>
+      </aside>
+
+      <ol class="timeline" [attr.aria-label]="t.growth.title">
+        @for (g of steps; track g.image; let i = $index) {
+          <li class="step">
+            <span class="dot" aria-hidden="true"></span>
+            @if (newDay(i)) {
+              <span class="day">{{ md(g.date) }}</span>
+            }
+            <article class="card">
+              <button type="button" class="shot" (click)="show(i)">
+                <img [src]="image(g.image)" [alt]="g.title[lang]" loading="lazy" decoding="async" />
+                <span class="no">{{ i + 1 }}</span>
+                <span class="zoom" aria-hidden="true">⤢</span>
+                <span class="sr-only">{{ t.growth.zoom }}</span>
+              </button>
+              <div class="words">
+                <h2>{{ g.title[lang] }}</h2>
+                <p>{{ g.desc[lang] }}</p>
+              </div>
+            </article>
+          </li>
+        }
+      </ol>
+    </div>
 
     <p class="more">{{ t.growth.more }}</p>
   </div>
