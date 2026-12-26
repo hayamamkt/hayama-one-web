@@ -1259,7 +1259,7 @@ def river_water():
     m.node_tree.links.new(vc.outputs["Alpha"], nodes["Principled BSDF"].inputs["Alpha"])  # 頂點色的 alpha 要接到材質，匯出才會留下（河口漸漸透明）
     m.surface_render_method = "BLENDED"
     nodes["Principled BSDF"].inputs["Roughness"].default_value = 0.2
-    last = max(i for i, cs in enumerate(_RIVER_COAST) if cs > -4.5)  # 水面一直鋪進海裡，最後一段漸漸變透明
+    last = max(i for i, cs in enumerate(_RIVER_COAST) if cs > -9.0)  # 水面一直鋪進海裡，最後一段漸漸變透明
     left, right, verts, cols = [], [], [], []
     deep, shallow, foam = hex_rgba("#2F9DC4"), hex_rgba("#8ADBD8"), hex_rgba("#FFFFFF")
     for i in range(last + 1):
@@ -1272,7 +1272,7 @@ def river_water():
         mouth = smoothstep((8.0 - cs) / 12.0)
         hw = river_half(i) + 0.3
         y = RIVER_WATER[i]
-        alpha = 1.0 - smoothstep((2.0 - cs) / 6.0)  # 到海岸前後約 6 公尺，水面漸漸透明，融進海水
+        alpha = 1.0 - smoothstep((-0.5 - cs) / 8.0)  # 到海岸前後約 6 公尺，水面漸漸透明，融進海水
         drop = (RIVER_WATER[max(i - 1, 0)] - RIVER_WATER[min(i + 1, len(RIVER_WATER) - 1)]) / (2 * RIVER_STEP)
         fall = smoothstep((drop - 0.35) / 0.3)  # 水面掉得很陡的地方（山腰的瀑布）才泛白；全島都是斜的，緩坡不泛白
         for side in (-1, 1):
@@ -1544,6 +1544,9 @@ def build_palms(plants):
             continue
         if math.hypot(x - COVE[0], z - COVE[1]) < COVE_R + 2 or isl.nearest_road(x, z, 2)[0] < 2.5:
             continue
+        rd, rhw, _, _ = river_channel(x, z)
+        if rd < rhw + RIVER_BANK + 5.0:  # 河口和河道兩邊空出來，棕櫚不能站在水裡
+            continue
         if not room_.ok(x, z, 7.0):
             continue
         room_.add(x, z, 7.0)
@@ -1804,6 +1807,9 @@ def build_nature():
         r = random.uniform(-3.2, 1.6)
         x, z = x + ox / L * r, z + oz / L * r
         if abs(x - DOCK[0]) < 5 and z > 0 or math.hypot(x - BOAT[0], z - BOAT[1]) < 4:
+            continue
+        rd, rhw, _, _ = river_channel(x, z)
+        if rd < rhw + RIVER_BANK + 1.0:  # 河口的水裡不放石頭
             continue
         plants.append((random.choice(rocks), x, z, isl.height(x, z), random.uniform(0.25, 0.6) * K, random.uniform(0, 6.3)))
     SCENERY["flowers"] = [[cx * FLOWER_CELL, isl.height(cx * FLOWER_CELL, cz * FLOWER_CELL), cz * FLOWER_CELL, n]
