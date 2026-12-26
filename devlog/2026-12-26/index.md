@@ -69,3 +69,8 @@
 
 - 起因：葉山說今天的文章寫起來怪怪的，12/24 那篇順一點；內文不用寫 Claude 和他的名字
 - 怎麼解的：`dice-tower-dragon-album` 三語照 `new-riders-crab-museum` 重寫，以島為主角、按主題分段；CLAUDE.md、`devlog/README.md` 的口氣規則改成這個
+
+## 決定：文章主角是島上的東西
+
+- 葉山：寫本島文章時「主角是島上的東西，直接講做了什麼、哪裡出包、怎麼修好」；籤文那段內部流程的插曲刪掉；更早提到 Claude 的文章改寫
+- 改了：`dice-tower-dragon-album` 刪插曲；`home-island-ride`、`island-grass-and-sea`、`ride-loop-and-grass`、`island-new-skin-and-monsters` 三語拿掉 Claude，只改寫相關句子，事實不動。規則寫進 CLAUDE.md 與 `devlog/README.md`

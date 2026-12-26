@@ -86,6 +86,6 @@ I also changed the costumes along the way: no more whole outfits, but a style fo
 
 ## Two of us lose our memory
 
-There was also a small side story today. I asked Claude: "I gave you four ideas before, do you remember them?" It had just cleared the conversation and didn't remember; I'd forgotten myself too. In the end I went through the conversation history left in the cloud and found the original text in yesterday's conversation: riding a bicycle, letting people visit the island, a mailbox at the room, and a crossover with the Sigiroll Chronicles monsters.
+There was also a small side story today: I had given four ideas before, and nobody remembered them, me included. In the end I went through the conversation history left in the cloud and found the original text in yesterday's conversation: riding a bicycle, letting people visit the island, a mailbox at the room, and a crossover with the Sigiroll Chronicles monsters.
 
 Now these four ideas are written up as an idea list in the repo, marked with how far along each is. The bicycle item got a checkmark today. ✅🚲

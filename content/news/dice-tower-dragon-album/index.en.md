@@ -25,8 +25,6 @@ The plaza's surroundings got a round of fixes too:
 - **A camera that doesn't pass through things**: walking up to the tower, the camera would end up inside it, and it could even pass through the stairs. Now the tower, buildings, tree trunks, stairs, low walls and lampposts all block the camera, and when blocked it first moves around the obstacle. The rider can't walk into the benches or the pool wall either
 - **One kind of flower**: the outer ring was originally round-ball flowers, a different style from the island's flowers. It now borrows the island's single-flower models and is planted along the ring, so the whole island has the same kind
 
-Side story: the slip text first sat in the working folder, and the instruction to hide it arrived before anything was committed, so it was moved out right away and replaced by small encoded files. The public history has no slip text.
-
 ## The Sigiroll tower got a new model, and a dragon moved in
 
 The 3D models of the tower, the dragon and the nest were finished over in Sigiroll Chronicles, and today they moved onto the island. After the island loads, the old tower and the D20 on top are swapped out. The name stays the same, so clicking, labels and photo spots needed no changes; if the new tower fails to load, the old one stays. The dragon is about 520 KB, so the island appears first and the dragon joins a little later.
