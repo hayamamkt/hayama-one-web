@@ -19,6 +19,8 @@ export interface DragonDayOptions {
   fish?: [number, number, number];
   /** 巨大魚抓得到的機率 */
   win?: number;
+  /** 某個位置的地面高度（海上是負的或 0）：龍飛過山時要離地面夠遠 */
+  ground?: (x: number, z: number) => number;
   isNight?: () => boolean;
   sound?: Pick<DragonSound, 'play'>;
 }

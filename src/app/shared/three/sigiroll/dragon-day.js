@@ -344,6 +344,19 @@ export class DragonDay {
     return Array.from({ length: e > s ? n + 1 : 0 }, (_, k) => this.ring(a0 + dir * (s + ((e - s) * k) / Math.max(n, 1)), k));
   }
   /** 穿過這些點的路線，再把急轉彎磨圓（越靠近頭尾磨得越少，才停得準） */
+  /** 飛過山：每一點至少離地面 CLEARANCE 公尺（頭尾是塔和窩，離端點 35 公尺內漸漸放寬），再把高度磨順，不要突然拉高 */
+  liftOverLand(p) {
+    const last = p.length - 1, need = p.map((q, i) => {
+      const d = Math.min(q.distanceTo(p[0]), q.distanceTo(p[last]));
+      const g = this.o.ground(q.x, q.z);
+      return g > 0.5 ? g + 10 * clamp(d / 35, 0, 1) : -Infinity;
+    });
+    let y = p.map((q, i) => Math.max(q.y, need[i]));
+    for (let k = 0; k < 4; k++) {
+      y = y.map((v, i) => { let t = 0, c = 0; for (let j = Math.max(0, i - 5); j <= Math.min(last, i + 5); j++) { t += y[j]; c++; } return Math.max(t / c, p[i].y, need[i]); });
+    }
+    return p.map((q, i) => new THREE.Vector3(q.x, i === 0 || i === last ? q.y : y[i], q.z));
+  }
   curve(pts) {
     const c = new THREE.CatmullRomCurve3(pts, false, 'centripetal');
     c.arcLengthDivisions = pts.length * 40;
@@ -353,6 +366,7 @@ export class DragonDay {
       const w = clamp((Math.min(i, n - i) - 1) / 9, 0, 1) * 0.5; // 離頭尾越近，磨得越少
       return w ? q.clone().multiplyScalar(1 - w).addScaledVector(p[i - 1], w / 2).addScaledVector(p[i + 1], w / 2) : q;
     });
+    if (this.o.ground) p = this.liftOverLand(p);
     const s = new THREE.CatmullRomCurve3(p, false, 'centripetal');
     s.arcLengthDivisions = n * 6;
     return s;

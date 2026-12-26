@@ -4,6 +4,7 @@ import {
   type Camera,
   InstancedMesh,
   Matrix4,
+  Raycaster,
   Mesh,
   type Object3D,
   Vector3,
@@ -62,6 +63,8 @@ export class SigirollTower {
   private night = false;
   /** 減少動態效果：龍不飛，白天蹲塔上、晚上睡窩裡；換日夜時重擺一次 */
   private posed: boolean | null = null;
+  private readonly terrain: Mesh[] = [];
+  private readonly heights = new Map<string, number>();
 
   private constructor(
     private readonly root: Object3D,
@@ -117,7 +120,14 @@ export class SigirollTower {
     rename(tower);
     rename(nest);
     clearPlants(plants);
-    return new SigirollTower(root, perch, bed, outline);
+    const land = new SigirollTower(root, perch, bed, outline);
+    // 地形網格（匯出後常被改名，材質名還叫 terrain）：龍飛過山要量地面高度
+    root.traverse((o) => {
+      const m = (o as Mesh).material as { name?: string } | undefined;
+      if ((o as Mesh).isMesh && (o.name === 'terrain' || m?.name === 'terrain'))
+        land.terrain.push(o as Mesh);
+    });
+    return land;
   }
 
   /** 載入龍。look 換材質；ready 在龍進場之後呼叫（重新套用白天晚上） */
@@ -131,6 +141,7 @@ export class SigirollTower {
       nest: this.bed,
       ...LOOP,
       sea: () => this.fishingSpot(),
+      ground: (x, z) => this.groundAt(x, z),
       isNight: () => this.night,
       sound: { play: (...args) => this.sound?.play(...args) },
     });
@@ -181,6 +192,18 @@ export class SigirollTower {
     this.posed = this.night;
     this.day.pose(this.night);
     return true;
+  }
+
+  /** 這個位置的地面高度（2 公尺一格，量過的記起來）；沒有地面是 -Infinity */
+  private groundAt(x: number, z: number): number {
+    const key = `${Math.round(x / 2)},${Math.round(z / 2)}`;
+    let h = this.heights.get(key);
+    if (h === undefined) {
+      const ray = new Raycaster(new Vector3(x, 200, z), new Vector3(0, -1, 0));
+      h = ray.intersectObjects(this.terrain, false)[0]?.point.y ?? -Infinity;
+      this.heights.set(key, h);
+    }
+    return h;
   }
 
   /** 島外隨便一個方向的海上：跟上次至少差 60 度，左右一大段都離岸夠遠 */
