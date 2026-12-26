@@ -128,7 +128,20 @@ def coast_dist(x, z):
 # ---------------------------------------------------------------- 高山、河
 
 # 高山在北邊中央：幾座尖峰疊成山稜（形狀在 mountain_shape.py，純數學，可以不開 Blender 先畫出來看）
-from mountain_shape import PEAKS, FOOT_C as MTN_C, FOOT_R as MTN_R, mountain, alpine  # noqa: E402
+from mountain_shape import PEAKS, FOOT_C as MTN_C, FOOT_R as MTN_R, mountain as _mountain, alpine  # noqa: E402
+
+
+PAD_BOXES = None  # 建築的地基（footprint_boxes 定義後才會填），山坡在這些地方壓回平地
+PAD_MARGIN, PAD_BLEND = 1.5, 6.0
+
+
+def mountain(x, z):
+    """山的高度，但建築腳下是平地：地基往外 PAD_MARGIN 內壓到 0，再用 PAD_BLEND 的寬度慢慢接回山坡（像房子靠著山腳蓋）"""
+    h = _mountain(x, z)
+    if h <= 0.0 or not PAD_BOXES:
+        return h
+    d = min(math.hypot(max(abs(x - bx) - w / 2, 0.0), max(abs(z - bz) - dd / 2, 0.0)) for bx, bz, w, dd in PAD_BOXES)
+    return h * smoothstep((d - PAD_MARGIN) / PAD_BLEND)
 SNOW_FROM = 11.0       # 高原之上超過這個高度是雪頂（看尖峰的高度 alpine，不是海拔）
 ROCK_FROM = 6.0        # 高原之上超過這個高度是岩石
 SHELF = (9.0, -46.5, 12.5)  # 龍的窩：山南面的岩台（中心 x、z，高度）；岩台半徑 SHELF_R，往外 SHELF_FADE 收回山坡
@@ -325,6 +338,9 @@ def footprint_boxes():
     """放大後每塊地 (id, 中心 x, 中心 z, 寬, 深)"""
     return [(bid, SPOTS[bid][0] + ox * K, SPOTS[bid][1] + oz * K, w * K, d * K)
             for bid, parts in FOOTPRINTS.items() for ox, oz, w, d in parts]
+
+
+PAD_BOXES = [(bx, bz, w, dd) for _, bx, bz, w, dd in footprint_boxes()]
 
 
 # 門口那台腳踏車：停在葉山的部屋左邊（真實大小）
