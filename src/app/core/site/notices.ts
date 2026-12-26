@@ -25,9 +25,9 @@ export const NOTICES: readonly Notice[] = [
     date: '2026-12-26',
     text: {
       'zh-tw':
-        '🐉 希戟羅之塔重新蓋好，塔頂還住了一隻龍！牠會繞著島飛、到海上抓魚回來吃，運氣好會扛回一條巨大的魚。到了晚上，牠會回海邊的窩睡覺。',
-      en: '🐉 Sigiroll Tower has been rebuilt, and a dragon has moved in on top! It circles the island, catches fish at sea and brings them home, and on a lucky day hauls back an enormous one. At night it sleeps in its nest by the beach.',
-      ja: '🐉 シギロールの塔が新しくなり、てっぺんにドラゴンが住みつきました！島のまわりを飛び、海で魚をとって帰ってきます。運がよければ巨大な魚をかかえてくることも。夜は浜辺の巣で眠ります。',
+        '🐉 希戟羅之塔重新蓋好，塔頂還住了一隻龍！牠會繞著島飛、到海上抓魚回來吃，運氣好會扛回一條巨大的魚。到了晚上，牠會飛回外海孤島上的窩睡覺，想拍的話要用望遠。',
+      en: '🐉 Sigiroll Tower has been rebuilt, and a dragon has moved in on top! It circles the island, catches fish at sea and brings them home, and on a lucky day hauls back an enormous one. At night it flies back to its nest on a lonely islet out at sea. Bring the zoom if you want a photo.',
+      ja: '🐉 シギロールの塔が新しくなり、てっぺんにドラゴンが住みつきました！島のまわりを飛び、海で魚をとって帰ってきます。運がよければ巨大な魚をかかえてくることも。夜は沖の小さな島の巣に帰って眠ります。写真を撮るなら望遠で。',
     },
     link: ['ride', 'home'],
   },

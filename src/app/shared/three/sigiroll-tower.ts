@@ -2,11 +2,17 @@ import {
   Box3,
   BoxGeometry,
   type Camera,
+  BufferAttribute,
+  type BufferGeometry,
+  Color,
   Group,
   InstancedMesh,
+  LatheGeometry,
   Matrix4,
   Mesh,
+  MeshStandardMaterial,
   type Object3D,
+  Vector2,
   Vector3,
 } from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -25,8 +31,20 @@ import { DragonSound } from './sigiroll/dragon-sound';
  */
 
 const MODELS = '/models/sigiroll';
-/** 窩：南邊海邊路外面的草地，開口朝著路，騎車經過就拍得到裡面（偏一點，避開路燈） */
-const NEST = { x: 23, y: 0.95, z: 41, yaw: 2.9, r: 7.6 };
+/**
+ * 窩：座落在北邊外海一座獨立的孤島上，離主島夠遠、藏在島的後面，騎車繞島不會看到。
+ * 開口朝著主島中心（首頁從南邊看過去就是窩的正面）。
+ */
+const ISLET_AT = { x: -34, z: -112 };
+/** 主島中心（龍繞島的圓心）：窩的開口朝向這裡 */
+const HOME_CENTER = { x: 0, z: -11 };
+const NEST = {
+  x: ISLET_AT.x,
+  y: 0.95,
+  z: ISLET_AT.z,
+  yaw: Math.atan2(HOME_CENTER.x - ISLET_AT.x, HOME_CENTER.z - ISLET_AT.z),
+  r: 7.6,
+};
 /** 窩開口前面，左右這麼寬之內的樹拿掉（翅膀張開約 5 公尺） */
 const RUNWAY_HALF = 6;
 const RUNWAY_LENGTH = 20;
@@ -34,6 +52,8 @@ const RUNWAY_LENGTH = 20;
 const LOOP = { center: new Vector3(0, 0, -11), radius: 62, height: 34 };
 /** 抓魚的地方離海岸多遠；左右這麼寬之內都要是海（俯衝時飛得很低） */
 const FISHING = { offshore: 26, halfWidth: 55 };
+/** 抓魚的方向要避開孤島（弧度）：俯衝時飛得很低，不能穿過島 */
+const ISLET_AVOID = 0.9;
 /** 龍蹲著的大小（寬、高、深），給點選和海鷗閃避用 */
 const PERCHED = [9, 9, 6] as const;
 
@@ -97,6 +117,7 @@ export class SigirollTower {
     box.visible = false;
     box.position.copy(perch.position).setY(perch.position.y + PERCHED[1] / 2);
     tower.add(box);
+    root.add(buildIslet());
     nest.name = 'thing_sigiroll_nest';
     nest.position.set(NEST.x, NEST.y, NEST.z);
     nest.rotation.y = NEST.yaw;
@@ -168,7 +189,12 @@ export class SigirollTower {
   /** 島外隨便一個方向的海上：跟上次至少差 60 度，左右一大段都離岸夠遠 */
   private angle = Math.random() * Math.PI * 2;
   private fishingSpot(): Vector3 {
-    this.angle += Math.PI / 3 + Math.random() * ((Math.PI * 4) / 3);
+    const islet = Math.atan2(NEST.x - LOOP.center.x, NEST.z - LOOP.center.z);
+    do {
+      this.angle += Math.PI / 3 + Math.random() * ((Math.PI * 4) / 3);
+    } while (
+      Math.abs(Math.atan2(Math.sin(this.angle - islet), Math.cos(this.angle - islet))) < ISLET_AVOID
+    );
     const { center } = LOOP;
     const dx = Math.sin(this.angle);
     const dz = Math.cos(this.angle);
@@ -182,6 +208,60 @@ export class SigirollTower {
     const d = shore + FISHING.offshore;
     return new Vector3(center.x + dx * d, 0, center.z + dz * d);
   }
+}
+
+/**
+ * 窩的孤島：圓圓的小丘，上面是草、邊緣一圈沙、水面下是石頭。
+ * 低面數、一格一格的面，跟島的風格一樣；頂面剛好是窩的底（NEST.y）
+ */
+function buildIslet(): Group {
+  const top = NEST.y;
+  const profile: [number, number][] = [
+    [0, top],
+    [6.2, top],
+    [8, top - 0.35],
+    [9.4, top - 0.8],
+    [10.4, top - 1.1],
+    [11.6, top - 1.8],
+    [11.2, -3.5],
+    [8.5, -7],
+    [0, -7],
+  ];
+  const lathe = new LatheGeometry(
+    profile.map(([r, y]) => new Vector2(r, y)),
+    18,
+  );
+  const geo: BufferGeometry = lathe.toNonIndexed();
+  const pos = geo.attributes['position'] as BufferAttribute;
+  const colors = new Float32Array(pos.count * 3);
+  const grass = new Color('#8cc56f');
+  const sand = new Color('#e8d9a8');
+  const rock = new Color('#8a8a92');
+  const c = new Color();
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const z = pos.getZ(i);
+    const r = Math.hypot(x, z);
+    // 座標決定的抖動：縫線兩邊的點抖得一樣，不會裂開
+    const bump = r > 0.5 && pos.getY(i) > -6.5 ? Math.sin(x * 1.7) * Math.cos(z * 1.3) * 0.35 : 0;
+    pos.setY(i, pos.getY(i) + (r > 6.4 ? bump : 0));
+    const y = pos.getY(i);
+    if (y > top - 0.3) c.copy(grass);
+    else if (y > top - 1.6) c.copy(sand);
+    else c.copy(rock);
+    c.toArray(colors, i * 3);
+  }
+  geo.setAttribute('color', new BufferAttribute(colors, 3));
+  geo.computeVertexNormals();
+  const mat = new MeshStandardMaterial({ vertexColors: true, roughness: 1 });
+  mat.name = 'islet';
+  const mesh = new Mesh(geo, mat);
+  mesh.name = 'islet_sigiroll';
+  mesh.position.set(NEST.x, 0, NEST.z);
+  const g = new Group();
+  g.name = 'islet_sigiroll_group';
+  g.add(mesh);
+  return g;
 }
 
 /** 交接的發光材質叫 neon_8A63FF；這裡不要霓虹燈的閃爍，改用舊塔符號窗的名字（白天微亮、晚上亮） */
