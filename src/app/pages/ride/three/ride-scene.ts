@@ -37,11 +37,12 @@ import { Sea } from '../../../shared/three/sea';
 import { Clouds } from '../../../shared/three/clouds';
 import { Breeze } from '../../../shared/three/breeze';
 import { DiceFountain } from '../../../shared/three/dice-fountain';
+import { type AudioOut, SigirollTower } from '../../../shared/three/sigiroll-tower';
 import { Grassland } from '../../../shared/three/grassland';
 import { IslandSkin } from '../../../shared/three/island-skin';
 import { growSunflowers } from '../../../shared/three/sunflower';
 import { fitHeight, loadMob } from '../../../shared/three/mob-loader';
-import { isQuietKey, type RideMode } from '../../../core/site/ride';
+import { HOME_ISLAND, isQuietKey, type RideMode } from '../../../core/site/ride';
 import { Bike } from './bike';
 import { findSpawns, RideSlimes } from './ride-slimes';
 import { Treant } from '../../../shared/three/treant';
@@ -136,6 +137,8 @@ export interface RideSceneOptions {
   /** 史萊姆大量發生中 */
   slimeRush?: boolean;
   onProgress?: (ratio: number) => void;
+  /** 龍的聲音從這裡出去（網站音效的總音量） */
+  audio?: AudioOut;
   onPhase: (phase: RidePhase) => void;
   /** 前面有岔路時送出選項；過了路口送出 null */
   onFork: (fork: Fork | null) => void;
@@ -346,6 +349,8 @@ export class RideScene {
   private walker: Walker | null = null;
   /** 廣場中央的噴水骰塔（只有本島有） */
   private fountain: DiceFountain | null = null;
+  /** 希戟羅之塔和住在上面的龍（本島才有） */
+  private tower: SigirollTower | null = null;
   /** 小螃蟹繞圈的圓心 [x, y, z]；騎士正坐著（或正在上下車）；告訴畫面的狀態 */
   private walkerAt: readonly number[] | null = null;
   private crabRide: CrabRide | null = null;
@@ -485,7 +490,7 @@ export class RideScene {
       if (total[0] && total[1])
         this.opts.onProgress?.((loaded[0] + loaded[1]) / (total[0] + total[1]));
     };
-    const [gltf, plants, data, bike, scarecrow, skin] = await Promise.all([
+    const [gltf, plants, data, bike, scarecrow, skin, towers] = await Promise.all([
       loader.loadAsync(`${url}.glb`, progress(0)),
       loader.loadAsync(`${url}.plants.glb`, progress(1)),
       fetch(`/models/ride/${this.opts.island}.json`).then((r) => {
@@ -498,11 +503,14 @@ export class RideScene {
         return null;
       }),
       IslandSkin.load(),
+      this.opts.island === HOME_ISLAND ? SigirollTower.load() : null,
     ]);
     if (this.disposed) return skin?.dispose();
     this.skin = skin;
 
     const root = gltf.scene;
+    this.tower = SigirollTower.install(towers, root, plants.scene, data.outline);
+    this.tower?.setNight(this.night);
     growSunflowers(root);
     this.look.adopt(root, (mesh) => mesh.name !== 'terrain' && mesh.name !== 'lake');
     this.look.adopt(plants.scene);
@@ -535,12 +543,13 @@ export class RideScene {
     if (this.fountain) this.benches = findBenches(root, this.fountain.at);
     // 草皮要等廣場和走道的位置定了才鋪：廣場和走道上不長草
     const fx = this.fountain;
+    const tower = this.tower;
     this.grassland = await Grassland.load(
       `${url}.grass.png`,
       data.grass,
       GRASS,
       this.breeze,
-      (x, z) => !!fx?.clears(x, z),
+      (x, z) => !!fx?.clears(x, z) || !!tower?.clears(x, z),
     );
     if (this.disposed) return;
     if (this.grassland) this.scene.add(...this.grassland.meshes);
@@ -584,6 +593,7 @@ export class RideScene {
       this.rock = rock;
       this.scene.add(rock.root);
     });
+    void this.tower?.addDragon(this.look, () => this.applyMood());
     this.bike = bike;
     if (this.outfit) void bike.setOutfit(this.outfit); // 載入途中又換過裝
     this.placeStars();
@@ -641,6 +651,7 @@ export class RideScene {
     this.night = night;
     this.walker?.setNight(night, this.opts.reducedMotion);
     this.fountain?.setNight(night);
+    this.tower?.setNight(night);
     this.applyMood();
   }
 
@@ -1094,6 +1105,7 @@ export class RideScene {
       this.fountain?.update(t, true);
       for (const s of this.spinners) s.obj.rotation[s.axis] = t * SPIN;
     }
+    this.tower?.update(dt, animate, this.camera, this.opts.audio ?? (() => null), DRAGON_NEAR);
     this.bobBoat(t, animate);
     const eye = this.phase === 'photo' ? this.camera.position : null;
     if (this.bike) this.slimes?.update(t, dt, this.bike.root.position, eye, animate);
@@ -1497,6 +1509,9 @@ export class RideScene {
         ? [{ kind: 'thing' as const, id: 'rock_monster', parts: [this.rock.root] }]
         : []),
       ...(this.walker ? [{ kind: 'thing' as const, id: 'robot', parts: [this.walker.root] }] : []),
+      ...(this.tower?.dragon
+        ? [{ kind: 'thing' as const, id: 'sigiroll_dragon', parts: [this.tower.dragon] }]
+        : []),
     ];
     // 自拍：騎士自己也入鏡
     const rider = this.bike?.riderRoot;
@@ -2153,6 +2168,9 @@ function shoreDistance(outline: [number, number][], x: number, z: number): numbe
 }
 /** 滑鼠按下到放開拖了不到幾個像素，算「點一下」 */
 const CLICK_SLOP = 5;
+
+/** 龍在這麼近以內最大聲，越遠越小聲 */
+const DRAGON_NEAR = 26;
 
 const EYE_EULER = new Euler();
 const SUN_OFFSET = new Vector3(-16, 30, 14);

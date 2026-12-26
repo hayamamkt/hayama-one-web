@@ -26,6 +26,7 @@ const GLOW: [RegExp, string | null, number, number][] = [
   [/^window_sigil$/, null, 0.35, 1.6],
   [/^lamp_glow$/, '#ffe2a0', 0, 2.2],
   [/^dice$/, null, 0.15, 0.9],
+  [/^sigiroll_ink$/, '#8a7ad0', 0, 0.035], // 塔、窩、龍都很黑：晚上帶一點紫光才看得到
   [/^sign_yellow$/, null, 0, 0.35],
 ];
 

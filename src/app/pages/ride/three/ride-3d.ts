@@ -11,6 +11,7 @@ import {
 } from '@angular/core';
 import type { Outfit } from '../../../core/site/outfit';
 import { loadState, sparkling, today } from '../../../core/site/wish-store';
+import { Sfx } from '../../../shared/sfx/sfx';
 import type { PhotoFacts } from '../../../core/site/photo-score';
 import { HOME_ISLAND, type RideIsland, type RideMode, rideModel } from '../../../core/site/ride';
 import {
@@ -96,6 +97,7 @@ export class Ride3d {
 
   constructor() {
     const destroyRef = inject(DestroyRef);
+    const sfx = inject(Sfx);
     afterNextRender(async () => {
       const canvas = this.host.querySelector('canvas')!;
       try {
@@ -107,6 +109,7 @@ export class Ride3d {
           reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
           slimeRush: this.slimeRush(),
           onProgress: (r) => this.progress.emit(r),
+          audio: () => (sfx.on() && sfx.awake() ? sfx.output() : null),
           onPhase: (p) => this.phase.emit(p),
           onFork: (f) => this.fork.emit(f),
           onSpeed: (kmh) => this.speed.emit(kmh),

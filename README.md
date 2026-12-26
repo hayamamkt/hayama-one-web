@@ -65,6 +65,10 @@ npm run island   # 需要 PATH 裡有 blender（4.x），以及 npm ci 裝好的
   - `*Outline` 同 `*Line`；描邊面數太多時在 `MOBS` 裡用 `decimate` 減面、`texture` 縮貼圖
   - 史萊姆（`three/slime.ts`）繞著廣場外圍一大圈散步，戳牠一下會彈起來。路線是 `build_island.py` 的 `SLIME_LOOP`（控制點連成平滑曲線，存進 `island.json` 的 `slimeWalk`），沿途不種樹、不放路燈；建模時會檢查路線離建築、田、階梯至少 `SLIME_ROOM`。晚上走到路線上離稻草人最近的地方攤平睡覺
   - 稻草人站在田邊，高度由 `island-scene.ts` 的 `SCARECROW_HEIGHT` 決定（共用的載入與縮放在 `three/mob-loader.ts`）
+- 希戟羅之塔和龍（`shared/three/sigiroll-tower.ts`）：載入島之後把 `island.glb` 裡的舊塔換掉，窩放在南邊海邊的草地（底下和開口前面的樹自動清掉）。首頁和騎車頁共用
+  - 模型在 `public/models/sigiroll/`，龍的行程、動作、聲音在 `shared/three/sigiroll/`，都是《希戟羅戰記》那邊交接過來的，要改外形或動作去那邊改
+  - 白天蹲在塔上，不定時繞島或到海上抓魚（每次地點不同）；晚上回窩睡覺。聲音當場合成，接在音效的總音量後面，跟 🔊 一起開關
+  - 開了「減少動態效果」就不飛：白天蹲塔上、晚上睡窩裡
 - 霓虹（`three/neon.ts`）：白天不亮；晚上用 shader 點燈，每根燈管各自嗡嗡閃、偶爾暗一下或抖兩下，旁邊的粉紅點光源跟著一起閃
 - 背景音樂（`src/app/shared/music/`）：白天輪播三首搖擺爵士，晚上播 city pop。右上角 ♪ 按了才響（瀏覽器規定），音檔也等那時才下載
   - 播放器是整個網站共用的一個服務（`music.ts`），首頁和出海騎車都有 ♪ 按鈕（`music-button.ts`）和歌名標註（`now-playing.ts`）；從首頁出海時音樂不斷，接著播

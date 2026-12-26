@@ -12,6 +12,7 @@ import {
 } from '@angular/core';
 import type { BuildingId } from '../../../core/site/island';
 import { islandMemory } from '../island-memory';
+import { Sfx } from '../../../shared/sfx/sfx';
 import { Anchors, IslandData, IslandScene, IslandSceneHandlers, View } from './island-scene';
 
 /**
@@ -67,6 +68,7 @@ export class Island3d {
 
   constructor() {
     const destroyRef = inject(DestroyRef);
+    const sfx = inject(Sfx);
     const handlers: IslandSceneHandlers = {
       onPick: (id) => this.pick.emit(id),
       onAnchors: (a) => this.anchors.emit(a),
@@ -99,6 +101,7 @@ export class Island3d {
         const scene = (this.scene = new IslandScene(canvas, {
           reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
           onProgress: (ratio) => this.progress.emit(ratio),
+          audio: () => (sfx.on() && sfx.awake() ? sfx.output() : null),
           ...handlers,
         }));
         scene.setNight(this.night());

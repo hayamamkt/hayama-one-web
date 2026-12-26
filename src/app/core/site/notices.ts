@@ -21,6 +21,17 @@ export interface Notice {
 
 export const NOTICES: readonly Notice[] = [
   {
+    id: 'sigiroll-dragon',
+    date: '2026-12-26',
+    text: {
+      'zh-tw':
+        '🐉 希戟羅之塔重新蓋好，塔頂還住了一隻龍！牠會繞著島飛、到海上抓魚回來吃，運氣好會扛回一條巨大的魚。到了晚上，牠會回海邊的窩睡覺。',
+      en: '🐉 Sigiroll Tower has been rebuilt, and a dragon has moved in on top! It circles the island, catches fish at sea and brings them home, and on a lucky day hauls back an enormous one. At night it sleeps in its nest by the beach.',
+      ja: '🐉 シギロールの塔が新しくなり、てっぺんにドラゴンが住みつきました！島のまわりを飛び、海で魚をとって帰ってきます。運がよければ巨大な魚をかかえてくることも。夜は浜辺の巣で眠ります。',
+    },
+    link: ['ride', 'home'],
+  },
+  {
     id: 'dice-fountain',
     date: '2026-12-25',
     text: {

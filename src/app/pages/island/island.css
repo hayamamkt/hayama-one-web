@@ -142,6 +142,12 @@
   flex-direction: column;
   align-items: flex-end;
   gap: 10px;
+  /* 按鈕跟小地圖之間的空白不要擋住後面的島（剛好蓋到希戟羅之塔） */
+  pointer-events: none;
+}
+
+.island:not(.sailing) .controls > * {
+  pointer-events: auto;
 }
 /* 公告鈕和那排按鈕：公告的下拉小卡對齊這一排的右緣 */
 .bar {

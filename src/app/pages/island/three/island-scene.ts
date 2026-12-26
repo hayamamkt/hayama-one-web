@@ -39,6 +39,7 @@ import { Grassland } from '../../../shared/three/grassland';
 import { IslandSkin } from '../../../shared/three/island-skin';
 import { growSunflowers } from '../../../shared/three/sunflower';
 import type { GrassMask } from '../../../shared/three/meadow';
+import { type AudioOut, SigirollTower } from '../../../shared/three/sigiroll-tower';
 import { Slime } from './slime';
 import { Treant } from '../../../shared/three/treant';
 import { Walker, type WalkerPath } from '../../../shared/three/walker';
@@ -106,6 +107,8 @@ export interface IslandSceneOptions extends IslandSceneHandlers {
   reducedMotion: boolean;
   /** 島的模型下載了多少（0～1）；伺服器沒給檔案大小就不會呼叫 */
   onProgress?: (ratio: number) => void;
+  /** 龍的聲音從這裡出去（網站音效的總音量） */
+  audio?: AudioOut;
 }
 
 const MODEL_URL = '/models/island';
@@ -128,6 +131,9 @@ const PAN_LIMIT = 13;
 const FIT_HALF = 13.5;
 const DISTANCE = { min: 58, max: 80 };
 const SCARECROW_HEIGHT = 2.4;
+/** 首頁的鏡頭很遠：離龍這麼近以內都是最大聲，全景時還聽得到一點 */
+const DRAGON_NEAR = 90;
+const DRAGON_LABEL_UP = 4.5;
 /** 選到建築時鏡頭拉近：離建築最多這麼遠（選取圈半徑的倍數），但不會比 FOCUS_MIN 更近 */
 const FOCUS_BY_RING = 14;
 const FOCUS_MIN = 40;
@@ -204,6 +210,8 @@ export class IslandScene {
   private gulls: Gulls | null = null;
   /** 廣場中央的噴水骰塔 */
   private fountain: DiceFountain | null = null;
+  /** 希戟羅之塔和住在上面的龍 */
+  private tower: SigirollTower | null = null;
   private readonly wind = new Wind();
   private readonly breeze = new Breeze();
   private grassland: Grassland | null = null;
@@ -299,7 +307,7 @@ export class IslandScene {
       if (total[0] && total[1])
         this.opts.onProgress?.((loaded[0] + loaded[1]) / (total[0] + total[1]));
     };
-    const [gltf, plants, data, slime, scarecrow, skin] = await Promise.all([
+    const [gltf, plants, data, slime, scarecrow, skin, towers] = await Promise.all([
       loader.loadAsync(`${MODEL_URL}.glb`, progress(0)),
       loader.loadAsync(`${MODEL_URL}.plants.glb`, progress(1)),
       dataPromise,
@@ -309,6 +317,7 @@ export class IslandScene {
       ),
       optional('稻草人', loadMob('scarecrow')),
       IslandSkin.load(),
+      SigirollTower.load(),
     ]);
     if (this.disposed) return (skin?.dispose(), data);
     this.skin = skin;
@@ -316,6 +325,10 @@ export class IslandScene {
     this.fitIsland(data);
 
     const root = gltf.scene;
+    this.tower = SigirollTower.install(towers, root, plants.scene, data.outline);
+    this.tower?.setNight(this.night);
+    // 標籤和入口按鈕抬高，不要蓋住塔頂的龍
+    if (this.tower) data.anchors.sigiroll[1] += DRAGON_LABEL_UP;
     const ids = new Set<string>(BUILDINGS.map((b) => b.id));
     root.traverse((obj) => {
       const id = /^bld_([a-z]+)/.exec(obj.name)?.[1];
@@ -331,12 +344,13 @@ export class IslandScene {
     this.fountain = DiceFountain.install(root, plants.scene, data.paths);
     this.fountain?.setNight(this.night);
     const fx = this.fountain;
+    const tower = this.tower;
     this.grassland = await Grassland.load(
       `${MODEL_URL}.grass.png`,
       data.grass,
       GRASS,
       this.breeze,
-      (x, z) => !!fx?.clears(x, z),
+      (x, z) => !!fx?.clears(x, z) || !!tower?.clears(x, z),
     );
     if (this.disposed) return data;
     if (this.grassland) this.scene.add(...this.grassland.meshes);
@@ -364,6 +378,7 @@ export class IslandScene {
     });
     this.addMonsters(root, plants.scene, skin);
     this.addWalker(data);
+    void this.tower?.addDragon(this.look, () => this.applyMood());
     const bigTree = root.getObjectByName('bigtree');
     if (bigTree) this.wind.addTree(bigTree);
     this.mobs.boat = root.getObjectByName('bld_boat');
@@ -456,6 +471,7 @@ export class IslandScene {
     this.gulls?.setNight(night);
     this.walker?.setNight(night, this.opts.reducedMotion);
     this.fountain?.setNight(night);
+    this.tower?.setNight(night);
     this.applyMood();
   }
 
@@ -581,6 +597,8 @@ export class IslandScene {
 
     const t = this.timer.getElapsed();
     if (animate) this.animate(t, dt);
+    const audio = this.opts.audio ?? (() => null);
+    if (this.tower?.update(dt, animate, this.camera, audio, DRAGON_NEAR)) this.dirty = true;
     if (this.slime?.update(t, dt, animate)) this.dirty = true;
     if (this.gulls?.update(t, dt, animate)) this.dirty = true;
     if (!(animate || moved || this.dirty)) return;
