@@ -25,7 +25,8 @@ export type RoadName =
   | 'plaza'
   | 'terrace'
   | 'grove'
-  | 'scarecrow';
+  | 'scarecrow'
+  | 'back';
 
 export interface EdgeData {
   id: string;

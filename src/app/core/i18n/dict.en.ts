@@ -780,6 +780,7 @@ export const en: Dict = {
       terrace: 'Foothill road',
       grove: 'Under the big tree',
       scarecrow: 'Scarecrow Lane',
+      back: 'Back Trail',
     },
     docked: {
       title: 'Back at the pier',

@@ -736,6 +736,7 @@ export const zhTW = {
       terrace: '山腳大道',
       grove: '大樹下',
       scarecrow: '稻草人小路',
+      back: '山後小路',
     },
     docked: {
       title: '回到碼頭了',

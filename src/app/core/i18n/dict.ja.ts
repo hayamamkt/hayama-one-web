@@ -762,6 +762,7 @@ export const ja: Dict = {
       terrace: '山麓の道',
       grove: '大きな木の下',
       scarecrow: 'かかしの小道',
+      back: '山の裏道',
     },
     docked: {
       title: '桟橋に戻ってきた',
