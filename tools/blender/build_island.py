@@ -334,7 +334,10 @@ def _make_riverbed():
         lo = min(lo, b)
         run.append(lo)
     # 河口：水面高度在從離海岸 4 公尺起慢慢降到海面以下 0.05，不會變成浮在海上的一片水
+    # 瀑布段（河床陡降）：地形網格一格 0.6 公尺，會把陡降的台階抹平、蓋住水面，水面中間斷一截。
+    # 水面高度取「這一點和上游那一點的河床平均」，陡降處水面斜著貼過去，至少比河床高 WATER_DEPTH
     water = [max(b + WATER_DEPTH, 0.1) for b in run]
+    water = [max(w, 0.5 * (run[max(i - 1, 0)] + run[i]) + WATER_DEPTH) for i, w in enumerate(water)]
     water = [w + (-0.05 - 0.35 * smoothstep((0.0 - cs) / 4.0) - w) * smoothstep((4.0 - cs) / 4.0) for w, cs in zip(water, _RIVER_COAST)]
     wl = math.inf
     for i, w in enumerate(water):
@@ -406,6 +409,9 @@ PAD_DISCS = [(PLAZA[0], PLAZA[1], PLAZA_R + 0.4, _mountain(PLAZA[0], PLAZA[1]), 
 PAD_BOXES.append((FIELD[0], FIELD[1], 3.4 * K + 1.5, 2.4 * K + 1.5, _mountain(*FIELD)))
 PAD_BOXES.append((FIELD[0] + 0.2 * K, FIELD[1] - 1.6 * K, 1.8 * K + 1.5, 0.8 * K + 1.5, _mountain(*FIELD)))
 PAD_BOXES.append((20.0, -12.0, 16.0 + 1.5, 9.0 + 1.5, _mountain(20.0, -12.0)))
+# 街機小螃蟹自己的空地：電玩館左邊（西邊），離河和路都遠，墊成一塊平台。繞圈的圓心 (x, z)、半徑
+CRAB_YARD = (-40.0, -30.8, 3.0)
+PAD_BOXES.append((CRAB_YARD[0], CRAB_YARD[1], 2 * CRAB_YARD[2] + 5.0, 2 * CRAB_YARD[2] + 5.0, _mountain(CRAB_YARD[0], CRAB_YARD[1])))
 
 
 def from_plaza(x, z):
@@ -1603,11 +1609,11 @@ def build_grass(plants, free):
 
 
 # 電玩館旁邊要空出來的地方：街機小螃蟹（網站的 walker.ts）在這裡繞圈，從前面拍也不會被樹擋住
-WALKER_HOME = (SPOTS["breakout"][0] + 2.55 * K, SPOTS["breakout"][1] + 0.35 * K)
+WALKER_HOME = (CRAB_YARD[0] - 2.0, CRAB_YARD[1] - 5.0)   # 充電座在空地南邊的反方向（北邊），繞圈的圓心在 home + (2, 5)
 WALKER_LOOP = ((WALKER_HOME[0] + 0.6, WALKER_HOME[1] + 4.2), 4.6)   # 清空的範圍（圓心、半徑）
 WALKER_VIEW = (-3.5, 4.5, 1.0, 11.0)  # 從前面拍它的視線：相對 home 的 x 從、到，z 從、到
 # 繞圈的圓心、半徑：小螃蟹半寬 1.4 公尺，這樣不會碰到電玩館門口的鐵籠、右邊的樹和前面的路
-WALKER_PATH = (WALKER_HOME[0] + 2.0, WALKER_HOME[1] + 5.0, 3.0)
+WALKER_PATH = CRAB_YARD
 WALKER_PARK = (WALKER_HOME[0] + 0.7, WALKER_HOME[1] - 0.3)   # 晚上停下來充電的位置（車頭朝 +z）
 WALKER_POST = (WALKER_HOME[0] - 1.1, WALKER_HOME[1])   # 充電座
 
