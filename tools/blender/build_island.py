@@ -144,7 +144,7 @@ PAD_MARGIN, PAD_BLEND = 1.5, 7.0
 
 
 # 山背面的平地（山洞前的空地）：矩形 (中心 x, 中心 z, 半寬 x, 半寬 z)，地面墊成固定高度 y，往外 blend 公尺接回坡面
-YARD = (-2.0, -91.0, 28.0, 11.0, 2.6, 8.0)
+YARD = (12.0, -88.5, 7.5, 8.5, 2.6, 7.0)  # 只剩洞口前面一小塊空地（約 15×17 公尺，山洞的岩丘也蓋在這上面）
 
 
 def _yard_d(x, z):
@@ -289,6 +289,9 @@ def height0(x, z, bumps=False):
         w = 1 - smoothstep((math.hypot(x - sx, z - sz) - SHELF_R) / SHELF_FADE)
         if w > 0:  # 龍窩的岩台：削平成一塊平地
             h += (sy - h) * w
+    if z < -72.0:  # 山背面：緩緩起伏的草原小丘（±1.5 公尺），靠海岸和靠山腳都慢慢收掉
+        hw = smoothstep((-72.0 - z) / 10.0) * smoothstep((s - gf) / 10.0)
+        h += hw * (1.8 * noise.noise(Vector((x * 0.04, z * 0.04, 51.0))) + 0.5 * noise.noise(Vector((x * 0.09, z * 0.09, 53.0))))
     return _yard(x, z, h)
 
 
@@ -479,7 +482,7 @@ NODES = {
     "beach": (-2.0, 34.0),       # 海邊往北岔進廣場
     "east": (52.0, 4.0),         # 東邊：山腳路、廣場路
     "west": (-52.0, 0.0),        # 西邊：山腳路、稻草人小路、樹下小路
-    "cave": (12.0, -91.0),       # 山背面：山洞前面（路的終點）
+    "cave": (12.0, -91.0),       # 山背面：山洞前面（路過；往西走 back、往東走 back_e，繞山一圈）
 }
 # 全島只有兩座橋：海邊路過河一座（在 seaside_w 上），山腳路在電玩館旁邊過河一座（在 terrace 上）；其他路都不跨河
 EDGES = [
@@ -501,8 +504,12 @@ EDGES = [
      [NODES["west"], (-55.0, 10.0), (-52.0, 20.0), (-46.0, 27.5), NODES["gate"]]),
     # 山背後的路：從西邊沿著山的西側往北，繞到山背面的空地，走到山洞前面
     ("back", "west", "cave", "trail", "back",
-     [NODES["west"], (-54.0, -16.0), (-53.0, -32.0), (-49.0, -46.0), (-45.0, -60.0), (-40.0, -72.0), (-32.0, -82.0),
+     [NODES["west"], (-54.0, -16.0), (-53.0, -32.0), (-49.0, -46.0), (-46.0, -60.0), (-42.0, -72.0), (-33.0, -83.0),
       (-20.0, -90.0), (-6.0, -92.0), NODES["cave"]]),
+    # 山背面的路的另一半：從山洞前面往東，沿著山的東側往南，接回東邊（跟 back 合起來繞山一圈）
+    ("back_e", "cave", "east", "trail", "back",
+     [NODES["cave"], (22.0, -91.0), (30.0, -86.0), (35.0, -77.0), (37.0, -67.0), (38.0, -57.0), (41.0, -46.0), (47.0, -36.0),
+      (53.0, -27.0), (56.0, -17.0), (55.0, -8.0), (53.0, -1.0), NODES["east"]]),
     # 稻草人小路：從西邊走河的西岸到海邊路，經過稻草人的田（田在路的北邊，稻草人站在田後面）
     ("scarecrow", "west", "bank", "trail", "scarecrow",
      [NODES["west"], (-44.0, 1.0), (-38.0, 3.5), (-33.0, 7.0), (-29.5, 12.0), (-29.0, 19.0), (-31.0, 24.5), (-31.0, 29.0), (-27.0, 32.0), NODES["bank"]]),
@@ -656,6 +663,10 @@ def terrain_color(x, z, y):
     sd = math.hypot(x - sx, z - sz)
     if sd < SHELF_R + 2.5:  # 龍窩的岩台
         green = mix(mc["shelf"], green, smoothstep((sd - SHELF_R + 1.0) / 3.0))
+    wy = 1.0 - smoothstep(_yard_d(x, z) / YARD[5])
+    if wy > 0 and not is_sand(x, z, y):  # 山背面的平地：山的苔草色和松針色退掉，鋪回一般的草地
+        gcol = mix(c["grass"], c["grass2"], 0.5 + 0.5 * n)
+        green = mix(green, gcol, wy * 0.92)
     pd = math.hypot(x - PLAZA[0], z - PLAZA[1])
     if pd < PLAZA_R + 0.3:  # 廣場的同心圓是獨立的貼地網格（build_plaza），地形只鋪一個底色
         green = mix(c["plaza2"], green, smoothstep((pd - PLAZA_R + 0.1) / 0.25))
@@ -1754,6 +1765,7 @@ def build_grass(plants, free):
         if random.random() > patch or not free(x, z, 0.05):
             continue
         plants.append((random.choice(tufts), x, z, isl.height(x, z), random.uniform(0.6, 1.0) * K, random.uniform(0, 6.3)))
+    return tufts
 
 
 # 電玩館旁邊要空出來的地方：街機小螃蟹（網站的 walker.ts）在這裡繞圈，從前面拍也不會被樹擋住
@@ -1816,6 +1828,78 @@ def clear_walker_loop(plants, tree_tpls, shrub_tpls):
     for k in sorted(set(gone), reverse=True):
         plants.pop(k)
     print("WALKER moved trees", moved, "removed", len(gone))
+
+
+def build_back_nature(plants, free, beds, leafy_, blossom, pines, shrubs, flowers, tufts, rocks):
+    """山背面（島往北多出來的那一塊，z < -76）的草、花、灌木、樹。用自己的亂數：島上其他地方的植物位置不會跟著洗牌。
+    樹一叢一叢的（雜訊決定哪裡是林子），平地邊緣和山腳是林子，山洞前面、路和龍窩的視線留空地；越靠近山壁越多松樹"""
+    rng = random.Random(7721)
+    room_ = Spacing()
+    X0, X1, Z0, Z1 = -90.0, 90.0, -124.0, -74.0
+
+    def inside(x, z):
+        return coast_dist(x, z) > 0
+
+    def grove(x, z):
+        g = 0.5 + 0.5 * (0.8 * noise.noise(Vector((x * 0.045, z * 0.045, 21.0))) + 0.35 * noise.noise(Vector((x * 0.11, z * 0.11, 23.0))))
+        return smoothstep((g - 0.42) / 0.25)
+
+    trees = 0
+    for _ in range(90000):
+        if trees >= 420:
+            break
+        x, z = rng.uniform(X0, X1), rng.uniform(Z0, Z1)
+        if not inside(x, z) or not free(x, z, 1.4):
+            continue
+        h = isl.height(x, z)
+        wall = smoothstep((h - 4.0) / 6.0)               # 越靠山壁越高、越多松樹
+        yard = 1.0 - smoothstep(_yard_d(x, z) / 6.0)       # 平地中間留成草地，邊緣和山腳才是林子
+        dens = max(grove(x, z) * (1.0 - 0.75 * yard), 0.5 * smoothstep((h - 2.8) / 3.0))
+        if rng.random() > 0.05 + 0.95 * dens:
+            continue
+        r_item = K * (0.45 + 0.55 * (1.0 - dens))
+        if not room_.ok(x, z, r_item):
+            continue
+        room_.add(x, z, r_item)
+        trees += 1
+        k = rng.random()
+        if k < 0.1 + 0.85 * wall:
+            tpl = pines[int(0.5 + 0.5 * noise.noise(Vector((x * 0.05, z * 0.05, 31.0))) * len(pines)) % len(pines)]
+        elif k < 0.8 and 0.5 + 0.5 * noise.noise(Vector((x * 0.09, z * 0.09, 33.0))) > 0.62:
+            tpl = rng.choice(blossom)
+        else:
+            tpl = leafy_[int((0.5 + 0.5 * noise.noise(Vector((x * 0.06, z * 0.06, 35.0)))) * len(leafy_)) % len(leafy_)]
+        sc = rng.uniform(0.7, 1.4) * K
+        yaw = rng.uniform(0, 6.3)
+        if over_road(tpl, x, z, h, sc, yaw):
+            continue
+        plants.append((tpl, x, z, h, sc, yaw))
+        SCENERY["trees"].append([x, h + 1.6 * sc, z, 0.95 * sc])
+    for _ in range(220):  # 灌木
+        x, z = rng.uniform(X0, X1), rng.uniform(Z0, Z1)
+        if inside(x, z) and free(x, z, 0.6) and room_.ok(x, z, 0.8):
+            room_.add(x, z, 0.8)
+            plants.append((rng.choice(shrubs), x, z, isl.height(x, z), rng.uniform(0.8, 1.2) * K, rng.uniform(0, 6.3)))
+    for _ in range(9000):  # 草叢：一片一片長
+        x, z = rng.uniform(X0, X1), rng.uniform(Z0, Z1)
+        patch = 0.5 + 0.5 * noise.noise(Vector((x * 0.08, z * 0.08, 9.0)))
+        if rng.random() > 0.25 + 0.75 * patch or not inside(x, z) or not free(x, z, 0.05):
+            continue
+        plants.append((rng.choice(tufts), x, z, isl.height(x, z), rng.uniform(0.6, 1.0) * K, rng.uniform(0, 6.3)))
+    for _ in range(2200):  # 花
+        x, z = rng.uniform(X0, X1), rng.uniform(Z0, Z1)
+        patch = 0.5 + 0.5 * noise.noise(Vector((x * 0.1, z * 0.1, 41.0)))
+        if rng.random() > 0.2 + 0.8 * patch or not inside(x, z) or not free(x, z, 0.05):
+            continue
+        plants.append((rng.choice(flowers), x, z, isl.height(x, z), rng.uniform(0.9, 1.4), rng.uniform(0, 6.3)))
+        cell = (round(x / FLOWER_CELL), round(z / FLOWER_CELL))
+        beds[cell] = beds.get(cell, 0) + FLOWERS_PER_CLUMP
+    for _ in range(300):  # 少量石頭，一顆一顆散在草原上
+        x, z = rng.uniform(X0, X1), rng.uniform(Z0, Z1)
+        if inside(x, z) and coast_dist(x, z) > 6 and free(x, z, 0.5) and room_.ok(x, z, 1.0) and rng.random() < 0.12:
+            room_.add(x, z, 1.0)
+            plants.append((rng.choice(rocks), x, z, isl.height(x, z), rng.uniform(0.25, 0.6) * K, rng.uniform(0, 6.3)))
+    print("BACK nature trees", trees)
 
 
 def build_nature():
@@ -1957,7 +2041,7 @@ def build_nature():
             plants.append((random.choice(shrubs), x, z, isl.height(x, z), random.uniform(0.8, 1.2) * K, random.uniform(0, 6.3)))
     if usn.available():
         build_palms(plants)
-        build_grass(plants, free)
+        tufts = build_grass(plants, free)
     beds = {}  # 花：每 FLOWER_CELL 一格算有幾朵
     if usn.available():  # 一叢一叢的花，一叢算 FLOWERS_PER_CLUMP 朵
         # Flower_1_Clump 一叢 620 個三角形，是其他花的四倍多，不用
@@ -2003,6 +2087,8 @@ def build_nature():
         if rd < rhw + RIVER_BANK + 1.0:  # 河口的水裡不放石頭
             continue
         plants.append((random.choice(rocks), x, z, isl.height(x, z), random.uniform(0.25, 0.6) * K, random.uniform(0, 6.3)))
+    if usn.available():
+        build_back_nature(plants, free, beds, leafy_, blossom, pines, shrubs, flowers, tufts, rocks)
     SCENERY["flowers"] = [[cx * FLOWER_CELL, isl.height(cx * FLOWER_CELL, cz * FLOWER_CELL), cz * FLOWER_CELL, n]
                           for (cx, cz), n in beds.items()]
     scatter(plants, "plant")
@@ -2011,8 +2097,8 @@ def build_nature():
 
 # ---------------------------------------------------------------- 草地遮罩
 
-GRASS_MASK = {"x0": -80.0, "z0": -80.0, "size": 160.0, "hmax": 8.0}  # 跟地形網格一樣大；高度 0～hmax 公尺
-GRASS_MASK_PX = 512  # 一格約 0.31 公尺
+GRASS_MASK = {"x0": -96.0, "z0": -128.0, "size": 192.0, "hmax": 8.0}  # 蓋住整座島（含山背面）；高度 0～hmax 公尺
+GRASS_MASK_PX = 640  # 一格約 0.3 公尺
 
 
 def grass_amount(x, z):
@@ -2053,7 +2139,7 @@ def build_grass_mask():
         z = m["z0"] + (j + 0.5) * cell
         for i in range(n):
             x = m["x0"] + (i + 0.5) * cell
-            if abs(x) > 78 or abs(z) > 78 or coast_dist(x, z) < 0:
+            if coast_dist(x, z) < 0:
                 continue
             y = isl.height(x, z)
             g = round(255 * min(max(y, 0.0), m["hmax"]) / m["hmax"])
