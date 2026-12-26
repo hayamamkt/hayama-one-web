@@ -48,6 +48,8 @@ export class Look {
   private readonly converted = new Map<Material, MeshStandardMaterial>();
   /** 水紋流動用的時間（秒），每一格由 update 更新 */
   private readonly flowTime = { value: 0 };
+  /** 晚上 1、白天 0：河水晚上自己亮一點 */
+  private readonly nightMix = { value: 0 };
 
   /**
    * 整個模型的材質換一遍，順便開陰影。
@@ -88,6 +90,7 @@ export class Look {
     // 只多一條 sin 運算，整條河一個網格，效能可以忽略；沒有 UV 的模型就是靜止的水
     m.onBeforeCompile = (shader) => {
       shader.uniforms['uFlow'] = this.flowTime;
+      shader.uniforms['uNight'] = this.nightMix;
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nvarying vec2 vFlowUv;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFlowUv = uv;');
@@ -97,6 +100,7 @@ export class Look {
           `#include <common>
           varying vec2 vFlowUv;
           uniform float uFlow;
+          uniform float uNight;
           float rvHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
           float rvNoise(vec2 p) {
             vec2 i = floor(p);
@@ -122,16 +126,22 @@ export class Look {
           float rvW = abs(1.0 - 2.0 * rvT1);
           float rvR = mix(rvRipple(rvP * 0.8 + vec2(3.1, -rvT2 * 3.2)), rvRipple(rvP * 0.8 - vec2(0.0, rvT1 * 3.2)), rvW);
           // 水紋讓水色亮暗起伏，亮點是細碎的反光
-          diffuseColor.rgb *= 0.86 + rvR * 0.32;
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0), smoothstep(0.7, 0.92, rvR) * 0.2);
+          diffuseColor.rgb *= 0.93 + rvR * 0.16;
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0), smoothstep(0.74, 0.95, rvR) * 0.12);
           // 岸邊：水越淺越透明，貼岸一圈碎碎的泡沫（跟海邊同一種）
           float rvLace = smoothstep(0.34, 0.66, rvNoise(rvP * 2.4 + vec2(0.0, -uFlow * 0.7)) * 0.6 + rvNoise(rvP * 5.1 - vec2(0.0, uFlow * 0.5)) * 0.4);
           float rvFoam = (1.0 - smoothstep(0.04, 0.3, rvEdge)) * rvLace;
           float rvVa = clamp(diffuseColor.a / 0.8, 0.0, 1.0);
           // 河口：頂點透明度三次方淡出，接進海
-          diffuseColor.a = 0.8 * rvVa * rvVa * rvVa * smoothstep(0.0, 0.22, rvEdge);
+          diffuseColor.a = 0.8 * pow(rvVa, 1.6) * smoothstep(0.0, 0.22, rvEdge);
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0), rvFoam * 0.85 * rvVa);
-          diffuseColor.a = max(diffuseColor.a, rvFoam * 0.7 * rvVa * rvVa * rvVa);`,
+          diffuseColor.a = max(diffuseColor.a, rvFoam * 0.7 * pow(rvVa, 1.6));`,
+        )
+        .replace(
+          '#include <emissivemap_fragment>',
+          `#include <emissivemap_fragment>
+          // 晚上跟海一樣自己亮一點，不然河比海暗一圈
+          totalEmissiveRadiance += diffuseColor.rgb * 0.9 * uNight;`,
         )
         .replace(
           '#include <normal_fragment_maps>',
@@ -164,6 +174,7 @@ export class Look {
       g.material.emissive.copy(night && g.nightColor ? g.nightColor : g.base);
       g.material.emissiveIntensity = night ? g.night : g.day;
     }
+    this.nightMix.value = night ? 1 : 0;
     this.neon.setNight(night);
   }
 
