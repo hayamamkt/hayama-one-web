@@ -62,7 +62,10 @@ import { Wind } from './wind';
 
 export interface IslandData {
   outline: XZ[];
-  terrace: XZ[];
+  /** 山腳的範圍（小地圖畫山用） */
+  mountain: XZ[];
+  /** 河的中線（從山腰到海） */
+  river: XZ[];
   paths: XZ[][];
   plaza: { x: number; z: number; r: number };
   buildings: Record<BuildingId, { x: number; z: number; y: number; r: number }>;

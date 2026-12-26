@@ -21,13 +21,24 @@ export interface Notice {
 
 export const NOTICES: readonly Notice[] = [
   {
+    id: 'alpine-island',
+    date: '2026-12-26',
+    text: {
+      'zh-tw':
+        '🏔️ 島北邊長出了一座高山！山腰的瀑布流成一條小河，穿過島中間流進南邊的海，海邊路和電玩館旁邊各有一座橋。龍的窩搬到了山腰，電玩館、作品陳列館和希戟羅之塔都搬到山腳下，廣場東邊還種了一片向日葵田，騎車去逛逛吧。',
+      en: '🏔️ A tall mountain has risen in the north of the island! A waterfall on its slope becomes a river that runs through the middle of the island and into the sea, with one bridge on the seaside road and another next to the arcade. The dragon’s nest moved up the mountainside, the arcade, the museum and Sigiroll Tower now stand at its foot, and there is a field of sunflowers east of the plaza. Go ride around.',
+      ja: '🏔️ 島の北に高い山ができました！山腹の滝は小川になって島の真ん中を流れ、南の海へ。海辺の道とゲームセンターの横に橋が一つずつかかっています。ドラゴンの巣は山の中腹へ、ゲームセンターと作品展示館、シギロールの塔は山のふもとに引っ越しました。広場の東にはひまわり畑も。自転車で見に行こう。',
+    },
+    link: ['ride', 'home'],
+  },
+  {
     id: 'sigiroll-dragon',
     date: '2026-12-26',
     text: {
       'zh-tw':
-        '🐉 希戟羅之塔重新蓋好，塔頂還住了一隻龍！牠會繞著島飛、到海上抓魚回來吃，運氣好會扛回一條巨大的魚。到了晚上，牠會飛回外海孤島上的窩睡覺，想拍的話要用望遠。',
-      en: '🐉 Sigiroll Tower has been rebuilt, and a dragon has moved in on top! It circles the island, catches fish at sea and brings them home, and on a lucky day hauls back an enormous one. At night it flies back to its nest on a lonely islet out at sea. Bring the zoom if you want a photo.',
-      ja: '🐉 シギロールの塔が新しくなり、てっぺんにドラゴンが住みつきました！島のまわりを飛び、海で魚をとって帰ってきます。運がよければ巨大な魚をかかえてくることも。夜は沖の小さな島の巣に帰って眠ります。写真を撮るなら望遠で。',
+        '🐉 希戟羅之塔重新蓋好，塔頂還住了一隻龍！牠會繞著島飛、到海上抓魚回來吃，運氣好會扛回一條巨大的魚。到了晚上，牠會飛回高山山腰的窩睡覺，想拍的話要用望遠。',
+      en: '🐉 Sigiroll Tower has been rebuilt, and a dragon has moved in on top! It circles the island, catches fish at sea and brings them home, and on a lucky day hauls back an enormous one. At night it flies back to its nest on the mountainside. Bring the zoom if you want a photo.',
+      ja: '🐉 シギロールの塔が新しくなり、てっぺんにドラゴンが住みつきました！島のまわりを飛び、海で魚をとって帰ってきます。運がよければ巨大な魚をかかえてくることも。夜は山の中腹の巣に帰って眠ります。写真を撮るなら望遠で。',
     },
     link: ['ride', 'home'],
   },

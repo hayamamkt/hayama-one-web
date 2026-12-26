@@ -24,7 +24,6 @@ export type RoadName =
   | 'seaside'
   | 'plaza'
   | 'terrace'
-  | 'secret'
   | 'grove'
   | 'scarecrow';
 

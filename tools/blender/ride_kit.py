@@ -272,19 +272,23 @@ class Island:
 
     CELL = 4.0  # 找最近的路：路點放進這麼大的格子裡
 
-    def __init__(self, natural, coast_dist, dock, nodes, edges, road_floor=LEVEL_GRASS - 0.2):
+    def __init__(self, natural, coast_dist, dock, nodes, edges, road_floor=LEVEL_GRASS - 0.2, road_base=None,
+                 fill_weight=None):
+        # road_base：算路面高度時用的地面（河床、挖掉的水道不算，路才會橫跨過去）；fill_weight：路邊削平的力道（水道裡是 0）
         self.natural, self.coast_dist = natural, coast_dist
+        self.fill_weight = fill_weight or (lambda x, z: 1.0)
+        base = road_base or natural
         self.dock_x, self.dock_from, self.dock_to = dock
         self.nodes = {"dock": (self.dock_x, self.dock_to - 1.0), **nodes}
         self.edges = edges
         self.kind = {eid: kind for eid, _, _, kind, _, _ in edges}
-        self.node_y = {nid: (DOCK_Y if nid == "dock" else self._around(*p) + 0.1) for nid, p in self.nodes.items()}
+        self.node_y = {nid: (DOCK_Y if nid == "dock" else self._around(*p, base) + 0.1) for nid, p in self.nodes.items()}
         self.road = {}  # eid -> [(x, y, z)]
         for eid, a, b, kind, _, ctrl in edges:
             ctrl = list(ctrl)
             ctrl[0], ctrl[-1] = self.nodes[a], self.nodes[b]
             xz = catmull(ctrl)
-            ys = [DOCK_Y if self.at_pier(x, z) else max(natural(x, z), road_floor) for x, z in xz]
+            ys = [DOCK_Y if self.at_pier(x, z) else max(base(x, z), road_floor) for x, z in xz]
             ys = smooth_heights(ys, 10)
             n = len(ys)
             for i in range(n):  # 兩端漸漸接到路口的高度
@@ -303,10 +307,10 @@ class Island:
         self.blocked = []  # 種樹時要避開的圓 (x, z, 半徑)：房子、地標
         self.spots = []    # 打卡點（明信片），見 spot()
 
-    def _around(self, x, z, r=5.0):
+    def _around(self, x, z, base=None, r=5.0):
         """路口的高度：取附近一圈的平均，路口剛好落在小土丘上時才不會突然一個陡坡"""
         pts = [(x, z)] + [(x + r * math.cos(a), z + r * math.sin(a)) for a in (k * math.pi / 4 for k in range(8))]
-        return sum(self.natural(px, pz) for px, pz in pts) / len(pts)
+        return sum((base or self.natural)(px, pz) for px, pz in pts) / len(pts)
 
     def on_dock(self, x, z):
         return abs(x - self.dock_x) < 1.0 and z > self.dock_from + 0.8
@@ -333,7 +337,7 @@ class Island:
         d, ry = self.nearest_road(x, z)
         if d < 6 and not self.on_dock(x, z) and self.coast_dist(x, z) > 0.5:  # 邊坡放寬一點，才不會削出一道硬邊
             # 路邊 0.6 以內完全削平：地形網格一格比路點疏，削得太貼邊，三角形會從路邊拱上來戳穿路面
-            h = h + (ry - 0.03 - h) * (1 - smoothstep((d - 0.6) / 5.5))
+            h = h + (ry - 0.03 - h) * (1 - smoothstep((d - 0.6) / 5.5)) * self.fill_weight(x, z)
         if self.on_dock(x, z):  # 碼頭底下的沙挖低一點，木板才不會被沙埋掉
             h = min(h, DOCK_Y - 0.2)
         return h

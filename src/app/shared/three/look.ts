@@ -57,7 +57,30 @@ export class Look {
       obj.castShadow = castShadow(obj);
       obj.receiveShadow = true;
       obj.material = this.convert(obj.material, !!obj.geometry.attributes['color']);
+      if (obj.name === 'thing_river') this.water(obj);
     });
+  }
+
+  /**
+   * 河的水面（Blender 裡叫 thing_river，頂點色是中間深、邊上淺、陡的地方泛白）：
+   * 半透明、很光滑，才看得到河床的碎石；不投影，也不被自己的影子蓋住
+   */
+  private water(mesh: Mesh): void {
+    const src = mesh.material as MeshStandardMaterial;
+    const m = new MeshStandardMaterial({
+      color: src.color,
+      vertexColors: true,
+      roughness: 0.12,
+      metalness: 0.15,
+      transparent: true,
+      opacity: 0.8,
+      depthWrite: false,
+    });
+    m.name = 'river_water';
+    mesh.material = m;
+    mesh.castShadow = false;
+    mesh.receiveShadow = false;
+    mesh.renderOrder = 1;
   }
 
   /** 白天晚上：天光、陽光、發光材質、霓虹 */

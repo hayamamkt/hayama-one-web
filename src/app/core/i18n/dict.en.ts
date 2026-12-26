@@ -382,7 +382,6 @@ export const en: Dict = {
       board: 'The notice board',
       works: 'Museum',
       scarecrow: 'The scarecrow',
-      chest: 'Treasure in the cave',
       torii: 'Red torii gate',
       pagoda: 'Five-story pagoda',
       lake_torii: 'Torii in the lake',
@@ -419,6 +418,8 @@ export const en: Dict = {
         slime_king: 'Big Puru King',
         sigiroll_dragon: 'Dragon',
         sigiroll_nest: "Dragon's Nest",
+        bridge: 'Bridge',
+        river: 'River',
         thing: 'Something new',
       },
       views: {
@@ -554,6 +555,16 @@ export const en: Dict = {
           'Thick, soft straw, and leftover fish bones by the door.',
           'No blanket on this bed. The dragon brings its own wings.',
         ],
+        bridge: [
+          'The bridge: “I can hold you. I can hold your bike, too.”',
+          'Every plank is nailed in neatly, and it thumps when you roll over it.',
+          'The water keeps running underneath while the bridge waits for the next rider.',
+        ],
+        river: [
+          'The river runs all the way from the mountain down to the sea.',
+          'The water is so clear you can see the pebbles on the bed. Even the photo feels cool.',
+          'A white waterfall on the slope, then a splashy run to the beach.',
+        ],
         thing: [
           'What is this? Looks important. Photograph first, ask later.',
           'Something new on the island, and you got the first shot.',
@@ -672,7 +683,7 @@ export const en: Dict = {
         stairs: [
           'Stairs: "Climbing me is tiring. Photographing me isn\'t."',
           'Step after step, perfectly lined up. Your legs ache just looking.',
-          'The terrace is up there. Photo first, climb later. Smart.',
+          'Up and up it goes. Photo first, climb later. Smart.',
         ],
         mix: [
           'What a party: {list}, all in one shot!',
@@ -766,8 +777,7 @@ export const en: Dict = {
       farm: 'Farm road',
       seaside: 'Seaside path',
       plaza: 'Plaza road',
-      terrace: 'Terrace road',
-      secret: 'Under the cliff',
+      terrace: 'Foothill road',
       grove: 'Under the big tree',
       scarecrow: 'Scarecrow Lane',
     },

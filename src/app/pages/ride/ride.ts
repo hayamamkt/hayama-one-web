@@ -538,11 +538,10 @@ export class RidePage {
     const result = scorePhoto(facts);
     const main = result.main;
     const subject = main && nameOf(main);
-    // 拍到景點（寶箱、寶箱怪都算拍到寶箱）
+    // 拍到景點
     for (const s of facts.subjects) {
       if (s.area * s.visible < 0.004) continue;
       if (s.kind === 'spot' && s.id) this.photos.markFound(island, s.id);
-      if (s.kind === 'chest' || s.kind === 'mimic') this.photos.markFound(island, 'chest');
     }
     try {
       const image = await toJpeg(photo);

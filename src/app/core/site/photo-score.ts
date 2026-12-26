@@ -43,6 +43,8 @@ export const THINGS = [
   'slime_king', // 也是史萊姆（kind 是 slime）：史萊姆的加分、稀有印章都算
   'sigiroll_dragon',
   'sigiroll_nest',
+  'bridge',
+  'river',
 ] as const;
 export type Thing = (typeof THINGS)[number];
 

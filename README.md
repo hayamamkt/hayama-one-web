@@ -35,9 +35,9 @@ src/app/shared/                      頁面外框、語言切換、遊戲試玩�
 npm run island   # 需要 PATH 裡有 blender（4.x），以及 npm ci 裝好的 gltfpack
 ```
 
-- `tools/blender/build_island.py`：地形（草地、上層高台與岩壁、沙灘）、建築、樹、路燈，輸出到 `public/models/`
+- `tools/blender/build_island.py`：地形（草地、北邊的高山與雪頂、穿過島中間的河、沙灘）、建築、樹、路燈，輸出到 `public/models/`
   - `island.glb`：整座島，帶法線，用 gltfpack 量化＋meshopt 壓縮（網站用 `MeshoptDecoder` 解開）。物件命名規則寫在腳本開頭（`bld_<id>` 可點、`mob_*` 會動、`window` / `lamp_glow` / `neon_*` 材質晚上發光）
-  - 地形是 0.25 間距的網格，顏色存在頂點上、彼此漸變；高台邊緣另外蓋一圈岩壁（`build_cliff`），階梯的位置留空
+  - 地形是 0.25 間距的網格，顏色存在頂點上、彼此漸變；北邊的高山（`PEAKS`、`mountain()`）用高度疊出來，顏色依高度和坡度從苔草、岩石到雪頂；河（`RIVER_CTRL`）是在地形上挖出的水道，河床比兩岸低，水面（`thing_river`）和橋（`thing_bridge_<n>`，全島只有兩座）另外蓋
   - `island.json`：海岸線、小路、建築與路燈位置，海的顏色漸層和小地圖都用它
   - `island.grass.png`：草地遮罩（俯視，R 是這裡長多少草、G 是地面高度），網站拿來鋪會隨風擺的草皮（`shared/three/meadow.ts`）；範圍寫在 `island.json`、`ride/home.json` 的 `grass`
   - 產出的檔案要一起提交（CI 裡沒有 Blender）
@@ -65,7 +65,7 @@ npm run island   # 需要 PATH 裡有 blender（4.x），以及 npm ci 裝好的
   - `*Outline` 同 `*Line`；描邊面數太多時在 `MOBS` 裡用 `decimate` 減面、`texture` 縮貼圖
   - 史萊姆（`three/slime.ts`）繞著廣場外圍一大圈散步，戳牠一下會彈起來。路線是 `build_island.py` 的 `SLIME_LOOP`（控制點連成平滑曲線，存進 `island.json` 的 `slimeWalk`），沿途不種樹、不放路燈；建模時會檢查路線離建築、田、階梯至少 `SLIME_ROOM`。晚上走到路線上離稻草人最近的地方攤平睡覺
   - 稻草人站在田邊，高度由 `island-scene.ts` 的 `SCARECROW_HEIGHT` 決定（共用的載入與縮放在 `three/mob-loader.ts`）
-- 希戟羅之塔和龍（`shared/three/sigiroll-tower.ts`）：載入島之後把 `island.glb` 裡的舊塔換掉，窩放在北邊外海的小孤島（`ISLET_AT`，島是程式畫的小丘；開口朝主島，要用拍照的望遠才拍得到）。首頁和騎車頁共用
+- 希戟羅之塔和龍（`shared/three/sigiroll-tower.ts`）：載入島之後把 `island.glb` 裡的舊塔換掉，窩放在高山南面半山腰的岩台上（`ISLET_AT`、`NEST.y` 要跟 `build_island.py` 的 `SHELF` 一致；開口朝主島，騎不上去，要用拍照的望遠才拍得到）。首頁和騎車頁共用
   - 模型在 `public/models/sigiroll/`，龍的行程、動作、聲音在 `shared/three/sigiroll/`，都是《希戟羅戰記》那邊交接過來的，要改外形或動作去那邊改
   - 白天蹲在塔上，不定時繞島或到海上抓魚（每次地點不同）；晚上回窩睡覺。聲音當場合成，接在音效的總音量後面，跟 🔊 一起開關
   - 開了「減少動態效果」就不飛：白天蹲塔上、晚上睡窩裡
@@ -92,12 +92,12 @@ npm run island   # 需要 PATH 裡有 blender（4.x），以及 npm ci 裝好的
 - `prefers-reduced-motion` 時關閉海浪、島民動畫、霓虹閃爍與鏡頭飛行
 - 改建築位置：`build_island.py` 的 `SPOTS`（佔地大小在 `FOOTPRINTS`），以及 SVG 版的 `src/app/core/site/island.ts`、`tools/art/hub.py`
   - 田、稻草人在 `GARDENS`，一樣會檢查，樹和路燈也會避開
-  - 建模時會檢查每棟建築是否完整坐在同一層地上、離崖邊和沙灘至少 1.2；太靠邊會直接報錯
+  - 建模時會檢查每棟建築是否完整坐在同一層地上、離河、山腳和沙灘至少 1.2；太靠邊會直接報錯
 
 ## 出海騎車
 
 先在本島騎：首頁葉山的部屋旁邊停著一台腳踏車，點它的「騎腳踏車」到 `/<lang>/ride/home/`，騎的就是首頁這座島（`build_island.py` 順便寫出路網 `public/models/ride/home.json`）。
-本島有五個景點和一個隱藏景點（崖上小徑盡頭的寶箱），主要一圈約 340 公尺、一直踩一分鐘左右。上岸先選玩法：
+本島有九個景點，主要一圈約 340 公尺、一直踩一分鐘左右。上岸先選玩法：
 
 - 逛島：按住空白鍵（手機按住畫面）踩踏板，←→ 選岔路，到景點停下來拍明信片
 - 挑戰：路上擺滿星星，左右腳輪流踩（A／← 和 D／→），節奏越穩越快、踩錯腳會打滑；1 2 3 選岔路
@@ -113,7 +113,7 @@ npm run island   # 需要 PATH 裡有 blender（4.x），以及 npm ci 裝好的
 
 | 島 | 網址 | 特色 |
 | --- | --- | --- |
-| 本島 | `ride/home` | 首頁那座島放大 4 倍：高台、石階、東西兩條坡道、崖上小徑、海邊小路（模型是 `public/models/island.glb`） |
+| 本島 | `ride/home` | 首頁那座島放大 4 倍：北邊的高山、穿過島中間的河（兩座橋）、山腳路、廣場路、海邊小路（模型是 `public/models/island.glb`） |
 | 富士山島 | `ride/fuji` | 山頂有火口和積雪的富士山、環山公路、五合目山路、湖、鳥居、五重塔 |
 | 燈塔岬 | `ride/cape` | 東西長長的島，北邊是白色斷崖、斷崖上的步道；東邊岬角上的燈塔（燈會轉）、台地上的羊 |
 | 向日葵島 | `ride/sunflower` | 丘陵和一排排朝南的向日葵花田、紅色穀倉、乾草捆、丘頂會轉的風車、池塘 |

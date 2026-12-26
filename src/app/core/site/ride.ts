@@ -44,7 +44,6 @@ export const RIDE_SPOTS = {
     'board',
     'scarecrow',
     'works',
-    'chest',
   ],
   fuji: ['torii', 'pagoda', 'lake_torii', 'station'],
   cape: ['lighthouse', 'cliff', 'village'],
@@ -61,8 +60,8 @@ export const RIDE_STAMPS: Record<RideIsland, { icon: string; tint: string }> = {
 
 export type RideSpot = (typeof RIDE_SPOTS)[RideIsland][number];
 
-/** 隱藏景點：手帳裡沒拍到之前連名字都是問號（本島的寶箱，給人練習找路） */
-export const HIDDEN_SPOTS: readonly RideSpot[] = ['chest'];
+/** 隱藏景點：手帳裡沒拍到之前連名字都是問號（高山島搬走了山洞裡的寶箱，目前沒有隱藏景點） */
+export const HIDDEN_SPOTS: readonly RideSpot[] = [];
 
 export const isRideIsland = (s: string | undefined | null): s is RideIsland =>
   (RIDE_ISLANDS as readonly string[]).includes(s ?? '');

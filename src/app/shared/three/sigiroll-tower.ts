@@ -2,15 +2,9 @@ import {
   Box3,
   BoxGeometry,
   type Camera,
-  BufferAttribute,
-  BufferGeometry,
-  Color,
-  Group,
   InstancedMesh,
-  IcosahedronGeometry,
   Matrix4,
   Mesh,
-  MeshStandardMaterial,
   type Object3D,
   Vector3,
 } from 'three';
@@ -31,15 +25,15 @@ import { DragonSound } from './sigiroll/dragon-sound';
 
 const MODELS = '/models/sigiroll';
 /**
- * 窩：座落在北邊外海一座獨立的孤島上，離主島夠遠、藏在島的後面，騎車繞島不會看到。
- * 開口朝著主島中心（首頁從南邊看過去就是窩的正面）。
+ * 窩：座落在高山南面半山腰的一塊岩台上（岩台是 build_island.py 的 SHELF，高度要一致），
+ * 騎不上去，只能從山腳用望遠鏡頭拍。開口朝著主島中心（首頁從南邊看過去就是窩的正面）。
  */
-const ISLET_AT = { x: -34, z: -112 };
+const ISLET_AT = { x: 9, z: -46.5 };
 /** 主島中心（龍繞島的圓心）：窩的開口朝向這裡 */
 const HOME_CENTER = { x: 0, z: -11 };
 const NEST = {
   x: ISLET_AT.x,
-  y: 0.95,
+  y: 10.85,
   z: ISLET_AT.z,
   yaw: Math.atan2(HOME_CENTER.x - ISLET_AT.x, HOME_CENTER.z - ISLET_AT.z),
   r: 7.6,
@@ -51,8 +45,8 @@ const RUNWAY_LENGTH = 20;
 const LOOP = { center: new Vector3(0, 0, -11), radius: 62, height: 34 };
 /** 抓魚的地方離海岸多遠；左右這麼寬之內都要是海（俯衝時飛得很低） */
 const FISHING = { offshore: 26, halfWidth: 55 };
-/** 抓魚的方向要避開孤島（弧度）：俯衝時飛得很低，不能穿過島 */
-const ISLET_AVOID = 0.9;
+/** 抓魚的方向要避開窩那一邊（弧度）：窩在山上，俯衝時飛得很低，不要往山的方向俯衝 */
+const ISLET_AVOID = 0.7;
 /** 龍蹲著的大小（寬、高、深），給點選和海鷗閃避用 */
 const PERCHED = [9, 9, 6] as const;
 
@@ -116,7 +110,6 @@ export class SigirollTower {
     box.visible = false;
     box.position.copy(perch.position).setY(perch.position.y + PERCHED[1] / 2);
     tower.add(box);
-    root.add(buildIslet());
     nest.name = 'thing_sigiroll_nest';
     nest.position.set(NEST.x, NEST.y, NEST.z);
     nest.rotation.y = NEST.yaw;
@@ -124,7 +117,6 @@ export class SigirollTower {
     rename(tower);
     rename(nest);
     clearPlants(plants);
-    plantPalms(plants);
     return new SigirollTower(root, perch, bed, outline);
   }
 
@@ -208,207 +200,6 @@ export class SigirollTower {
     const d = shore + FISHING.offshore;
     return new Vector3(center.x + dx * d, 0, center.z + dz * d);
   }
-}
-
-/** 孤島海岸線的半徑（海平面那一圈）：窩的底座（半徑約 6.6）坐在島頂的平台上 */
-const SHORE_R = 11.5;
-/** 孤島的輪廓：繞一圈忽大忽小，不是正圓 */
-const outlineScale = (a: number): number =>
-  1 + 0.13 * Math.sin(2 * a + 1) + 0.09 * Math.sin(3 * a + 2) + 0.05 * Math.sin(5 * a + 0.5);
-/** 從島頂往外的剖面：[離中心（海岸線 = 1）, 高度]。平台、草坡、沙灘、水下緩坡 */
-const SLOPE: readonly [number, number][] = [
-  [0, NEST.y],
-  [0.55, NEST.y],
-  [0.72, 0.7],
-  [0.86, 0.35],
-  [0.96, 0.1],
-  [1.04, -0.15],
-  [1.2, -1.1],
-  [1.45, -3.5],
-  [1.6, -6],
-];
-const slopeAt = (t: number): number => {
-  for (let i = 1; i < SLOPE.length; i++) {
-    const [t1, y1] = SLOPE[i];
-    if (t <= t1) {
-      const [t0, y0] = SLOPE[i - 1];
-      return y0 + ((y1 - y0) * (t - t0)) / (t1 - t0);
-    }
-  }
-  return SLOPE[SLOPE.length - 1][1];
-};
-
-/**
- * 窩的孤島：圓潤不規則的小島，中間是平台（窩坐在上面），草坡慢慢降到沙灘，再緩緩沒入水裡，
- * 海岸一圈白色浪花，邊上幾顆石頭。低面數、一格一格的面，跟主島的風格一樣
- */
-function buildIslet(): Group {
-  const rings = 14;
-  const around = 44;
-  const ts = Array.from(
-    { length: rings },
-    (_, k) => (k / (rings - 1)) * SLOPE[SLOPE.length - 1][0],
-  );
-  const cols: number[] = [];
-  const pos: number[] = [];
-  const grass = new Color('#8cc56f');
-  const sand = new Color('#ecdcae');
-  const wet = new Color('#b4d9c0');
-  const deep = new Color('#5aa6b4');
-  const rock = new Color('#8a8a92');
-  const c = new Color();
-  const at = (k: number, j: number): [number, number, number] => {
-    const a = (j / around) * Math.PI * 2;
-    const t = ts[k];
-    const r = t * SHORE_R * outlineScale(a);
-    // 草坡上的小起伏（平台不動）
-    const bump = t > 0.6 && t < 1 ? Math.sin(a * 7 + t * 9) * 0.12 : 0;
-    return [Math.sin(a) * r, slopeAt(t) + bump, Math.cos(a) * r];
-  };
-  const paint = (y: number): void => {
-    if (y > 0.5) c.copy(grass);
-    else if (y > 0.0) c.copy(sand);
-    else if (y > -1.2) c.copy(wet);
-    else c.copy(deep);
-  };
-  const push = (v: [number, number, number]): void => {
-    pos.push(...v);
-    paint(v[1]);
-    cols.push(c.r, c.g, c.b);
-  };
-  for (let k = 0; k < rings - 1; k++) {
-    for (let j = 0; j < around; j++) {
-      const a = at(k, j);
-      const b = at(k, j + 1);
-      const d = at(k + 1, j);
-      const e = at(k + 1, j + 1);
-      // 朝上的面（逆時針從上面看）
-      push(a);
-      push(d);
-      push(b);
-      push(b);
-      push(d);
-      push(e);
-    }
-  }
-  const geo = new BufferGeometry();
-  geo.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
-  geo.setAttribute('color', new BufferAttribute(new Float32Array(cols), 3));
-  geo.computeVertexNormals();
-  const mat = new MeshStandardMaterial({ vertexColors: true, roughness: 1 });
-  mat.name = 'islet';
-  const g = new Group();
-  g.name = 'islet_sigiroll_group';
-  g.position.set(NEST.x, 0, NEST.z);
-  g.add(new Mesh(geo, mat));
-
-  // 浪花：海岸線外一圈細細的白邊（貼著海面）
-  const foam: number[] = [];
-  const foamCols: number[] = [];
-  const white = new Color('#f4fbff');
-  for (let j = 0; j < around; j++) {
-    const ring = (jj: number, t: number): [number, number, number] => {
-      const a = (jj / around) * Math.PI * 2;
-      const r = t * SHORE_R * outlineScale(a);
-      return [Math.sin(a) * r, 0.05, Math.cos(a) * r];
-    };
-    const [a, b, d, e] = [ring(j, 1.02), ring(j + 1, 1.02), ring(j, 1.09), ring(j + 1, 1.09)];
-    for (const v of [a, d, b, b, d, e]) {
-      foam.push(...v);
-      foamCols.push(white.r, white.g, white.b);
-    }
-  }
-  const fg = new BufferGeometry();
-  fg.setAttribute('position', new BufferAttribute(new Float32Array(foam), 3));
-  fg.setAttribute('color', new BufferAttribute(new Float32Array(foamCols), 3));
-  fg.computeVertexNormals();
-  const fm = new MeshStandardMaterial({ vertexColors: true, roughness: 1 });
-  fm.name = 'islet_foam';
-  const foamMesh = new Mesh(fg, fm);
-  foamMesh.castShadow = false;
-  g.add(foamMesh);
-
-  // 岸邊的石頭：背對窩開口的那半邊，大小不一
-  const stones = new MeshStandardMaterial({ color: rock, roughness: 1 });
-  stones.name = 'islet_stone';
-  const back = NEST.yaw + Math.PI;
-  const lumps: [number, number, number, number][] = [
-    [-0.9, 0.98, 1.5, 0],
-    [-0.4, 1.12, 1.0, 1],
-    [0.3, 1.02, 1.9, 2],
-    [0.9, 1.1, 1.1, 3],
-    [1.6, 0.95, 1.3, 4],
-    [-1.6, 1.05, 0.8, 5],
-  ];
-  for (const [da, t, size, seed] of lumps) {
-    const a = back + da;
-    const r = t * SHORE_R * outlineScale(a);
-    const m = new Mesh(new IcosahedronGeometry(size, 0), stones);
-    m.position.set(Math.sin(a) * r, 0.1 + size * 0.2, Math.cos(a) * r);
-    m.scale.set(1.2, 0.8, 1);
-    m.rotation.set(seed, seed * 2, 0);
-    g.add(m);
-  }
-  return g;
-}
-
-/** 島的南邊（不擋窩的開口）種幾棵棕櫚：借主島棕櫚的實例，搬到孤島上 */
-function plantPalms(plants: Object3D): void {
-  const meshes: InstancedMesh[] = [];
-  plants.traverse((obj) => {
-    if (obj instanceof InstancedMesh && /Palm/.test((obj.material as { name?: string }).name ?? ''))
-      meshes.push(obj);
-  });
-  // 樹葉和樹幹一組（數量一樣、順序一樣）
-  const pairs: [InstancedMesh, InstancedMesh][] = [];
-  for (let i = 0; i + 1 < meshes.length; i += 2) {
-    if (meshes[i].count === meshes[i + 1].count && meshes[i].count > 0)
-      pairs.push([meshes[i], meshes[i + 1]]);
-  }
-  if (!pairs.length) return;
-  const back = NEST.yaw + Math.PI;
-  const spots: [number, number, number][] = [
-    [-0.55, 0.8, 0],
-    [0.35, 0.86, 1],
-    [1.15, 0.78, 0],
-  ];
-  plants.updateWorldMatrix(true, true);
-  spots.forEach(([da, t, pick], n) => {
-    const [leaves, trunk] = pairs[pick % pairs.length];
-    const a = back + da;
-    const r = t * SHORE_R * outlineScale(a);
-    const target = new Vector3(NEST.x + Math.sin(a) * r, slopeAt(t), NEST.z + Math.cos(a) * r);
-    // 第一棵樹站的地方（外框底部中央）
-    const m = new Matrix4();
-    const box = new Box3();
-    trunk.getMatrixAt(0, m);
-    if (!trunk.geometry.boundingBox) trunk.geometry.computeBoundingBox();
-    box.copy(trunk.geometry.boundingBox!).applyMatrix4(m.premultiply(trunk.matrixWorld));
-    const base = box.getCenter(new Vector3()).setY(box.min.y);
-    const move = new Matrix4().makeTranslation(
-      target.x - base.x,
-      target.y - base.y,
-      target.z - base.z,
-    );
-    const turn = new Matrix4().makeRotationY(n * 2.1);
-    const inv = trunk.matrixWorld.clone().invert();
-    for (const src of [leaves, trunk]) {
-      const copy = new InstancedMesh(src.geometry, src.material, 1);
-      const local = new Matrix4();
-      src.getMatrixAt(0, local);
-      // 世界座標：先繞著樹腳轉，再搬過去
-      const around = new Matrix4()
-        .makeTranslation(base.x, base.y, base.z)
-        .multiply(turn)
-        .multiply(new Matrix4().makeTranslation(-base.x, -base.y, -base.z));
-      const world = move.clone().multiply(around).multiply(src.matrixWorld).multiply(local);
-      copy.setMatrixAt(0, inv.clone().multiply(world));
-      copy.instanceMatrix.needsUpdate = true;
-      copy.castShadow = src.castShadow;
-      copy.receiveShadow = src.receiveShadow;
-      src.parent?.add(copy);
-    }
-  });
 }
 
 /** 交接的發光材質叫 neon_8A63FF；這裡不要霓虹燈的閃爍，改用舊塔符號窗的名字（白天微亮、晚上亮） */
