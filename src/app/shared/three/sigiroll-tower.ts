@@ -25,10 +25,11 @@ import { DragonSound } from './sigiroll/dragon-sound';
  */
 
 const MODELS = '/models/sigiroll';
-/** 窩：南邊海邊路外面的草地，開口朝海，首頁的鏡頭剛好看得進去 */
-const NEST = { x: 23, y: 0.95, z: 41, yaw: 0.4, r: 7.6 };
+/** 窩：南邊海邊路外面的草地，開口朝著路，騎車經過就拍得到裡面（偏一點，避開路燈） */
+const NEST = { x: 23, y: 0.95, z: 41, yaw: 2.9, r: 7.6 };
 /** 窩開口前面，左右這麼寬之內的樹拿掉（翅膀張開約 5 公尺） */
 const RUNWAY_HALF = 6;
+const RUNWAY_LENGTH = 20;
 /** 繞島：圓心、半徑、高度（比電玩館的招牌高） */
 const LOOP = { center: new Vector3(0, 0, -11), radius: 62, height: 34 };
 /** 抓魚的地方離海岸多遠；左右這麼寬之內都要是海（俯衝時飛得很低） */
@@ -192,7 +193,7 @@ function rename(root: Object3D): void {
 }
 
 /**
- * 窩底下、和窩開口前面（龍從海上低低飛進來的那條路）的草、花、樹縮成 0。
+ * 窩底下、和窩開口前面（龍低低飛進來的那條路）的草、花、樹縮成 0。
  * 用模型的外框找位置：壓縮過的模型原點會偏掉，實例的原點不等於樹站的地方
  */
 function clearPlants(plants: Object3D): void {
@@ -215,7 +216,8 @@ function clearPlants(plants: Object3D): void {
       const dx = c.x - NEST.x;
       const dz = c.z - NEST.z;
       const ahead = dx * fx + dz * fz;
-      const inWay = tree && ahead > 0 && ahead < 30 && Math.abs(dx * fz - dz * fx) < RUNWAY_HALF;
+      const inWay =
+        tree && ahead > 0 && ahead < RUNWAY_LENGTH && Math.abs(dx * fz - dz * fx) < RUNWAY_HALF;
       if (!inWay && Math.hypot(dx, dz) > NEST.r + (tree ? 2 : 0.3)) continue;
       obj.setMatrixAt(i, zero);
       changed = true;

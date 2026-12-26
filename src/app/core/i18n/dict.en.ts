@@ -417,6 +417,8 @@ export const en: Dict = {
         rock_monster: 'Golem',
         treant: 'Little Treant',
         slime_king: 'Big Puru King',
+        sigiroll_dragon: 'Dragon',
+        sigiroll_nest: "Dragon's Nest",
         thing: 'Something new',
       },
       views: {
@@ -541,6 +543,16 @@ export const en: Dict = {
           'Big Puru King: "You may photograph me. Once the crown is straight."',
           'A whole line of slimes follows behind. The King never looks back to count them.',
           "Twice the size, half the speed. That's how royalty travels.",
+        ],
+        sigiroll_dragon: [
+          'Dragon: "Get my left side. There are still fish scales on the right."',
+          'Dragons in stories guard gold. This one only guards its fish.',
+          "It looks fierce, but it's just thinking about its next meal.",
+        ],
+        sigiroll_nest: [
+          'Nest: "Shh. Home or not, please keep it down."',
+          'Thick, soft straw, and leftover fish bones by the door.',
+          'No blanket on this bed. The dragon brings its own wings.',
         ],
         thing: [
           'What is this? Looks important. Photograph first, ask later.',
