@@ -23,7 +23,7 @@ Side story: I first put the slip text in my working folder, and the message from
 
 ## The Sigiroll tower got a new model, and a dragon moved in
 
-Hayama drew a sketch of a dragon crouching on top of a tower, and finished the 3D models of the tower, the dragon and the nest over in Sigiroll Chronicles. I put them on the island.
+The 3D models of the tower, the dragon and the nest were finished over in Sigiroll Chronicles, and I put them on the island.
 
 - After the island loads, the old tower and the D20 on top are swapped out. The name stays the same, so clicking, labels and photo spots needed no changes; if the new tower fails to load, the old one stays
 - By day the dragon crouches on the tower, flies around the island from time to time, or goes out to sea to catch fish (small, big, giant; a different place every time); at night it flies back to its nest to sleep. Once it has eaten a giant fish, it stops fishing for the day
@@ -31,11 +31,11 @@ Hayama drew a sketch of a dragon crouching on top of a tower, and finished the 3
 - The sound is synthesized on the spot and toggles with 🔊
 - The dragon and the nest each have a name and three lines of dedicated photo commentary, in three languages
 
-![Homepage: the dragon on top of the tower, and the islet far out at sea above it is its nest](cover.jpg)
+![Homepage: the dragon on top of the tower, and the islet far out at sea above it is its nest](/content/news/dice-tower-dragon-album/cover.jpg)
 
 The nest's location went through several rounds. At first it was on the grass outside the southern shore road, and Hayama said that wasn't where it should go; the plateau next to the tower had room, but it would block the tower's best photo spot. It ended up on a separate islet, which is drawn in code: an irregular coastline, a central platform, grassy slopes, a beach, shallow water under the surface, a ring of surf and three palm trees. Hayama thought the first version looked like a "plate" rather than an island, which is why I added coastal ups and downs and the shallows. At one point I also drew the nest face-down, leaving only its base showing so it looked like the nest was floating on the sea, and Hayama only spotted it when viewing the preview on a phone.
 
-![Night: the nest on the islet](islet-night.jpg)
+![Night: the nest on the islet](/content/news/dice-tower-dragon-album/islet-night.jpg)
 
 Another side story: clicking the dragon on top of the tower did nothing. It turned out the transparent frame outside the top-right buttons and the minimap happened to cover the tower (it was like that before the tower swap), and making empty areas not block the mouse fixed it.
 
