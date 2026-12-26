@@ -418,6 +418,10 @@ export const en: Dict = {
         slime_king: 'Big Puru King',
         sigiroll_dragon: 'Dragon',
         sigiroll_nest: "Dragon's Nest",
+        dragon_small: 'Dragon (snacking)',
+        dragon_big: 'Dragon (big catch)',
+        dragon_huge: 'Dragon (giant catch)',
+        dragon_lost: 'Dragon (the one that got away)',
         bridge: 'Bridge',
         river: 'River',
         thing: 'Something new',
@@ -554,6 +558,26 @@ export const en: Dict = {
           'Nest: "Shh. Home or not, please keep it down."',
           'Thick, soft straw, and leftover fish bones by the door.',
           'No blanket on this bed. The dragon brings its own wings.',
+        ],
+        dragon_small: [
+          "Dragon: “Small fish don't count as a meal. This is just a snack while I wait.”",
+          "One scoop, one toss, no chewing. It doesn't even pretend.",
+          "Those ripples on the water are the little fish's last stand.",
+        ],
+        dragon_big: [
+          'Dragon: "Big enough, right? Make me look good. The fish is in the shot too."',
+          'Claws locked on, dripping water sparkling in the light.',
+          'A dragon with a catch is extra proud, and takes a victory lap before heading home.',
+        ],
+        dragon_huge: [
+          "Dragon: “Don't blink. This is the biggest one this year.”",
+          'The fish is bigger than its head. This photo is pure effort.',
+          'It pulls with everything it has, and the wingbeats make the sea shiver.',
+        ],
+        dragon_lost: [
+          'Dragon: "That one? I let it go. On purpose. Really."',
+          "The giant fish slipped back into the sea, and the dragon just hovers there. It won't want this one in the album.",
+          "You can tell it wants to sigh. Take the photo, show it later when it's in a better mood.",
         ],
         bridge: [
           'The bridge: “I can hold you. I can hold your bike, too.”',

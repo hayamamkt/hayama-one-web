@@ -1516,7 +1516,13 @@ export class RideScene {
         : []),
       ...(this.walker ? [{ kind: 'thing' as const, id: 'robot', parts: [this.walker.root] }] : []),
       ...(this.tower?.dragon
-        ? [{ kind: 'thing' as const, id: 'sigiroll_dragon', parts: [this.tower.dragon] }]
+        ? [
+            {
+              kind: 'thing' as const,
+              id: this.tower.dragonJob ? `dragon_${this.tower.dragonJob}` : 'sigiroll_dragon',
+              parts: [this.tower.dragon],
+            },
+          ]
         : []),
     ];
     // 自拍：騎士自己也入鏡

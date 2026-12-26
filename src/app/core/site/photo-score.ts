@@ -42,6 +42,10 @@ export const THINGS = [
   'treant',
   'slime_king', // 也是史萊姆（kind 是 slime）：史萊姆的加分、稀有印章都算
   'sigiroll_dragon',
+  'dragon_small', // 龍正在吃小魚、抓大魚、扛巨大魚、巨大魚逃走：各有名字和評語（主角是龍，id 看牠現在在做什麼）
+  'dragon_big',
+  'dragon_huge',
+  'dragon_lost',
   'sigiroll_nest',
   'bridge',
   'river',

@@ -142,6 +142,11 @@ export class SigirollTower {
     ready();
   }
 
+  /** 龍現在在抓哪種魚（沒抓是 null）；拍照評語看這個 */
+  get dragonJob(): 'small' | 'big' | 'huge' | 'lost' | null {
+    return this.day?.job ?? null;
+  }
+
   get dragon(): Object3D | null {
     return this.day?.root ?? null;
   }

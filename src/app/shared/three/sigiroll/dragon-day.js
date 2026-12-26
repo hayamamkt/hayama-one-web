@@ -78,6 +78,7 @@ export class DragonDay {
    */
   constructor(gltf, o) {
     this.o = { radius: 60, height: 28, speed: 15, rest: [25, 60], fish: [0.5, 0.35, 0.15], win: 0.4, isNight: () => false, center: new THREE.Vector3(), ...o };
+    this.job = null;
     this.root = new THREE.Group();
     this.root.rotation.order = 'YXZ';
     this.root.add(gltf.scene);
@@ -161,7 +162,7 @@ export class DragonDay {
       this.want = null;
       if (hunt && this.full) { this.say('full', 3); this.noise('nope'); continue; } // 叫牠去也不去
       hungry = !hunt;
-      if (hunt) yield* this.hunt(want);
+      if (hunt) { yield* this.hunt(want); this.job = null; }
       else yield this.flight(this.loopPath(2 + (Math.random() < 0.5)), 'takeoff', 'land', this.at(this.o.perch).yaw);
     }
   }
@@ -178,6 +179,7 @@ export class DragonDay {
     const name = want in FISH ? want : want === 'win' || want === 'lose' ? 'huge' : x < fish[0] ? 'small' : x < fish[0] + fish[1] ? 'big' : 'huge';
     const won = want === 'win' || (want !== 'lose' && Math.random() < win);
     const kind = (this.kind = FISH[name]);
+    this.job = name; // 現在在抓哪種魚（拍照評語用）：'small' 'big' 'huge'，巨大魚逃走後是 'lost'
     this.held.scale.setScalar(kind.size);
     this.fish = name === 'huge' ? this.giant : this.carry.normal;
     this.bone = name === 'huge' ? this.parts[3] : this.carry.bone;
@@ -201,6 +203,7 @@ export class DragonDay {
       this.splash(at, 20, 2);
       this.noise('splash_big', won ? 0.8 : 1, 1, at);
       if (won) return;
+      this.job = 'lost';
       this.fish.visible = false;
       const v = new THREE.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw)).multiplyScalar(this.o.speed * 0.35).setY(2.5);
       this.fall(this.fish, v, path.water.y - 2.6, 0.18);
