@@ -691,6 +691,7 @@ export class IslandScene {
     this.wind.update(t);
     this.breeze.update(t);
     this.look.neon.update(t);
+    this.look.update(t);
     const { dice, boat } = this.mobs;
     if (dice && this.data) {
       dice.rotation.y += dt * 0.7;

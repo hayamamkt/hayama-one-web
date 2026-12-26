@@ -46,6 +46,8 @@ export class Look {
   readonly neon = new Neon();
   private readonly glows: Glow[] = [];
   private readonly converted = new Map<Material, MeshStandardMaterial>();
+  /** 水紋流動用的時間（秒），每一格由 update 更新 */
+  private readonly flowTime = { value: 0 };
 
   /**
    * 整個模型的材質換一遍，順便開陰影。
@@ -77,10 +79,34 @@ export class Look {
       depthWrite: false,
     });
     m.name = 'river_water';
+    // 水會流：水面網格的 UV 是 (橫跨河面, 往下游每 6 公尺加 1)，片段著色器讓亮暗相間的水紋往下游移動。
+    // 只多一條 sin 運算，整條河一個網格，效能可以忽略；沒有 UV 的模型就是靜止的水
+    m.onBeforeCompile = (shader) => {
+      shader.uniforms['uFlow'] = this.flowTime;
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec2 vFlowUv;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFlowUv = uv;');
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying vec2 vFlowUv;\nuniform float uFlow;')
+        .replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>
+          float across = vFlowUv.x * 6.2831;
+          float band = sin((vFlowUv.y - uFlow * 0.35) * 6.2831 * 2.0 + sin(across * 1.5 + vFlowUv.y * 3.0) * 1.4);
+          float band2 = sin((vFlowUv.y * 1.7 - uFlow * 0.55) * 6.2831 * 2.0 + across * 2.0);
+          float glint = smoothstep(0.55, 1.0, band * 0.6 + band2 * 0.4);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0), glint * 0.22);`,
+        );
+    };
     mesh.material = m;
     mesh.castShadow = false;
     mesh.receiveShadow = false;
     mesh.renderOrder = 1;
+  }
+
+  /** 每一格呼叫：讓河水流動 */
+  update(t: number): void {
+    this.flowTime.value = t;
   }
 
   /** 白天晚上：天光、陽光、發光材質、霓虹 */

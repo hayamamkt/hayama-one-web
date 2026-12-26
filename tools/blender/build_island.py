@@ -1192,6 +1192,11 @@ def river_water():
     for k, c in enumerate(cols):
         attr.data[k].color = c
     face_up(o)
+    # UV：u 橫跨河面（0 左岸、1 右岸），v 沿著河往下游每 6 公尺加 1；網站的水面靠它讓水紋往下游流
+    uv = o.data.uv_layers.new(name="UVMap")
+    for loop in o.data.loops:
+        k = loop.vertex_index
+        uv.data[loop.index].uv = ((0.0, 1.0, 0.5)[k % 3], (k // 3) * RIVER_STEP / 6.0)
     o.name = o.data.name = "thing_river"
     return o
 
