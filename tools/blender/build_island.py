@@ -333,9 +333,9 @@ def _make_riverbed():
     for b in bed:
         lo = min(lo, b)
         run.append(lo)
-    # 河口：水面高度在離海岸 5 公尺內慢慢降到海面以下 0.25，水沉進海裡，不會變成浮在海上的一片水
+    # 河口：水面高度在從離海岸 4 公尺起慢慢降到海面以下 0.05，不會變成浮在海上的一片水
     water = [max(b + WATER_DEPTH, 0.1) for b in run]
-    water = [w + (-0.25 - w) * smoothstep((5.0 - cs) / 5.0) for w, cs in zip(water, _RIVER_COAST)]
+    water = [w + (-0.05 - 0.35 * smoothstep((0.0 - cs) / 4.0) - w) * smoothstep((4.0 - cs) / 4.0) for w, cs in zip(water, _RIVER_COAST)]
     wl = math.inf
     for i, w in enumerate(water):
         wl = min(wl, w)
@@ -1285,7 +1285,7 @@ def river_water():
     m.node_tree.links.new(vc.outputs["Alpha"], nodes["Principled BSDF"].inputs["Alpha"])  # 頂點色的 alpha 要接到材質，匯出才會留下（河口漸漸透明）
     m.surface_render_method = "BLENDED"
     nodes["Principled BSDF"].inputs["Roughness"].default_value = 0.2
-    last = max(i for i, cs in enumerate(_RIVER_COAST) if cs > -0.8)  # 水面停在海岸線附近，不再鋪進海裡
+    last = max(i for i, cs in enumerate(_RIVER_COAST) if cs > -7.0)  # 水尖伸進海裡，沉在海面下，讓海面蓋住它
     left, right, verts, cols = [], [], [], []
     deep, shallow, foam = hex_rgba("#2F9DC4"), hex_rgba("#8ADBD8"), hex_rgba("#FFFFFF")
     for i in range(last + 1):
@@ -1298,10 +1298,10 @@ def river_water():
         mouth = smoothstep((8.0 - cs) / 12.0)
         hw = river_half(i) + 0.3
         # 河口收成圓弧：最後 5 公尺寬度照圓的弧線縮小，最後一點收成尖（不是整排頂點同時切齊）
-        tip = min(max((cs + 0.8) / 5.0, 0.0), 1.0)
+        tip = min(max((cs + 7.0) / 12.0, 0.0), 1.0)
         hw *= math.sqrt(max(tip, 0.0)) if i < last else 0.0
         y = RIVER_WATER[i]
-        alpha = 1.0 - smoothstep((-0.5 - cs) / 8.0)  # 到海岸前後約 6 公尺，水面漸漸透明，融進海水
+        alpha = min(max((cs + 7.0) / 6.0, 0.0), 1.0)  # 最後 4 公尺（cs 1.5 到 -2.5）alpha 由 1 線性降到 0
         drop = (RIVER_WATER[max(i - 1, 0)] - RIVER_WATER[min(i + 1, len(RIVER_WATER) - 1)]) / (2 * RIVER_STEP)
         fall = smoothstep((drop - 0.35) / 0.3)  # 水面掉得很陡的地方（山腰的瀑布）才泛白；全島都是斜的，緩坡不泛白
         for side in (-1, 1):

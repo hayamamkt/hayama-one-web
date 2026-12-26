@@ -58,8 +58,13 @@ export class Look {
       if (!(obj instanceof Mesh)) return;
       obj.castShadow = castShadow(obj);
       obj.receiveShadow = true;
+      // 河的水面：匯出後 thing_river 是外面一層空群組，網格本身改了名，只有材質還叫 river_water
+      const isRiver =
+        obj.name === 'thing_river' ||
+        obj.parent?.name === 'thing_river' ||
+        (!Array.isArray(obj.material) && obj.material.name === 'river_water');
       obj.material = this.convert(obj.material, !!obj.geometry.attributes['color']);
-      if (obj.name === 'thing_river') this.water(obj);
+      if (isRiver) this.water(obj);
     });
   }
 
