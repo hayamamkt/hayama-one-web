@@ -55,6 +55,11 @@ export const routes: Routes = [
         loadComponent: () => import('./pages/works/works').then((m) => m.WorksPage),
       },
       {
+        path: 'island-growth',
+        loadComponent: () =>
+          import('./pages/island-growth/island-growth').then((m) => m.IslandGrowthPage),
+      },
+      {
         path: 'news',
         loadComponent: () => import('./pages/news/news-list').then((m) => m.NewsListPage),
         resolve: { news: newsIndexResolver },

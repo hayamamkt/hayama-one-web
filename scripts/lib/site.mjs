@@ -31,6 +31,7 @@ export const STATIC_PAGES = [
   'games/sigiroll-chronicles',
   'games/not-in-the-job-description',
   'works',
+  'island-growth',
   'news',
   // 出海騎車的每座島（清單在 src/app/core/site/ride.ts；ride/ 本身是抽島的跳板，不放）
   'ride/home',

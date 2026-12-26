@@ -25,11 +25,11 @@ export const NOTICES: readonly Notice[] = [
     date: '2026-12-26',
     text: {
       'zh-tw':
-        '📸 陳列館置頂多了「小島成長相簿」：從 12 月重新動工到現在，島一步步長大的樣子，一個版本一張。',
-      en: '📸 The museum has a pinned “Island growth album”: how the island grew since the December restart, one version per photo.',
-      ja: '📸 展示館の先頭に「島の成長アルバム」ができました。12 月に作り直してから島が育ってきた様子を、1 バージョンにつき 1 枚。',
+        '📸 多了一頁「小島成長相簿」：從 12 月重新動工到現在，島一步步長大的樣子，一個版本一張。',
+      en: '📸 There is a new “Island growth album” page: how the island grew since the December restart, one version per photo.',
+      ja: '📸 「島の成長アルバム」のページができました。12 月に作り直してから島が育ってきた様子を、1 バージョンにつき 1 枚。',
     },
-    link: ['works'],
+    link: ['island-growth'],
   },
   {
     id: 'sigiroll-dragon',

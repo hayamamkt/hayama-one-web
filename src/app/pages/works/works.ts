@@ -1,14 +1,15 @@
 import { ChangeDetectionStrategy, Component, effect, inject } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { I18n } from '../../core/i18n/i18n';
 import { Seo } from '../../core/seo/seo';
 import { WORK_WINGS, worksInWing, workImage, workName } from '../../core/site/works';
-import { ISLAND_GROWTH } from '../../core/site/island-growth';
+import { ISLAND_GROWTH, growthImage } from '../../core/site/island-growth';
 import { PageShell } from '../../shared/page-shell';
 
 /** 葉山的舊作展：每個分類一間展廳，作品像畫一樣掛在牆上 */
 @Component({
   selector: 'app-works',
-  imports: [PageShell],
+  imports: [PageShell, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './works.html',
   styleUrl: './works.css',
@@ -18,7 +19,7 @@ export class WorksPage {
   protected readonly image = workImage;
   protected readonly name = workName;
   protected readonly growth = ISLAND_GROWTH;
-  protected readonly growthImage = (image: string) => `/works/island-growth/${image}.jpg`;
+  protected readonly latestShot = growthImage(ISLAND_GROWTH[ISLAND_GROWTH.length - 1].image);
   /** 沒有展品的展廳不列 */
   protected readonly rooms = WORK_WINGS.map((wing, i) => ({
     wing,

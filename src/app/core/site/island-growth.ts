@@ -256,3 +256,12 @@ export const ISLAND_GROWTH: readonly Growth[] = [
     },
   },
 ];
+
+/** 照片的網址 */
+export const growthImage = (image: string) => `/works/island-growth/${image}.jpg`;
+
+/** 第一張到最後一張相隔幾天（含頭尾） */
+export const growthDays = (list: readonly Growth[]): number => {
+  const day = (d: string) => Date.parse(`${d}T00:00:00Z`) / 86_400_000;
+  return Math.round(day(list[list.length - 1].date) - day(list[0].date)) + 1;
+};

@@ -1006,6 +1006,25 @@ export const en: Dict = {
     },
     failed: "This device can't run the 3D island, so the sailboat can't leave port…",
   },
+  growth: {
+    title: 'Island growth album',
+    description:
+      'How the hayama.one island grew from a flat sketch into what it is today, one photo per version, with a before-and-after slider.',
+    lead: 'Since the restart in December, this island has grown step by step. Every photo is the home page of that version, re-shot at the same window size so you can compare them side by side.',
+    back: 'Back to the museum',
+    versions: 'versions',
+    days: 'days',
+    range: 'from start to now',
+    then: 'First',
+    now: 'Now',
+    slider: 'Drag to compare the first island with today’s',
+    hint: 'Drag left and right to see where the island started.',
+    zoom: 'View larger',
+    prev: 'Previous',
+    next: 'Next',
+    close: 'Close',
+    more: 'A new photo is added whenever the island changes.',
+  },
   works: {
     title: "Hayama's early works",
     description:
@@ -1013,10 +1032,10 @@ export const en: Dict = {
     lead: 'Before I started making indie games I built plenty of other things. These were moved over from my old portfolio and are arranged by room, each with the tech used back then.',
     room: 'Room',
     island: {
-      tag: '★ Pinned room',
       name: 'Island growth album',
       blurb:
-        'How the island grew since the restart in December, one version per photo. A new photo is added whenever the island changes.',
+        'How the island grew since the December restart, one photo per version, with a before-and-after slider.',
+      cta: 'Open the album',
     },
     rooms: {
       software: {

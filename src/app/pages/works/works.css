@@ -195,14 +195,67 @@ h1 {
   color: var(--link-hover);
 }
 
-/* 置頂的小島成長相簿：照片是 16:10 的畫面，不用 4:3 的框 */
-.growth .mat img {
+/* 置頂入口：通往獨立的小島成長相簿 */
+.album-door {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(16px, 3vw, 36px);
+  margin: 0 auto 8px;
+  padding: 14px;
+  border-radius: 22px;
+  background: var(--card);
+  color: var(--ink);
+  text-decoration: none;
+  box-shadow:
+    0 0 0 1px rgb(var(--ink-rgb) / 0.14) inset,
+    0 12px 30px rgb(0 0 0 / 0.16);
+  transition: transform 0.2s;
+}
+.album-door:hover {
+  transform: translateY(-3px);
+}
+.album-door img {
+  display: block;
+  width: 100%;
   aspect-ratio: 8 / 5;
   object-fit: cover;
+  border-radius: 14px;
+}
+.album-door .text {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 14px 8px 0;
+}
+.album-door .kicker {
+  align-self: flex-start;
+  padding: 2px 12px;
+  border-radius: 999px;
+  background: var(--brass);
+  color: var(--ink-fixed);
+  font-family: var(--font-latin);
+  font-weight: 700;
+}
+.album-door strong {
+  font-size: clamp(22px, 3vw, 30px);
+}
+.album-door .blurb {
+  text-align: left;
+}
+.album-door .cta {
+  font-weight: 700;
+  color: var(--link);
 }
 
 @media (max-width: 640px) {
   .room {
     padding: 18px 14px;
+  }
+  .album-door {
+    grid-template-columns: 1fr;
+  }
+  .album-door .text {
+    padding: 0 6px 8px;
   }
 }
