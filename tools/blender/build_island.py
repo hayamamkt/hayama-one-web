@@ -136,6 +136,16 @@ PAD_BOXES = None  # 建築、廣場的地基（footprint_boxes 定義後才會�
 PAD_MARGIN, PAD_BLEND = 1.5, 7.0
 
 
+def pad_dist(x, z):
+    """離最近的平台（建築、廣場、田）邊緣多遠（在平台上是 0）：平台上的地面不加起伏，東西才不會浮在地上或被地面蓋住"""
+    best = math.inf
+    for bx, bz, w, dd, _t in (PAD_BOXES or []):
+        best = min(best, math.hypot(max(abs(x - bx) - w / 2, 0.0), max(abs(z - bz) - dd / 2, 0.0)))
+    for cx, cz, r, _t, _m, _b in PAD_DISCS:
+        best = min(best, max(math.hypot(x - cx, z - cz) - r, 0.0))
+    return best
+
+
 def mountain(x, z):
     """山的高度。整座島從海岸往中心升高，所以建築、廣場的腳下墊成平台：
     地基範圍內是地基中心的高度，往外 PAD_MARGIN 之後用 PAD_BLEND 的寬度慢慢接回坡面（像房子在坡上整出一塊地）"""
@@ -201,12 +211,15 @@ RIVER_BANK = 1.8        # 水道兩邊的岸坡多寬
 RIVER_DEPTH = 1.05      # 河床比兩岸的草地低多少
 WATER_DEPTH = 0.5       # 水比河床高多少
 RIVER_PTS = catmull(RIVER_CTRL, RIVER_STEP)
+_RIVER_COAST = [coast_dist(_x, _z) for _x, _z in RIVER_PTS]  # 每個河點離海岸多遠（負的是已經在海裡）
 
 
 def river_half(i):
     """第 i 個點水道的半寬：源頭窄、往下游慢慢變寬"""
     s = i * RIVER_STEP
-    return 1.3 + 2.3 * smoothstep(s / 40.0) + 0.7 * smoothstep((s - 60.0) / 70.0)
+    cs = _RIVER_COAST[min(i, len(_RIVER_COAST) - 1)]
+    mouth = 2.2 * smoothstep((9.0 - cs) / 14.0)  # 河口：快到海邊時水道慢慢變寬，像一個小三角洲
+    return 1.3 + 2.3 * smoothstep(s / 40.0) + 0.7 * smoothstep((s - 60.0) / 70.0) + mouth
 
 
 _river_cells = {}
@@ -247,7 +260,7 @@ def height0(x, z, bumps=False):
         return beach
     h = beach + (LEVEL_GRASS - beach) * smoothstep((s - gf) / 0.7)  # 沙灘到草地的小土坡
     if bumps:
-        h += 0.12 * noise.noise(Vector((x * 0.09, z * 0.09, 0.5))) * smoothstep((s - gf) / 1.6)
+        h += 0.12 * noise.noise(Vector((x * 0.09, z * 0.09, 0.5))) * smoothstep((s - gf) / 1.6) * smoothstep(pad_dist(x, z) / 3.0)
     m = mountain(x, z) * smoothstep((s - gf) / 16.0)  # 山從海邊慢慢升起，不是貼著沙灘就立起來
     if m > 0:
         h += m
@@ -258,10 +271,27 @@ def height0(x, z, bumps=False):
     return h
 
 
+CORRIDOR = None  # 廣場通到路上的小徑走廊：(起點, 終點, 起點高度, 終點高度, 平的半寬, 往外接回坡面的寬度)，建好路之後才設
+
+
+def _corridor(x, z, h):
+    """小徑沿線整平：中心線高度從廣場平台平順接到路面；半寬內完全等於中心線高度，往外慢慢接回坡面"""
+    a, b, ya, yb, flat, blend = CORRIDOR
+    dx, dz = b[0] - a[0], b[1] - a[1]
+    t = max(0.0, min(1.0, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz)))
+    d = math.hypot(x - a[0] - t * dx, z - a[1] - t * dz)
+    w = 1.0 - smoothstep((d - flat) / blend)
+    if w <= 0.0:
+        return h
+    return h + (ya + (yb - ya) * smoothstep(t) - h) * w
+
+
 def height(x, z, bumps=False):
     """地面高度（還沒鋪路）：height0 再挖出河道。河床平平的，兩邊岸坡慢慢接回地面；
     比河床還低的地方（海底）不動"""
     h = height0(x, z, bumps)
+    if CORRIDOR:
+        h = _corridor(x, z, h)
     d, k = river_near(x, z)
     if k < 0:
         return h
@@ -292,6 +322,9 @@ def _make_riverbed():
     bed, low = [], math.inf
     for i, b in enumerate(base):
         low = min(low, b - RIVER_DEPTH - (0.5 if mountain(*RIVER_PTS[i]) > 1.0 else 0.0))
+        cs = _RIVER_COAST[i]
+        if cs < 6.0:  # 河口：河床在沙灘上慢慢往下切，到海岸線已經在海面以下，水才接得進海
+            low = min(low, -0.14 * (6.0 - max(cs, -6.0)))
         bed.append(low)
     for _ in range(3):  # 模糊幾次：河床的起伏順一點，再用 min 保證只降不升
         sm = [sum(bed[max(0, i - 4):i + 5]) / len(bed[max(0, i - 4):i + 5]) for i in range(len(bed))]
@@ -519,6 +552,15 @@ FOOT = [[door("blog", 2.2), (DOCK[0], NODES["gate"][1] - 2.0)],
 FOOT_W = 0.55 * K
 
 
+def road_point3(x, z):
+    """路上離 (x, z) 最近的那一點 (x, y, z)"""
+    return min((q for pts in isl.road.values() for q in pts), key=lambda q: math.hypot(q[0] - x, q[2] - z))
+
+
+_pa, _pb = FOOT[-1]
+CORRIDOR = (_pa, _pb, height(*PLAZA), road_point3(*_pb)[1], FOOT_W + 0.6, 2.5)
+
+
 def foot_dist(x, z):
     return min(seg_dist((x, z), a, b) for a, b in FOOT)
 
@@ -547,7 +589,7 @@ def is_sand(x, z, y):
 MOUNTAIN_COLORS = {k: hex_rgba(v) for k, v in {
     "moss": "#6FA85A", "moss2": "#5E9A52", "pine": "#3F7D45", "rock": "#8F8D8A", "rock2": "#767471",
     "crag": "#5D5A58", "snow": "#FFFFFF", "snow2": "#E4EEF6", "shelf": "#B3A28C", "gravel": "#D2C49C",
-    "gravel2": "#BFAF86"}.items()}
+    "gravel2": "#BFAF86", "wetsoil": "#A39274"}.items()}
 
 
 def terrain_color(x, z, y):
@@ -585,9 +627,11 @@ def terrain_color(x, z, y):
         green = mix(c["plaza2"], green, smoothstep((pd - PLAZA_R + 0.1) / 0.25))
     green = mix(c["path"], green, smoothstep((foot_paint_dist(x, z) - FOOT_W) / 0.7))
     d, hw, bed, water = river_channel(x, z)
-    if d < hw + 2.4:  # 河床和岸邊的碎石、泥沙
+    wet = 1.1 + 0.9 * noise.noise(Vector((x * 0.23, z * 0.23, 9.0)))  # 岸帶寬度用雜訊變化：窄、邊緣不整齊
+    if d < hw + 2.2:  # 河床和岸邊的濕泥、細沙
         gravel = mix(mc["gravel"], mc["gravel2"], 0.5 + 0.5 * n)
-        green = mix(gravel, green, smoothstep((d - hw * 0.9) / 2.2))
+        gravel = mix(gravel, mix(c["sand2"], mc["wetsoil"], 0.5), 0.55)
+        green = mix(gravel, green, smoothstep((d - hw * 0.9) / max(wet, 0.5)))
     return isl.shoulder(x, z, green, c["path"])
 
 
@@ -899,7 +943,7 @@ def build_plaza():
             p.append(box(bx + s * math.cos(rot), bz - s * math.sin(rot), y - 0.05, 0.1, 0.36, 0.38, mat("#5E4A3A"),
                          rot=rot, bevel=0.02))
     # 地上的同心圓：獨立的貼地網格（圓環），不靠地形的頂點色，邊緣才乾淨、左右對稱
-    ring_w, segs, lift = OLD_PLAZA_R / 6, 96, 0.05
+    ring_w, segs, lift = OLD_PLAZA_R / 6, 96, 0.025
     for i in range(6):
         r0, r1 = i * ring_w, (i + 1) * ring_w
         col = mat("#D9A074" if i % 2 == 0 else "#CC9068", rough=0.95)
@@ -930,7 +974,7 @@ def build_plaza_walk():
         x, z = a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n
         for side in (-1, 1):
             vx, vz = x + nx * side, z + nz * side
-            verts.append((vx, vz, ground(vx, vz) + 0.05))
+            verts.append((vx, vz, isl.height(vx, vz) + 0.04))  # 地形網格實際用的高度（路旁整平過）
     for i in range(n):
         faces.append((2 * i, 2 * i + 1, 2 * i + 3, 2 * i + 2))
     return join([face_up(mesh_obj(verts, faces, mat("#E8CD98", rough=0.95), angle=80))], "plaza_walk")
@@ -1212,8 +1256,10 @@ def river_water():
     vc = nodes.new("ShaderNodeVertexColor")
     vc.layer_name = "Col"
     m.node_tree.links.new(vc.outputs["Color"], nodes["Principled BSDF"].inputs["Base Color"])
+    m.node_tree.links.new(vc.outputs["Alpha"], nodes["Principled BSDF"].inputs["Alpha"])  # 頂點色的 alpha 要接到材質，匯出才會留下（河口漸漸透明）
+    m.surface_render_method = "BLENDED"
     nodes["Principled BSDF"].inputs["Roughness"].default_value = 0.2
-    last = max(i for i, (x, z) in enumerate(RIVER_PTS) if coast_dist(x, z) > -0.4)
+    last = max(i for i, cs in enumerate(_RIVER_COAST) if cs > -4.5)  # 水面一直鋪進海裡，最後一段漸漸變透明
     left, right, verts, cols = [], [], [], []
     deep, shallow, foam = hex_rgba("#2F9DC4"), hex_rgba("#8ADBD8"), hex_rgba("#FFFFFF")
     for i in range(last + 1):
@@ -1222,15 +1268,21 @@ def river_water():
         bx, bz = RIVER_PTS[min(i + 1, len(RIVER_PTS) - 1)]
         L = math.hypot(bx - ax, bz - az) or 1.0
         nx, nz = -(bz - az) / L, (bx - ax) / L
+        cs = _RIVER_COAST[i]
+        mouth = smoothstep((8.0 - cs) / 12.0)
         hw = river_half(i) + 0.3
         y = RIVER_WATER[i]
+        alpha = 1.0 - smoothstep((2.0 - cs) / 6.0)  # 到海岸前後約 6 公尺，水面漸漸透明，融進海水
         drop = (RIVER_WATER[max(i - 1, 0)] - RIVER_WATER[min(i + 1, len(RIVER_WATER) - 1)]) / (2 * RIVER_STEP)
         fall = smoothstep((drop - 0.35) / 0.3)  # 水面掉得很陡的地方（山腰的瀑布）才泛白；全島都是斜的，緩坡不泛白
         for side in (-1, 1):
-            verts.append((x + nx * hw * side, z + nz * hw * side, y))
-            cols.append(mix(shallow, foam, fall * 0.8))
+            wob = 1.0 + 0.3 * mouth * noise.noise(Vector((i * 0.31, side * 3.7, 1.3)))  # 河口的邊緣不整齊
+            verts.append((x + nx * hw * wob * side, z + nz * hw * wob * side, y))
+            c = mix(shallow, foam, fall * 0.8)
+            cols.append((c[0], c[1], c[2], alpha ** 1.6))
         verts.append((x, z, y))
-        cols.append(mix(deep, foam, fall))
+        c = mix(deep, foam, fall)
+        cols.append((c[0], c[1], c[2], alpha))
     n = 3
     faces = []
     for i in range(last):
@@ -1624,7 +1676,7 @@ def build_nature():
         roll = random.random()
         tpl = random.choice(pines if roll < 0.2 else blossom if roll < 0.28 else leafy_)
         room_.add(x, z, 0.6 * K)
-        sc = random.uniform(0.8, 1.4) * K
+        sc = random.uniform(0.95, 1.55) * K  # 部屋上面的林子最大片、樹也最大
         yaw = random.uniform(0, 6.3)
         forest_trees += 1
         if over_road(tpl, x, z, isl.height(x, z), sc, yaw):
@@ -1632,28 +1684,73 @@ def build_nature():
         plants.append((tpl, x, z, isl.height(x, z), sc, yaw))
         SCENERY["trees"].append([x, isl.height(x, z) + 1.6 * sc, z, 0.95 * sc])
     print("FOREST trees", forest_trees, REJECT)
-    for _ in range(40000):
-        if trees >= 420:
+    # ---- 一叢叢的林子：低頻雜訊決定哪裡是樹林（密）、哪裡是開闊的草地，林子裡樹距有大有小、林緣慢慢變稀；
+    # 依海拔分帶（海邊沒有一般的樹，平地是闊葉樹，丘陵以上漸漸變成松林，樹線以上沒有）；同種的樹成群
+    def grove_density(x, z):
+        g = 0.5 + 0.5 * (0.8 * noise.noise(Vector((x * 0.028, z * 0.028, 4.0))) + 0.35 * noise.noise(Vector((x * 0.07, z * 0.07, 6.0))))
+        return smoothstep((g - 0.48) / 0.22)
+
+    def cluster(x, z, seed, freq, n):
+        """同一小區的樹挑同一種：雜訊分成 n 段，每段一種（偶爾混進別種）"""
+        v = 0.5 + 0.5 * noise.noise(Vector((x * freq, z * freq, seed)))
+        k = min(n - 1, int(v * n))
+        return k if random.random() < 0.8 else random.randrange(n)
+
+    boxes = footprint_boxes()
+    grove_trees = 0
+    for _ in range(90000):
+        if grove_trees >= 520:
             break
         x, z = random.uniform(-75, 75), random.uniform(-80, 60)
-        if not free(x, z, 1.4) or not room_.ok(x, z, 1.3 * K):
+        dens = grove_density(x, z)
+        m = mountain(x, z)
+        dens = max(dens, 0.75 * smoothstep((m - 3.0) / 4.0) * (1.0 - smoothstep((m - 12.0) / 3.0)))  # 丘陵到高原是一整條松林帶
+        if random.random() > 0.04 + 0.96 * dens:
             continue
-        # 一叢叢的樹林：雜訊高的地方種得密
-        grove = 0.5 + 0.5 * noise.noise(Vector((x * 0.035, z * 0.035, 4.0)))
-        if random.random() > 0.25 + 0.75 * grove:
+        if not free(x, z, 1.4):
             continue
-        back = z < MTN_C[1] + 14
+        gf = grass_from(x, z)
+        if coast_dist(x, z) - gf < 6.0:  # 海邊（沙灘和草地交界往內 6 公尺）只有棕櫚、灌木和石頭，沒有一般的樹
+            continue
+        if m > 15.0:  # 樹線
+            continue
+        # 河口兩側、橋頭、廣場和建築前面空出來
+        rd, rhw, _, _ = river_channel(x, z)
+        k = river_near(x, z)[1]
+        if k >= 0 and _RIVER_COAST[k] < 18.0 and rd < rhw + 11.0:
+            continue
+        road_d = isl.nearest_road(x, z, 2)[0]
+        if rd < rhw + RIVER_BANK + 6.0 and road_d < 7.0:
+            continue
+        if math.hypot(x - PLAZA[0], z - PLAZA[1]) < PLAZA_R + 6.0:
+            continue
+        if any(abs(x - bx) < w / 2 + 4.5 and abs(z - bz) < dd / 2 + 4.5 for _, bx, bz, w, dd in boxes):
+            continue
+        # 路邊、河邊 1.5～6 公尺內樹少一點（錯落，不排成一列）
+        edge = min(road_d, rd - rhw - RIVER_BANK)
+        if random.random() > 0.3 + 0.7 * smoothstep((edge - 1.5) / 4.5):
+            continue
+        r_item = K * (0.6 + 0.8 * (1.0 - dens))  # 林子裡密、林緣稀：樹與樹的最小距離有大有小
+        if not room_.ok(x, z, r_item):
+            continue
+        high = smoothstep((m - 4.0) / 6.0)  # 越往山上越多松樹
+        grove_trees += 1
         roll = random.random()
-        tpl = random.choice(pines if back and roll < 0.55 or roll < 0.15 else blossom if roll < 0.23 else leafy_)
-        room_.add(x, z, 1.3 * K)
-        sc = random.uniform(0.75, 1.35) * K
+        if roll < 0.06 + 0.85 * high:
+            tpl = pines[cluster(x, z, 11.0, 0.05, len(pines))]
+        elif 0.5 + 0.5 * noise.noise(Vector((x * 0.09, z * 0.09, 12.0))) > 0.62 and roll < 0.8:
+            tpl = blossom[cluster(x, z, 14.0, 0.07, len(blossom))]
+        else:
+            tpl = leafy_[cluster(x, z, 13.0, 0.06, len(leafy_))]
+        room_.add(x, z, r_item)
+        sc = random.uniform(0.7, 1.4) * K * (1.0 + 0.12 * dens)
         yaw = random.uniform(0, 6.3)
-        trees += 1
-        # 枝葉伸到路上的不種（跟棕櫚樹一樣，位置照樣佔掉、照樣算一棵）
+        # 枝葉伸到路上的不種（位置照樣佔掉）
         if over_road(tpl, x, z, isl.height(x, z), sc, yaw):
             continue
         plants.append((tpl, x, z, isl.height(x, z), sc, yaw))
         SCENERY["trees"].append([x, isl.height(x, z) + 1.6 * sc, z, 0.95 * sc])  # 樹冠中心、半徑
+    print("GROVE trees", grove_trees)
     if usn.available():
         shrubs = usn.templates(["Bush", "Bush_Flowers", "Bush_Small", "Bush_Large",
                                 "Bush_Small_Flowers", "Bush_Large_Flowers"], 0.6)
