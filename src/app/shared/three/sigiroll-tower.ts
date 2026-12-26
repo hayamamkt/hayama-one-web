@@ -33,7 +33,7 @@ const ISLET_AT = { x: 9, z: -46.5 };
 const HOME_CENTER = { x: 0, z: -11 };
 const NEST = {
   x: ISLET_AT.x,
-  y: 12.35,
+  y: 12.65,
   z: ISLET_AT.z,
   yaw: Math.atan2(HOME_CENTER.x - ISLET_AT.x, HOME_CENTER.z - ISLET_AT.z),
   r: 7.6,

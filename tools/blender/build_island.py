@@ -128,23 +128,31 @@ def coast_dist(x, z):
 # ---------------------------------------------------------------- 高山、河
 
 # 高山在北邊中央：幾座尖峰疊成山稜（形狀在 mountain_shape.py，純數學，可以不開 Blender 先畫出來看）
-from mountain_shape import PEAKS, FOOT_C as MTN_C, FOOT_R as MTN_R, mountain as _mountain, alpine  # noqa: E402
+from mountain_shape import PEAKS, PEAK_C as MTN_C, PEAK_R as MTN_R, mountain as _mountain, alpine  # noqa: E402
 
 
-PAD_BOXES = None  # 建築的地基（footprint_boxes 定義後才會填），山坡在這些地方壓回平地
-PAD_MARGIN, PAD_BLEND = 1.5, 6.0
+PAD_BOXES = None  # 建築、廣場的地基（footprint_boxes 定義後才會填）：整座島是斜的，地基墊成一塊平台
+PAD_MARGIN, PAD_BLEND = 1.5, 7.0
 
 
 def mountain(x, z):
-    """山的高度，但建築腳下是平地：地基往外 PAD_MARGIN 內壓到 0，再用 PAD_BLEND 的寬度慢慢接回山坡（像房子靠著山腳蓋）"""
+    """山的高度。整座島從海岸往中心升高，所以建築、廣場的腳下墊成平台：
+    地基範圍內是地基中心的高度，往外 PAD_MARGIN 之後用 PAD_BLEND 的寬度慢慢接回坡面（像房子在坡上整出一塊地）"""
     h = _mountain(x, z)
-    if h <= 0.0 or not PAD_BOXES:
+    if not PAD_BOXES:
         return h
-    d = min(math.hypot(max(abs(x - bx) - w / 2, 0.0), max(abs(z - bz) - dd / 2, 0.0)) for bx, bz, w, dd in PAD_BOXES)
-    return h * smoothstep((d - PAD_MARGIN) / PAD_BLEND)
+    best = None
+    for bx, bz, w, dd, target in PAD_BOXES:
+        d = math.hypot(max(abs(x - bx) - w / 2, 0.0), max(abs(z - bz) - dd / 2, 0.0))
+        if best is None or d < best[0]:
+            best = (d, target)
+    d, target = best
+    return target + (h - target) * smoothstep((d - PAD_MARGIN) / PAD_BLEND)
+
+
 SNOW_FROM = 11.0       # 高原之上超過這個高度是雪頂（看尖峰的高度 alpine，不是海拔）
 ROCK_FROM = 6.0        # 高原之上超過這個高度是岩石
-SHELF = (9.0, -46.5, 12.5)  # 龍的窩：山南面的岩台（中心 x、z，高度）；岩台半徑 SHELF_R，往外 SHELF_FADE 收回山坡
+SHELF = (9.0, -46.5, 12.8)  # 龍的窩：山南面的岩台（中心 x、z，高度）；岩台半徑 SHELF_R，往外 SHELF_FADE 收回山坡
 SHELF_R, SHELF_FADE = 6.5, 5.0
 MTN_STEP = 0.02
 
@@ -340,7 +348,7 @@ def footprint_boxes():
             for bid, parts in FOOTPRINTS.items() for ox, oz, w, d in parts]
 
 
-PAD_BOXES = [(bx, bz, w, dd) for _, bx, bz, w, dd in footprint_boxes()]
+PAD_BOXES = [(bx, bz, w, dd, _mountain(bx, bz)) for _, bx, bz, w, dd in footprint_boxes()]
 
 
 # 門口那台腳踏車：停在葉山的部屋左邊（真實大小）
@@ -351,6 +359,7 @@ BIKE = (SPOTS["blog"][0] - 4.4 * K, SPOTS["blog"][1] + room.BIKE_AT[1] * K)
 OLD_PLAZA, OLD_PLAZA_R = (0.0, 2.0), 4.8  # 半徑 4.8 × K = 9.6：跟 dice-fountain.ts 的 PLAZA_RADIUS 一樣大
 PLAZA = (0.0, -5.0)
 PLAZA_R = OLD_PLAZA_R * K
+PAD_BOXES.append((PLAZA[0], PLAZA[1], 2 * PLAZA_R + 2, 2 * PLAZA_R + 2, _mountain(PLAZA[0], PLAZA[1])))
 
 
 def from_plaza(x, z):
