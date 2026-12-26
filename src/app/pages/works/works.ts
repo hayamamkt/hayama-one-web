@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, effect, inject } from '@angular/cor
 import { I18n } from '../../core/i18n/i18n';
 import { Seo } from '../../core/seo/seo';
 import { WORK_WINGS, worksInWing, workImage, workName } from '../../core/site/works';
+import { ISLAND_GROWTH } from '../../core/site/island-growth';
 import { PageShell } from '../../shared/page-shell';
 
 /** 葉山的舊作展：每個分類一間展廳，作品像畫一樣掛在牆上 */
@@ -16,6 +17,8 @@ export class WorksPage {
   protected readonly i18n = inject(I18n);
   protected readonly image = workImage;
   protected readonly name = workName;
+  protected readonly growth = ISLAND_GROWTH;
+  protected readonly growthImage = (image: string) => `/works/island-growth/${image}.jpg`;
   /** 沒有展品的展廳不列 */
   protected readonly rooms = WORK_WINGS.map((wing, i) => ({
     wing,

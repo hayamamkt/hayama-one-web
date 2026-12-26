@@ -1012,6 +1012,12 @@ export const en: Dict = {
       'Software, games, websites and graphics made between 2005 and 2017, before the indie games.',
     lead: 'Before I started making indie games I built plenty of other things. These were moved over from my old portfolio and are arranged by room, each with the tech used back then.',
     room: 'Room',
+    island: {
+      tag: '★ Pinned room',
+      name: 'Island growth album',
+      blurb:
+        'How the island grew since the restart in December, one version per photo. A new photo is added whenever the island changes.',
+    },
     rooms: {
       software: {
         name: 'Software',

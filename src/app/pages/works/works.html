@@ -7,6 +7,11 @@
       <h1>{{ t.works.title }}</h1>
       <p class="lead">{{ t.works.lead }}</p>
       <nav class="rooms-nav" [attr.aria-label]="t.works.nav">
+        <a href="#room-island">
+          <span class="no">★</span>
+          {{ t.works.island.name }}
+          <span class="n">{{ growth.length }}</span>
+        </a>
         @for (r of rooms; track r.wing) {
           <a [href]="'#room-' + r.wing">
             <span class="no">{{ r.number }}</span>
@@ -16,6 +21,36 @@
         }
       </nav>
     </header>
+
+    <!-- 置頂：小島成長相簿，島有新的樣子就往 ISLAND_GROWTH 補一張 -->
+    <section class="room growth" id="room-island" aria-labelledby="h-island">
+      <div class="room-head">
+        <p class="room-no">{{ t.works.island.tag }}</p>
+        <h2 id="h-island">{{ t.works.island.name }}</h2>
+        <p class="blurb">{{ t.works.island.blurb }}</p>
+      </div>
+      <ul class="wall">
+        @for (g of growth; track g.image) {
+          <li class="exhibit">
+            <figure class="frame">
+              <div class="mat">
+                <img
+                  [src]="growthImage(g.image)"
+                  [alt]="g.title[lang]"
+                  loading="lazy"
+                  decoding="async"
+                />
+              </div>
+            </figure>
+            <div class="plaque">
+              <h3>{{ g.title[lang] }}</h3>
+              <p class="year">{{ g.date }}</p>
+              <p class="desc">{{ g.desc[lang] }}</p>
+            </div>
+          </li>
+        }
+      </ul>
+    </section>
 
     @for (r of rooms; track r.wing) {
       <section class="room" [id]="'room-' + r.wing" [attr.aria-labelledby]="'h-' + r.wing">

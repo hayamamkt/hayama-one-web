@@ -195,6 +195,12 @@ h1 {
   color: var(--link-hover);
 }
 
+/* 置頂的小島成長相簿：照片是 16:10 的畫面，不用 4:3 的框 */
+.growth .mat img {
+  aspect-ratio: 8 / 5;
+  object-fit: cover;
+}
+
 @media (max-width: 640px) {
   .room {
     padding: 18px 14px;
