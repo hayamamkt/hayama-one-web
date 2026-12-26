@@ -66,7 +66,7 @@ export const zhTW = {
         label: '腳踏車',
         title: '騎腳踏車逛本島',
         status: '借你騎',
-        desc: '葉山的腳踏車就停在門口。逛島可以慢慢騎、停下來拍照；挑戰要左右腳輪流踩，比誰先吃完星星。',
+        desc: '我的腳踏車就停在門口。逛島可以慢慢騎、停下來拍照；挑戰要左右腳輪流踩，比誰先吃完星星。',
         cta: '騎腳踏車',
       },
       boat: {
@@ -273,7 +273,7 @@ export const zhTW = {
   ride: {
     title: '騎腳踏車',
     islands: { home: '本島', fuji: '富士山島', cape: '燈塔岬', sunflower: '向日葵島' },
-    description: '搭葉山的小帆船出海，每次都開到不一樣的島，借他的腳踏車騎一圈。',
+    description: '搭我的小帆船出海，每次都開到不一樣的島，借我的腳踏車騎一圈。',
     loading: '小帆船出海中…',
     sailing: '霧散了就快到了',
     skip: '直接靠岸',

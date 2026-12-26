@@ -305,7 +305,7 @@ export const en: Dict = {
       sunflower: 'Sunflower Island',
     },
     description:
-      "Take Hayama's sailboat out to sea. It lands on a different island every time: borrow the bike and ride a lap.",
+      'Take my sailboat out to sea. It lands on a different island every time: borrow my bike and ride a lap.',
     loading: 'The sailboat is heading out…',
     sailing: 'Almost there once the fog lifts',
     skip: 'Dock now',
