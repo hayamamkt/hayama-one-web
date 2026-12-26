@@ -25,17 +25,17 @@ import { DragonSound } from './sigiroll/dragon-sound';
 
 const MODELS = '/models/sigiroll';
 /**
- * 窩：座落在高山南面半山腰的一塊岩台上（岩台是 build_island.py 的 SHELF，高度要一致），
- * 騎不上去，只能從山腳用望遠鏡頭拍。開口朝著主島中心（首頁從南邊看過去就是窩的正面）。
+ * 窩：座落在高山背面高處的一塊岩台上（岩台是 build_island.py 的 SHELF，高度要一致），
+ * 騎不上去，只能從山背後的路用望遠鏡頭拍。開口朝著那條路的拍攝點。
  */
-const ISLET_AT = { x: 9, z: -46.5 };
-/** 主島中心（龍繞島的圓心）：窩的開口朝向這裡 */
-const HOME_CENTER = { x: 0, z: -11 };
+const ISLET_AT = { x: -19, z: -63 };
+/** 窩的開口朝向山背面的路（望遠鏡拍窩的地方，build_island.py 的 SHELF 在山背面） */
+const NEST_FACES = { x: -34.3, z: -79.8 };
 const NEST = {
   x: ISLET_AT.x,
-  y: 12.65,
+  y: 13.3,
   z: ISLET_AT.z,
-  yaw: Math.atan2(HOME_CENTER.x - ISLET_AT.x, HOME_CENTER.z - ISLET_AT.z),
+  yaw: Math.atan2(NEST_FACES.x - ISLET_AT.x, NEST_FACES.z - ISLET_AT.z),
   r: 7.6,
 };
 /** 窩開口前面，左右這麼寬之內的樹拿掉（翅膀張開約 5 公尺） */
