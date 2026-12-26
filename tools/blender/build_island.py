@@ -129,7 +129,7 @@ def coast_dist(x, z):
 
 # 高山在北邊中央：幾座尖峰疊成山稜（形狀在 mountain_shape.py，純數學，可以不開 Blender 先畫出來看）
 from mountain_shape import PEAKS, FOOT_C as MTN_C, FOOT_R as MTN_R, mountain  # noqa: E402
-SNOW_FROM = 27.0       # 這個高度以上是雪頂
+SNOW_FROM = 23.0       # 這個高度以上是雪頂
 ROCK_FROM = 10.0       # 這個高度以上是岩石
 SHELF = (9.0, -50.5, 11.0)  # 龍的窩：山南面的岩台（中心 x、z，高度）；岩台半徑 SHELF_R，往外 SHELF_FADE 收回山坡
 SHELF_R, SHELF_FADE = 6.5, 5.0
@@ -531,7 +531,7 @@ def terrain_color(x, z, y):
         rock = mix(mc["rock"], mc["rock2"], 0.5 + 0.5 * k)
         rock = mix(rock, mc["crag"], smoothstep((slope - 0.95) / 0.7))
         col = mix(low, rock, min(1.0, smoothstep((m - (ROCK_FROM - 1.0) - 2.0 * k) / 2.2) + 0.6 * smoothstep((slope - 1.0) / 0.5) * smoothstep((m - 3.0) / 2.0)))
-        snow = smoothstep((m - (SNOW_FROM + 1.8 * k)) / 1.3) * (1 - 0.85 * smoothstep((slope - 1.35) / 0.6))
+        snow = smoothstep((m - (SNOW_FROM + 1.8 * k)) / 1.3) * (1 - 0.5 * smoothstep((slope - 1.6) / 0.7))
         col = mix(col, mix(mc["snow"], mc["snow2"], 0.5 - 0.5 * n), min(snow, 1.0))
         green = tuple(min(max(v, 0.0), 1.0) if i < 3 else 1.0 for i, v in enumerate(col))
     sx, sz, sy = SHELF
