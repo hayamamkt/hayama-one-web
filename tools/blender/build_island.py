@@ -128,10 +128,10 @@ def coast_dist(x, z):
 # ---------------------------------------------------------------- 高山、河
 
 # 高山在北邊中央：幾座尖峰疊成山稜（形狀在 mountain_shape.py，純數學，可以不開 Blender 先畫出來看）
-from mountain_shape import PEAKS, FOOT_C as MTN_C, FOOT_R as MTN_R, mountain  # noqa: E402
-SNOW_FROM = 23.0       # 這個高度以上是雪頂
-ROCK_FROM = 10.0       # 這個高度以上是岩石
-SHELF = (9.0, -50.5, 11.0)  # 龍的窩：山南面的岩台（中心 x、z，高度）；岩台半徑 SHELF_R，往外 SHELF_FADE 收回山坡
+from mountain_shape import PEAKS, FOOT_C as MTN_C, FOOT_R as MTN_R, mountain, alpine  # noqa: E402
+SNOW_FROM = 11.0       # 高原之上超過這個高度是雪頂（看尖峰的高度 alpine，不是海拔）
+ROCK_FROM = 6.0        # 高原之上超過這個高度是岩石
+SHELF = (9.0, -46.5, 12.5)  # 龍的窩：山南面的岩台（中心 x、z，高度）；岩台半徑 SHELF_R，往外 SHELF_FADE 收回山坡
 SHELF_R, SHELF_FADE = 6.5, 5.0
 MTN_STEP = 0.02
 
@@ -221,7 +221,7 @@ def height0(x, z, bumps=False):
     h = beach + (LEVEL_GRASS - beach) * smoothstep((s - gf) / 0.7)  # 沙灘到草地的小土坡
     if bumps:
         h += 0.12 * noise.noise(Vector((x * 0.09, z * 0.09, 0.5))) * smoothstep((s - gf) / 1.6)
-    m = mountain(x, z) * smoothstep((s - gf) / 5.0)  # 山不爬上沙灘
+    m = mountain(x, z) * smoothstep((s - gf) / 16.0)  # 山從海邊慢慢升起，不是貼著沙灘就立起來
     if m > 0:
         h += m
         sx, sz, sy = SHELF
@@ -530,8 +530,9 @@ def terrain_color(x, z, y):
         low = mix(low, mc["pine"], smoothstep((m - 2.6) / 3.0) * (0.5 + 0.5 * k))
         rock = mix(mc["rock"], mc["rock2"], 0.5 + 0.5 * k)
         rock = mix(rock, mc["crag"], smoothstep((slope - 0.95) / 0.7))
-        col = mix(low, rock, min(1.0, smoothstep((m - (ROCK_FROM - 1.0) - 2.0 * k) / 2.2) + 0.6 * smoothstep((slope - 1.0) / 0.5) * smoothstep((m - 3.0) / 2.0)))
-        snow = smoothstep((m - (SNOW_FROM + 1.8 * k)) / 1.3) * (1 - 0.5 * smoothstep((slope - 1.6) / 0.7))
+        a = alpine(x, z)
+        col = mix(low, rock, min(1.0, smoothstep((a - (ROCK_FROM - 1.0) - 2.0 * k) / 2.2) + 0.6 * smoothstep((slope - 1.0) / 0.5) * smoothstep((m - 3.0) / 2.0)))
+        snow = smoothstep((a - (SNOW_FROM + 1.8 * k)) / 1.3) * (1 - 0.5 * smoothstep((slope - 1.6) / 0.7))
         col = mix(col, mix(mc["snow"], mc["snow2"], 0.5 - 0.5 * n), min(snow, 1.0))
         green = tuple(min(max(v, 0.0), 1.0) if i < 3 else 1.0 for i, v in enumerate(col))
     sx, sz, sy = SHELF
@@ -1505,7 +1506,7 @@ def build_nature():
             return False
         if math.hypot(x - PLAZA[0], z - PLAZA[1]) < PLAZA_R + 1.5:
             return False
-        if mountain(x, z) > 2.2 or math.hypot(x - SHELF[0], z - SHELF[1]) < SHELF_R + 4.0:  # 山腰以上和龍窩的岩台不種
+        if alpine(x, z) > 2.2 or mountain_slope(x, z) > 1.1 or math.hypot(x - SHELF[0], z - SHELF[1]) < SHELF_R + 4.0:  # 山腰以上和龍窩的岩台不種
             return False
         d, hw, _, _ = river_channel(x, z)
         if d < hw + RIVER_BANK + 1.2 + r or in_sun_field(x, z, 1.0 + r):  # 河邊、向日葵田裡不種
@@ -1646,7 +1647,7 @@ def grass_amount(x, z):
     if y < 0.05:
         return 0.0
     m = mountain(x, z)
-    if m > 4.5:
+    if alpine(x, z) > 4.5 or mountain_slope(x, z) > 1.2:
         return 0.0
     d, hw, _, _ = river_channel(x, z)
     if d < hw + 0.8:  # 水道裡不長草
@@ -1656,7 +1657,7 @@ def grass_amount(x, z):
         return 0.0
     if any(math.hypot(x - bx, z - bz) < br for bx, bz, br in OCCUPIED):
         return 0.0
-    a = smoothstep((s - gf) / 1.5) * (1 - smoothstep((m - 2.0) / 2.5)) * smoothstep((d - hw - 0.8) / 1.0)
+    a = smoothstep((s - gf) / 1.5) * (1 - smoothstep((alpine(x, z) - 2.0) / 2.5)) * smoothstep((d - hw - 0.8) / 1.0)
     a *= smoothstep((math.hypot(x - PLAZA[0], z - PLAZA[1]) - PLAZA_R - 0.3) / 0.8)
     a *= smoothstep((foot_dist(x, z) - FOOT_W - 0.1) / 0.6)
     a *= smoothstep((isl.nearest_road(x, z, 2)[0] - 0.15) / 0.6)

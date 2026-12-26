@@ -28,12 +28,12 @@ const MODELS = '/models/sigiroll';
  * 窩：座落在高山南面半山腰的一塊岩台上（岩台是 build_island.py 的 SHELF，高度要一致），
  * 騎不上去，只能從山腳用望遠鏡頭拍。開口朝著主島中心（首頁從南邊看過去就是窩的正面）。
  */
-const ISLET_AT = { x: 9, z: -50.5 };
+const ISLET_AT = { x: 9, z: -46.5 };
 /** 主島中心（龍繞島的圓心）：窩的開口朝向這裡 */
 const HOME_CENTER = { x: 0, z: -11 };
 const NEST = {
   x: ISLET_AT.x,
-  y: 10.85,
+  y: 12.35,
   z: ISLET_AT.z,
   yaw: Math.atan2(HOME_CENTER.x - ISLET_AT.x, HOME_CENTER.z - ISLET_AT.z),
   r: 7.6,
