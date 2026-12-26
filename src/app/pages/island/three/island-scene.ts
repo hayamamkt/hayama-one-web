@@ -74,7 +74,7 @@ export interface IslandData {
   /** 碼頭末端 */
   dock: XZ;
   /** 史萊姆散步的路線（閉合曲線上的點） */
-  slimeWalk: XZ[];
+  slimeWalk: [number, number, number?][];
   /** 稻草人站的位置 [x, y, z] */
   scarecrow: [number, number, number];
   /** 電玩館大招牌打在地上的燈 [x, y, z] */

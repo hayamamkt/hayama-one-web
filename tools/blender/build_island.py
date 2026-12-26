@@ -1305,7 +1305,7 @@ _, scarecrow_old = build_grown(build_field, fx, fz)
 scarecrow_at = grown(scarecrow_old, (fx, fz, ground(fx, fz)))
 before = names()
 build_plaza()
-grow_since(before, (OLD_PLAZA[0], OLD_PLAZA[1], LEVEL_GRASS), (PLAZA[0], PLAZA[1], LEVEL_GRASS))
+grow_since(before, (OLD_PLAZA[0], OLD_PLAZA[1], LEVEL_GRASS), (PLAZA[0], PLAZA[1], ground(*PLAZA)))  # 廣場在斜坡上：墊的平台有多高，椅子和噴水骰塔就搬到多高
 _, dock_lamp = build_dock(*DOCK)
 build_boat(*BOAT, name="bld_boat")
 anchors["boat"] = (BOAT[0], BOAT[1], 3.7)  # 桅杆頂再高一點
@@ -1335,7 +1335,7 @@ rx, rz = SPOTS["blog"]
 isl.spot("room", (rx, ground(rx, rz) + 2.6 * K, rz + 1.3 * K), (DOCK[0], NODES["gate"][1] + 6.0), back=6.0, side=1.5,
          up=2.2, aim=0.6, best=(-37.6, 34.6),
          parts=["bld_blog", "bigtree"], width=6.0)
-isl.spot("plaza", (PLAZA[0], LEVEL_GRASS + 1.6 * K, PLAZA[1]), (11.0, 13.0), back=6.0, side=-2.0, up=2.6, aim=0.65,
+isl.spot("plaza", (PLAZA[0], ground(*PLAZA) + 1.6 * K, PLAZA[1]), (11.0, 13.0), back=6.0, side=-2.0, up=2.6, aim=0.65,
          best=(2.0, -22.6), parts=["plaza"], width=4.0)
 hx, hz = SPOTS["ninmei"]
 isl.spot("hangar", (hx + 1.2 * K, ground(hx, hz) + 1.6 * K, hz), (hx + 2.0, 32.0), back=6.0, side=0.0, up=2.4, aim=0.6,
@@ -1767,7 +1767,7 @@ data = {
     "anchors": {k: [r2(x), r2(y), r2(z)] for k, (x, z, y) in anchors.items()},
     "lamps": lamp_positions,
     "dock": [DOCK[0], DOCK[2]],
-    "slimeWalk": [[r2(x), r2(z)] for x, z in SLIME_PATH],
+    "slimeWalk": [[r2(x), r2(z), r2(isl.height(x, z))] for x, z in SLIME_PATH],
     "scarecrow": [r2(scarecrow_at[0]), r2(scarecrow_at[2]), r2(scarecrow_at[1])],
     "neonLight": [r2(neon_light[0]), r2(neon_light[1]), r2(neon_light[2])],
     "scale": K,
