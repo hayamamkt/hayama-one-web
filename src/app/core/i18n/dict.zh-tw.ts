@@ -15,6 +15,7 @@ export const zhTW = {
     games: '遊戲',
     news: '最新消息',
     works: '作品展',
+    album: '成長相簿',
     blog: '部落格',
     itch: 'itch.io',
     rss: 'RSS',
@@ -921,7 +922,6 @@ export const zhTW = {
     title: '小島成長相簿',
     description: 'hayama.one 的小島從平面骨架一步步長到現在的樣子，一個版本一張照片，附前後對照。',
     lead: '從 12 月重新動工到現在，這座島一步步長成現在的樣子。每一張都是當時那個版本的首頁，用同樣的視窗大小重新拍的，方便前後對照。',
-    back: '回到陳列館',
     versions: '個版本',
     days: '天',
     range: '從動工到現在',
@@ -940,11 +940,6 @@ export const zhTW = {
     description: '2005 到 2017 年，在寫遊戲之前做過的軟體、遊戲、網站和圖像作品。',
     lead: '在開始寫獨立遊戲之前，我做過不少別的東西。這些是從舊作品集搬回來的，依展廳整理，每件附上當年用到的技術。',
     room: '展廳',
-    island: {
-      name: '小島成長相簿',
-      blurb: '從 12 月重新動工到現在，島一步步長成的樣子，一個版本一張，附前後對照。',
-      cta: '翻開相簿',
-    },
     rooms: {
       software: {
         name: '軟體',

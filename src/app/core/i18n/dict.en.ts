@@ -14,6 +14,7 @@ export const en: Dict = {
     games: 'Games',
     news: 'News',
     works: 'Works',
+    album: 'Album',
     blog: 'Blog',
     itch: 'itch.io',
     rss: 'RSS',
@@ -1011,7 +1012,6 @@ export const en: Dict = {
     description:
       'How the hayama.one island grew from a flat sketch into what it is today, one photo per version, with a before-and-after slider.',
     lead: 'Since the restart in December, this island has grown step by step. Every photo is the home page of that version, re-shot at the same window size so you can compare them side by side.',
-    back: 'Back to the museum',
     versions: 'versions',
     days: 'days',
     range: 'from start to now',
@@ -1031,12 +1031,6 @@ export const en: Dict = {
       'Software, games, websites and graphics made between 2005 and 2017, before the indie games.',
     lead: 'Before I started making indie games I built plenty of other things. These were moved over from my old portfolio and are arranged by room, each with the tech used back then.',
     room: 'Room',
-    island: {
-      name: 'Island growth album',
-      blurb:
-        'How the island grew since the December restart, one photo per version, with a before-and-after slider.',
-      cta: 'Open the album',
-    },
     rooms: {
       software: {
         name: 'Software',

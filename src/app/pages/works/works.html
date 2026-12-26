@@ -17,17 +17,6 @@
       </nav>
     </header>
 
-    <!-- 置頂入口：小島成長相簿是獨立的一頁 -->
-    <a class="album-door" [routerLink]="['/', lang, 'island-growth']">
-      <img [src]="latestShot" alt="" loading="lazy" decoding="async" />
-      <span class="text">
-        <span class="kicker">★ {{ growth.length }} {{ t.growth.versions }}</span>
-        <strong>{{ t.works.island.name }}</strong>
-        <span class="blurb">{{ t.works.island.blurb }}</span>
-        <span class="cta">{{ t.works.island.cta }} →</span>
-      </span>
-    </a>
-
     @for (r of rooms; track r.wing) {
       <section class="room" [id]="'room-' + r.wing" [attr.aria-labelledby]="'h-' + r.wing">
         <div class="room-head">
