@@ -128,7 +128,7 @@ const SUN_DAY = new Vector3(-16, 30, 14);
 const BASE_REACH = 18.2;
 /** 以下是原本那座小島的尺寸，用的時候乘上 reach（地面）或 scale（建築）：
  * 鏡頭看的中心（比島的中心往前一點）、能平移多遠、橫向要看得到多寬、鏡頭的遠近 */
-const HOME_AHEAD = 2.35;
+const HOME_AHEAD = 0.9;
 const HOME_Y = 1.4;
 const PAN_LIMIT = 13;
 const FIT_HALF = 13.5;
