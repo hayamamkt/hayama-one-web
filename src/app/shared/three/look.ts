@@ -118,7 +118,8 @@ export class Look {
           // 河面的座標（公尺）：橫跨約 7 公尺、沿河 v 每 6 公尺加 1
           float rvU = vFlowUv.x;
           float rvEdge = min(rvU, 1.0 - rvU) * 2.0; // 岸邊 0、河中央 1
-          vec2 rvP = vec2(rvU * 7.0, vFlowUv.y * 6.0);
+          // glTF 的 v 軸跟 Blender 相反（匯出時 v 被翻成 1 - v），所以往下游是 v 變小的方向
+          vec2 rvP = vec2(rvU * 7.0, -vFlowUv.y * 6.0);
           // 流向圖（兩個相位交錯）：水紋順著河往下游推，每個相位推一段就淡出、換另一個相位接手，不會重複也不會拉長
           float rvT = uFlow * 0.28;
           float rvT1 = fract(rvT);
