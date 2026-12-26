@@ -95,7 +95,10 @@ export class Look {
           float band = sin((vFlowUv.y - uFlow * 0.35) * 6.2831 * 2.0 + sin(across * 1.5 + vFlowUv.y * 3.0) * 1.4);
           float band2 = sin((vFlowUv.y * 1.7 - uFlow * 0.55) * 6.2831 * 2.0 + across * 2.0);
           float glint = smoothstep(0.55, 1.0, band * 0.6 + band2 * 0.4);
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0), glint * 0.22);`,
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0), glint * 0.22);
+          // 河口的頂點透明度用三次方收尾：水在海邊淡得更快，邊緣不會露出一塊淺色多邊形
+          float va = clamp(diffuseColor.a / 0.8, 0.0, 1.0);
+          diffuseColor.a = 0.8 * va * va * va;`,
         );
     };
     mesh.material = m;

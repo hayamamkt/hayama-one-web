@@ -1102,6 +1102,7 @@ export class RideScene {
       this.clouds?.update(t);
       this.breeze.update(t);
       this.look.neon.update(t);
+      this.look.update(t);
       this.fountain?.update(t, true);
       for (const s of this.spinners) s.obj.rotation[s.axis] = t * SPIN;
     }
