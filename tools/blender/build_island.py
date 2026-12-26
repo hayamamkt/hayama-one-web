@@ -1097,8 +1097,8 @@ def check_footprints(sunflowers):
                     ok = t <= -EDGE_MARGIN and coast >= EDGE_MARGIN and not near_ramp(*c, 2.0)
                 if river_channel(*c)[0] < river_channel(*c)[1] + RIVER_BANK + 1.0:
                     ok = False  # 壓到河
-                if mountain(*c) > 0.6:
-                    ok = False  # 壓到山腳
+                if alpine(*c) > 0.5:
+                    ok = False  # 建在尖峰上（建築地基有墊平台，坡度不用再查）
                 if not ok or road < 0.8:
                     problems.append(f"{bid} 角落 {tuple(round(v, 1) for v in c)}：離高台 {t:.1f}、離沙灘 {coast:.1f}、離路 {road:.1f}")
     for i, (x, z, _) in enumerate(sunflowers):
@@ -1176,7 +1176,7 @@ def river_water():
         hw = river_half(i) + 0.3
         y = RIVER_WATER[i]
         drop = (RIVER_WATER[max(i - 1, 0)] - RIVER_WATER[min(i + 1, len(RIVER_WATER) - 1)]) / (2 * RIVER_STEP)
-        fall = smoothstep((drop - 0.12) / 0.25)  # 水面一路往下掉的地方（山腰）泛白
+        fall = smoothstep((drop - 0.35) / 0.3)  # 水面掉得很陡的地方（山腰的瀑布）才泛白；全島都是斜的，緩坡不泛白
         for side in (-1, 1):
             verts.append((x + nx * hw * side, z + nz * hw * side, y))
             cols.append(mix(shallow, foam, fall * 0.8))
