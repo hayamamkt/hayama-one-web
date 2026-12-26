@@ -13,7 +13,7 @@ export const en: Dict = {
     island: 'Back to the island',
     games: 'Games',
     news: 'News',
-    works: 'Works',
+    works: 'Museum',
     blog: 'Blog',
     itch: 'itch.io',
     rss: 'RSS',
@@ -1005,6 +1005,45 @@ export const en: Dict = {
       color: 'Color',
     },
     failed: "This device can't run the 3D island, so the sailboat can't leave port…",
+  },
+  museum: {
+    title: 'The Museum',
+    description:
+      "Hayama's museum: an album of how the island grew, and early works from 2005 to 2017.",
+    lead: 'Two halls to explore: how this island grew into what it is today, and the software, games, websites and graphics I made before I started writing games.',
+    hall: 'Hall',
+    enter: 'Step inside',
+    nav: 'Museum guide',
+    wings: {
+      growth: {
+        name: 'Growth of the island',
+        blurb:
+          'How the island grew since the December restart, one photo per version, with a before-and-after slider.',
+      },
+      early: {
+        name: "Hayama's early works",
+        blurb:
+          'Software, games, websites and graphics made between 2005 and 2017, arranged by room.',
+      },
+    },
+  },
+  growth: {
+    title: 'Island growth album',
+    description:
+      'How the hayama.one island grew from a flat sketch into what it is today, one photo per version, with a before-and-after slider.',
+    lead: 'Since the restart in December, this island has grown step by step. Every photo is the home page of that version, re-shot at the same window size so you can compare them side by side.',
+    versions: 'versions',
+    days: 'days',
+    range: 'from start to now',
+    then: 'First',
+    now: 'Now',
+    slider: 'Drag to compare the first island with today’s',
+    hint: 'Drag left and right to see where the island started.',
+    zoom: 'View larger',
+    prev: 'Previous',
+    next: 'Next',
+    close: 'Close',
+    more: 'A new photo is added whenever the island changes.',
   },
   works: {
     title: "Hayama's early works",

@@ -21,6 +21,17 @@ export interface Notice {
 
 export const NOTICES: readonly Notice[] = [
   {
+    id: 'island-growth-album',
+    date: '2026-12-26',
+    text: {
+      'zh-tw':
+        '📸 多了一頁「小島成長相簿」：從 12 月重新動工到現在，島一步步長大的樣子，一個版本一張。',
+      en: '📸 There is a new “Island growth album” page: how the island grew since the December restart, one version per photo.',
+      ja: '📸 「島の成長アルバム」のページができました。12 月に作り直してから島が育ってきた様子を、1 バージョンにつき 1 枚。',
+    },
+    link: ['works', 'island-growth'],
+  },
+  {
     id: 'sigiroll-dragon',
     date: '2026-12-26',
     text: {

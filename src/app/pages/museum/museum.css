@@ -1,0 +1,128 @@
+/* 陳列館大廳：兩扇拱門。顏色全走主題變數 */
+.lobby {
+  --brass: #b98a2f;
+  max-width: 1000px;
+  margin: 0 auto;
+  padding: 56px clamp(16px, 4vw, 40px) 96px;
+}
+.intro {
+  text-align: center;
+  max-width: 640px;
+  margin: 0 auto 56px;
+}
+.eyebrow {
+  margin: 0 0 8px;
+  font-family: var(--font-latin);
+  letter-spacing: 0.24em;
+  font-size: 13px;
+  color: var(--brass);
+  text-transform: uppercase;
+}
+h1 {
+  margin: 0 0 14px;
+  font-size: clamp(32px, 6vw, 54px);
+  letter-spacing: 0.04em;
+}
+.lead {
+  margin: 0;
+  line-height: 1.85;
+  color: rgb(var(--ink-rgb) / 0.75);
+}
+
+.doors {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(20px, 4vw, 48px);
+}
+.door {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 18px 18px 26px;
+  border-radius: 28px;
+  background: var(--card);
+  color: var(--ink);
+  text-align: center;
+  text-decoration: none;
+  box-shadow:
+    0 0 0 1px rgb(var(--ink-rgb) / 0.14) inset,
+    0 14px 34px rgb(0 0 0 / 0.16);
+  transition:
+    transform 0.2s,
+    box-shadow 0.2s;
+}
+.door:hover,
+.door:focus-visible {
+  transform: translateY(-4px);
+  box-shadow:
+    0 0 0 1px rgb(var(--ink-rgb) / 0.14) inset,
+    0 20px 40px rgb(0 0 0 / 0.22);
+}
+/* 拱門形的照片 */
+.arch {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 4.2;
+  overflow: hidden;
+  border-radius: 999px 999px 14px 14px;
+  background: rgb(var(--ink-rgb) / 0.08);
+  box-shadow: 0 0 0 6px rgb(var(--ink-rgb) / 0.78);
+}
+.arch img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.4s;
+}
+.door:hover .arch img {
+  transform: scale(1.05);
+}
+.no {
+  margin-top: 18px;
+  font-family: var(--font-latin);
+  letter-spacing: 0.2em;
+  font-size: 13px;
+  color: var(--brass);
+}
+.door strong {
+  font-size: clamp(22px, 3vw, 30px);
+}
+.blurb {
+  max-width: 34ch;
+  line-height: 1.75;
+  font-size: 14.5px;
+  color: rgb(var(--ink-rgb) / 0.75);
+}
+.count {
+  padding: 2px 12px;
+  border-radius: 999px;
+  background: rgb(var(--ink-rgb) / 0.1);
+  font-size: 13px;
+}
+.cta {
+  margin-top: 6px;
+  font-weight: 700;
+  color: var(--link);
+}
+
+@media (max-width: 720px) {
+  .doors {
+    grid-template-columns: 1fr;
+  }
+  .arch {
+    aspect-ratio: 4 / 3;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .door,
+  .arch img {
+    transition: none;
+  }
+  .door:hover,
+  .door:hover .arch img {
+    transform: none;
+  }
+}

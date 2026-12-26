@@ -30,6 +30,8 @@ export const serverRoutes: ServerRoute[] = [
   prerender(':lang/games/sigiroll-chronicles'),
   prerender(':lang/games/not-in-the-job-description'),
   prerender(':lang/works'),
+  prerender(':lang/works/early'),
+  prerender(':lang/works/island-growth'),
   prerender(':lang/news'),
   prerender(':lang/news/:slug', perNewsPost),
   prerender(':lang/ride'),
