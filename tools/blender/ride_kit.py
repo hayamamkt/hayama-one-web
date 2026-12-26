@@ -24,7 +24,8 @@ DOCK_Y = 0.52        # 碼頭木板的高度
 ROAD_W = {"road": 2.6, "trail": 2.0}  # 公路（柏油）、小路（碎石、泥土）的寬度
 # 路面浮在地面上多高；每條路再往上錯開一點（路口交疊才不會閃）。
 # 網站的模型位置有量化（大島約 6 mm 一格）：標線原本只浮 6 mm，跟一格一樣，遠看會跟路面搶著畫、一閃一閃
-ROAD_LIFT, ROAD_STEP, PAINT_LIFT = 0.06, 0.012, 0.02
+ROAD_LIFT, ROAD_STEP, PAINT_LIFT = 0.04, 0.004, 0.02
+TERRAIN_GAP = 0.02  # 路面比兩旁地形高多少：地形網格一格 0.6 公尺，貼太近三角形會戳穿路面；這個高度肉眼看不出縫
 MAX_GRADE = 0.28     # 最陡的坡：每前進 1 最多爬升這麼多（網站的測試也看這個）
 
 # 地形的頂點顏色（每座島可以再加自己的）
@@ -273,11 +274,12 @@ class Island:
     CELL = 4.0  # 找最近的路：路點放進這麼大的格子裡
 
     def __init__(self, natural, coast_dist, dock, nodes, edges, road_floor=LEVEL_GRASS - 0.2, road_base=None,
-                 fill_weight=None, wide=None):
+                 fill_weight=None, wide=None, road_fill=None):
         # road_base：算路面高度時用的地面（河床、挖掉的水道不算，路才會橫跨過去）；fill_weight：路邊削平的力道（水道裡是 0）
         self.natural, self.coast_dist = natural, coast_dist
         self.wide = wide or {}  # eid -> (中心線兩側完全整平的半寬, 往外接回坡面的寬度)：側坡很陡的路段用，路邊不會一邊懸空、一邊高牆
         self.fill_weight = fill_weight or (lambda x, z: 1.0)
+        self.road_fill = road_fill or self.fill_weight  # 路面兩側整平的力道（只有水道裡不整平）
         base = road_base or natural
         self.dock_x, self.dock_from, self.dock_to = dock
         self.nodes = {"dock": (self.dock_x, self.dock_to - 1.0), **nodes}
@@ -305,10 +307,34 @@ class Island:
             for x, y, z in pts:
                 self.buckets.setdefault((int(x // self.CELL), int(z // self.CELL)), []).append(
                     (x, y, z, ROAD_W[self.kind[eid]] / 2))
+        # 路兩側整平：每條路中心線兩側 (路半寬 + 0.4) 公尺內，地面 = 路面高度（含這條路自己的墊高）減 TERRAIN_GAP，
+        # 往外 blend 公尺接回原本的地面（側坡再陡、河岸再低，路面都貼著地，不會像一塊板子浮著）；wide 可以指定更寬的路
         self.wbuckets = {}
-        for eid, (_flat, _blend) in self.wide.items():
-            for x, y, z in self.road[eid]:
-                self.wbuckets.setdefault((int(x // self.CELL), int(z // self.CELL)), []).append((x, y, z, _flat, _blend))
+        for k, (eid, _a, _b, kind, _n, _c) in enumerate(self.edges):
+            _flat, _blend = self.wide.get(eid, (ROAD_W[kind] / 2 + 0.4, 4.5))
+            lift = ROAD_LIFT + ROAD_STEP * k - TERRAIN_GAP
+            pts = self.road[eid]
+            for i, (x, y, z) in enumerate(pts):
+                a, b = pts[max(i - 1, 0)], pts[min(i + 1, len(pts) - 1)]
+                ds = math.hypot(b[0] - a[0], b[2] - a[2]) or 1.0
+                # 順著路的方向和坡度：路邊的點離中心線最近的點不一定在正側面，用坡度往前後推，路面高度才準
+                self.wbuckets.setdefault((int(x // self.CELL), int(z // self.CELL)), []).append(
+                    (x, y + lift, z, _flat, _blend, (b[0] - a[0]) / ds, (b[2] - a[2]) / ds, (b[1] - a[1]) / ds))
+        # 路口的圓形路面（junction_pads）也一樣：圓內地面貼著路面
+        for nid, (nx, nz) in self.nodes.items():
+            if nid == "dock":
+                continue
+            here = [k for k, (_, a, b, _kind, _, _) in enumerate(self.edges) if nid in (a, b)]
+            if not here:
+                continue
+            road = any(self.edges[k][3] == "road" for k in here)
+            lift = ROAD_LIFT + ROAD_STEP * max(here) + 0.01 - TERRAIN_GAP
+            rmax = 3.0 if road else 2.2
+            for rr in [0.0] + [1.0 * i for i in range(1, int(rmax) + 1)]:
+                for a_ in ([0.0] if rr == 0 else [2 * math.pi * j / max(6, int(6 * rr)) for j in range(max(6, int(6 * rr)))]):
+                    x, z = nx + rr * math.cos(a_), nz + rr * math.sin(a_)
+                    self.wbuckets.setdefault((int(x // self.CELL), int(z // self.CELL)), []).append(
+                        (x, self.nearest_road(x, z, 2)[1] + lift, z, 1.0, 4.5, 0.0, 0.0, 0.0))
         self.blocked = []  # 種樹時要避開的圓 (x, z, 半徑)：房子、地標
         self.spots = []    # 打卡點（明信片），見 spot()
 
@@ -344,19 +370,19 @@ class Island:
         if d < 6 and not self.on_dock(x, z) and self.coast_dist(x, z) > 0.5:  # 邊坡放寬一點，才不會削出一道硬邊
             # 路邊 0.6 以內完全削平：地形網格一格比路點疏，削得太貼邊，三角形會從路邊拱上來戳穿路面
             w_old = (1 - smoothstep((d - 0.6) / 5.5)) * self.fill_weight(x, z)
-            h = base + (ry - 0.03 - base) * w_old
+            h = base + (ry + ROAD_LIFT - TERRAIN_GAP - base) * w_old
         if self.wbuckets and self.coast_dist(x, z) > 0.5:
             # 寬整平：離中心線 flat 公尺內地面 = 路面高度 - 0.07，往外 blend 公尺接回原本的地面（側坡再陡也一樣）
             best = None
             cx, cz = int(x // self.CELL), int(z // self.CELL)
             for i in range(cx - 2, cx + 3):
                 for j in range(cz - 2, cz + 3):
-                    for px, py, pz, flat, blend in self.wbuckets.get((i, j), ()):
+                    for px, py, pz, flat, blend, tx, tz, gr in self.wbuckets.get((i, j), ()):
                         dc = math.hypot(x - px, z - pz)
                         if dc < flat + blend and (best is None or dc < best[2]):
-                            best = (1.0 - smoothstep((dc - flat) / blend), py, dc)
+                            best = (1.0 - smoothstep((dc - flat) / blend), py + gr * ((x - px) * tx + (z - pz) * tz), dc)
             if best and best[0] >= w_old:
-                h = base + (best[1] - 0.07 - base) * best[0] * self.fill_weight(x, z)
+                h = base + (best[1] - base) * best[0] * self.road_fill(x, z)
         if self.on_dock(x, z):  # 碼頭底下的沙挖低一點，木板才不會被沙埋掉
             h = min(h, DOCK_Y - 0.2)
         return h

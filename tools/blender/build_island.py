@@ -188,6 +188,84 @@ def _yard(x, z, h):
     return h + (CAVE_Y - h) * w if w > 0 else h
 
 
+# ---- 山把洞包起來：山洞模型是一座 7.5 公尺高的丘，要讓它「被挖進山裡」，不是長在平地上的一顆石頭。
+# 洞模型的頂面高度表（tools/blender/assets/mimic_cave_height.json：洞口座標系 (s, f) 每 0.3 公尺一格，由洞模型直接量出來）
+# 做成兩種地形：
+#   1. 洞殼外面蓋一層比洞殼高一點的地（洞口平面往後），洞殼從後面、側面、上面都看不到；洞口平面往前的 2.4 公尺留著洞口的石環
+#   2. 洞後面、兩側抬高成陡的山壁（比洞頂再高 4 公尺），洞口兩側的山壁往前伸出去，夾成一個峽口
+CAVE_F_E = 4.6                    # 洞口石環的前緣（洞口座標 f）：洞口平面
+CAVE_WALL_TOP = 10.8              # 洞頂（6.6）上面再 4 公尺
+_HT = json.loads((pathlib.Path(__file__).resolve().parent / "assets" / "mimic_cave_height.json").read_text())
+
+
+def _ht_raw(s_, f):
+    u, v = (s_ - _HT["s0"]) / _HT["step"], (f - _HT["f0"]) / _HT["step"]
+    i, j = int(math.floor(u)), int(math.floor(v))
+    if i < 0 or j < 0 or i >= _HT["ns"] - 1 or j >= _HT["nf"] - 1:
+        return 0.0
+    a, b = u - i, v - j
+    h = _HT["h"]
+    return (h[j][i] * (1 - a) + h[j][i + 1] * a) * (1 - b) + (h[j + 1][i] * (1 - a) + h[j + 1][i + 1] * a) * b
+
+
+def _ht_grid(r_dilate, r_blur):
+    ns, nf, h = _HT["ns"], _HT["nf"], _HT["h"]
+    dil = [[max(h[jj][ii] for jj in range(max(0, j - r_dilate), min(nf, j + r_dilate + 1))
+                for ii in range(max(0, i - r_dilate), min(ns, i + r_dilate + 1))) for i in range(ns)] for j in range(nf)]
+    return [[sum(dil[jj][ii] for jj in range(max(0, j - r_blur), min(nf, j + r_blur + 1))
+                 for ii in range(max(0, i - r_blur), min(ns, i + r_blur + 1))) /
+             ((min(nf, j + r_blur + 1) - max(0, j - r_blur)) * (min(ns, i + r_blur + 1) - max(0, i - r_blur))) for i in range(ns)] for j in range(nf)]
+
+
+_HT_COVER = dict(_HT, h=_ht_grid(5, 3))   # 往外膨脹 1.5 公尺再模糊：蓋在洞殼外面的地形，形狀比洞殼圓順、一定比洞殼高
+
+
+def _ht_cover(s_, f):
+    saved = _HT["h"]
+    try:
+        _HT["h"] = _HT_COVER["h"]
+        return _ht_raw(s_, f)
+    finally:
+        _HT["h"] = saved
+
+
+def _cave_skin(x, z):
+    """洞殼外面的地形和山壁的高度（要比這個高才算）；沒有的地方回傳 None"""
+    s_, f = cave_local(x, z)
+    a = abs(s_)
+    best = None
+    if f < CAVE_F_E and a < 14.0 and f > -17.0:
+        wall = min(CAVE_WALL_TOP, 3.5 * (CAVE_F_E - f), 2.0 * (13.5 - a), 2.0 * (f + 17.0) + 0.0)
+        cover = _ht_cover(s_, f) + 0.5 if f > CAVE_PAD[1] - 6.5 else 0.0
+        best = max(wall, min(cover, 3.5 * (CAVE_F_E - f)))
+    if a > CAVE_PAD[0] + 0.1 and a < 22.0 and -17.0 < f < CAVE_F_E + 11.0:  # 洞口兩側往前伸出去的山壁（峽口）
+        taper = 1.0 - smoothstep((f - CAVE_F_E - 3.0) / 6.0)
+        side = min(CAVE_WALL_TOP * taper, 2.0 * (a - CAVE_PAD[0] - 0.1), 1.2 * (22.0 - a))
+        best = side if best is None else max(best, side)
+    return None if best is None or best <= 0.0 else CAVE_Y + best
+
+
+def cave_cliff(x, z):
+    """山壁的範圍（0～1）：地形顏色鋪岩石"""
+    sk = _cave_skin(x, z)
+    if sk is None:
+        return 0.0
+    return smoothstep((sk - CAVE_Y - 0.8) / 2.0)
+
+
+def cave_cut(quad):
+    """洞殼裡面的地形格子不要：格子的地面比洞殼頂面低（在洞殼裡面）的挖掉，不然地形會把洞裡面填滿；
+    洞殼外面蓋的那層地形比洞殼高，不會被挖掉"""
+    x = sum(q[0] for q in quad) / 4.0
+    z = sum(q[1] for q in quad) / 4.0
+    y = sum(q[2] for q in quad) / 4.0 - CAVE_Y
+    s_, f = cave_local(x, z)
+    if f > CAVE_F_E + 0.4:
+        return False
+    h = _ht_raw(s_, f)
+    return h > 2.5 and y < h - 0.05
+
+
 def pad_dist(x, z):
     """離最近的平台（建築、廣場、田）邊緣多遠（在平台上是 0）：平台上的地面不加起伏，東西才不會浮在地上或被地面蓋住"""
     best = _yard_d(x, z)
@@ -324,7 +402,8 @@ def height0(x, z, bumps=False):
         hw = smoothstep((-72.0 - z) / 10.0) * smoothstep((s - gf) / 10.0)
         h += hw * (1.8 * noise.noise(Vector((x * 0.04, z * 0.04, 51.0))) + 0.5 * noise.noise(Vector((x * 0.09, z * 0.09, 53.0))))
     h = _yard(x, z, h)
-    return h
+    sk = _cave_skin(x, z)
+    return h if sk is None else max(h, sk)
 
 
 CORRIDOR = None  # 廣場通到路上的小徑走廊：(起點, 終點, 起點高度, 終點高度, 平的半寬, 往外接回坡面的寬度)，建好路之後才設
@@ -369,6 +448,14 @@ def river_fill(x, z):
         return 1.0
     hw = river_half(k)
     return smoothstep((d - hw) / RIVER_BANK)
+
+
+def river_core_fill(x, z):
+    """路面兩側整平的力道：只有真正的水道裡是 0，岸邊馬上就是 1（路從岸邊接上橋，橋頭的地面要貼著路面，不能留著低低的河岸讓路浮在上面）"""
+    d, k = river_near(x, z)
+    if k < 0:
+        return 1.0
+    return smoothstep((d - river_half(k)) / 0.5)
 
 
 def _make_riverbed():
@@ -548,7 +635,7 @@ EDGES = [
 ]
 
 # 山背面的兩條路沿著山坡，側坡陡：中心線兩側 2.6 公尺整平，往外 3.5 公尺接回坡面（路邊不會懸空、也不會被土牆擠著）
-isl = Island(natural, coast_dist, DOCK, NODES, EDGES, road_base=height0, fill_weight=river_fill,
+isl = Island(natural, coast_dist, DOCK, NODES, EDGES, road_base=height0, fill_weight=river_fill, road_fill=river_core_fill,
              wide={"back": (2.6, 3.5), "back_e": (2.6, 3.5)})
 
 
@@ -693,6 +780,11 @@ def terrain_color(x, z, y):
         snow = smoothstep((a - (SNOW_FROM + 1.8 * k)) / 1.3) * (1 - 0.5 * smoothstep((slope - 1.6) / 0.7))
         col = mix(col, mix(mc["snow"], mc["snow2"], 0.5 - 0.5 * n), min(snow, 1.0))
         green = tuple(min(max(v, 0.0), 1.0) if i < 3 else 1.0 for i, v in enumerate(col))
+    cw = cave_cliff(x, z)
+    if cw > 0 and not is_sand(x, z, y):  # 洞後面和兩側的山壁：陡的地方岩石色，頂上可以長草
+        k2 = noise.noise(Vector((x * 0.3, z * 0.3, 11.0)))
+        sl = math.hypot(height0(x + 0.4, z) - height0(x - 0.4, z), height0(x, z + 0.4) - height0(x, z - 0.4)) / 0.8
+        green = mix(green, mix(mc["rock"], mc["rock2"], 0.5 + 0.5 * k2), cw * smoothstep((sl - 0.5) / 0.5) * 0.95)
     sx, sz, sy = SHELF
     sd = math.hypot(x - sx, z - sz)
     if sd < SHELF_R + 2.5:  # 龍窩的岩台
@@ -1531,7 +1623,7 @@ SUNFLOWERS = RING_SUNFLOWERS + FIELD_SUNFLOWERS
 check_footprints(RING_SUNFLOWERS)
 
 # 海底色板在 y=-3（網站的 sea.ts），比它再深一點的格子才刪，刪出來的階梯邊才會藏在色板底下
-isl.build_terrain(terrain_color, 94.0, 106.0, step=0.6, keep=-3.3, cz=-24.0)
+isl.build_terrain(terrain_color, 94.0, 106.0, step=0.6, keep=-3.3, cz=-24.0, cut=cave_cut)
 # 能騎的路是紅土色、兩邊有奶油色邊線，像自行車道；走路的步道（FOOT）是畫在地上的淺沙色，沒有線
 isl.build_roads(trail="#C28E68", trail_lines="#FFF6E0")
 
@@ -1893,7 +1985,7 @@ def build_nature():
     def free(x, z, r):
         if math.hypot(x - CAVE_KEEP_OUT[0], z - CAVE_KEEP_OUT[1]) < CAVE_KEEP_OUT[2] + r:  # 山洞前面
             return False
-        if cave_foot(x, z) > 0.02 or _yard_d(x, z) < 0.5 + r:  # 山洞本身和洞口前的平地
+        if cave_foot(x, z) > 0.02 or cave_cliff(x, z) > 0.2 or _yard_d(x, z) < 0.5 + r:  # 山洞本身和洞口前的平地
             return False
         if cave_path_dist(x, z) < 1.4 + r:  # 小土徑
             return False
@@ -2094,7 +2186,7 @@ def grass_amount(x, z):
     if y < 0.05:
         return 0.0
     m = mountain(x, z)
-    if alpine(x, z) > 4.5 or mountain_slope(x, z) > 1.2 or cave_foot(x, z) > 0.25 or cave_path_dist(x, z) < 0.5:
+    if alpine(x, z) > 4.5 or mountain_slope(x, z) > 1.2 or cave_foot(x, z) > 0.25 or cave_cliff(x, z) > 0.3 or cave_path_dist(x, z) < 0.5:
         return 0.0
     d, hw, _, _ = river_channel(x, z)
     if d < hw + 0.8:  # 水道裡不長草
