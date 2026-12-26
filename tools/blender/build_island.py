@@ -661,7 +661,8 @@ def build_grown(fn, x, z, *args):
 # ---------------------------------------------------------------- 建築
 
 def build_tower(x, z):
-    """希戟羅之塔：圓石塔、紫色拱形符號窗，塔頂漂浮一顆 D20（另外一個物件，網站會讓它轉）"""
+    """希戟羅之塔：圓石塔、紫色拱形符號窗，塔頂漂浮一顆 D20（另外一個物件，網站會讓它轉）。
+    網站載入後會換成有龍的新塔（shared/three/sigiroll-tower.ts），這座是新塔載不到時的備用"""
     y = ground(x, z)
     stone, stone2 = mat("#7A6C9A", rough=0.9), mat("#5B4E78", rough=0.9)
     purple = mat("#7B4DFF", "window_sigil", rough=0.35, emission=1.5)
