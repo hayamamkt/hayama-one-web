@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="zh-Hant"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>高山島配置草圖</title>
+<style>
+:root{--bg:#eef3f6;--ink:#23323b;--sea:#b9dcf0;}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,"Noto Sans TC",sans-serif;background:var(--bg);color:var(--ink)}
+header{padding:14px 16px 4px}
+h1{margin:0;font-size:20px}
+p.sub{margin:4px 0 0;font-size:13px;opacity:.75}
+.bar{display:flex;flex-wrap:wrap;gap:8px;padding:8px 16px}
+label{background:#fff;border-radius:999px;padding:5px 12px;font-size:13px;box-shadow:0 1px 3px #0002;cursor:pointer;user-select:none}
+svg{display:block;width:100%;max-width:820px;margin:0 auto;background:var(--sea);border-radius:12px}
+.wrap{padding:0 12px}
+.note{max-width:820px;margin:10px auto;padding:0 16px 24px;font-size:13px;line-height:1.7}
+.note li{margin-bottom:2px}
+text{font-family:system-ui,"Noto Sans TC",sans-serif;paint-order:stroke;stroke:#fff;stroke-width:.9;stroke-linejoin:round}
+.lab{font-size:3.1px;font-weight:600;fill:#23323b;text-anchor:middle}
+.small{font-size:2.5px;font-weight:500;fill:#4a5a64;text-anchor:middle}
+.ghost{opacity:.55}
+</style></head><body>
+<header><h1>高山島・配置草圖（簡單版）</h1>
+<p class="sub">俯視、北在上。座標單位＝公尺，和遊戲裡一樣；島的大小沿用現在的（約 140 × 130）。</p></header>
+<div class="bar">
+<label><input type="checkbox" id="tOld"> 顯示現在的位置（虛線）</label>
+<label><input type="checkbox" id="tRiver" checked> 河與橋</label>
+<label><input type="checkbox" id="tRoad" checked> 騎車路（現有 7 條）</label>
+<label><input type="checkbox" id="tGrid"> 格線</label>
+</div>
+<div class="wrap">
+<svg id="map" viewBox="-86 -84 172 156"></svg>
+</div>
+<div class="note"><b>怎麼讀這張圖</b>
+<ul>
+<li><b>高山</b>在北邊中央，山背後的崖邊就是<b>龍的窩</b>：環路到山腳就轉彎，騎不過去，只能在山腳用望遠鏡往上看。</li>
+<li><b>希戟羅之塔</b>在山腳東側，抬頭就是山；龍住塔頂，窩在山後，龍飛得過去。</li>
+<li><b>葉山的部屋</b>留在西南，上面蓋一大片樹林，門口與碼頭維持原本的關係。</li>
+<li>粗體圓角方塊是現有地標，打開「現在的位置」可以對照搬了多遠。<b>電玩館、作品陳列館</b>原本在北邊高台，會被山佔掉，所以草圖先放到山腳兩側。</li>
+<li>米色是現有的騎車路，原樣保留；紅色虛線是原本繞到高台後面的「崖後小路」，山會把它擋住。</li><li><b>河</b>從高山的山腰瀑布開始，往南穿過島中間流到南邊海裡，把島分成西邊（葉山的部屋、樹林、稻草人、電玩館）和東邊（骰子廣場、希戟羅之塔、機庫、向日葵田）。共兩座<b>橋</b>：海邊路一座，電玩館旁（山腳高台路）一座；其他路都不跨河。橋和河都設成拍照評分主角（<code>thing_bridge</code>、<code>thing_river</code>）。</li><li>這張只是位置討論，不是正式地形：山的高度、河要不要有、沙灘留幾處，都還能改。</li>
+</ul></div>
+<script>
+const NS='http://www.w3.org/2000/svg',svg=document.getElementById('map');
+const el=(n,a={},p=svg,t)=>{const e=document.createElementNS(NS,n);for(const k in a)e.setAttribute(k,a[k]);if(t!=null)e.textContent=t;p.appendChild(e);return e};
+const RX=70.4,RZ=64.8,CZ=-8;
+const rr=a=>1+.07*Math.sin(3*a+.4)+.05*Math.sin(5*a+1.3)+.03*Math.sin(9*a+2);
+const outline=(k,dz=0)=>{let d='';for(let i=0;i<=144;i++){const a=i/144*2*Math.PI,r=rr(a)*k;d+=(i?'L':'M')+(RX*r*Math.cos(a)).toFixed(2)+' '+(CZ+RZ*r*Math.sin(a)+dz).toFixed(2)}return d+'Z'};
+const defs=el('defs');
+const mk=(id,stops)=>{const g=el('radialGradient',{id},defs);stops.forEach(([o,c])=>el('stop',{offset:o,'stop-color':c},g))};
+mk('mtn',[[0,'#fff'],[.35,'#dfe6ea'],[.7,'#9aa5ad'],[1,'#7e8a91']]);
+// 海與島
+el('path',{d:outline(1.14),fill:'#cfeaf7'});
+el('path',{d:outline(1.07),fill:'#f1e1b0'});
+el('path',{d:outline(.95),fill:'#8fc46a'});
+el('path',{d:outline(.62),fill:'#7bb55c'});
+// 格線
+const grid=el('g',{id:'grid',display:'none'});
+for(let x=-80;x<=80;x+=20){el('line',{x1:x,y1:-84,x2:x,y2:72,stroke:'#0003','stroke-width':.2},grid);el('text',{x,y:-80,class:'small'},grid,'x '+x)}
+for(let z=-80;z<=60;z+=20){el('line',{x1:-86,y1:z,x2:86,y2:z,stroke:'#0003','stroke-width':.2},grid);el('text',{x:-82,y:z-.6,class:'small'},grid,'z '+z)}
+// 小河：山腳 → 東南入海（夾在塔和廣場之間）
+const river=el('g',{id:'river'});
+const rv='M-3 -46 C -10 -36, -14 -30, -14 -20 C -14 -6, -15 8, -13 20 C -12 30, -12 42, -9 62';
+const rvEl=el('path',{d:rv,fill:'none',stroke:'#7cc4ea','stroke-width':3.2,'stroke-linecap':'round'},river);
+el('path',{d:rv,fill:'none',stroke:'#a9dcf4','stroke-width':1.3,'stroke-linecap':'round'},river);
+el('path',{d:'M-4 -52 L-4 -46 M-2 -52 L-2 -46',stroke:'#fff','stroke-width':.9,'stroke-linecap':'round'},river);
+el('text',{x:-3,y:-43,class:'small'},river,'從山腰瀑布開始');
+const rvPts=[];for(let i=0;i<=200;i++){const p=rvEl.getPointAtLength(i/200*rvEl.getTotalLength());rvPts.push([p.x,p.y])}
+// 沙灘標示
+el('ellipse',{cx:-54,cy:37,rx:9,ry:6,fill:'#f1e1b0',stroke:'#d9c487','stroke-width':.3});
+el('text',{x:-54,y:46,class:'small'},svg,'小海灣');
+// 山
+const mtn=el('g');
+el('ellipse',{cx:0,cy:-44,rx:36,ry:17,fill:'#6fa653'},mtn);
+el('ellipse',{cx:0,cy:-46,rx:28,ry:12,fill:'#8c9a7c'},mtn);
+const peak=(x,z,w,h,s)=>{el('path',{d:`M${x-w} ${z} L${x} ${z-h} L${x+w} ${z}Z`,fill:'url(#mtn)',stroke:'#6d7a82','stroke-width':.4,'stroke-linejoin':'round'},mtn);
+ el('path',{d:`M${x-w*.28} ${z-h*.72} L${x} ${z-h} L${x+w*.28} ${z-h*.72} L${x+w*.1} ${z-h*.62} L${x} ${z-h*.7} L${x-w*.12} ${z-h*.6}Z`,fill:'#fff'},mtn)};
+peak(-17,-40,10,16);peak(17,-40,9,14);peak(0,-40,15,26);
+el('text',{x:0,y:-37,class:'lab'},mtn,'⛰ 高山');
+// 龍的窩
+el('ellipse',{cx:0,cy:-64,rx:11,ry:4.5,fill:'#a98a63',stroke:'#7c6444','stroke-width':.4});
+el('text',{x:0,y:-63,class:'lab'},svg,'🐉 龍的窩');
+el('text',{x:0,y:-68,class:'small'},svg,'山背後・騎不到，只能望遠');
+// 望遠拍攝點
+el('circle',{cx:0,cy:-26,r:1.3,fill:'#e85d4a',stroke:'#fff','stroke-width':.5});
+el('text',{x:0,y:-23,class:'small'},svg,'望遠拍窩的位置');
+// 樹林（葉山的部屋上方一大片）
+let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+const forest=el('g');
+const inForest=(x,z)=>{if(Math.abs(x+13.5)<4.5)return false;const dx=(x+36)/30,dz=(z-14)/28;return dx*dx+dz*dz<1&&!(Math.hypot(x+37.6,z-24)<7)&&!(Math.hypot((x+25.6)/1.5,z+4.8)<8)};
+for(let i=0;i<260;i++){const x=-70+rnd()*70,z=-12+rnd()*58;if(!inForest(x,z))continue;
+ el('circle',{cx:x.toFixed(1),cy:z.toFixed(1),r:(1.5+rnd()*1.1).toFixed(1),fill:['#3f7f3d','#4e9147','#2f6b37'][i%3],stroke:'#1d4a25','stroke-width':.15},forest)}
+el('text',{x:-45,y:-2,class:'lab'},svg,'🌲 大片樹林');
+// 山腳零星樹
+for(let i=0;i<70;i++){const a=rnd()*2*Math.PI,r=1+rnd()*.25,x=Math.cos(a)*30*r,z=-42+Math.sin(a)*18*r;if(z>-27)continue;
+ el('circle',{cx:x.toFixed(1),cy:z.toFixed(1),r:(1.2+rnd()).toFixed(1),fill:'#3a7a3c'},forest)}
+// 環路
+const road=el('g',{id:'road'});
+const roads=[
+ ['碼頭','M-37.6 45 L-37.6 31'],
+ ['海邊（西，含橋）','M-37.6 31 L-31 33.5 L-20 33 L-13 34 L-10 34.5 L-2 34'],
+ ['海邊（東）','M-2 34 L10 35 L24 31 L38 28 L48 20 L52 12 L52 4'],
+ ['廣場路','M-2 34 L2 24 L10 14 L16 5 L26 2.5 L36 3.5 L45 4.5 L52 4'],
+ ['廣場支線（現有）','M6.8 1.9 L11 5.5 L16 5'],
+ ['廣場階梯（現有）','M0 -14.5 L0 -22.5'],
+ ['高台路（東段）','M52 4 L50 -8 L46 -18 L32 -24 L16 -23 L0 -22.5 L-10.5 -23'],
+ ['高台路（西段，含橋）','M-52 0 L-46 -18 L-32 -24 L-17.5 -23 L-10.5 -23'],
+ ['樹下小路','M-52 0 L-55 10 L-52 20 L-46 27.5 L-37.6 31'],
+ ['稻草人小路','M-52 0 L-42 .3 L-31 1.5 L-24 5 L-21 20 L-20 33'],
+];
+for(const [n,d] of roads){
+ el('path',{d,fill:'none',stroke:'#e9d9a8','stroke-width':2.4,'stroke-linejoin':'round','stroke-linecap':'round'},road);
+ el('path',{d,fill:'none',stroke:'#b79e60','stroke-width':.3,'stroke-dasharray':'1.2 1'},road);
+}
+
+// 連通檢查：路線端點相同（距離 < 1.5）就算接上，從碼頭走到骰子廣場
+(()=>{const pts=s=>[...s.matchAll(/(-?[\d.]+) (-?[\d.]+)/g)].map(m=>[+m[1],+m[2]]);
+ const segs=roads.map(r=>pts(r[1]));
+ const near=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1])<2.5;
+ const reach=new Set([0]),q=[0];
+ while(q.length){const i=q.pop();segs.forEach((s2,j)=>{if(!reach.has(j)&&segs[i].some(a=>s2.some(b=>near(a,b)))){reach.add(j);q.push(j)}})}
+ const plazaSeg=roads.findIndex(r=>r[0].startsWith('廣場支線'));
+ const ok=reach.has(plazaSeg);
+ const t=el('text',{x:-80,y:-64,class:'lab',style:'text-anchor:start;fill:'+(ok?'#1a7f37':'#c0392b')},svg,(ok?'✅ 從碼頭騎得到骰子廣場':'❌ 騎不到骰子廣場')+'（共 '+reach.size+'/'+roads.length+' 段相連）');
+ console.log(t.textContent)})();
+
+(()=>{const inter=(p,q,r,t)=>{const d=(q[0]-p[0])*(t[1]-r[1])-(q[1]-p[1])*(t[0]-r[0]);if(!d)return null;
+ const u=((r[0]-p[0])*(t[1]-r[1])-(r[1]-p[1])*(t[0]-r[0]))/d,v=((r[0]-p[0])*(q[1]-p[1])-(r[1]-p[1])*(q[0]-p[0]))/d;
+ return u>=0&&u<=1&&v>=0&&v<=1?[p[0]+u*(q[0]-p[0]),p[1]+u*(q[1]-p[1])]:null};
+ const hits=[];roads.forEach(([n,d])=>{const ps=[...d.matchAll(/(-?[\d.]+) (-?[\d.]+)/g)].map(m=>[+m[1],+m[2]]);
+  for(let i=0;i<ps.length-1;i++)for(let j=0;j<rvPts.length-1;j++){const h=inter(ps[i],ps[i+1],rvPts[j],rvPts[j+1]);if(h)hits.push([n,h])}});
+ const names=[...new Set(hits.map(h=>h[0]))];
+ const seen=[];hits.forEach(([n,h])=>{if(seen.some(q=>Math.hypot(q[0]-h[0],q[1]-h[1])<3))return;seen.push(h);
+  el('rect',{x:h[0]-3,y:h[1]-1.8,width:6,height:3.6,rx:.8,fill:'#b98e5e',stroke:'#6b4a28','stroke-width':.4},river);
+  const south=h[1]>0;
+  el('text',{x:h[0]-(south?10:0),y:h[1]+(south?7:-7),class:'lab'},river,'🌉 '+(south?'海邊橋':'電玩館旁的橋'));
+  el('text',{x:h[0]-(south?10:0),y:h[1]+(south?10:-4),class:'small'},river,'thing_bridge・可拍照評分')});
+ el('text',{x:-6,y:50,class:'small',style:'text-anchor:start'},river,'河入海：thing_river・可評分');
+ el('text',{x:-80,y:-58,class:'lab',style:'text-anchor:start;fill:'+'#1a7f37'},svg,'✅ 河跨過 '+names.length+' 條路（各一座橋）：'+names.join('、'));
+})();
+// 原本的崖後秘密小路（繞到高台後面）會被山擋住
+const cliff='M52 4 L57 -6 L56 -30 L40 -55 L0 -66 L-40 -55 L-56 -30 L-57 -6 L-52 0';
+el('path',{d:cliff,fill:'none',stroke:'#c0392b','stroke-width':.5,'stroke-dasharray':'1.5 1.2'},road);
+el('text',{x:48,y:-50,class:'small',style:'fill:#c0392b'},road,'崖後小路：會被山和龍窩擋住');
+el('text',{x:48,y:-47,class:'small',style:'fill:#c0392b'},road,'要斷掉、繞到別處，還是拿掉？');
+// 地標
+const spots=[
+ // id, label, newPos, oldPos, w,h, fill
+ ['hut','🏠 葉山的部屋',[-37.6,17],[-37.6,16.8],12,8,'#f3c58b'],
+ ['dock','碼頭・小帆船',[-37.6,50],[-37.6,50],4,12,'#c89a63'],
+ ['tower','🗼 希戟羅之塔',[22,-24],[20,-34.8],9,9,'#d7d2e8'],
+ ['arcade','🎮 電玩館（Breakout）',[-26,-26],[-20,-34.4],18,7,'#f2a6b8'],
+ ['works','🖼 作品陳列館',[8,-22],[0,-37],12,8,'#c8e0c0'],
+ ['plaza','🎲 骰子廣場',[0,-4],[0,-6],10,10,'#cbd3e6'],
+ ['lot','施工中的空地',[34,-4],[33.6,-5.6],10,7,'#e6e0cd'],
+ ['ninmei','🚀 機庫與地牢入口',[30,15],[29.6,15.2],16,7,'#f3d29b'],
+ ['news','📰 公告欄',[-26,28],[-14.4,26.4],10,6,'#f1d9a8'],
+ ['sun','🌻 向日葵田',[22,26],[22,26],16,9,'#ffd84d'],
+ ['field','🌾 稻草人的田',[-25.6,-4.8],[-25.6,-4.8],12,7,'#e8d27a'],
+];
+for(let i=0;i<60;i++){el('circle',{cx:(22-7+rnd()*14).toFixed(1),cy:(26-3.6+rnd()*7.2).toFixed(1),r:.7,fill:'#f2a900'},forest)}
+const old=el('g',{id:'old',display:'none'});
+const lm=el('g');
+for(const [id,lab,[x,z],[ox,oz],w,h,c] of spots){
+ // 虛線：原位置，連線
+ if(Math.hypot(x-ox,z-oz)>1.5){
+  el('line',{x1:ox,y1:oz,x2:x,y2:z,stroke:'#c0392b','stroke-width':.35,'stroke-dasharray':'1 .8'},old);
+ }
+ el('rect',{x:ox-w/2,y:oz-h/2,width:w,height:h,rx:1.6,fill:'none',stroke:'#c0392b','stroke-width':.4,'stroke-dasharray':'1.2 .8'},old);
+ el('text',{x:ox,y:oz+.9,class:'small'},old,'原：'+lab.replace(/^\S+\s/,''));
+ el('rect',{x:x-w/2,y:z-h/2,width:w,height:h,rx:1.6,fill:c,stroke:'#4a5a64','stroke-width':.35},lm);
+ el('text',{x,y:z+1,class:'lab'},lm,lab);
+}
+// 山下的塔和龍的連線
+el('path',{d:'M22 -29 Q16 -52 4 -63',fill:'none',stroke:'#7b4fb5','stroke-width':.4,'stroke-dasharray':'1.4 1'});
+el('text',{x:23,y:-48,class:'small'},svg,'龍從塔頂飛到山後');
+svg.appendChild(old); // 讓虛線在最上面
+// 指北
+el('text',{x:-80,y:-70,class:'lab',style:'text-anchor:start'},svg,'↑ 北');
+// 開關
+const on=(id,f)=>document.getElementById(id).addEventListener('change',e=>f(e.target.checked));
+on('tOld',v=>old.setAttribute('display',v?'':'none'));
+on('tRiver',v=>river.setAttribute('display',v?'':'none'));
+on('tRoad',v=>road.setAttribute('display',v?'':'none'));
+on('tGrid',v=>grid.setAttribute('display',v?'':'none'));
+</script></body></html>
