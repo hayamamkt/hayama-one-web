@@ -154,7 +154,8 @@ export class Look {
     mesh.material = m;
     mesh.castShadow = false;
     mesh.receiveShadow = false;
-    mesh.renderOrder = 1;
+    // 比海先畫：水面在河口低於海面時，海面（岸上透明、但會寫深度）才不會把河水尖端切掉；海再蓋上去，水就自然融進海
+    mesh.renderOrder = -1;
   }
 
   /** 每一格呼叫：讓河水流動 */
