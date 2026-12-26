@@ -13,8 +13,7 @@ export const en: Dict = {
     island: 'Back to the island',
     games: 'Games',
     news: 'News',
-    works: 'Works',
-    album: 'Album',
+    works: 'Museum',
     blog: 'Blog',
     itch: 'itch.io',
     rss: 'RSS',
@@ -1006,6 +1005,27 @@ export const en: Dict = {
       color: 'Color',
     },
     failed: "This device can't run the 3D island, so the sailboat can't leave port…",
+  },
+  museum: {
+    title: 'The Museum',
+    description:
+      "Hayama's museum: an album of how the island grew, and early works from 2005 to 2017.",
+    lead: 'Two halls to explore: how this island grew into what it is today, and the software, games, websites and graphics I made before I started writing games.',
+    hall: 'Hall',
+    enter: 'Step inside',
+    nav: 'Museum guide',
+    wings: {
+      growth: {
+        name: 'Growth of the island',
+        blurb:
+          'How the island grew since the December restart, one photo per version, with a before-and-after slider.',
+      },
+      early: {
+        name: "Hayama's early works",
+        blurb:
+          'Software, games, websites and graphics made between 2005 and 2017, arranged by room.',
+      },
+    },
   },
   growth: {
     title: 'Island growth album',

@@ -29,7 +29,7 @@ export const NOTICES: readonly Notice[] = [
       en: '📸 There is a new “Island growth album” page: how the island grew since the December restart, one version per photo.',
       ja: '📸 「島の成長アルバム」のページができました。12 月に作り直してから島が育ってきた様子を、1 バージョンにつき 1 枚。',
     },
-    link: ['island-growth'],
+    link: ['works', 'island-growth'],
   },
   {
     id: 'sigiroll-dragon',

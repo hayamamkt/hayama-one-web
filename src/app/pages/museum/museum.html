@@ -1,0 +1,30 @@
+@let t = i18n.t();
+@let lang = i18n.lang();
+<app-page-shell>
+  <div class="lobby">
+    <header class="intro">
+      <p class="eyebrow">hayama.one · museum</p>
+      <h1>{{ t.museum.title }}</h1>
+      <p class="lead">{{ t.museum.lead }}</p>
+    </header>
+
+    <div class="doors">
+      <a class="door" [routerLink]="['/', lang, 'works', 'island-growth']">
+        <span class="arch"><img [src]="growthCover" alt="" decoding="async" /></span>
+        <span class="no">{{ t.museum.hall }} 01</span>
+        <strong>{{ t.museum.wings.growth.name }}</strong>
+        <span class="blurb">{{ t.museum.wings.growth.blurb }}</span>
+        <span class="count">{{ growthCount }} {{ t.growth.versions }}</span>
+        <span class="cta">{{ t.museum.enter }} →</span>
+      </a>
+      <a class="door" [routerLink]="['/', lang, 'works', 'early']">
+        <span class="arch"><img [src]="earlyCover" alt="" decoding="async" /></span>
+        <span class="no">{{ t.museum.hall }} 02</span>
+        <strong>{{ t.museum.wings.early.name }}</strong>
+        <span class="blurb">{{ t.museum.wings.early.blurb }}</span>
+        <span class="count">{{ earlyCount }} {{ t.works.count }}</span>
+        <span class="cta">{{ t.museum.enter }} →</span>
+      </a>
+    </div>
+  </div>
+</app-page-shell>

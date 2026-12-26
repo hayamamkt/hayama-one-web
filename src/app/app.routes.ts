@@ -51,11 +51,16 @@ export const routes: Routes = [
         loadComponent: () => import('./pages/games/ninmei/ninmei').then((m) => m.NinmeiPage),
       },
       {
+        // 作品陳列館：大廳，通往小島的成長和葉山的舊作
         path: 'works',
+        loadComponent: () => import('./pages/museum/museum').then((m) => m.MuseumPage),
+      },
+      {
+        path: 'works/early',
         loadComponent: () => import('./pages/works/works').then((m) => m.WorksPage),
       },
       {
-        path: 'island-growth',
+        path: 'works/island-growth',
         loadComponent: () =>
           import('./pages/island-growth/island-growth').then((m) => m.IslandGrowthPage),
       },

@@ -14,8 +14,7 @@ export const zhTW = {
     island: '回到島上',
     games: '遊戲',
     news: '最新消息',
-    works: '作品展',
-    album: '成長相簿',
+    works: '陳列館',
     blog: '部落格',
     itch: 'itch.io',
     rss: 'RSS',
@@ -917,6 +916,24 @@ export const zhTW = {
       color: '顏色',
     },
     failed: '這台裝置跑不動 3D 的島，小帆船出不了海……',
+  },
+  museum: {
+    title: '作品陳列館',
+    description: '葉山的作品陳列館：小島一步步長大的相簿，以及 2005 到 2017 年的舊作。',
+    lead: '這裡有兩個展館：一邊是這座島怎麼長成現在的樣子，一邊是在寫遊戲之前，我做過的軟體、遊戲、網站和圖像。',
+    hall: '展館',
+    enter: '進去看看',
+    nav: '陳列館導覽',
+    wings: {
+      growth: {
+        name: '小島的成長',
+        blurb: '從 12 月重新動工到現在，島一步步長成的樣子，一個版本一張，附前後對照。',
+      },
+      early: {
+        name: '葉山的舊作',
+        blurb: '2005 到 2017 年做過的軟體、遊戲、網站和圖像，依展廳整理。',
+      },
+    },
   },
   growth: {
     title: '小島成長相簿',

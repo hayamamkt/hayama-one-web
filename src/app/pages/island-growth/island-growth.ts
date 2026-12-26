@@ -8,16 +8,16 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
-import { RouterLink } from '@angular/router';
 import { I18n } from '../../core/i18n/i18n';
 import { Seo } from '../../core/seo/seo';
 import { ISLAND_GROWTH, growthDays, growthImage } from '../../core/site/island-growth';
+import { MuseumTabs } from '../../shared/museum-tabs';
 import { PageShell } from '../../shared/page-shell';
 
 /** 小島成長相簿：從建島到現在，一個版本一張，附前後對照滑桿和時間軸 */
 @Component({
   selector: 'app-island-growth',
-  imports: [PageShell, RouterLink],
+  imports: [PageShell, MuseumTabs],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './island-growth.html',
   styleUrl: './island-growth.css',
@@ -47,7 +47,7 @@ export class IslandGrowthPage {
     effect(() => {
       const t = this.i18n.t();
       seo.set({
-        path: 'island-growth',
+        path: 'works/island-growth',
         title: t.growth.title,
         description: t.growth.description,
         image: growthImage(this.latest.image),
