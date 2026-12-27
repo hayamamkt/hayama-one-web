@@ -638,6 +638,7 @@ export class RideScene {
     this.sea.floor.userData['scenery'] = 'sea';
     this.clouds.root.userData['scenery'] = 'clouds';
 
+    if (typeof location !== 'undefined' && location.search.includes('dbg')) (window as unknown as Record<string, unknown>)['__ride'] = this; // DEBUG-HOOK
     this.place = this.net.start();
     if (this.opts.reducedMotion || !this.opts.sail || !this.boat) this.startRiding();
     else this.startSailing();
