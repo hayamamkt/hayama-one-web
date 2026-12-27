@@ -28,7 +28,7 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import { BUILDINGS, type BuildingId } from '../../../core/site/island';
 import type { XZ } from '../../../shared/three/geometry';
 import { Gulls } from './gulls';
-import { LIGHT, Look } from '../../../shared/three/look';
+import { castsShadow, LIGHT, Look } from '../../../shared/three/look';
 import { LampPool } from '../../../shared/three/lamp-pool';
 import { fitHeight, loadMob } from '../../../shared/three/mob-loader';
 import { MOON, Sea } from '../../../shared/three/sea';
@@ -117,7 +117,7 @@ export interface IslandSceneOptions extends IslandSceneHandlers {
 const MODEL_URL = '/models/island';
 /** 首頁的草地：整島鋪草皮；鏡頭最近也有 20 公尺遠，草皮厚一點、草葉鋪大一點 */
 const GRASS = {
-  turf: { thickness: 0.18, shells: 12, density: 9 },
+  turf: { thickness: 0.18, shells: 8, density: 9 },
   meadow: { count: 60000, tile: 60, height: 0.3, width: 0.07 },
 };
 const FOV = 30;
@@ -338,7 +338,7 @@ export class IslandScene {
       if (id && ids.has(id)) obj.userData['building'] = id;
     });
     growSunflowers(root);
-    this.look.adopt(root, (mesh) => mesh.name !== 'terrain');
+    this.look.adopt(root, (mesh) => mesh.name !== 'terrain' && castsShadow(mesh));
     this.look.adopt(plants.scene);
     skin?.paveRoads(root);
     skin?.dressRocks(plants.scene);
@@ -412,7 +412,7 @@ export class IslandScene {
     this.scene.add(this.neonLight);
 
     const sea = Math.ceil(70 * this.reach);
-    this.sea = new Sea(data.outline, sea, Math.min(280, Math.ceil(175 * this.reach)));
+    this.sea = new Sea(data.outline, sea, Math.min(200, Math.ceil(125 * this.reach)));
     this.sea.seabed(root);
     this.scene.add(this.sea.surface, this.sea.floor);
     // 雲飄在島外的海上，從上面看下來不會擋到建築

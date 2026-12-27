@@ -30,7 +30,7 @@ import type { PhotoFacts, Subject, Thing } from '../../../core/site/photo-score'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { LampPool } from '../../../shared/three/lamp-pool';
-import { LIGHT, Look } from '../../../shared/three/look';
+import { castsShadow, LIGHT, Look } from '../../../shared/three/look';
 import { type Candidate, type Measured, measure, PHOTO_H, PHOTO_W } from './photo-facts';
 import { tagIsland, tagPlants } from './scenery-tags';
 import { DEFAULT_OUTFIT, type Outfit } from '../../../core/site/outfit';
@@ -207,7 +207,7 @@ const TURF_THICK = 0.14;
  * - 外面再接一層 60 公尺見方的稀疏草葉（粗一點，看起來不會太空），在密的那層淡掉的地方接手，再慢慢淡掉
  */
 const GRASS = {
-  turf: { thickness: TURF_THICK, shells: 12, density: 12, tone: 0.8 },
+  turf: { thickness: TURF_THICK, shells: 8, density: 12, tone: 0.8 },
   meadow: {
     count: 60000,
     tile: 30,
@@ -513,7 +513,10 @@ export class RideScene {
     this.tower = SigirollTower.install(towers, root, plants.scene, data.outline);
     this.tower?.setNight(this.night);
     growSunflowers(root);
-    this.look.adopt(root, (mesh) => mesh.name !== 'terrain' && mesh.name !== 'lake');
+    this.look.adopt(
+      root,
+      (mesh) => mesh.name !== 'terrain' && mesh.name !== 'lake' && castsShadow(mesh),
+    );
     this.look.adopt(plants.scene);
     skin?.paveRoads(root);
     skin?.dressRocks(plants.scene);
@@ -616,7 +619,7 @@ export class RideScene {
     // 會動的海面蓋住整座島再多一圈（約 1 一格）
     const reach = Math.max(...data.outline.map(([x, z]) => Math.max(Math.abs(x), Math.abs(z))));
     const size = Math.max(170, Math.ceil(2 * (reach + 20)));
-    this.sea = new Sea(data.outline, size, size);
+    this.sea = new Sea(data.outline, size, Math.ceil(size * 0.7));
     this.sea.seabed(root);
     this.outline = data.outline;
     this.scene.add(this.sea.surface, this.sea.floor);

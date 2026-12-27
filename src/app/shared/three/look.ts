@@ -42,6 +42,15 @@ interface Glow {
  * 島的「樣子」：把 glTF 的材質換成乾淨的版本，並依白天晚上調整燈光、窗戶、霓虹。
  * 葉山的島和出海騎車的島共用
  */
+/**
+ * 小草、小花、灌木的影子又小又淡，卻佔了陰影圖三成以上的三角形：不投影，其他照舊。
+ * 預設（沒給 castShadow）的 adopt 也用這個
+ */
+export const castsShadow = (mesh: Mesh): boolean => {
+  const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+  return !mats.some((m) => /^usn_(Grass|Flowers|Bush_Leaves)/.test(m.name));
+};
+
 export class Look {
   readonly neon = new Neon();
   private readonly glows: Glow[] = [];
@@ -53,9 +62,9 @@ export class Look {
 
   /**
    * 整個模型的材質換一遍，順便開陰影。
-   * @param castShadow 哪些網格要投影（預設全部）
+   * @param castShadow 哪些網格要投影（預設：除了小草、小花、灌木都投影）
    */
-  adopt(root: Object3D, castShadow: (mesh: Mesh) => boolean = () => true): void {
+  adopt(root: Object3D, castShadow: (mesh: Mesh) => boolean = castsShadow): void {
     root.traverse((obj) => {
       if (!(obj instanceof Mesh)) return;
       obj.castShadow = castShadow(obj);
