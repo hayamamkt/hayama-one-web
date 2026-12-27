@@ -1652,18 +1652,22 @@ def build_back_cave():
 
 
 def build_cave_lid():
-    """洞口石環後面、殼頂和蓋殼地形之間的縫：用一片很薄的岩石牆堵住（從殼頂高度往上到蓋殼地形的高度），斜著看不會穿過去看到天空"""
-    S = [-9.0 + 0.5 * i for i in range(37)]
+    """蓋殼地形的前緣（石環後面那一圈牆）有縫的話，斜看會穿過去看到天空／海：用很薄的岩壁沿著前緣整圈堵住，
+    再在洞口門檻補一塊地板（殼的地板和挖洞的地形之間有一條縫，從上面看會看到下面的海）"""
+    S = [-12.0 + 0.5 * i for i in range(49)]
     verts, faces = [], []
-    for f in (-0.1, -0.35):
-        for s_ in S:
-            x, z = cave_world(s_, f)
-            lo = max(_ht_solid(s_, f + CAVE_F_E) - 0.3, 0.0)
-            hi = max(_ht_cover(s_, f + CAVE_F_E) + 0.85, lo + 0.05) if _ht_cover(s_, f + CAVE_F_E) > 0.3 else lo + 0.05
-            verts.append((x, z, CAVE_Y + lo))
-            verts.append((x, z, CAVE_Y + hi))
     n = len(S)
-    for k in range(2):
+    layers = (0.0, -0.3)
+    for dl in layers:
+        for s_ in S:
+            f = (0.4 if abs(s_) > 4.4 else -0.2) + dl
+            x, z = cave_world(s_, f)
+            c0 = _ht_cover(s_, f + CAVE_F_E)
+            lo = max(_ht_solid(s_, f + CAVE_F_E) - 0.3, 0.0) if c0 > 0.3 else 0.0
+            hi = (c0 + 0.85) if c0 > 0.3 else 0.0
+            verts.append((x, z, CAVE_Y + lo))
+            verts.append((x, z, CAVE_Y + max(hi, lo + 0.02)))
+    for k in range(len(layers)):
         for i in range(n - 1):
             a_ = (k * n + i) * 2
             faces.append((a_, a_ + 2, a_ + 3, a_ + 1))
@@ -1673,6 +1677,10 @@ def build_cave_lid():
         faces.append((a_, b_, b_ + 2, a_ + 2))
     o = mesh_obj(verts, faces, mat("#4A4D53", rough=1.0), solidify=0.15, angle=60)
     o.name = "rock_cave_lid"
+    # 門檻地板：|s|≤6.5、f 從洞裡 -1.5 到洞外 1.2，貼著洞底高度
+    fv = [pt for s_ in (-6.5, 6.5) for pt in [(*cave_world(s_, -1.5), CAVE_Y + 0.02), (*cave_world(s_, 1.2), CAVE_Y + 0.02)]]
+    sill = mesh_obj([fv[0], fv[1], fv[3], fv[2]], [(0, 1, 2, 3)], mat("#4A4840", rough=1.0), solidify=0.3, angle=60)
+    sill.name = "rock_cave_sill"
     return o
 
 

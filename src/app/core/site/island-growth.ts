@@ -255,6 +255,20 @@ export const ISLAND_GROWTH: readonly Growth[] = [
       ja: '巣は北の沖にある小さな島。',
     },
   },
+  {
+    image: '20-alpine',
+    date: '2026-12-27',
+    title: {
+      'zh-tw': '島長出了一座高山',
+      en: 'A tall mountain rises on the island',
+      ja: '島に高い山ができた',
+    },
+    desc: {
+      'zh-tw': '山上的瀑布流成小河，穿過全島流進海裡，兩座橋跨過河；山背面有個黑黑的山洞。',
+      en: 'A waterfall on the mountain becomes a river across the island and into the sea, with two bridges over it. On the back of the mountain there is a dark cave.',
+      ja: '山の滝は小川になって島を横切り、海へ。川には橋が二つ。山の裏には暗い洞くつがあります。',
+    },
+  },
 ];
 
 /** 照片的網址 */
