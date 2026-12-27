@@ -1,0 +1,103 @@
+@let t = i18n.t();
+@let lang = i18n.lang();
+<app-page-shell>
+  <div class="album">
+    <header class="hero">
+      <app-museum-tabs />
+      <p class="eyebrow">hayama.one · island growth</p>
+      <h1>{{ t.growth.title }}</h1>
+      <p class="lead">{{ t.growth.lead }}</p>
+
+      <ul class="stats">
+        <li>
+          <b>{{ steps.length }}</b>
+          <span>{{ t.growth.versions }}</span>
+        </li>
+        <li>
+          <b>{{ days }}</b>
+          <span>{{ t.growth.days }}</span>
+        </li>
+        <li>
+          <b>{{ md(first.date) }} → {{ md(latest.date) }}</b>
+          <span>{{ t.growth.range }}</span>
+        </li>
+      </ul>
+    </header>
+
+    <div class="layout">
+      <aside class="left">
+        <div class="cmp">
+          <figure class="compare" [style.--split.%]="split()">
+            <img class="img-now" [src]="image(latest.image)" [alt]="latest.title[lang]" />
+            <img class="img-then" [src]="image(first.image)" [alt]="first.title[lang]" />
+            <span class="divider" aria-hidden="true"><span class="knob">⇆</span></span>
+            <input
+              type="range"
+              min="0"
+              max="100"
+              step="0.5"
+              [value]="split()"
+              (input)="setSplit($event)"
+              [attr.aria-label]="t.growth.slider"
+            />
+          </figure>
+          <p class="tags" aria-hidden="true">
+            <span class="tag">{{ t.growth.then }} · {{ md(first.date) }}</span>
+            <span class="tag">{{ t.growth.now }} · {{ md(latest.date) }}</span>
+          </p>
+        </div>
+        <p class="hint">{{ t.growth.hint }}</p>
+      </aside>
+
+      <ol class="timeline" [attr.aria-label]="t.growth.title">
+        @for (g of steps; track g.image; let i = $index) {
+          <li class="step">
+            <span class="dot" aria-hidden="true"></span>
+            @if (newDay(i)) {
+              <span class="day">{{ md(g.date) }}</span>
+            }
+            <article class="card">
+              <button type="button" class="shot" (click)="show(i)">
+                <img [src]="image(g.image)" [alt]="g.title[lang]" loading="lazy" decoding="async" />
+                <span class="no">{{ i + 1 }}</span>
+                <span class="zoom" aria-hidden="true">⤢</span>
+                <span class="sr-only">{{ t.growth.zoom }}</span>
+              </button>
+              <div class="words">
+                <h2>{{ g.title[lang] }}</h2>
+                <p>{{ g.desc[lang] }}</p>
+              </div>
+            </article>
+          </li>
+        }
+      </ol>
+    </div>
+
+    <p class="more">{{ t.growth.more }}</p>
+  </div>
+
+  <dialog
+    #lightbox
+    class="lightbox"
+    (close)="close()"
+    (click)="close()"
+    (keydown)="onKey($event)"
+    [attr.aria-label]="t.growth.title"
+  >
+    @if (current(); as g) {
+      <figure (click)="$event.stopPropagation()">
+        <img [src]="image(g.image)" [alt]="g.title[lang]" />
+        <figcaption>
+          <span class="when">{{ md(g.date) }} · {{ open()! + 1 }} / {{ steps.length }}</span>
+          <strong>{{ g.title[lang] }}</strong>
+          <span>{{ g.desc[lang] }}</span>
+        </figcaption>
+        <div class="ctl">
+          <button type="button" (click)="step(-1)" [attr.aria-label]="t.growth.prev">‹</button>
+          <button type="button" (click)="close()" [attr.aria-label]="t.growth.close">✕</button>
+          <button type="button" (click)="step(1)" [attr.aria-label]="t.growth.next">›</button>
+        </div>
+      </figure>
+    }
+  </dialog>
+</app-page-shell>

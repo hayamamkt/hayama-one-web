@@ -25,11 +25,22 @@ export const NOTICES: readonly Notice[] = [
     date: '2026-12-26',
     text: {
       'zh-tw':
-        '🏔️ 島北邊長出了一座高山！山腰的瀑布流成一條小河，穿過島中間流進南邊的海，海邊路和電玩館旁邊各有一座橋。龍的窩搬到了山腰，電玩館、作品陳列館和希戟羅之塔都搬到山腳下，廣場東邊還種了一片向日葵田，騎車去逛逛吧。',
-      en: '🏔️ A tall mountain has risen in the north of the island! A waterfall on its slope becomes a river that runs through the middle of the island and into the sea, with one bridge on the seaside road and another next to the arcade. The dragon’s nest moved up the mountainside, the arcade, the museum and Sigiroll Tower now stand at its foot, and there is a field of sunflowers east of the plaza. Go ride around.',
-      ja: '🏔️ 島の北に高い山ができました！山腹の滝は小川になって島の真ん中を流れ、南の海へ。海辺の道とゲームセンターの横に橋が一つずつかかっています。ドラゴンの巣は山の中腹へ、ゲームセンターと作品展示館、シギロールの塔は山のふもとに引っ越しました。広場の東にはひまわり畑も。自転車で見に行こう。',
+        '🏔️ 島北邊長出了一座高山！山腰的瀑布流成一條小河，穿過島中間流進南邊的海，海邊路和電玩館旁邊各有一座橋。龍的窩搬到了山腰，電玩館、作品陳列館和希戟羅之塔都搬到山腳下，廣場東邊還種了一片向日葵田，山背面還有個黑黑的山洞。騎車去逛逛吧。',
+      en: '🏔️ A tall mountain has risen in the north of the island! A waterfall on its slope becomes a river that runs through the middle of the island and into the sea, with one bridge on the seaside road and another next to the arcade. The dragon’s nest moved up the mountainside, the arcade, the museum and Sigiroll Tower now stand at its foot, and there is a field of sunflowers east of the plaza. There is also a dark cave on the back of the mountain. Go ride around.',
+      ja: '🏔️ 島の北に高い山ができました！山腹の滝は小川になって島の真ん中を流れ、南の海へ。海辺の道とゲームセンターの横に橋が一つずつかかっています。ドラゴンの巣は山の中腹へ、ゲームセンターと作品展示館、シギロールの塔は山のふもとに引っ越しました。広場の東にはひまわり畑も。山の裏には、暗い洞くつもあります。自転車で見に行こう。',
     },
     link: ['ride', 'home'],
+  },
+  {
+    id: 'island-growth-album',
+    date: '2026-12-26',
+    text: {
+      'zh-tw':
+        '📸 多了一頁「小島成長相簿」：從 12 月重新動工到現在，島一步步長大的樣子，一個版本一張。',
+      en: '📸 There is a new “Island growth album” page: how the island grew since the December restart, one version per photo.',
+      ja: '📸 「島の成長アルバム」のページができました。12 月に作り直してから島が育ってきた様子を、1 バージョンにつき 1 枚。',
+    },
+    link: ['works', 'island-growth'],
   },
   {
     id: 'sigiroll-dragon',
