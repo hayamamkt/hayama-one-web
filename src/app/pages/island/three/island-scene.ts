@@ -62,7 +62,10 @@ import { Wind } from './wind';
 
 export interface IslandData {
   outline: XZ[];
-  terrace: XZ[];
+  /** 山腳的範圍（小地圖畫山用） */
+  mountain: XZ[];
+  /** 河的中線（從山腰到海） */
+  river: XZ[];
   paths: XZ[][];
   plaza: { x: number; z: number; r: number };
   buildings: Record<BuildingId, { x: number; z: number; y: number; r: number }>;
@@ -71,7 +74,7 @@ export interface IslandData {
   /** 碼頭末端 */
   dock: XZ;
   /** 史萊姆散步的路線（閉合曲線上的點） */
-  slimeWalk: XZ[];
+  slimeWalk: [number, number, number?][];
   /** 稻草人站的位置 [x, y, z] */
   scarecrow: [number, number, number];
   /** 電玩館大招牌打在地上的燈 [x, y, z] */
@@ -125,7 +128,7 @@ const SUN_DAY = new Vector3(-16, 30, 14);
 const BASE_REACH = 18.2;
 /** 以下是原本那座小島的尺寸，用的時候乘上 reach（地面）或 scale（建築）：
  * 鏡頭看的中心（比島的中心往前一點）、能平移多遠、橫向要看得到多寬、鏡頭的遠近 */
-const HOME_AHEAD = 2.35;
+const HOME_AHEAD = 0.9;
 const HOME_Y = 1.4;
 const PAN_LIMIT = 13;
 const FIT_HALF = 13.5;
@@ -688,6 +691,7 @@ export class IslandScene {
     this.wind.update(t);
     this.breeze.update(t);
     this.look.neon.update(t);
+    this.look.update(t);
     const { dice, boat } = this.mobs;
     if (dice && this.data) {
       dice.rotation.y += dt * 0.7;

@@ -78,6 +78,7 @@ export class DragonDay {
    */
   constructor(gltf, o) {
     this.o = { radius: 60, height: 28, speed: 15, rest: [25, 60], fish: [0.5, 0.35, 0.15], win: 0.4, isNight: () => false, center: new THREE.Vector3(), ...o };
+    this.job = null;
     this.root = new THREE.Group();
     this.root.rotation.order = 'YXZ';
     this.root.add(gltf.scene);
@@ -161,7 +162,7 @@ export class DragonDay {
       this.want = null;
       if (hunt && this.full) { this.say('full', 3); this.noise('nope'); continue; } // 叫牠去也不去
       hungry = !hunt;
-      if (hunt) yield* this.hunt(want);
+      if (hunt) { yield* this.hunt(want); this.job = null; }
       else yield this.flight(this.loopPath(2 + (Math.random() < 0.5)), 'takeoff', 'land', this.at(this.o.perch).yaw);
     }
   }
@@ -178,6 +179,7 @@ export class DragonDay {
     const name = want in FISH ? want : want === 'win' || want === 'lose' ? 'huge' : x < fish[0] ? 'small' : x < fish[0] + fish[1] ? 'big' : 'huge';
     const won = want === 'win' || (want !== 'lose' && Math.random() < win);
     const kind = (this.kind = FISH[name]);
+    this.job = name; // 現在在抓哪種魚（拍照評語用）：'small' 'big' 'huge'，巨大魚逃走後是 'lost'
     this.held.scale.setScalar(kind.size);
     this.fish = name === 'huge' ? this.giant : this.carry.normal;
     this.bone = name === 'huge' ? this.parts[3] : this.carry.bone;
@@ -201,6 +203,7 @@ export class DragonDay {
       this.splash(at, 20, 2);
       this.noise('splash_big', won ? 0.8 : 1, 1, at);
       if (won) return;
+      this.job = 'lost';
       this.fish.visible = false;
       const v = new THREE.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw)).multiplyScalar(this.o.speed * 0.35).setY(2.5);
       this.fall(this.fish, v, path.water.y - 2.6, 0.18);
@@ -341,6 +344,19 @@ export class DragonDay {
     return Array.from({ length: e > s ? n + 1 : 0 }, (_, k) => this.ring(a0 + dir * (s + ((e - s) * k) / Math.max(n, 1)), k));
   }
   /** 穿過這些點的路線，再把急轉彎磨圓（越靠近頭尾磨得越少，才停得準） */
+  /** 飛過山：每一點至少離地面 14 公尺（頭尾是塔和窩，離端點 35 公尺內漸漸放寬），再把高度磨順，不要突然拉高 */
+  liftOverLand(p) {
+    const last = p.length - 1, need = p.map((q, i) => {
+      const d = Math.min(q.distanceTo(p[0]), q.distanceTo(p[last]));
+      const g = this.o.ground(q.x, q.z);
+      return g > 0.5 ? g + 14 * clamp(d / 35, 0, 1) : -Infinity;
+    });
+    let y = p.map((q, i) => Math.max(q.y, need[i]));
+    for (let k = 0; k < 4; k++) {
+      y = y.map((v, i) => { let t = 0, c = 0; for (let j = Math.max(0, i - 5); j <= Math.min(last, i + 5); j++) { t += y[j]; c++; } return Math.max(t / c, p[i].y, need[i]); });
+    }
+    return p.map((q, i) => new THREE.Vector3(q.x, i === 0 || i === last ? q.y : y[i], q.z));
+  }
   curve(pts) {
     const c = new THREE.CatmullRomCurve3(pts, false, 'centripetal');
     c.arcLengthDivisions = pts.length * 40;
@@ -350,6 +366,7 @@ export class DragonDay {
       const w = clamp((Math.min(i, n - i) - 1) / 9, 0, 1) * 0.5; // 離頭尾越近，磨得越少
       return w ? q.clone().multiplyScalar(1 - w).addScaledVector(p[i - 1], w / 2).addScaledVector(p[i + 1], w / 2) : q;
     });
+    if (this.o.ground) p = this.liftOverLand(p);
     const s = new THREE.CatmullRomCurve3(p, false, 'centripetal');
     s.arcLengthDivisions = n * 6;
     return s;

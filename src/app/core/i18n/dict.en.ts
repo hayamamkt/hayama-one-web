@@ -339,7 +339,7 @@ export const en: Dict = {
       photoKeys: [
         'When the bike stops, 📷 shows up. Press C to start',
         'Arrow keys or WASD to look around and up and down (or drag the mouse), R F or the wheel to zoom',
-        'Enter, Shift or a mouse click is the shutter; V or right-click turns the camera portrait or landscape',
+        'Enter, Z or a mouse click is the shutter; V or right-click turns the camera portrait or landscape',
         'Hold Space to put the camera away and ride on; Esc asks whether to stop, press Esc again to go',
         'On the score card: B pastes into the photo book, K keeps it for later, X throws it away',
       ],
@@ -382,7 +382,6 @@ export const en: Dict = {
       board: 'The notice board',
       works: 'Museum',
       scarecrow: 'The scarecrow',
-      chest: 'Treasure in the cave',
       torii: 'Red torii gate',
       pagoda: 'Five-story pagoda',
       lake_torii: 'Torii in the lake',
@@ -419,6 +418,14 @@ export const en: Dict = {
         slime_king: 'Big Puru King',
         sigiroll_dragon: 'Dragon',
         sigiroll_nest: "Dragon's Nest",
+        dragon_small: 'Dragon (snacking)',
+        dragon_big: 'Dragon (big catch)',
+        dragon_huge: 'Dragon (giant catch)',
+        dragon_lost: 'Dragon (the one that got away)',
+        bridge: 'Bridge',
+        river: 'River',
+        dice_fountain: 'Dice Tower Fountain',
+        mimic_cave: 'Toothy Cave',
         thing: 'Something new',
       },
       views: {
@@ -554,6 +561,46 @@ export const en: Dict = {
           'Thick, soft straw, and leftover fish bones by the door.',
           'No blanket on this bed. The dragon brings its own wings.',
         ],
+        dragon_small: [
+          "Dragon: “Small fish don't count as a meal. This is just a snack while I wait.”",
+          "One scoop, one toss, no chewing. It doesn't even pretend.",
+          "Those ripples on the water are the little fish's last stand.",
+        ],
+        dragon_big: [
+          'Dragon: "Big enough, right? Make me look good. The fish is in the shot too."',
+          'Claws locked on, dripping water sparkling in the light.',
+          'A dragon with a catch is extra proud, and takes a victory lap before heading home.',
+        ],
+        dragon_huge: [
+          "Dragon: “Don't blink. This is the biggest one this year.”",
+          'The fish is bigger than its head. This photo is pure effort.',
+          'It pulls with everything it has, and the wingbeats make the sea shiver.',
+        ],
+        dragon_lost: [
+          'Dragon: "That one? I let it go. On purpose. Really."',
+          "The giant fish slipped back into the sea, and the dragon just hovers there. It won't want this one in the album.",
+          "You can tell it wants to sigh. Take the photo, show it later when it's in a better mood.",
+        ],
+        bridge: [
+          'The bridge: “I can hold you. I can hold your bike, too.”',
+          'Every plank is nailed in neatly, and it thumps when you roll over it.',
+          'The water keeps running underneath while the bridge waits for the next rider.',
+        ],
+        river: [
+          'The river runs all the way from the mountain down to the sea.',
+          'The water is so clear you can see the pebbles on the bed. Even the photo feels cool.',
+          'A white waterfall on the slope, then a splashy run to the beach.',
+        ],
+        dice_fountain: [
+          'Fountain: "I spray the water, I raise the D20. You just press the shutter."',
+          'A round stone tower in the middle of the pool, with water arcs bouncing in rhythm.',
+          "That D20 up top floats and spins nonstop, probably rolling today's luck.",
+        ],
+        mimic_cave: [
+          "Cave: “Come on in. I'm just an ordinary cave. Nothing inside at all.”",
+          'The mouth is a big grin, and gold coins lead right up to the door. Way too welcoming.',
+          "Sparkly crystals inside, and a chest with its lid politely shut. Don't ask why it seems to breathe.",
+        ],
         thing: [
           'What is this? Looks important. Photograph first, ask later.',
           'Something new on the island, and you got the first shot.',
@@ -672,7 +719,7 @@ export const en: Dict = {
         stairs: [
           'Stairs: "Climbing me is tiring. Photographing me isn\'t."',
           'Step after step, perfectly lined up. Your legs ache just looking.',
-          'The terrace is up there. Photo first, climb later. Smart.',
+          'Up and up it goes. Photo first, climb later. Smart.',
         ],
         mix: [
           'What a party: {list}, all in one shot!',
@@ -766,10 +813,10 @@ export const en: Dict = {
       farm: 'Farm road',
       seaside: 'Seaside path',
       plaza: 'Plaza road',
-      terrace: 'Terrace road',
-      secret: 'Under the cliff',
+      terrace: 'Foothill road',
       grove: 'Under the big tree',
       scarecrow: 'Scarecrow Lane',
+      back: 'Back Trail',
     },
     docked: {
       title: 'Back at the pier',

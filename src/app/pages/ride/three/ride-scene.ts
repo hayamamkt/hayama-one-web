@@ -10,6 +10,7 @@ import {
   type Material,
   MathUtils,
   Mesh,
+  PointLight,
   MeshStandardMaterial,
   type Object3D,
   PCFShadowMap,
@@ -1102,6 +1103,7 @@ export class RideScene {
       this.clouds?.update(t);
       this.breeze.update(t);
       this.look.neon.update(t);
+      this.look.update(t);
       this.fountain?.update(t, true);
       for (const s of this.spinners) s.obj.rotation[s.axis] = t * SPIN;
     }
@@ -1476,6 +1478,10 @@ export class RideScene {
       if (this.disposed) return;
       this.mimic = mimic;
       this.scene.add(mimic.root);
+      // 洞裡很暗：寶箱上方一盞小小的暖光，從洞口往裡看才看得到寶箱的輪廓（不投影，照不遠）
+      const glow = new PointLight('#ffd9a0', 14, 5, 2);
+      glow.position.set(home.x + facing[0] * 1.0, home.y + 1.7, home.z + facing[1] * 1.0);
+      this.scene.add(glow);
     });
   }
 
@@ -1510,7 +1516,13 @@ export class RideScene {
         : []),
       ...(this.walker ? [{ kind: 'thing' as const, id: 'robot', parts: [this.walker.root] }] : []),
       ...(this.tower?.dragon
-        ? [{ kind: 'thing' as const, id: 'sigiroll_dragon', parts: [this.tower.dragon] }]
+        ? [
+            {
+              kind: 'thing' as const,
+              id: this.tower.dragonJob ? `dragon_${this.tower.dragonJob}` : 'sigiroll_dragon',
+              parts: [this.tower.dragon],
+            },
+          ]
         : []),
     ];
     // 自拍：騎士自己也入鏡
@@ -1999,15 +2011,14 @@ export class RideScene {
   };
 
   /**
-   * 拍照時的按鍵：Shift、Enter 按快門；方向鍵（WASD）轉頭、抬頭低頭；R F（+ -）拉近拉遠；
+   * 拍照時的按鍵：Z、Enter 按快門；方向鍵（WASD）轉頭、抬頭低頭；R F（+ -）拉近拉遠；
    * Esc 和其他沒用到的鍵：問要不要結束拍照。
    * 空白鍵（收起相機直接騎）、V（轉直轉橫）、B（照片書）騎車頁先收走了，不會到這裡
    */
   private photoKey(e: KeyboardEvent, down: boolean): boolean {
     const v = this.view;
     switch (e.code) {
-      case 'ShiftLeft':
-      case 'ShiftRight':
+      case 'KeyZ':
       case 'Enter':
       case 'NumpadEnter':
         // 按著不放的自動連發不算，要放開再按一次才拍

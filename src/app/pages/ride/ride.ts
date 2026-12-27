@@ -390,7 +390,7 @@ export class RidePage {
     if (code === 'KeyV' && this.phase() === 'photo') return () => this.turnCamera();
     if (code === 'KeyE' && this.phase() === 'photo') return () => this.toggleSelfie();
     if (code === 'KeyE' && this.canRideSelfie()) return () => this.toggleRideSelfie();
-    const shutterKey = ['Enter', 'NumpadEnter', 'ShiftLeft', 'ShiftRight'].includes(code);
+    const shutterKey = ['Enter', 'NumpadEnter', 'KeyZ'].includes(code);
     if (shutterKey && this.rideSelfie()) return () => this.rideShutter();
     if (code === 'KeyC' && this.canPhoto() && this.mode() === 'tour' && this.phase() !== 'photo')
       return () => this.enterPhoto();
@@ -538,11 +538,10 @@ export class RidePage {
     const result = scorePhoto(facts);
     const main = result.main;
     const subject = main && nameOf(main);
-    // 拍到景點（寶箱、寶箱怪都算拍到寶箱）
+    // 拍到景點
     for (const s of facts.subjects) {
       if (s.area * s.visible < 0.004) continue;
       if (s.kind === 'spot' && s.id) this.photos.markFound(island, s.id);
-      if (s.kind === 'chest' || s.kind === 'mimic') this.photos.markFound(island, 'chest');
     }
     try {
       const image = await toJpeg(photo);
