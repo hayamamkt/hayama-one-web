@@ -194,7 +194,28 @@ def _ht_grid(r_dilate, r_blur):
              ((min(nf, j + r_blur + 1) - max(0, j - r_blur)) * (min(ns, i + r_blur + 1) - max(0, i - r_blur))) for i in range(ns)] for j in range(nf)]
 
 
-_HT_COVER = dict(_HT, h=_ht_grid(5, 3))   # 往外膨脹 1.5 公尺再模糊：蓋在洞殼外面的地形，形狀比洞殼圓順、一定比洞殼高
+def _ht_open(r_):
+    """高度表的「開運算」：先往下削（取鄰格最小）再往上長回來（取鄰格最大），殼上面細細的尖刺會被削掉，殼的主體留著"""
+    ns, nf, h = _HT["ns"], _HT["nf"], _HT["h"]
+    ero = [[min(h[jj][ii] for jj in range(max(0, j - r_), min(nf, j + r_ + 1)) for ii in range(max(0, i - r_), min(ns, i + r_ + 1)))
+            for i in range(ns)] for j in range(nf)]
+    return [[max(ero[jj][ii] for jj in range(max(0, j - r_), min(nf, j + r_ + 1)) for ii in range(max(0, i - r_), min(ns, i + r_ + 1)))
+             for i in range(ns)] for j in range(nf)]
+
+
+_HT_OPEN = dict(_HT, h=_ht_open(2))
+
+
+def _ht_solid(s_, f):
+    saved = _HT["h"]
+    try:
+        _HT["h"] = _HT_OPEN["h"]
+        return _ht_raw(s_, f)
+    finally:
+        _HT["h"] = saved
+
+
+_HT_COVER = dict(_HT, h=_ht_grid(8, 3))   # 往外膨脹 1.5 公尺再模糊：蓋在洞殼外面的地形，形狀比洞殼圓順、一定比洞殼高
 
 
 def _ht_cover(s_, f):
@@ -220,9 +241,9 @@ def _cave_ground(x, z, h):
     if f < 0.3:  # 洞殼外面蓋地形：比洞殼高 0.4 公尺，洞殼從後面、側面、上面都被山蓋住，只露洞口那圈石環
         c0 = _ht_cover(s_, f + CAVE_F_E)
         if c0 > 0.3:  # 洞殼的範圍外不蓋
-            h = max(h, CAVE_Y + (c0 + 0.8) * smoothstep((-0.35 - f) / 0.35))
+            h = max(h, CAVE_Y + c0 + 0.5) if f < (0.45 if abs(s_) > 4.4 else -0.25) else h  # 洞口那圈石環後面馬上蓋地形，沒有縫
     if f < CAVE_PAD[1] and f > -CAVE_DEPTH - 2.0:
-        lat = 1.0 - smoothstep((abs(s_) - CAVE_PAD[0]) / 2.5)
+        lat = 1.0 - smoothstep((abs(s_) - 16.0) / 8.0)  # 洞口兩側的山壁也要夠高，從島上往洞口斜看時不會越過矮的山肩看到後面的天空
         d_ = CAVE_PAD[1] - f
         ramp = CAVE_Y + min(4.5 * d_, CAVE_ROOF + 1.7 * max(d_ - CAVE_ROOF / 4.5, 0.0)) * lat  # 先很陡地升到洞頂上面，再用接近山坡的坡度繼續往上（不留一階平台）
         h = max(h, ramp)
@@ -238,15 +259,19 @@ def cave_cliff(x, z):
 
 
 def cave_cut(quad):
-    """洞殼裡面的地形格子不要：四個角只要有一個比洞殼頂面低（在洞殼裡面）就挖掉，不然地形會把洞填滿，或在洞口邊拉出尖尖的碎片"""
+    """洞殼裡面的地形格子不要。洞口正前方（|s| 小）：四個角有一個在殼裡面就挖掉（不然洞口會被拉出尖尖的碎片）；
+    洞口兩側和殼頂：四個角都在殼裡面才挖，一半在殼外的格子要留著，不然山壁上會被挖出一個個縫，從斜上方會看穿到後面的天空"""
+    ins, n, mid = 0, 0, 0.0
     for qx, qz, qy in quad:
         s_, f = cave_local(qx, qz)
+        mid += abs(s_) / 4.0
+        n += 1
         if f > 0.4:
             continue
-        h = _ht_raw(s_, f + CAVE_F_E)
+        h = _ht_solid(s_, f + CAVE_F_E)   # 只看殼實心的部分（削掉細尖刺後的高度）
         if h > 2.5 and qy - CAVE_Y < h - 0.05:
-            return True
-    return False
+            ins += 1
+    return ins >= 1 and mid < 3.6  # 洞口兩側的石環腿裡面不挖（被石頭蓋住看不到），挖了反而會穿出縫
 
 
 def pad_dist(x, z):
@@ -1606,6 +1631,10 @@ def build_back_cave():
         if fm > CAVE_F_E + 0.6 and up < 0.5:           # 洞口前的泥土地：不要比周圍亮
             k *= 0.8
         c = ca.data[i].color
+        if co.z > 3.0 and fm < CAVE_F_E + 0.5 and c[1] > c[0] * 1.15 and c[1] > c[2] * 1.05:  # 殼頂上設計師畫的綠色苔蘚：會從山壁外露，改成山的岩色
+            rr = 0.27 + 0.03 * (co.z - 5.0)
+            ca.data[i].color = (rr, rr * 1.03, rr * 1.1, c[3])
+            continue
         lum = 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2]
         if lum > 0.55 and c[2] < c[0] + 0.1 and fm > -2.0:   # 牙齒、骨頭那種近白的顏色：改成灰褐色，不要亮白
             k *= 0.55
@@ -1620,7 +1649,35 @@ def build_back_cave():
     return cave
 
 
+
+
+def build_cave_lid():
+    """洞口石環後面、殼頂和蓋殼地形之間的縫：用一片很薄的岩石牆堵住（從殼頂高度往上到蓋殼地形的高度），斜著看不會穿過去看到天空"""
+    S = [-9.0 + 0.5 * i for i in range(37)]
+    verts, faces = [], []
+    for f in (-0.1, -0.35):
+        for s_ in S:
+            x, z = cave_world(s_, f)
+            lo = max(_ht_solid(s_, f + CAVE_F_E) - 0.3, 0.0)
+            hi = max(_ht_cover(s_, f + CAVE_F_E) + 0.85, lo + 0.05) if _ht_cover(s_, f + CAVE_F_E) > 0.3 else lo + 0.05
+            verts.append((x, z, CAVE_Y + lo))
+            verts.append((x, z, CAVE_Y + hi))
+    n = len(S)
+    for k in range(2):
+        for i in range(n - 1):
+            a_ = (k * n + i) * 2
+            faces.append((a_, a_ + 2, a_ + 3, a_ + 1))
+    for i in range(n - 1):  # 兩面牆之間的頂和底
+        a_, b_ = i * 2, (n + i) * 2
+        faces.append((a_ + 1, a_ + 3, b_ + 3, b_ + 1))
+        faces.append((a_, b_, b_ + 2, a_ + 2))
+    o = mesh_obj(verts, faces, mat("#4A4D53", rough=1.0), solidify=0.15, angle=60)
+    o.name = "rock_cave_lid"
+    return o
+
+
 build_back_cave()
+build_cave_lid()
 
 anchors = {}
 RING = {"boat": 2.0, "bike": 1.2 * K, "breakout": 3.2 * K, "sigiroll": 2.3 * K, "lot": 3.0 * K, "blog": 3.0 * K,
