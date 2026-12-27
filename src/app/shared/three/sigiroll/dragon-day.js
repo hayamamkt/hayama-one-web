@@ -344,12 +344,12 @@ export class DragonDay {
     return Array.from({ length: e > s ? n + 1 : 0 }, (_, k) => this.ring(a0 + dir * (s + ((e - s) * k) / Math.max(n, 1)), k));
   }
   /** 穿過這些點的路線，再把急轉彎磨圓（越靠近頭尾磨得越少，才停得準） */
-  /** 飛過山：每一點至少離地面 CLEARANCE 公尺（頭尾是塔和窩，離端點 35 公尺內漸漸放寬），再把高度磨順，不要突然拉高 */
+  /** 飛過山：每一點至少離地面 14 公尺（頭尾是塔和窩，離端點 35 公尺內漸漸放寬），再把高度磨順，不要突然拉高 */
   liftOverLand(p) {
     const last = p.length - 1, need = p.map((q, i) => {
       const d = Math.min(q.distanceTo(p[0]), q.distanceTo(p[last]));
       const g = this.o.ground(q.x, q.z);
-      return g > 0.5 ? g + 10 * clamp(d / 35, 0, 1) : -Infinity;
+      return g > 0.5 ? g + 14 * clamp(d / 35, 0, 1) : -Infinity;
     });
     let y = p.map((q, i) => Math.max(q.y, need[i]));
     for (let k = 0; k < 4; k++) {
