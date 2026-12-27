@@ -146,11 +146,11 @@ PAD_MARGIN, PAD_BLEND = 1.5, 7.0
 # 山背面的平地（山洞前的空地）：矩形 (中心 x, 中心 z, 半寬 x, 半寬 z)，地面墊成固定高度 y，往外 blend 公尺接回坡面
 # 寶箱怪的山洞（mimic_cave.glb，葉山的設計師做的）：洞口朝 +Z、原點在地面正中央、寬 15.1、前後 z -6.1～7.8（門口泥土地到 7.8）。
 # 放在山背面：後面靠著山坡，前面一塊約 17 × 11 公尺的平地（外圍接回坡面）
-CAVE_E = (2.0, -76.0)             # 山洞原點（地面正中央）：後面是陡坡，山洞半個埋在坡裡
-CAVE_FACING = (0.34, -0.9404)     # 洞口朝向（世界 xz 單位向量）：朝北偏東一點，對著山背後的路
+CAVE_E = (5.0, -77.0)             # 山洞原點（地面正中央）：掃過整個山背面挑的，後面是主山陡坡，山洞整個埋在山裡
+CAVE_FACING = (0.2588, -0.9659)   # 洞口朝向（世界 xz 單位向量）：朝北偏東一點（285 度），對著山背後的路
 CAVE_DIRT = 7.8                   # 門口泥土地到洞口座標 f = 7.8
-CAVE_PAD = (8.8, -1.0, 8.6)       # 平地：左右半寬、後緣 f、前緣 f（後面的坡被山洞蓋住）
-CAVE_Y = 11.3                     # 平地高度
+CAVE_PAD = (7.2, 2.0, 8.6)        # 洞口前平地：左右半寬、後緣 f、前緣 f（後面是山坡本身，不墊土）
+CAVE_Y = 11.6                     # 平地高度（洞口前原本的地面高度）
 CAVE_FLOOR = CAVE_Y
 
 
@@ -183,7 +183,12 @@ def _yard_d(x, z):
 YARD = (0.0, 0.0, 0.0, 0.0, CAVE_Y, 4.5)   # 第 5 項高度、第 6 項往外接回坡面的寬度
 
 
+_CAVE_ON = [True]  # 搜尋洞的位置時關掉（只看原本的山）
+
+
 def _yard(x, z, h):
+    if not _CAVE_ON[0]:
+        return h
     w = 1.0 - smoothstep(_yard_d(x, z) / YARD[5])
     return h + (CAVE_Y - h) * w if w > 0 else h
 
@@ -230,27 +235,21 @@ def _ht_cover(s_, f):
 
 
 def _cave_skin(x, z):
-    """洞殼外面的地形和山壁的高度（要比這個高才算）；沒有的地方回傳 None"""
+    """洞殼外面至少要有的地形高度：洞後面的山坡本來就夠高，這裡只補洞口前面最靠近洞口的一段——
+    從洞口平面往後用很陡的坡（約 74 度）接上山坡，洞殼從後面、側面、上面都被山蓋住，只露洞口的石環。沒有的地方回傳 None"""
+    if not _CAVE_ON[0]:
+        return None
     s_, f = cave_local(x, z)
-    a = abs(s_)
-    best = None
-    if f < CAVE_F_E and a < 14.0 and f > -17.0:
-        wall = min(CAVE_WALL_TOP, 3.5 * (CAVE_F_E - f), 2.0 * (13.5 - a), 2.0 * (f + 17.0) + 0.0)
-        cover = _ht_cover(s_, f) + 0.5 if f > CAVE_PAD[1] - 6.5 else 0.0
-        best = max(wall, min(cover, 3.5 * (CAVE_F_E - f)))
-    if a > CAVE_PAD[0] + 0.1 and a < 22.0 and -17.0 < f < CAVE_F_E + 11.0:  # 洞口兩側往前伸出去的山壁（峽口）
-        taper = 1.0 - smoothstep((f - CAVE_F_E - 3.0) / 6.0)
-        side = min(CAVE_WALL_TOP * taper, 2.0 * (a - CAVE_PAD[0] - 0.1), 1.2 * (22.0 - a))
-        best = side if best is None else max(best, side)
-    return None if best is None or best <= 0.0 else CAVE_Y + best
+    if f >= CAVE_F_E or f < CAVE_PAD[1] - 12.0 or abs(s_) > 10.0:
+        return None
+    h = min(_ht_cover(s_, f) + 0.4, 3.5 * (CAVE_F_E - f))
+    return None if h <= 0.0 else CAVE_Y + h
 
 
 def cave_cliff(x, z):
-    """山壁的範圍（0～1）：地形顏色鋪岩石"""
-    sk = _cave_skin(x, z)
-    if sk is None:
-        return 0.0
-    return smoothstep((sk - CAVE_Y - 0.8) / 2.0)
+    """洞口附近的岩壁範圍（0～1）：陡的地方鋪岩石色、不長草"""
+    s_, f = cave_local(x, z)
+    return 1.0 - smoothstep((math.hypot(s_ / 13.0, (f + 2.0) / 12.0) - 0.8) / 0.3)
 
 
 def cave_cut(quad):
@@ -780,11 +779,6 @@ def terrain_color(x, z, y):
         snow = smoothstep((a - (SNOW_FROM + 1.8 * k)) / 1.3) * (1 - 0.5 * smoothstep((slope - 1.6) / 0.7))
         col = mix(col, mix(mc["snow"], mc["snow2"], 0.5 - 0.5 * n), min(snow, 1.0))
         green = tuple(min(max(v, 0.0), 1.0) if i < 3 else 1.0 for i, v in enumerate(col))
-    cw = cave_cliff(x, z)
-    if cw > 0 and not is_sand(x, z, y):  # 洞後面和兩側的山壁：陡的地方岩石色，頂上可以長草
-        k2 = noise.noise(Vector((x * 0.3, z * 0.3, 11.0)))
-        sl = math.hypot(height0(x + 0.4, z) - height0(x - 0.4, z), height0(x, z + 0.4) - height0(x, z - 0.4)) / 0.8
-        green = mix(green, mix(mc["rock"], mc["rock2"], 0.5 + 0.5 * k2), cw * smoothstep((sl - 0.5) / 0.5) * 0.95)
     sx, sz, sy = SHELF
     sd = math.hypot(x - sx, z - sz)
     if sd < SHELF_R + 2.5:  # 龍窩的岩台
@@ -793,6 +787,11 @@ def terrain_color(x, z, y):
     if wy > 0 and not is_sand(x, z, y):  # 山背面的平地：山的苔草色和松針色退掉，鋪回一般的草地
         gcol = mix(c["grass"], c["grass2"], 0.5 + 0.5 * n)
         green = mix(green, gcol, wy * 0.92)
+    cw = cave_cliff(x, z)
+    if cw > 0 and not is_sand(x, z, y):  # 洞後面和兩側的山壁：陡的地方岩石色，頂上可以長草
+        k2 = 0.5 * noise.noise(Vector((x * 0.3, z * 0.3, 11.0))) + 0.5 * math.sin(y * 2.4 + 3.0 * noise.noise(Vector((x * 0.15, z * 0.15, y * 0.2))))  # 岩層：一層一層的橫紋
+        sl = math.hypot(height0(x + 0.4, z) - height0(x - 0.4, z), height0(x, z + 0.4) - height0(x, z - 0.4)) / 0.8
+        green = mix(green, mix(mc["rock"], mc["rock2"], 0.5 + 0.5 * k2), cw * max(smoothstep((sl - 0.5) / 0.5), smoothstep((y - CAVE_Y - 0.5) / 1.0)) * 0.95)  # 比洞口前平地高的地方全是岩石，不留一圈綠土
     pd = math.hypot(x - PLAZA[0], z - PLAZA[1])
     if pd < PLAZA_R + 0.3:  # 廣場的同心圓是獨立的貼地網格（build_plaza），地形只鋪一個底色
         green = mix(c["plaza2"], green, smoothstep((pd - PLAZA_R + 0.1) / 0.25))
@@ -2290,3 +2289,4 @@ data = {
 }
 (OUT_DIR / "island.json").write_text(json.dumps(data, ensure_ascii=False))
 print("ISLAND BUILT")
+
