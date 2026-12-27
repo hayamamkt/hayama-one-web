@@ -337,7 +337,7 @@ export const en: Dict = {
         'Eat every star on the roads to finish',
       ],
       photoKeys: [
-        'When the bike stops, 📷 shows up. Press C to start',
+        'When the bike stops, 📷 shows up. Press Z to start',
         'Arrow keys or WASD to look around and up and down (or drag the mouse), R F or the wheel to zoom',
         'Enter, Shift or a mouse click is the shutter; V or right-click turns the camera portrait or landscape',
         'Hold Space to put the camera away and ride on; Esc asks whether to stop, press Esc again to go',
@@ -424,6 +424,8 @@ export const en: Dict = {
         dragon_lost: 'Dragon (the one that got away)',
         bridge: 'Bridge',
         river: 'River',
+        dice_fountain: 'Dice Tower Fountain',
+        mimic_cave: 'Toothy Cave',
         thing: 'Something new',
       },
       views: {
@@ -588,6 +590,16 @@ export const en: Dict = {
           'The river runs all the way from the mountain down to the sea.',
           'The water is so clear you can see the pebbles on the bed. Even the photo feels cool.',
           'A white waterfall on the slope, then a splashy run to the beach.',
+        ],
+        dice_fountain: [
+          'Fountain: "I spray the water, I raise the D20. You just press the shutter."',
+          'A round stone tower in the middle of the pool, with water arcs bouncing in rhythm.',
+          "That D20 up top floats and spins nonstop, probably rolling today's luck.",
+        ],
+        mimic_cave: [
+          "Cave: “Come on in. I'm just an ordinary cave. Nothing inside at all.”",
+          'The mouth is a big grin, and gold coins lead right up to the door. Way too welcoming.',
+          "Sparkly crystals inside, and a chest with its lid politely shut. Don't ask why it seems to breathe.",
         ],
         thing: [
           'What is this? Looks important. Photograph first, ask later.',

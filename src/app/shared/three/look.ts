@@ -120,12 +120,12 @@ export class Look {
           float rvEdge = min(rvU, 1.0 - rvU) * 2.0; // 岸邊 0、河中央 1
           // glTF 的 v 軸跟 Blender 相反（匯出時 v 被翻成 1 - v），所以往下游是 v 變小的方向
           vec2 rvP = vec2(rvU * 7.0, -vFlowUv.y * 6.0);
-          // 流向圖（兩個相位交錯）：水紋順著河往下游推，每個相位推一段就淡出、換另一個相位接手，不會重複也不會拉長
+          // 流向圖（兩個相位交錯，每個相位在重設的那一刻權重是 0，才不會看起來倒帶）：水紋順著河往下游推，每個相位推一段就淡出、換另一個相位接手，不會重複也不會拉長
           float rvT = uFlow * 0.28;
           float rvT1 = fract(rvT);
           float rvT2 = fract(rvT + 0.5);
           float rvW = abs(1.0 - 2.0 * rvT1);
-          float rvR = mix(rvRipple(rvP * 0.8 + vec2(3.1, -rvT2 * 3.2)), rvRipple(rvP * 0.8 - vec2(0.0, rvT1 * 3.2)), rvW);
+          float rvR = mix(rvRipple(rvP * 0.8 - vec2(0.0, rvT1 * 3.2)), rvRipple(rvP * 0.8 + vec2(3.1, -rvT2 * 3.2)), rvW);
           // 水紋讓水色亮暗起伏，亮點是細碎的反光
           diffuseColor.rgb *= 0.93 + rvR * 0.16;
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0), smoothstep(0.74, 0.95, rvR) * 0.12);

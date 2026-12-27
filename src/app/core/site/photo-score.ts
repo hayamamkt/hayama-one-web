@@ -49,6 +49,8 @@ export const THINGS = [
   'sigiroll_nest',
   'bridge',
   'river',
+  'dice_fountain',
+  'mimic_cave',
 ] as const;
 export type Thing = (typeof THINGS)[number];
 

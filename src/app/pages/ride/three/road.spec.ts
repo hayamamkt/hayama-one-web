@@ -43,7 +43,10 @@ describe('每座島的路網', () => {
       });
 
       it('打卡點跟網站的清單一樣，而且都在路上', () => {
-        expect(data.spots.map((s) => s.id)).toEqual([...RIDE_SPOTS[island]]);
+        // 'chest' 是寶箱怪山洞前的拍照位置（寶箱怪自己算主角，不在手帳的景點清單裡）
+        expect(data.spots.map((s) => s.id).filter((id) => id !== 'chest')).toEqual([
+          ...RIDE_SPOTS[island],
+        ]);
         for (const { at } of data.spots) {
           const onRoad = data.edges.some((e) =>
             e.pts.some(([x, , z]) => Math.hypot(x - at[0], z - at[2]) < 0.01),
