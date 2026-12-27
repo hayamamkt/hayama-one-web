@@ -8,7 +8,8 @@ import { loadMob } from '../../../shared/three/mob-loader';
  * 戳牠一下會彈起來（模型有 FaceHurt 的話，也會露出受傷的臉）。
  * 晚上沿著路走到離稻草人最近的地方，攤平閉上眼睛睡覺，讓稻草人守夜；天亮再出發。
  */
-type XZ = [number, number];
+/** 路線上的一點：x、z、地面高度（島是斜的；沒給就用 GROUND） */
+type XZ = [number, number, number?];
 
 const SCALE = 0.6;
 const GROUND = 1.1;
@@ -104,10 +105,10 @@ export class Slime {
       if (key === this.shown) return false;
       this.shown = key;
       this.sleep = this.night ? 1 : 0;
-      const [x, z] = this.night
+      const [x, z, y] = this.night
         ? this.at(this.bed)
         : this.walk.reduce((a, b) => (b[1] > a[1] ? b : a));
-      this.root.position.set(x, GROUND, z);
+      this.root.position.set(x, y ?? GROUND, z);
       this.root.rotation.y = 0;
       this.setShape(0, this.sleep, t);
       return true;
@@ -134,10 +135,10 @@ export class Slime {
     }
 
     // 一跳一跳；睡著了就攤平。被戳的時候跳高一點、轉過來看鏡頭（睡著也會被戳醒一下）
-    const [x, z, heading] = this.at(this.dist);
+    const [x, z, ground, heading] = this.at(this.dist);
     const s = MathUtils.smoothstep(this.sleep, 0, 1);
     const hop = poked ? Math.sin(Math.PI * k) * 2.4 : Math.abs(Math.sin(t * 3.2)) * (1 - s);
-    this.root.position.set(x, GROUND + hop * 0.3, z);
+    this.root.position.set(x, ground + hop * 0.3, z);
     this.root.rotation.y = poked ? 0 : lerpAngle(heading + (backward ? Math.PI : 0), 0, s);
     this.setShape(poked ? 0 : 1 - hop, s, t);
     return false;
@@ -154,15 +155,15 @@ export class Slime {
   }
 
   /** 沿著路線走了 dist 之後的位置與面向 */
-  private at(dist: number): [number, number, number] {
+  private at(dist: number): [number, number, number, number] {
     const total = this.along[this.along.length - 1];
     const d = ((dist % total) + total) % total;
     let i = this.along.findIndex((v) => v > d) - 1;
     if (i < 0) i = this.walk.length - 1;
-    const [ax, az] = this.walk[i];
-    const [bx, bz] = this.walk[(i + 1) % this.walk.length];
+    const [ax, az, ay = GROUND] = this.walk[i];
+    const [bx, bz, by = GROUND] = this.walk[(i + 1) % this.walk.length];
     const f = (d - this.along[i]) / (this.along[i + 1] - this.along[i] || 1);
-    return [ax + (bx - ax) * f, az + (bz - az) * f, Math.atan2(bx - ax, bz - az)];
+    return [ax + (bx - ax) * f, az + (bz - az) * f, ay + (by - ay) * f, Math.atan2(bx - ax, bz - az)];
   }
 
   private setHurt(hurt: boolean): void {

@@ -19,6 +19,8 @@ export interface DragonDayOptions {
   fish?: [number, number, number];
   /** 巨大魚抓得到的機率 */
   win?: number;
+  /** 某個位置的地面高度（海上是負的或 0）：龍飛過山時要離地面夠遠 */
+  ground?: (x: number, z: number) => number;
   isNight?: () => boolean;
   sound?: Pick<DragonSound, 'play'>;
 }
@@ -29,6 +31,8 @@ export type DragonErrand = 'loop' | 'hunt' | 'small' | 'big' | 'huge' | 'win' | 
 export class DragonDay {
   constructor(gltf: { scene: Group; animations: AnimationClip[] }, options: DragonDayOptions);
   readonly root: Group;
+  /** 正在抓哪種魚（沒在抓魚是 null）；巨大魚逃走之後是 'lost' */
+  readonly job: 'small' | 'big' | 'huge' | 'lost' | null;
   update(dt: number): void;
   /** 不動的龍：白天蹲塔上，晚上睡窩裡 */
   pose(night: boolean): void;

@@ -24,7 +24,8 @@ DOCK_Y = 0.52        # 碼頭木板的高度
 ROAD_W = {"road": 2.6, "trail": 2.0}  # 公路（柏油）、小路（碎石、泥土）的寬度
 # 路面浮在地面上多高；每條路再往上錯開一點（路口交疊才不會閃）。
 # 網站的模型位置有量化（大島約 6 mm 一格）：標線原本只浮 6 mm，跟一格一樣，遠看會跟路面搶著畫、一閃一閃
-ROAD_LIFT, ROAD_STEP, PAINT_LIFT = 0.06, 0.012, 0.02
+ROAD_LIFT, ROAD_STEP, PAINT_LIFT = 0.04, 0.002, 0.02
+TERRAIN_GAP = 0.02  # 路面比兩旁地形高多少：地形網格一格 0.6 公尺，貼太近三角形會戳穿路面；這個高度肉眼看不出縫
 MAX_GRADE = 0.28     # 最陡的坡：每前進 1 最多爬升這麼多（網站的測試也看這個）
 
 # 地形的頂點顏色（每座島可以再加自己的）
@@ -54,13 +55,13 @@ def _textured(m):
 
 def export(name, out_dir=OUT_DIR):
     """匯出目前場景成兩個檔（放在 out_dir），都帶法線、用 gltfpack 量化＋meshopt 壓縮（網站用 MeshoptDecoder 解開）：
-    - <name>.glb：scatter 以外的東西。-kn 保留有名字的物件（網站要找 mob_boat、spin_* 等），-km 保留材質名稱
+    - <name>.glb：scatter 以外的東西。-kn 保留有名字的物件（網站要找 mob_boat、spin_* 等），-km 保留材質名稱，-kv 保留河水面的 UV（純色的材質 gltfpack 預設會把 UV 丟掉），-vtf 存浮點 UV（量化的 UV 靠貼圖變換還原，沒貼圖的水面會被壓成 0～1）
     - <name>.plants.glb：scatter 種的樹、花（inst_ 開頭）。-mi 存成 GPU instancing：一種樹只存一份網格加上每棵的位置。
       gltfpack 開了 -kn 就不做 instancing，所以分開存"""
     out_dir.mkdir(parents=True, exist_ok=True)
     objs = list(bpy.context.scene.objects)
     plants = [o for o in objs if o.name.startswith("inst_")]
-    for out, group, flags in ((name, [o for o in objs if o not in plants], ["-kn", "-km"]),
+    for out, group, flags in ((name, [o for o in objs if o not in plants], ["-kn", "-km", "-kv", "-vtf"]),
                               (f"{name}.plants", plants, ["-mi"])):
         if not group:
             continue
@@ -70,7 +71,7 @@ def export(name, out_dir=OUT_DIR):
         raw = out_dir / f"{out}.raw.glb"
         # 有貼圖的東西（Quaternius 的樹、部屋後面大樹的葉子，見 usn.py）要帶 UV；其他都是純色，UV 拿掉省空間
         for o in group:
-            if o.type == "MESH" and not any(_textured(m) for m in o.data.materials):
+            if o.type == "MESH" and o.name != "thing_river" and not any(_textured(m) for m in o.data.materials):  # 河的水面要 UV（水紋靠它流動）
                 while o.data.uv_layers:
                     o.data.uv_layers.remove(o.data.uv_layers[0])
         bpy.ops.export_scene.gltf(filepath=str(raw), export_format="GLB", export_normals=True,
@@ -238,14 +239,19 @@ def face_up(o):
     return o
 
 
-def ribbon(pts, half, y_off, material, name=None):
-    """沿著路點鋪一條帶子（路面、標線）"""
+def ribbon(pts, half, y_off, material, name=None, t0=None, t1=None):
+    """沿著路點鋪一條帶子（路面、標線）。t0、t1：頭、尾的行進方向（兩段路在只有兩條路的路口接起來時，
+    兩邊用同一個方向切，端面才會剛好對齊，不會缺一角或重疊成鋸齒）"""
     verts, faces = [], []
     n = len(pts)
     for i, (x, y, z) in enumerate(pts):
         ax, _, az = pts[max(i - 1, 0)]
         bx, _, bz = pts[min(i + 1, n - 1)]
         tx, tz = bx - ax, bz - az
+        if i == 0 and t0:
+            tx, tz = t0
+        if i == n - 1 and t1:
+            tx, tz = t1
         L = math.hypot(tx, tz) or 1
         nx, nz = -tz / L * half, tx / L * half
         verts += [(x - nx, z - nz, y + y_off), (x + nx, z + nz, y + y_off)]
@@ -272,19 +278,53 @@ class Island:
 
     CELL = 4.0  # 找最近的路：路點放進這麼大的格子裡
 
-    def __init__(self, natural, coast_dist, dock, nodes, edges, road_floor=LEVEL_GRASS - 0.2):
+    def __init__(self, natural, coast_dist, dock, nodes, edges, road_floor=LEVEL_GRASS - 0.2, road_base=None,
+                 fill_weight=None, wide=None, road_fill=None):
+        # road_base：算路面高度時用的地面（河床、挖掉的水道不算，路才會橫跨過去）；fill_weight：路邊削平的力道（水道裡是 0）
         self.natural, self.coast_dist = natural, coast_dist
+        self.wide = wide or {}  # eid -> (中心線兩側完全整平的半寬, 往外接回坡面的寬度)：側坡很陡的路段用，路邊不會一邊懸空、一邊高牆
+        self.fill_weight = fill_weight or (lambda x, z: 1.0)
+        self.road_fill = road_fill or self.fill_weight  # 路面兩側整平的力道（只有水道裡不整平）
+        base = road_base or natural
         self.dock_x, self.dock_from, self.dock_to = dock
         self.nodes = {"dock": (self.dock_x, self.dock_to - 1.0), **nodes}
         self.edges = edges
         self.kind = {eid: kind for eid, _, _, kind, _, _ in edges}
-        self.node_y = {nid: (DOCK_Y if nid == "dock" else self._around(*p) + 0.1) for nid, p in self.nodes.items()}
+        self.node_y = {nid: (DOCK_Y if nid == "dock" else self._around(*p, base) + 0.1) for nid, p in self.nodes.items()}
         self.road = {}  # eid -> [(x, y, z)]
+        self.deg = {nid: sum(1 for e in edges if nid in (e[1], e[2])) for nid in self.nodes}
+        paths = {}
         for eid, a, b, kind, _, ctrl in edges:
             ctrl = list(ctrl)
             ctrl[0], ctrl[-1] = self.nodes[a], self.nodes[b]
-            xz = catmull(ctrl)
-            ys = [DOCK_Y if self.at_pier(x, z) else max(natural(x, z), road_floor) for x, z in xz]
+            paths[eid] = catmull(ctrl)
+        # 只有兩條路接起來的路口：兩段路在路口轉的角度（常常 20 度以上）會變成一個尖角。
+        # 把路口前後各 8 公尺的中心線一起磨圓（路口位置最多挪 0.5 公尺）；碼頭不動
+        for nid, (nx, nz) in self.nodes.items():
+            ends = [(e[0], e[1] == nid) for e in edges if nid in (e[1], e[2])]
+            if nid == "dock" or len(ends) != 2 or self.deg[nid] != 2:
+                continue
+            (ea, sa), (eb, sb) = ends
+            A = paths[ea] if not sa else paths[ea][::-1]  # 朝路口走進去
+            B = paths[eb] if sb else paths[eb][::-1]       # 從路口走出去
+            seq = A[:-1] + B                                # A 的最後一點和 B 的第一點是同一個路口，只留一個
+            ia = len(A) - 1
+            W = 16
+            for _ in range(40):
+                new = list(seq)
+                for i in range(max(1, ia - W), min(len(seq) - 1, ia + W + 1)):
+                    if any(self.at_pier(*seq[j]) for j in (i - 1, i, i + 1)):
+                        continue
+                    w = 1 - abs(i - ia) / (W + 1)
+                    new[i] = tuple(seq[i][k] + w * 0.5 * ((seq[i - 1][k] + seq[i + 1][k]) / 2 - seq[i][k]) for k in (0, 1))
+                seq = new
+            A2, B2 = seq[:ia] + [seq[ia]], seq[ia:]
+            paths[ea] = A2 if not sa else A2[::-1]
+            paths[eb] = B2 if sb else B2[::-1]
+            self.nodes[nid] = (seq[ia][0], seq[ia][1])  # 路口位置跟著磨圓後的路端點，home.json 的節點座標才會跟路端點一致
+        for eid, a, b, kind, _, ctrl in edges:
+            xz = paths[eid]
+            ys = [DOCK_Y if self.at_pier(x, z) else max(base(x, z), road_floor) for x, z in xz]
             ys = smooth_heights(ys, 10)
             n = len(ys)
             for i in range(n):  # 兩端漸漸接到路口的高度
@@ -294,19 +334,52 @@ class Island:
                 if self.at_pier(*xz[i]):
                     ys[i] = DOCK_Y
             ys = limit_grade(ys, xz)
+            # 路面高度的轉折（例如碼頭接上岸那一段從陡坡轉成平的）磨圓：三次 [1,2,1] 平均，碼頭上的點不動
+            for _ in range(6):
+                ys = [ys[i] if i in (0, n - 1) or any(self.at_pier(*xz[j]) for j in (i - 1, i, i + 1)) else
+                      (ys[i - 1] + 2 * ys[i] + ys[i + 1]) / 4 for i in range(n)]
             self.road[eid] = [(x, y, z) for (x, z), y in zip(xz, ys)]
         self.buckets = {}
         for eid, pts in self.road.items():
             for x, y, z in pts:
                 self.buckets.setdefault((int(x // self.CELL), int(z // self.CELL)), []).append(
                     (x, y, z, ROAD_W[self.kind[eid]] / 2))
+        # 路兩側整平：每條路中心線兩側 (路半寬 + 0.4) 公尺內，地面 = 路面高度（含這條路自己的墊高）減 TERRAIN_GAP，
+        # 往外 blend 公尺接回原本的地面（側坡再陡、河岸再低，路面都貼著地，不會像一塊板子浮著）；wide 可以指定更寬的路
+        self.wbuckets = {}
+        for k, (eid, _a, _b, kind, _n, _c) in enumerate(self.edges):
+            _flat, _blend = self.wide.get(eid, (ROAD_W[kind] / 2 + 0.4, 4.5))
+            lift = ROAD_LIFT + ROAD_STEP * k - TERRAIN_GAP
+            pts = self.road[eid]
+            for i, (x, y, z) in enumerate(pts):
+                a, b = pts[max(i - 1, 0)], pts[min(i + 1, len(pts) - 1)]
+                ds = math.hypot(b[0] - a[0], b[2] - a[2]) or 1.0
+                # 順著路的方向和坡度：路邊的點離中心線最近的點不一定在正側面，用坡度往前後推，路面高度才準
+                self.wbuckets.setdefault((int(x // self.CELL), int(z // self.CELL)), []).append(
+                    (x, y + lift, z, _flat, _blend, (b[0] - a[0]) / ds, (b[2] - a[2]) / ds, (b[1] - a[1]) / ds))
+        # 路口的圓形路面（junction_pads）也一樣：圓內地面貼著路面
+        for nid, (nx, nz) in self.nodes.items():
+            if nid == "dock":
+                continue
+            here = [k for k, (_, a, b, _kind, _, _) in enumerate(self.edges) if nid in (a, b)]
+            if not here:
+                continue
+            road = any(self.edges[k][3] == "road" for k in here)
+            lift = ROAD_LIFT + ROAD_STEP * max(here) + 0.01 - TERRAIN_GAP
+            rmax = 3.0 if road else 2.2
+            for rr in [0.0] + [1.0 * i for i in range(1, int(rmax) + 1)]:
+                for a_ in ([0.0] if rr == 0 else [2 * math.pi * j / max(6, int(6 * rr)) for j in range(max(6, int(6 * rr)))]):
+                    x, z = nx + rr * math.cos(a_), nz + rr * math.sin(a_)
+                    self.wbuckets.setdefault((int(x // self.CELL), int(z // self.CELL)), []).append(
+                        (x, self.nearest_road(x, z, 2)[1] + lift, z, 1.0, 4.5, 0.0, 0.0, 0.0))
+        self.deg = {nid: sum(1 for e in self.edges if nid in (e[1], e[2])) for nid in self.nodes}
         self.blocked = []  # 種樹時要避開的圓 (x, z, 半徑)：房子、地標
         self.spots = []    # 打卡點（明信片），見 spot()
 
-    def _around(self, x, z, r=5.0):
+    def _around(self, x, z, base=None, r=5.0):
         """路口的高度：取附近一圈的平均，路口剛好落在小土丘上時才不會突然一個陡坡"""
         pts = [(x, z)] + [(x + r * math.cos(a), z + r * math.sin(a)) for a in (k * math.pi / 4 for k in range(8))]
-        return sum(self.natural(px, pz) for px, pz in pts) / len(pts)
+        return sum((base or self.natural)(px, pz) for px, pz in pts) / len(pts)
 
     def on_dock(self, x, z):
         return abs(x - self.dock_x) < 1.0 and z > self.dock_from + 0.8
@@ -329,11 +402,25 @@ class Island:
 
     def height(self, x, z):
         """地面高度：路兩邊削平（填平）成路面高度，往外慢慢接回原本的地形"""
-        h = self.natural(x, z)
+        base = h = self.natural(x, z)
         d, ry = self.nearest_road(x, z)
+        w_old = 0.0
         if d < 6 and not self.on_dock(x, z) and self.coast_dist(x, z) > 0.5:  # 邊坡放寬一點，才不會削出一道硬邊
             # 路邊 0.6 以內完全削平：地形網格一格比路點疏，削得太貼邊，三角形會從路邊拱上來戳穿路面
-            h = h + (ry - 0.03 - h) * (1 - smoothstep((d - 0.6) / 5.5))
+            w_old = (1 - smoothstep((d - 0.6) / 5.5)) * self.fill_weight(x, z)
+            h = base + (ry + ROAD_LIFT - TERRAIN_GAP - base) * w_old
+        if self.wbuckets and self.coast_dist(x, z) > 0.5:
+            # 寬整平：離中心線 flat 公尺內地面 = 路面高度 - 0.07，往外 blend 公尺接回原本的地面（側坡再陡也一樣）
+            best = None
+            cx, cz = int(x // self.CELL), int(z // self.CELL)
+            for i in range(cx - 2, cx + 3):
+                for j in range(cz - 2, cz + 3):
+                    for px, py, pz, flat, blend, tx, tz, gr in self.wbuckets.get((i, j), ()):
+                        dc = math.hypot(x - px, z - pz)
+                        if dc < flat + blend and (best is None or dc < best[2]):
+                            best = (1.0 - smoothstep((dc - flat) / blend), py + gr * ((x - px) * tx + (z - pz) * tz), dc)
+            if best and best[0] >= w_old:
+                h = base + (best[1] - base) * best[0] * self.road_fill(x, z)
         if self.on_dock(x, z):  # 碼頭底下的沙挖低一點，木板才不會被沙埋掉
             h = min(h, DOCK_Y - 0.2)
         return h
@@ -355,18 +442,18 @@ class Island:
 
     def near_junction(self, x, z, r=4.2):
         """路口（不含碼頭）附近：路面交疊的地方不畫標線"""
-        return any(math.hypot(x - nx, z - nz) < r for nid, (nx, nz) in self.nodes.items() if nid != "dock")
+        return any(math.hypot(x - nx, z - nz) < r for nid, (nx, nz) in self.nodes.items() if nid != "dock" and self.deg.get(nid, 3) > 2)
 
     # ------------------------------------------------------------ 建模
 
-    def build_terrain(self, color, hx, hz, step=0.6, keep=-2.5, cut=None):
+    def build_terrain(self, color, hx, hz, step=0.6, keep=-2.5, cut=None, cz=0.0):
         """地形網格：x 在 ±hx、z 在 ±hz 之內，每 step 一格；color(x, z, y) 給頂點顏色。
         海底太深（四個角都低於 keep）的格子不要。刪掉的地方邊緣是一格格的階梯，
         keep 要比海底色板低，階梯才會藏在色板底下，不會隔著半透明的海水露出一排沙色鋸齒。
         cut(四個角的 (x, z, y)) 回傳 True 的格子也不要（挖洞用，洞自己要補地面）"""
         nx, nz = int(2 * hx / step) + 1, int(2 * hz / step) + 1
         xs = [-hx + c * step for c in range(nx)]
-        zs = [-hz + r * step for r in range(nz)]
+        zs = [cz - hz + r * step for r in range(nz)]
         hs = [[self.height(x, z) for x in xs] for z in zs]
         mesh = bpy.data.meshes.new("terrain")
         bm = bmesh.new()
@@ -411,26 +498,50 @@ class Island:
         asphalt, gravel = mat("#5E6270", rough=0.9), mat(trail, rough=1.0)
         paint = mat("#F7F4EE", rough=0.7)
         p = []
+        self.end_t = self._through_tangents()  # {(edge id, 0 或 -1): 方向}：只有兩條路的路口，兩邊用同一個方向切端面
         for k, (eid, _, _, kind, _, _) in enumerate(self.edges):
-            pts = [pt for pt in self.road[eid] if not self.on_dock(pt[0], pt[2])]
+            # 路面鋪到碼頭木板上 1.2 公尺（原本在木板前面就斷掉，中間露出一條沙地的縫）
+            pts = [pt for pt in self.road[eid] if not (abs(pt[0] - self.dock_x) < 1.0 and pt[2] > self.dock_from + 1.2)]
             if len(pts) < 2:
                 continue
             y0 = ROAD_LIFT + ROAD_STEP * k
             half = ROAD_W[kind] / 2
+            t0, t1 = self.end_t.get((eid, 0)), self.end_t.get((eid, -1))
             if kind == "trail":
-                p.append(ribbon(pts, half, y0, gravel))
+                p.append(ribbon(pts, half, y0, gravel, t0=t0, t1=t1))
                 if trail_lines:
-                    p += self.edge_lines(pts, half - 0.18, y0, mat(trail_lines, rough=0.8), width=0.07)
+                    p += self.edge_lines(pts, half - 0.18, y0, mat(trail_lines, rough=0.8), width=0.07, t0=t0, t1=t1)
                 continue
-            p.append(ribbon(pts, half, y0, asphalt))
-            p += self.edge_lines(pts, half - 0.2, y0, paint)
+            p.append(ribbon(pts, half, y0, asphalt, t0=t0, t1=t1))
+            p += self.edge_lines(pts, half - 0.2, y0, paint, t0=t0, t1=t1)
             for i in range(4, len(pts) - 4, 6):  # 中線：虛線
                 if not self.near_junction(pts[i][0], pts[i][2]):
                     p.append(ribbon(pts[i:i + 3], 0.06, y0 + PAINT_LIFT, paint))
         p += self.junction_pads(asphalt, gravel)
         return join(p, "roads")
 
-    def edge_lines(self, pts, inset, y0, material, width=0.05):
+    def _through_tangents(self):
+        """只有兩條路接起來的路口（例如山洞前面）：算出穿過路口的方向，兩邊的端面用它切，路面接得平順"""
+        out = {}
+        for nid, (nx, nz) in self.nodes.items():
+            ends = [(e[0], 0 if e[1] == nid else -1) for e in self.edges if nid in (e[1], e[2])]
+            if nid == "dock" or len(ends) != 2:
+                continue
+            outd = []
+            for eid, idx in ends:
+                pts = self.road[eid]
+                a, b = (pts[0], pts[min(4, len(pts) - 1)]) if idx == 0 else (pts[-1], pts[max(-5, -len(pts))])
+                L = math.hypot(b[0] - a[0], b[2] - a[2]) or 1.0
+                outd.append(((b[0] - a[0]) / L, (b[2] - a[2]) / L))  # 從路口往這條路裡面走的方向
+            tx, tz = outd[1][0] - outd[0][0], outd[1][1] - outd[0][1]  # 從第一條路穿到第二條路
+            L = math.hypot(tx, tz) or 1.0
+            tx, tz = tx / L, tz / L
+            for (eid, idx), sign in zip(ends, (1, -1)):
+                # 路從這個路口出發（idx 0）：行進方向 = 從路口往路裡走；路在這裡結束（idx -1）：行進方向 = 走進路口
+                out[(eid, idx)] = (-sign * tx, -sign * tz) if idx == 0 else (sign * tx, sign * tz)
+        return out
+
+    def edge_lines(self, pts, inset, y0, material, width=0.05, t0=None, t1=None):
         """路邊兩條線：從路中間往兩邊 inset；路口附近斷開，才不會畫過別條路"""
         lines = []
         n = len(pts)
@@ -439,6 +550,10 @@ class Island:
             for i, (x, y, z) in enumerate(pts):
                 ax, _, az = pts[max(i - 1, 0)]
                 bx, _, bz = pts[min(i + 1, n - 1)]
+                if i == 0 and t0:
+                    ax, az, bx, bz = 0.0, 0.0, t0[0], t0[1]
+                if i == n - 1 and t1:
+                    ax, az, bx, bz = 0.0, 0.0, t1[0], t1[1]
                 L = math.hypot(bx - ax, bz - az) or 1
                 if self.near_junction(x, z):
                     if len(run) > 1:
@@ -456,7 +571,7 @@ class Island:
         每個頂點貼著最近的路面高度，路口在坡上也不會浮起來或被路埋掉"""
         pads = []
         for nid, (nx, nz) in self.nodes.items():
-            if nid == "dock":
+            if nid == "dock" or self.deg.get(nid, 3) <= 2:  # 只有兩條路的路口用端面對齊，不鋪圓形路面（圓形會鼓出一圈）
                 continue
             here = [(k, kind) for k, (_, a, b, kind, _, _) in enumerate(self.edges) if nid in (a, b)]
             road = any(kind == "road" for _, kind in here)
@@ -518,7 +633,7 @@ class Island:
                 self.blocked += [(ax + (bx - ax) * k / n, az + (bz - az) * k / n, 2.5)
                                  for k in range(n + 1) if k / n <= until]
 
-    def write_json(self, name, outline, boat, lamps, scale=1, mimic=None, scenery=None, scarecrow=None, grass=None,
+    def write_json(self, name, outline, boat, lamps, scale=1, mimic=None, cave=None, scenery=None, scarecrow=None, grass=None,
                    walker=None):
         """網站要用的資料：海岸線（畫海）、路網（騎車）、船停的位置、會亮的燈、打卡點。
         scale 是路燈放大了幾倍（本島是 K）：網站照它算燈光照多遠，1 就不寫。
@@ -541,6 +656,8 @@ class Island:
         }
         if scale != 1:
             data["scale"] = scale
+        if cave:
+            data["cave"] = cave
         if mimic:
             data["mimic"] = {"at": [r2(v) for v in mimic[:3]], "facing": [r2(v) for v in mimic[3:]]}
         if scarecrow:

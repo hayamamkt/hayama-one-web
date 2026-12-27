@@ -28,7 +28,8 @@ const BASE_REACH = 18.2;
           <polygon [attr.points]="shape().grass" />
         </clipPath>
         <polygon class="grass" [attr.points]="shape().grass" />
-        <polygon class="terrace" clip-path="url(#minimap-grass)" [attr.points]="shape().terrace" />
+        <polygon class="mountain" clip-path="url(#minimap-grass)" [attr.points]="shape().mountain" />
+        <polyline class="river" [attr.points]="shape().river" [attr.stroke-width]="1.6 * k" />
         @for (p of shape().paths; track $index) {
           <polyline class="path" [attr.points]="p" [attr.stroke-width]="1.1 * k" />
         }
@@ -70,10 +71,16 @@ const BASE_REACH = 18.2;
     .grass {
       fill: #8fca78;
     }
-    .terrace {
-      fill: #79b463;
-      stroke: #c98652;
-      stroke-width: 0.6;
+    .mountain {
+      fill: #a7b09c;
+      stroke: #7e8a82;
+      stroke-width: 0.5;
+    }
+    .river {
+      fill: none;
+      stroke: #6fc3e6;
+      stroke-linecap: round;
+      stroke-linejoin: round;
     }
     .path {
       fill: none;
@@ -130,7 +137,8 @@ export class IslandMinimap {
     return {
       sand: toPoints(d.outline),
       grass: toPoints(grass),
-      terrace: toPoints(d.terrace),
+      mountain: toPoints(d.mountain),
+      river: toPoints(d.river),
       paths: d.paths.map(toPoints),
     };
   });

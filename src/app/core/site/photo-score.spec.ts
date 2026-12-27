@@ -104,7 +104,16 @@ describe('scorePhoto', () => {
   });
 
   it('主角是石頭怪、小樹精、龍、龍的窩：評語講牠自己，不用通用的那組', () => {
-    for (const id of ['rock_monster', 'treant', 'sigiroll_dragon', 'sigiroll_nest']) {
+    for (const id of [
+      'rock_monster',
+      'treant',
+      'sigiroll_dragon',
+      'dragon_small',
+      'dragon_big',
+      'dragon_huge',
+      'dragon_lost',
+      'sigiroll_nest',
+    ]) {
       expect(scorePhoto(shot([spot({ kind: 'thing', id })])).comment).toBe(id);
     }
   });

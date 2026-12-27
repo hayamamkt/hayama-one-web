@@ -46,6 +46,10 @@ export class Look {
   readonly neon = new Neon();
   private readonly glows: Glow[] = [];
   private readonly converted = new Map<Material, MeshStandardMaterial>();
+  /** 水紋流動用的時間（秒），每一格由 update 更新 */
+  private readonly flowTime = { value: 0 };
+  /** 晚上 1、白天 0：河水晚上自己亮一點 */
+  private readonly nightMix = { value: 0 };
 
   /**
    * 整個模型的材質換一遍，順便開陰影。
@@ -56,8 +60,108 @@ export class Look {
       if (!(obj instanceof Mesh)) return;
       obj.castShadow = castShadow(obj);
       obj.receiveShadow = true;
+      // 河的水面：匯出後 thing_river 是外面一層空群組，網格本身改了名，只有材質還叫 river_water
+      const isRiver =
+        obj.name === 'thing_river' ||
+        obj.parent?.name === 'thing_river' ||
+        (!Array.isArray(obj.material) && obj.material.name === 'river_water');
       obj.material = this.convert(obj.material, !!obj.geometry.attributes['color']);
+      if (isRiver) this.water(obj);
     });
+  }
+
+  /**
+   * 河的水面（Blender 裡叫 thing_river，頂點色是中間深、邊上淺、陡的地方泛白）：
+   * 半透明、很光滑，才看得到河床的碎石；不投影，也不被自己的影子蓋住
+   */
+  private water(mesh: Mesh): void {
+    const src = mesh.material as MeshStandardMaterial;
+    const m = new MeshStandardMaterial({
+      color: src.color,
+      vertexColors: true,
+      roughness: 0.12,
+      metalness: 0.15,
+      transparent: true,
+      opacity: 0.8,
+      depthWrite: false,
+    });
+    m.name = 'river_water';
+    // 水會流：水面網格的 UV 是 (橫跨河面, 往下游每 6 公尺加 1)，片段著色器讓亮暗相間的水紋往下游移動。
+    // 只多一條 sin 運算，整條河一個網格，效能可以忽略；沒有 UV 的模型就是靜止的水
+    m.onBeforeCompile = (shader) => {
+      shader.uniforms['uFlow'] = this.flowTime;
+      shader.uniforms['uNight'] = this.nightMix;
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec2 vFlowUv;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFlowUv = uv;');
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          '#include <common>',
+          `#include <common>
+          varying vec2 vFlowUv;
+          uniform float uFlow;
+          uniform float uNight;
+          float rvHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+          float rvNoise(vec2 p) {
+            vec2 i = floor(p);
+            vec2 f = fract(p);
+            vec2 u = f * f * (3.0 - 2.0 * f);
+            return mix(mix(rvHash(i), rvHash(i + vec2(1.0, 0.0)), u.x),
+                       mix(rvHash(i + vec2(0.0, 1.0)), rvHash(i + vec2(1.0, 1.0)), u.x), u.y);
+          }
+          // 水紋：兩層不同大小的雜訊
+          float rvRipple(vec2 p) { return rvNoise(p) * 0.6 + rvNoise(p * 2.3 + 7.0) * 0.4; }`,
+        )
+        .replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>
+          // 河面的座標（公尺）：橫跨約 7 公尺、沿河 v 每 6 公尺加 1
+          float rvU = vFlowUv.x;
+          float rvEdge = min(rvU, 1.0 - rvU) * 2.0; // 岸邊 0、河中央 1
+          // glTF 的 v 軸跟 Blender 相反（匯出時 v 被翻成 1 - v），所以往下游是 v 變小的方向
+          vec2 rvP = vec2(rvU * 7.0, -vFlowUv.y * 6.0);
+          // 流向圖（兩個相位交錯，每個相位在重設的那一刻權重是 0，才不會看起來倒帶）：水紋順著河往下游推，每個相位推一段就淡出、換另一個相位接手，不會重複也不會拉長
+          float rvT = uFlow * 0.28;
+          float rvT1 = fract(rvT);
+          float rvT2 = fract(rvT + 0.5);
+          float rvW = abs(1.0 - 2.0 * rvT1);
+          float rvR = mix(rvRipple(rvP * 0.8 - vec2(0.0, rvT1 * 3.2)), rvRipple(rvP * 0.8 + vec2(3.1, -rvT2 * 3.2)), rvW);
+          // 水紋讓水色亮暗起伏，亮點是細碎的反光
+          diffuseColor.rgb *= 0.93 + rvR * 0.16;
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0), smoothstep(0.74, 0.95, rvR) * 0.12);
+          // 岸邊：水越淺越透明，貼岸一圈碎碎的泡沫（跟海邊同一種）
+          float rvLace = smoothstep(0.34, 0.66, rvNoise(rvP * 2.4 + vec2(0.0, -uFlow * 0.7)) * 0.6 + rvNoise(rvP * 5.1 - vec2(0.0, uFlow * 0.5)) * 0.4);
+          float rvFoam = (1.0 - smoothstep(0.04, 0.3, rvEdge)) * rvLace;
+          float rvVa = clamp(diffuseColor.a / 0.8, 0.0, 1.0);
+          // 河口：頂點透明度三次方淡出，接進海
+          diffuseColor.a = 0.8 * pow(rvVa, 1.6) * smoothstep(0.0, 0.22, rvEdge);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0), rvFoam * 0.85 * rvVa);
+          diffuseColor.a = max(diffuseColor.a, rvFoam * 0.7 * pow(rvVa, 1.6));`,
+        )
+        .replace(
+          '#include <emissivemap_fragment>',
+          `#include <emissivemap_fragment>
+          // 晚上跟海一樣自己亮一點，不然河比海暗一圈
+          totalEmissiveRadiance += diffuseColor.rgb * 0.9 * uNight;`,
+        )
+        .replace(
+          '#include <normal_fragment_maps>',
+          `#include <normal_fragment_maps>
+          // 水紋的小起伏：用水紋高度的螢幕導數歪一下法線，光線才會在水面上閃
+          vec2 rvSlope = vec2(dFdx(rvR), dFdy(rvR));
+          normal = normalize(normal + vec3(clamp(rvSlope * 14.0, -0.5, 0.5), 0.0));`,
+        );
+    };
+    mesh.material = m;
+    mesh.castShadow = false;
+    mesh.receiveShadow = false;
+    // 比海先畫：水面在河口低於海面時，海面（岸上透明、但會寫深度）才不會把河水尖端切掉；海再蓋上去，水就自然融進海
+    mesh.renderOrder = -1;
+  }
+
+  /** 每一格呼叫：讓河水流動 */
+  update(t: number): void {
+    this.flowTime.value = t;
   }
 
   /** 白天晚上：天光、陽光、發光材質、霓虹 */
@@ -72,6 +176,7 @@ export class Look {
       g.material.emissive.copy(night && g.nightColor ? g.nightColor : g.base);
       g.material.emissiveIntensity = night ? g.night : g.day;
     }
+    this.nightMix.value = night ? 1 : 0;
     this.neon.setNight(night);
   }
 

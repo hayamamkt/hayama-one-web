@@ -65,6 +65,13 @@ const FLOWER_COLORS = ['#FFFFFF', '#FFC8DD', '#FFE066', '#C9A8FF', '#FF9F6B', '#
 const FLOWER_RING = { from: PLAZA_RADIUS + 0.35, to: PLAZA_RADIUS + 1.55, step: 0.62 };
 /** 離路多近的花不種 */
 const ROAD_ROOM = 2.4;
+/** 廣場往東南（+x、+z 各一半）通到路上的小徑（見 build_island.py 的 plaza_walk）；花圈在這裡留缺口 */
+const WALK_GAP = 2.0;
+function onWalk(dx: number, dz: number): boolean {
+  const along = (dx + dz) * Math.SQRT1_2;
+  const side = (dx - dz) * Math.SQRT1_2;
+  return along > 0 && Math.abs(side) < WALK_GAP;
+}
 /** 階梯（在廣場北邊）的寬，兩邊多留一點 */
 const STAIRS_HALF = 3.6;
 
@@ -692,7 +699,7 @@ export class DiceFountain {
         const jitter = hash(i * 7 + row * 131);
         const x = cx + Math.cos(a) * (r + (jitter - 0.5) * 0.3);
         const z = cz + Math.sin(a) * (r + (jitter - 0.5) * 0.3);
-        if (nearRoad(x, z, roads) || (z < cz && Math.abs(x - cx) < STAIRS_HALF)) continue;
+        if (nearRoad(x, z, roads) || onWalk(x - cx, z - cz) || (z < cz && Math.abs(x - cx) < STAIRS_HALF)) continue;
         spots.push({ x: x - cx, z: z - cz, s: 0.8 + hash(i * 3 + row) * 0.6 });
       }
     }
