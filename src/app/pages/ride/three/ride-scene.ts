@@ -2011,15 +2011,14 @@ export class RideScene {
   };
 
   /**
-   * 拍照時的按鍵：Shift、Enter 按快門；方向鍵（WASD）轉頭、抬頭低頭；R F（+ -）拉近拉遠；
+   * 拍照時的按鍵：Z、Enter 按快門；方向鍵（WASD）轉頭、抬頭低頭；R F（+ -）拉近拉遠；
    * Esc 和其他沒用到的鍵：問要不要結束拍照。
    * 空白鍵（收起相機直接騎）、V（轉直轉橫）、B（照片書）騎車頁先收走了，不會到這裡
    */
   private photoKey(e: KeyboardEvent, down: boolean): boolean {
     const v = this.view;
     switch (e.code) {
-      case 'ShiftLeft':
-      case 'ShiftRight':
+      case 'KeyZ':
       case 'Enter':
       case 'NumpadEnter':
         // 按著不放的自動連發不算，要放開再按一次才拍

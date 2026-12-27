@@ -337,9 +337,9 @@ export const en: Dict = {
         'Eat every star on the roads to finish',
       ],
       photoKeys: [
-        'When the bike stops, 📷 shows up. Press Z to start',
+        'When the bike stops, 📷 shows up. Press C to start',
         'Arrow keys or WASD to look around and up and down (or drag the mouse), R F or the wheel to zoom',
-        'Enter, Shift or a mouse click is the shutter; V or right-click turns the camera portrait or landscape',
+        'Enter, Z or a mouse click is the shutter; V or right-click turns the camera portrait or landscape',
         'Hold Space to put the camera away and ride on; Esc asks whether to stop, press Esc again to go',
         'On the score card: B pastes into the photo book, K keeps it for later, X throws it away',
       ],

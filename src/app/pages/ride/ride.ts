@@ -390,9 +390,9 @@ export class RidePage {
     if (code === 'KeyV' && this.phase() === 'photo') return () => this.turnCamera();
     if (code === 'KeyE' && this.phase() === 'photo') return () => this.toggleSelfie();
     if (code === 'KeyE' && this.canRideSelfie()) return () => this.toggleRideSelfie();
-    const shutterKey = ['Enter', 'NumpadEnter', 'ShiftLeft', 'ShiftRight'].includes(code);
+    const shutterKey = ['Enter', 'NumpadEnter', 'KeyZ'].includes(code);
     if (shutterKey && this.rideSelfie()) return () => this.rideShutter();
-    if (code === 'KeyZ' && this.canPhoto() && this.mode() === 'tour' && this.phase() !== 'photo')
+    if (code === 'KeyC' && this.canPhoto() && this.mode() === 'tour' && this.phase() !== 'photo')
       return () => this.enterPhoto();
     if (code === 'KeyF' && (this.crab() === 'near' || this.crab() === 'on'))
       return () => this.toggleCrab();
