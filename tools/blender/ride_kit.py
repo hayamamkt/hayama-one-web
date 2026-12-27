@@ -632,7 +632,7 @@ class Island:
                 self.blocked += [(ax + (bx - ax) * k / n, az + (bz - az) * k / n, 2.5)
                                  for k in range(n + 1) if k / n <= until]
 
-    def write_json(self, name, outline, boat, lamps, scale=1, mimic=None, scenery=None, scarecrow=None, grass=None,
+    def write_json(self, name, outline, boat, lamps, scale=1, mimic=None, cave=None, scenery=None, scarecrow=None, grass=None,
                    walker=None):
         """網站要用的資料：海岸線（畫海）、路網（騎車）、船停的位置、會亮的燈、打卡點。
         scale 是路燈放大了幾倍（本島是 K）：網站照它算燈光照多遠，1 就不寫。
@@ -655,6 +655,8 @@ class Island:
         }
         if scale != 1:
             data["scale"] = scale
+        if cave:
+            data["cave"] = cave
         if mimic:
             data["mimic"] = {"at": [r2(v) for v in mimic[:3]], "facing": [r2(v) for v in mimic[3:]]}
         if scarecrow:
