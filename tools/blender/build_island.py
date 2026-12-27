@@ -188,7 +188,7 @@ def _cave_ground(x, z, h):
     if f < CAVE_PAD[1] and f > -CAVE_DEPTH - 2.0:
         lat = 1.0 - smoothstep((abs(s_) - CAVE_PAD[0]) / 2.5)
         d_ = CAVE_PAD[1] - f
-        ramp = CAVE_Y + min(4.5 * d_, CAVE_ROOF + 1.0 * max(d_ - CAVE_ROOF / 4.5, 0.0)) * lat  # 先很陡地升到洞頂上面，再用接近山坡的坡度繼續往上（不留一階平台）
+        ramp = CAVE_Y + min(4.5 * d_, CAVE_ROOF + 1.7 * max(d_ - CAVE_ROOF / 4.5, 0.0)) * lat  # 先很陡地升到洞頂上面，再用接近山坡的坡度繼續往上（不留一階平台）
         h = max(h, ramp)
     return h
 
@@ -735,6 +735,12 @@ def terrain_color(x, z, y):
         rock = mix(mc["rock"], mc["rock2"], 0.5 + 0.5 * (0.6 * rk + 0.4 * k2))
         rock = mix(rock, mc["crag"], smoothstep((sl - 0.95) / 0.7) * 0.8)
         green = mix(green, rock, cw * max(smoothstep((sl - 0.5) / 0.5), smoothstep((y - CAVE_Y - 0.4) / 0.8)))
+    ds_, df_ = cave_local(x, z)
+    dn = noise.noise(Vector((x * 0.35, z * 0.35, 3.0)))
+    dd = math.hypot(max(abs(ds_) - 4.2, 0.0), max(1.0 - df_, df_ - 7.4, 0.0)) + 1.2 * dn  # 洞口前的泥地：邊緣用雜訊抖開，漸層接到草地
+    flat = 1.0 - smoothstep((y - CAVE_Y - 0.2) / 0.6)
+    if not is_sand(x, z, y):
+        green = mix(mix(c["path"], mc["wetsoil"], 0.45 + 0.3 * dn), green, 1.0 - (1.0 - smoothstep((dd - 0.3) / 1.6)) * flat)
     sx, sz, sy = SHELF
     sd = math.hypot(x - sx, z - sz)
     if sd < SHELF_R + 2.5:  # 龍窩的岩台
@@ -1535,8 +1541,15 @@ isl.build_roads(trail="#C28E68", trail_lines="#FFF6E0")
 
 
 def build_cave():
-    """洞殼：洞口斷面（直牆＋半橢圓拱）沿著洞往山裡面拉出去，洞底平、洞壁洞頂是岩石色、洞尾封住。
-    往洞口外面多伸出 0.35 公尺，蓋住地形挖洞時格子留下的鋸齒邊；殼有厚度（solidify），外面那一層埋在山裡看不到"""
+    """洞：洞殼（洞口斷面沿著洞往山裡拉出去，洞口和前段維持暗（神秘感），越深越暗）、洞口的石環、洞內的東西（牙齒狀的岩尖、金幣、骨頭、水晶、
+    藤蔓和苔蘚、石階），全部合成一個物件 thing_mimic_cave。洞底高度 CAVE_Y；洞口座標 (s, f)，f 往洞口外面為正"""
+    rng_ = random.Random(77)
+    fx_, fz_ = CAVE_FACING
+    yaw = math.atan2(-fx_, -fz_)                      # 洞口座標的 s 軸在 Blender 裡的旋轉角
+    PL = 0.3                                          # 洞裡的平台高度（寶箱怪站的地方）：洞口進來 3 級石階，再平平地往裡面
+    pw = lambda s_, f, h=0.0: (*cave_world(s_, f), CAVE_Y + h)
+    parts = []
+    # ---- 洞殼：分三段，越深顏色越深
     n_arch = 14
     sec = [(-CAVE_HW, 0.0), (-CAVE_HW, CAVE_WALL)]
     for i in range(1, n_arch):
@@ -1544,35 +1557,115 @@ def build_cave():
         sec.append((-CAVE_HW * math.cos(a), CAVE_WALL + CAVE_ARCH * math.sin(a)))
     sec += [(CAVE_HW, CAVE_WALL), (CAVE_HW, 0.0)]
     fs = [0.35 - i * (CAVE_DEPTH + 0.35) / 12 for i in range(13)]
-    verts, faces = [], []
-    for f in fs:
-        for s_, h in sec:
-            x, z = cave_world(s_, f)
-            verts.append((x, z, CAVE_Y + h + 0.02))
     m = len(sec)
-    for i in range(len(fs) - 1):
-        for j in range(m - 1):
-            a, b = i * m + j, (i + 1) * m + j
-            faces.append((a, a + 1, b + 1, b))
-    # 洞底
-    base = len(verts)
-    for f in (fs[0], fs[-1]):
-        for s_ in (-CAVE_HW - 0.5, CAVE_HW + 0.5):
-            x, z = cave_world(s_, f)
-            verts.append((x, z, CAVE_Y + 0.02))
-    faces.append((base, base + 1, base + 3, base + 2))
-    # 洞口外面的門檻：一塊平平的石板，蓋住地形挖洞時洞口前緣留下的缺口
-    t0 = len(verts)
-    for f in (fs[0], 1.6):
+    for (i0, i1), col in (((0, 4), "#4D515B"), ((4, 8), "#3D414B"), ((8, 12), "#2C2F38")):
+        verts, faces = [], []
+        for f in fs[i0:i1 + 1]:
+            for s_, h in sec:
+                verts.append(pw(s_, f, h + 0.02))
+        for i in range(i1 - i0):
+            for j in range(m - 1):
+                a, b = i * m + j, (i + 1) * m + j
+                faces.append((a, a + 1, b + 1, b))
+        if i1 == 12:  # 洞尾
+            last = (i1 - i0) * m
+            faces.append(tuple(last + j for j in range(m)))
+        parts.append(mesh_obj(verts, faces, mat(col, rough=0.95), solidify=0.5, angle=50))
+    floor = []
+    for f in (fs[0], 1.6, fs[-1]):
         for s_ in (-CAVE_HW - 1.2, CAVE_HW + 1.2):
-            x, z = cave_world(s_, f)
-            verts.append((x, z, CAVE_Y + 0.03))
-    faces.append((t0, t0 + 1, t0 + 3, t0 + 2))
-    # 洞尾
-    last = (len(fs) - 1) * m
-    faces.append(tuple(last + j for j in range(m)))
-    o = mesh_obj(verts, faces, mat("#4D515B", rough=0.95), solidify=0.5, angle=50)
-    o.name = o.data.name = "rock_cave_hollow"
+            floor.append(pw(s_, f, 0.03))
+    parts.append(mesh_obj(floor, [(0, 1, 3, 2), (2, 3, 5, 4)], mat("#4A4840", rough=1.0), angle=50))  # 洞底和洞口外的石板門檻
+    # ---- 洞口的石環：厚度一致（約 1 公尺）的一圈岩石，貼著岩壁往上收，蓋住地形挖洞時留下的鋸齒邊
+    ring_w = 1.0
+    ring = [pt for pt in sec]
+    rv, rf = [], []
+    for s_, h in ring:
+        if h > CAVE_WALL:
+            ln = math.hypot(s_, h - CAVE_WALL) or 1.0
+            nx, ny = s_ / ln, (h - CAVE_WALL) / ln
+        else:
+            nx, ny = (1.0 if s_ > 0 else -1.0), 0.0
+        for k, (ss, hh) in enumerate(((s_, h), (s_ + nx * ring_w, h + ny * ring_w))):
+            f = 0.45 - 0.22 * hh
+            rv.append(pw(ss, f, hh + (0.02 if k == 0 else 0.0)))
+            rv.append(pw(ss, f - 1.2, hh))
+    for i in range(len(ring) - 1):
+        a = 4 * i
+        rf.append((a, a + 4, a + 6, a + 2))          # 前面：內圈到外圈
+        rf.append((a + 2, a + 6, a + 7, a + 3))      # 外圈側面（埋進岩壁）
+    parts.append(mesh_obj(rv, rf, mat("#8A909E", rough=0.95), solidify=0.12, angle=60))
+    # ---- 洞內的石階（3 級扁石）和平台
+    stone = mat("#58554A", rough=1.0)
+    for k, (f, h) in enumerate(((-0.35, 0.1), (-1.0, 0.2), (-1.65, 0.3))):
+        x, z, y = pw(0.0, f)
+        parts.append(box(x, z, y, 2 * CAVE_HW - 0.3, 0.7, h, stone, bevel=0.03, rot=yaw))
+    x, z, y = pw(0.0, -1.95 - (CAVE_DEPTH - 2.2) / 2)
+    parts.append(box(x, z, y, 2 * CAVE_HW - 0.3, CAVE_DEPTH - 2.2, PL, stone, bevel=0.03, rot=yaw))
+    # ---- 牙齒狀的岩尖：洞頂入口內側
+    tooth = mat("#EBE5D3", rough=0.7)
+    for i in range(7):
+        s_ = -2.9 + i * 5.8 / 6 + rng_.uniform(-0.1, 0.1)
+        f = -0.75 - rng_.uniform(0.0, 0.5)
+        top = cave_arch(s_) - 0.08
+        ln = rng_.uniform(0.85, 1.4)
+        x, z, _ = pw(s_, f)
+        parts.append(cyl(x, z, CAVE_Y + top - ln, 0.05, ln, tooth, r2=0.26, verts=8))
+    # ---- 金幣：兩堆，加上從洞口門檻一路撒進去的散幣
+    gold = [mat("#F2C14E", rough=0.4), mat("#E3A72F", rough=0.45)]
+    for ps, pf in ((-1.9, -5.6), (1.7, -7.8)):
+        for k in range(16):
+            r_ = rng_.uniform(0.0, 0.5) * (1.0 - k / 24)
+            a_ = rng_.uniform(0, 6.28)
+            x, z, y = pw(ps + r_ * math.cos(a_), pf + r_ * math.sin(a_), PL + 0.03 * (k // 2))
+            parts.append(cyl(x, z, y, 0.17, 0.035, rng_.choice(gold), verts=12, rot=(rng_.uniform(-0.25, 0.25), rng_.uniform(-0.25, 0.25), 0)))
+    for k in range(26):
+        f = 1.5 - k * 0.38 + rng_.uniform(-0.15, 0.15)
+        s_ = rng_.uniform(-1.3, 1.3) * (0.4 + 0.6 * min(1.0, k / 10))
+        h = 0.0 if f > 0.0 else min(PL, max(0.0, 0.1 * (round((-f + 0.35) / 0.65)))) if f > -1.95 else PL
+        x, z, y = pw(s_, f, h + 0.03)
+        parts.append(cyl(x, z, y, 0.13, 0.03, rng_.choice(gold), verts=12, rot=(rng_.uniform(-0.3, 0.3), rng_.uniform(-0.3, 0.3), 0)))
+    # ---- 骨頭
+    bone = mat("#EDE6D4", rough=0.85)
+    for s_, f, a_ in ((2.2, -3.2, 0.6), (-1.3, -4.4, -0.4), (-2.3, -9.0, 1.1)):
+        x, z, y = pw(s_, f, PL + 0.06)
+        parts.append(cyl(x, z, y, 0.05, 0.75, bone, verts=8, rot=(0, math.pi / 2, yaw + a_)))
+        for e in (-1, 1):
+            ex, ez, _ = pw(s_ + e * 0.375 * math.cos(a_), f - e * 0.375 * math.sin(a_))
+            parts.append(sphere(ex, ez, y + 0.05, 0.085, bone, seg=8))
+    # ---- 發光水晶：貼著洞壁的幾簇（材質名 neon_4FE0C8，網站晚上點亮）
+    crys = mat("#A9EDE2", "neon_4FE0C8", rough=0.25)
+    for s_, f in ((-3.0, -4.6), (3.0, -6.2), (-2.9, -8.8), (2.9, -10.0), (0.0, -11.3)):
+        sgn = 1.0 if s_ > 0 else -1.0
+        for k in range(rng_.randint(3, 4)):
+            ox, oz, y = pw(s_ - sgn * rng_.uniform(0.0, 0.5), f + rng_.uniform(-0.5, 0.5), PL)
+            ln = rng_.uniform(0.5, 1.15)
+            parts.append(cyl(ox, oz, y, 0.15, ln, crys, r2=0.0, verts=6,
+                             rot=(rng_.uniform(-0.3, 0.3), rng_.uniform(-0.3, 0.3) - sgn * 0.25, 0)))
+    # ---- 洞口上緣垂下的藤蔓和苔蘚
+    green = mat("#3F8F4A", rough=0.9)
+    leafc = mat("#5DAE58", rough=0.9)
+    mossc = mat("#6AA04F", rough=1.0)
+    for i in range(6):
+        s_ = -3.3 + i * 6.6 / 5 + rng_.uniform(-0.2, 0.2)
+        h0 = (cave_arch(s_ * 0.98) or CAVE_WALL) + 0.35 * (1.0 if abs(s_) < 3 else 0.0)
+        ln = rng_.uniform(1.0, 2.0)
+        f0 = 0.45 - 0.22 * h0 - 0.05
+        pts = []
+        for k in range(5):
+            t = k / 4
+            x, z, y = pw(s_ + 0.12 * math.sin(t * 5 + i), f0 + 0.08 * t, h0 + 0.5 - ln * t)
+            pts.append((x, z, y, 0.035))
+        parts.append(tube(pts, green, res=4))
+        for k in range(1, 4):
+            x, z, y = pw(s_ + 0.08 * k, f0 + 0.1, h0 + 0.5 - ln * k / 4)
+            parts.append(leaf(x, z, y, 0.32, leafc, rng_.uniform(0, 6.28), -0.5))
+    for k in range(9):
+        s_ = rng_.uniform(-4.2, 4.2)
+        h_ = (cave_arch(s_ * 0.9) or CAVE_WALL) + 0.9
+        x, z, y = pw(s_, 0.45 - 0.22 * h_ - 0.1, h_)
+        parts.append(blob(x, z, y, rng_.uniform(0.3, 0.5), mossc, bump=0.25, sub=1, scale=(1, 1, 0.55)))
+    o = join(parts, "thing_mimic_cave")
     return o
 
 
@@ -1660,6 +1753,10 @@ isl.spot("scarecrow", (scx, scy + 1.2 * K, scz), (scx, scz + 8.0), back=6.0, sid
 wx_, wz_ = SPOTS["works"]
 isl.spot("works", (wx_, ground(wx_, wz_) + 2.4 * K, wz_), (wx_, -22.5), back=5.0, side=1.5, up=2.4, aim=0.7,
          parts=["bld_works"], width=4.0, best=(wx_, -22.7))
+# 山背面的山洞（寶箱怪）：鏡頭在洞口前約 7.5 公尺、離地 1.4，看進洞裡
+_ch = cave_world(0.0, -3.5)
+isl.spot("chest", (_ch[0], CAVE_Y + 1.0, _ch[1]), cave_world(0.0, 10.0), cam=cave_world(0.0, 7.5), up=1.4, aim=0.9,
+         best=cave_world(0.0, 8.0), parts=["thing_mimic_cave"], width=3.0)
 # 龍的窩在山背面的岩台上：不是打卡景點，從路上用望遠鏡頭拍就會被認成 thing_sigiroll_nest（網站載入龍窩時放的）
 
 # 真的有東西佔著地的地方（不種樹、不放路燈，也不長草）：每棟建築佔的地（外接圓再加一點）、稻草人的田、
@@ -1897,6 +1994,31 @@ def build_back_nature(plants, free, beds, leafy_, blossom, pines, shrubs, flower
         if inside(x, z) and coast_dist(x, z) > 6 and free(x, z, 0.5) and room_.ok(x, z, 1.0) and rng.random() < 0.12:
             room_.add(x, z, 1.0)
             plants.append((rng.choice(rocks), x, z, isl.height(x, z), rng.uniform(0.25, 0.6) * K, rng.uniform(0, 6.3)))
+    # ---- 山洞前的遮蔽：洞口兩旁灌木、蕨類（草叢）半遮住，洞口正前方 6 公尺的通道和視線不種；遠一點兩側種樹
+    n_scr = 0
+    for _ in range(600):
+        s_, f = rng.uniform(-11.0, 11.0), rng.uniform(1.0, 15.0)
+        x, z = cave_world(s_, f)
+        if abs(s_) < 3.4 and f < 16.0:  # 洞口正前方的通道
+            continue
+        if not inside(x, z) or cave_cliff(x, z) > 0.1 or isl.height(x, z) > CAVE_Y + 1.0 or isl.nearest_road(x, z, 2)[0] < 1.8:
+            continue
+        if seg_dist((x, z), *[(p_[0], p_[1]) for p_ in FOOT[-1]]) < 1.2:  # 小徑
+            continue
+        if n_scr < 16 and 3.6 < abs(s_) < 8.5 and f < 9.0:
+            plants.append((rng.choice(shrubs), x, z, isl.height(x, z), rng.uniform(0.8, 1.3) * K, rng.uniform(0, 6.3)))
+            n_scr += 1
+        for _k in range(2):
+            fx2, fz2 = x + rng.uniform(-0.8, 0.8), z + rng.uniform(-0.8, 0.8)
+            plants.append((rng.choice(tufts), fx2, fz2, isl.height(fx2, fz2), rng.uniform(0.9, 1.4) * K, rng.uniform(0, 6.3)))
+    for s_, f in ((-6.5, 12.0), (7.0, 11.0), (-9.5, 8.0), (9.5, 7.5), (-8.5, 15.0), (9.0, 15.0)):  # 洞口兩側遠一點的樹（正前方留空）
+        x, z = cave_world(s_ + rng.uniform(-0.5, 0.5), f + rng.uniform(-0.5, 0.5))
+        if isl.nearest_road(x, z, 2)[0] < 2.5 or not inside(x, z) or cave_cliff(x, z) > 0.1 or isl.height(x, z) > CAVE_Y + 1.5:
+            continue
+        tpl = rng.choice(leafy_ + pines)
+        sc = rng.uniform(1.0, 1.4) * K
+        plants.append((tpl, x, z, isl.height(x, z), sc, rng.uniform(0, 6.3)))
+        SCENERY["trees"].append([x, isl.height(x, z) + 1.6 * sc, z, 0.95 * sc])
     print("BACK nature trees", trees)
 
 
@@ -2181,7 +2303,7 @@ walker_path = {"at": [round(v, 2) for v in (wx, isl.height(wx, wz), wz)], "r": w
 isl.write_json("home", OUTLINE, BOAT, lamp_positions, scale=K,
                scenery=SCENERY,
                scarecrow=(scarecrow_at[0], scarecrow_at[2], scarecrow_at[1]), grass=grass_mask,
-               walker=walker_path,
+               walker=walker_path, mimic=(*cave_world(0.0, -3.5)[:1], CAVE_Y + 0.3, cave_world(0.0, -3.5)[1], *CAVE_FACING),
                cave={"at": [round(CAVE_E[0], 2), CAVE_Y, round(CAVE_E[1], 2)], "facing": [round(CAVE_FACING[0], 3), round(CAVE_FACING[1], 3)],
                      "width": 2 * CAVE_HW, "height": CAVE_WALL + CAVE_ARCH, "depth": CAVE_DEPTH,
                      "inside": [round(v, 2) for v in (*cave_world(0.0, -CAVE_DEPTH + 2.0)[:1], CAVE_Y + 0.2, cave_world(0.0, -CAVE_DEPTH + 2.0)[1])]})

@@ -321,6 +321,7 @@ class Island:
             A2, B2 = seq[:ia] + [seq[ia]], seq[ia:]
             paths[ea] = A2 if not sa else A2[::-1]
             paths[eb] = B2 if sb else B2[::-1]
+            self.nodes[nid] = (seq[ia][0], seq[ia][1])  # 路口位置跟著磨圓後的路端點，home.json 的節點座標才會跟路端點一致
         for eid, a, b, kind, _, ctrl in edges:
             xz = paths[eid]
             ys = [DOCK_Y if self.at_pier(x, z) else max(base(x, z), road_floor) for x, z in xz]
