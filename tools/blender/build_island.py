@@ -35,6 +35,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 PLAN = "--plan" in sys.argv  # 只畫配置圖
 
 import bpy  # noqa: E402
+import bmesh  # noqa: E402
 from mathutils import Matrix, Vector, noise  # noqa: E402
 from common import B, hex_rgba  # noqa: E402
 from kit import (blob, box, bush, cyl, empty, finish, join, leaf, mat, mesh_obj, pine_tree, round_tree, set_origin,  # noqa: E402
@@ -166,12 +167,43 @@ def cave_local(x, z):
     return fx * dz - fz * dx, fx * dx + fz * dz   # (s, f)
 
 
-def cave_arch(s_):
-    """洞口斷面：左右 s 處洞頂高度（直牆加半橢圓的拱）；超出洞寬回傳 None"""
-    a = abs(s_)
-    if a >= CAVE_HW:
-        return None
-    return CAVE_WALL + CAVE_ARCH * math.sqrt(1.0 - (a / CAVE_HW) ** 2)
+CAVE_F_E = 4.6                    # 設計師的洞模型裡洞口平面的位置（模型座標 f_m）；模型洞口面對齊洞口座標的 f=0，所以 f_m = f + CAVE_F_E
+MIMIC_CAVE = pathlib.Path(__file__).resolve().parent / "assets" / "mimic_cave.glb"
+CAVE_SPOT = (0.0, 0.13, 1.5)      # mimic_cave_spot 在模型裡的位置（x, y, z）；寶箱怪的位置
+CAVE_MODEL_W, CAVE_MODEL_H, CAVE_MODEL_D = 11.4, 5.8, 10.7   # 模型的洞口寬、洞口高、洞深（量出來的）
+# 洞模型的頂面高度表（assets/mimic_cave_height.json：模型座標 (s, f_m) 每 0.3 公尺一格，由洞模型直接量出來）
+_HT = json.loads((pathlib.Path(__file__).resolve().parent / "assets" / "mimic_cave_height.json").read_text())
+
+
+def _ht_raw(s_, f):
+    u, v = (s_ - _HT["s0"]) / _HT["step"], (f - _HT["f0"]) / _HT["step"]
+    i, j = int(math.floor(u)), int(math.floor(v))
+    if i < 0 or j < 0 or i >= _HT["ns"] - 1 or j >= _HT["nf"] - 1:
+        return 0.0
+    a, b = u - i, v - j
+    h = _HT["h"]
+    return (h[j][i] * (1 - a) + h[j][i + 1] * a) * (1 - b) + (h[j + 1][i] * (1 - a) + h[j + 1][i + 1] * a) * b
+
+
+def _ht_grid(r_dilate, r_blur):
+    ns, nf, h = _HT["ns"], _HT["nf"], _HT["h"]
+    dil = [[max(h[jj][ii] for jj in range(max(0, j - r_dilate), min(nf, j + r_dilate + 1))
+                for ii in range(max(0, i - r_dilate), min(ns, i + r_dilate + 1))) for i in range(ns)] for j in range(nf)]
+    return [[sum(dil[jj][ii] for jj in range(max(0, j - r_blur), min(nf, j + r_blur + 1))
+                 for ii in range(max(0, i - r_blur), min(ns, i + r_blur + 1))) /
+             ((min(nf, j + r_blur + 1) - max(0, j - r_blur)) * (min(ns, i + r_blur + 1) - max(0, i - r_blur))) for i in range(ns)] for j in range(nf)]
+
+
+_HT_COVER = dict(_HT, h=_ht_grid(5, 3))   # 往外膨脹 1.5 公尺再模糊：蓋在洞殼外面的地形，形狀比洞殼圓順、一定比洞殼高
+
+
+def _ht_cover(s_, f):
+    saved = _HT["h"]
+    try:
+        _HT["h"] = _HT_COVER["h"]
+        return _ht_raw(s_, f)
+    finally:
+        _HT["h"] = saved
 
 
 def _cave_pad_d(x, z):
@@ -185,6 +217,10 @@ def _cave_ground(x, z, h):
     w = 1.0 - smoothstep(_cave_pad_d(x, z) / 4.0)
     if w > 0:
         h = h + (CAVE_Y - h) * w
+    if f < 0.3:  # 洞殼外面蓋地形：比洞殼高 0.4 公尺，洞殼從後面、側面、上面都被山蓋住，只露洞口那圈石環
+        c0 = _ht_cover(s_, f + CAVE_F_E)
+        if c0 > 0.3:  # 洞殼的範圍外不蓋
+            h = max(h, CAVE_Y + (c0 + 0.8) * smoothstep((-0.35 - f) / 0.35))
     if f < CAVE_PAD[1] and f > -CAVE_DEPTH - 2.0:
         lat = 1.0 - smoothstep((abs(s_) - CAVE_PAD[0]) / 2.5)
         d_ = CAVE_PAD[1] - f
@@ -196,20 +232,19 @@ def _cave_ground(x, z, h):
 def cave_cliff(x, z):
     """洞口一帶岩壁的範圍（0～1）：岩石色、不長草、不種東西"""
     s_, f = cave_local(x, z)
-    u = 1.0 - smoothstep((abs(s_) - 7.0) / 3.0)
-    v = smoothstep((f + CAVE_DEPTH + 3.0) / 3.0) * (1.0 - smoothstep((f - 1.0) / 2.0))
+    u = 1.0 - smoothstep((abs(s_) - 11.0) / 3.5)
+    v = smoothstep((f + CAVE_DEPTH + 3.0) / 3.0) * (1.0 - smoothstep((f - 2.0) / 1.5))
     return u * v
 
 
 def cave_cut(quad):
-    """洞口那一圈地形格子不要：格子的任何一個角落在洞口斷面裡面（比洞頂拱低）就挖掉。
-    格子是對齊世界座標的、洞口是斜的，只看中心點的話洞口邊緣會留下三角形的尖角（像牙齒）"""
+    """洞殼裡面的地形格子不要：四個角只要有一個比洞殼頂面低（在洞殼裡面）就挖掉，不然地形會把洞填滿，或在洞口邊拉出尖尖的碎片"""
     for qx, qz, qy in quad:
         s_, f = cave_local(qx, qz)
-        if f > 0.6 or f < -CAVE_DEPTH - 1.0:
+        if f > 0.4:
             continue
-        top = cave_arch(s_ * 1.08)
-        if top is not None and qy - CAVE_Y < top + 0.05:
+        h = _ht_raw(s_, f + CAVE_F_E)
+        if h > 2.5 and qy - CAVE_Y < h - 0.05:
             return True
     return False
 
@@ -740,7 +775,7 @@ def terrain_color(x, z, y):
     dd = math.hypot(max(abs(ds_) - 4.2, 0.0), max(1.0 - df_, df_ - 7.4, 0.0)) + 1.2 * dn  # 洞口前的泥地：邊緣用雜訊抖開，漸層接到草地
     flat = 1.0 - smoothstep((y - CAVE_Y - 0.2) / 0.6)
     if not is_sand(x, z, y):
-        green = mix(mix(c["path"], mc["wetsoil"], 0.45 + 0.3 * dn), green, 1.0 - (1.0 - smoothstep((dd - 0.3) / 1.6)) * flat)
+        green = mix(mix(c["path"], mc["wetsoil"], 0.8 + 0.2 * dn), green, 1.0 - 0.8 * (1.0 - smoothstep((dd - 0.3) / 1.6)) * flat)
     sx, sz, sy = SHELF
     sd = math.hypot(x - sx, z - sz)
     if sd < SHELF_R + 2.5:  # 龍窩的岩台
@@ -1540,136 +1575,52 @@ isl.build_terrain(terrain_color, 94.0, 106.0, step=0.6, keep=-3.3, cz=-24.0, cut
 isl.build_roads(trail="#C28E68", trail_lines="#FFF6E0")
 
 
-def build_cave():
-    """洞：洞殼（洞口斷面沿著洞往山裡拉出去，洞口和前段維持暗（神秘感），越深越暗）、洞口的石環、洞內的東西（牙齒狀的岩尖、金幣、骨頭、水晶、
-    藤蔓和苔蘚、石階），全部合成一個物件 thing_mimic_cave。洞底高度 CAVE_Y；洞口座標 (s, f)，f 往洞口外面為正"""
-    rng_ = random.Random(77)
-    fx_, fz_ = CAVE_FACING
-    yaw = math.atan2(-fx_, -fz_)                      # 洞口座標的 s 軸在 Blender 裡的旋轉角
-    PL = 0.3                                          # 洞裡的平台高度（寶箱怪站的地方）：洞口進來 3 級石階，再平平地往裡面
-    pw = lambda s_, f, h=0.0: (*cave_world(s_, f), CAVE_Y + h)
-    parts = []
-    # ---- 洞殼：分三段，越深顏色越深
-    n_arch = 14
-    sec = [(-CAVE_HW, 0.0), (-CAVE_HW, CAVE_WALL)]
-    for i in range(1, n_arch):
-        a = math.pi * i / n_arch
-        sec.append((-CAVE_HW * math.cos(a), CAVE_WALL + CAVE_ARCH * math.sin(a)))
-    sec += [(CAVE_HW, CAVE_WALL), (CAVE_HW, 0.0)]
-    fs = [0.35 - i * (CAVE_DEPTH + 0.35) / 12 for i in range(13)]
-    m = len(sec)
-    for (i0, i1), col in (((0, 4), "#4D515B"), ((4, 8), "#3D414B"), ((8, 12), "#2C2F38")):
-        verts, faces = [], []
-        for f in fs[i0:i1 + 1]:
-            for s_, h in sec:
-                verts.append(pw(s_, f, h + 0.02))
-        for i in range(i1 - i0):
-            for j in range(m - 1):
-                a, b = i * m + j, (i + 1) * m + j
-                faces.append((a, a + 1, b + 1, b))
-        if i1 == 12:  # 洞尾
-            last = (i1 - i0) * m
-            faces.append(tuple(last + j for j in range(m)))
-        parts.append(mesh_obj(verts, faces, mat(col, rough=0.95), solidify=0.5, angle=50))
-    floor = []
-    for f in (fs[0], 1.6, fs[-1]):
-        for s_ in (-CAVE_HW - 1.2, CAVE_HW + 1.2):
-            floor.append(pw(s_, f, 0.03))
-    parts.append(mesh_obj(floor, [(0, 1, 3, 2), (2, 3, 5, 4)], mat("#4A4840", rough=1.0), angle=50))  # 洞底和洞口外的石板門檻
-    # ---- 洞口的石環：厚度一致（約 1 公尺）的一圈岩石，貼著岩壁往上收，蓋住地形挖洞時留下的鋸齒邊
-    ring_w = 1.0
-    ring = [pt for pt in sec]
-    rv, rf = [], []
-    for s_, h in ring:
-        if h > CAVE_WALL:
-            ln = math.hypot(s_, h - CAVE_WALL) or 1.0
-            nx, ny = s_ / ln, (h - CAVE_WALL) / ln
-        else:
-            nx, ny = (1.0 if s_ > 0 else -1.0), 0.0
-        for k, (ss, hh) in enumerate(((s_, h), (s_ + nx * ring_w, h + ny * ring_w))):
-            f = 0.45 - 0.22 * hh
-            rv.append(pw(ss, f, hh + (0.02 if k == 0 else 0.0)))
-            rv.append(pw(ss, f - 1.2, hh))
-    for i in range(len(ring) - 1):
-        a = 4 * i
-        rf.append((a, a + 4, a + 6, a + 2))          # 前面：內圈到外圈
-        rf.append((a + 2, a + 6, a + 7, a + 3))      # 外圈側面（埋進岩壁）
-    parts.append(mesh_obj(rv, rf, mat("#8A909E", rough=0.95), solidify=0.12, angle=60))
-    # ---- 洞內的石階（3 級扁石）和平台
-    stone = mat("#58554A", rough=1.0)
-    for k, (f, h) in enumerate(((-0.35, 0.1), (-1.0, 0.2), (-1.65, 0.3))):
-        x, z, y = pw(0.0, f)
-        parts.append(box(x, z, y, 2 * CAVE_HW - 0.3, 0.7, h, stone, bevel=0.03, rot=yaw))
-    x, z, y = pw(0.0, -1.95 - (CAVE_DEPTH - 2.2) / 2)
-    parts.append(box(x, z, y, 2 * CAVE_HW - 0.3, CAVE_DEPTH - 2.2, PL, stone, bevel=0.03, rot=yaw))
-    # ---- 牙齒狀的岩尖：洞頂入口內側
-    tooth = mat("#EBE5D3", rough=0.7)
-    for i in range(7):
-        s_ = -2.9 + i * 5.8 / 6 + rng_.uniform(-0.1, 0.1)
-        f = -0.75 - rng_.uniform(0.0, 0.5)
-        top = cave_arch(s_) - 0.08
-        ln = rng_.uniform(0.85, 1.4)
-        x, z, _ = pw(s_, f)
-        parts.append(cyl(x, z, CAVE_Y + top - ln, 0.05, ln, tooth, r2=0.26, verts=8))
-    # ---- 金幣：兩堆，加上從洞口門檻一路撒進去的散幣
-    gold = [mat("#F2C14E", rough=0.4), mat("#E3A72F", rough=0.45)]
-    for ps, pf in ((-1.9, -5.6), (1.7, -7.8)):
-        for k in range(16):
-            r_ = rng_.uniform(0.0, 0.5) * (1.0 - k / 24)
-            a_ = rng_.uniform(0, 6.28)
-            x, z, y = pw(ps + r_ * math.cos(a_), pf + r_ * math.sin(a_), PL + 0.03 * (k // 2))
-            parts.append(cyl(x, z, y, 0.17, 0.035, rng_.choice(gold), verts=12, rot=(rng_.uniform(-0.25, 0.25), rng_.uniform(-0.25, 0.25), 0)))
-    for k in range(26):
-        f = 1.5 - k * 0.38 + rng_.uniform(-0.15, 0.15)
-        s_ = rng_.uniform(-1.3, 1.3) * (0.4 + 0.6 * min(1.0, k / 10))
-        h = 0.0 if f > 0.0 else min(PL, max(0.0, 0.1 * (round((-f + 0.35) / 0.65)))) if f > -1.95 else PL
-        x, z, y = pw(s_, f, h + 0.03)
-        parts.append(cyl(x, z, y, 0.13, 0.03, rng_.choice(gold), verts=12, rot=(rng_.uniform(-0.3, 0.3), rng_.uniform(-0.3, 0.3), 0)))
-    # ---- 骨頭
-    bone = mat("#EDE6D4", rough=0.85)
-    for s_, f, a_ in ((2.2, -3.2, 0.6), (-1.3, -4.4, -0.4), (-2.3, -9.0, 1.1)):
-        x, z, y = pw(s_, f, PL + 0.06)
-        parts.append(cyl(x, z, y, 0.05, 0.75, bone, verts=8, rot=(0, math.pi / 2, yaw + a_)))
-        for e in (-1, 1):
-            ex, ez, _ = pw(s_ + e * 0.375 * math.cos(a_), f - e * 0.375 * math.sin(a_))
-            parts.append(sphere(ex, ez, y + 0.05, 0.085, bone, seg=8))
-    # ---- 發光水晶：貼著洞壁的幾簇（材質名 neon_4FE0C8，網站晚上點亮）
-    crys = mat("#A9EDE2", "neon_4FE0C8", rough=0.25)
-    for s_, f in ((-3.0, -4.6), (3.0, -6.2), (-2.9, -8.8), (2.9, -10.0), (0.0, -11.3)):
-        sgn = 1.0 if s_ > 0 else -1.0
-        for k in range(rng_.randint(3, 4)):
-            ox, oz, y = pw(s_ - sgn * rng_.uniform(0.0, 0.5), f + rng_.uniform(-0.5, 0.5), PL)
-            ln = rng_.uniform(0.5, 1.15)
-            parts.append(cyl(ox, oz, y, 0.15, ln, crys, r2=0.0, verts=6,
-                             rot=(rng_.uniform(-0.3, 0.3), rng_.uniform(-0.3, 0.3) - sgn * 0.25, 0)))
-    # ---- 洞口上緣垂下的藤蔓和苔蘚
-    green = mat("#3F8F4A", rough=0.9)
-    leafc = mat("#5DAE58", rough=0.9)
-    mossc = mat("#6AA04F", rough=1.0)
-    for i in range(6):
-        s_ = -3.3 + i * 6.6 / 5 + rng_.uniform(-0.2, 0.2)
-        h0 = (cave_arch(s_ * 0.98) or CAVE_WALL) + 0.35 * (1.0 if abs(s_) < 3 else 0.0)
-        ln = rng_.uniform(1.0, 2.0)
-        f0 = 0.45 - 0.22 * h0 - 0.05
-        pts = []
-        for k in range(5):
-            t = k / 4
-            x, z, y = pw(s_ + 0.12 * math.sin(t * 5 + i), f0 + 0.08 * t, h0 + 0.5 - ln * t)
-            pts.append((x, z, y, 0.035))
-        parts.append(tube(pts, green, res=4))
-        for k in range(1, 4):
-            x, z, y = pw(s_ + 0.08 * k, f0 + 0.1, h0 + 0.5 - ln * k / 4)
-            parts.append(leaf(x, z, y, 0.32, leafc, rng_.uniform(0, 6.28), -0.5))
-    for k in range(9):
-        s_ = rng_.uniform(-4.2, 4.2)
-        h_ = (cave_arch(s_ * 0.9) or CAVE_WALL) + 0.9
-        x, z, y = pw(s_, 0.45 - 0.22 * h_ - 0.1, h_)
-        parts.append(blob(x, z, y, rng_.uniform(0.3, 0.5), mossc, bump=0.25, sub=1, scale=(1, 1, 0.55)))
-    o = join(parts, "thing_mimic_cave")
-    return o
+def build_back_cave():
+    """匯入設計師的山洞（原點在地面正中央、洞口朝 +Z）：洞口平面對齊挖好的洞口（f=0），放在 CAVE_Y 的地面上，烤進島的模型。
+    洞口一帶（石環、牙齒、洞口往裡 4 公尺的地面和牆、石階）和洞口前的泥地把頂點色壓暗，從洞口外正面看進去是黑色的洞"""
+    before = set(bpy.data.objects)
+    bpy.ops.import_scene.gltf(filepath=str(MIMIC_CAVE))
+    new = [o for o in bpy.data.objects if o not in before]
+    parts = [o for o in new if o.type == "MESH"]
+    for o in new:
+        if o.type != "MESH":
+            bpy.data.objects.remove(o)
+    for o in parts:
+        o.parent = None
+    bpy.ops.object.select_all(action="DESELECT")
+    for o in parts:
+        o.select_set(True)
+        bpy.context.view_layer.objects.active = o
+    bpy.ops.object.join() if len(parts) > 1 else None
+    cave = bpy.context.view_layer.objects.active
+    me = cave.data
+    ca = me.color_attributes.get("Color") or me.color_attributes[0]
+    for i, lp in enumerate(me.loops):
+        co = me.vertices[lp.vertex_index].co
+        fm, up = -co.y, co.z                          # 匯入後模型的洞口方向（+Z）在 Blender 的 -Y
+        k = 1.0
+        if fm > 0.6:                                   # 洞口平面往裡 4 公尺到洞口外面：全部壓暗（岩石、牙齒、石階、石環）
+            k = 0.45
+        elif fm > -1.0:
+            k = 0.45 + 0.55 * (0.6 - fm) / 1.6        # 往深處慢慢回到設計師原本畫的顏色（本來就越深越暗）
+        if fm > CAVE_F_E + 0.6 and up < 0.5:           # 洞口前的泥土地：不要比周圍亮
+            k *= 0.8
+        c = ca.data[i].color
+        lum = 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2]
+        if lum > 0.55 and c[2] < c[0] + 0.1 and fm > -2.0:   # 牙齒、骨頭那種近白的顏色：改成灰褐色，不要亮白
+            k *= 0.55
+            c = (c[0] * 1.0, c[1] * 0.9, c[2] * 0.75, c[3])
+        ca.data[i].color = (c[0] * k, c[1] * k, c[2] * k, c[3])
+    o = cave
+    fx, fz = CAVE_FACING
+    o0 = cave_world(0.0, -CAVE_F_E)
+    cave.matrix_world = Matrix.Translation(B(o0[0], o0[1], CAVE_Y)) @ Matrix.Rotation(math.atan2(fx, fz), 4, "Z")
+    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    cave.name = cave.data.name = "thing_mimic_cave"
+    return cave
 
 
-build_cave()
+build_back_cave()
 
 anchors = {}
 RING = {"boat": 2.0, "bike": 1.2 * K, "breakout": 3.2 * K, "sigiroll": 2.3 * K, "lot": 3.0 * K, "blog": 3.0 * K,
@@ -1754,7 +1705,7 @@ wx_, wz_ = SPOTS["works"]
 isl.spot("works", (wx_, ground(wx_, wz_) + 2.4 * K, wz_), (wx_, -22.5), back=5.0, side=1.5, up=2.4, aim=0.7,
          parts=["bld_works"], width=4.0, best=(wx_, -22.7))
 # 山背面的山洞（寶箱怪）：鏡頭在洞口前約 7.5 公尺、離地 1.4，看進洞裡
-_ch = cave_world(0.0, -3.5)
+_ch = cave_world(0.0, CAVE_SPOT[2] - CAVE_F_E)
 isl.spot("chest", (_ch[0], CAVE_Y + 1.0, _ch[1]), cave_world(0.0, 10.0), cam=cave_world(0.0, 7.5), up=1.4, aim=0.9,
          best=cave_world(0.0, 8.0), parts=["thing_mimic_cave"], width=3.0)
 # 龍的窩在山背面的岩台上：不是打卡景點，從路上用望遠鏡頭拍就會被認成 thing_sigiroll_nest（網站載入龍窩時放的）
@@ -2303,10 +2254,10 @@ walker_path = {"at": [round(v, 2) for v in (wx, isl.height(wx, wz), wz)], "r": w
 isl.write_json("home", OUTLINE, BOAT, lamp_positions, scale=K,
                scenery=SCENERY,
                scarecrow=(scarecrow_at[0], scarecrow_at[2], scarecrow_at[1]), grass=grass_mask,
-               walker=walker_path, mimic=(*cave_world(0.0, -3.5)[:1], CAVE_Y + 0.3, cave_world(0.0, -3.5)[1], *CAVE_FACING),
+               walker=walker_path, mimic=(cave_world(0.0, CAVE_SPOT[2] - CAVE_F_E)[0], CAVE_Y + CAVE_SPOT[1], cave_world(0.0, CAVE_SPOT[2] - CAVE_F_E)[1], *CAVE_FACING),
                cave={"at": [round(CAVE_E[0], 2), CAVE_Y, round(CAVE_E[1], 2)], "facing": [round(CAVE_FACING[0], 3), round(CAVE_FACING[1], 3)],
-                     "width": 2 * CAVE_HW, "height": CAVE_WALL + CAVE_ARCH, "depth": CAVE_DEPTH,
-                     "inside": [round(v, 2) for v in (*cave_world(0.0, -CAVE_DEPTH + 2.0)[:1], CAVE_Y + 0.2, cave_world(0.0, -CAVE_DEPTH + 2.0)[1])]})
+                     "width": CAVE_MODEL_W, "height": CAVE_MODEL_H, "depth": CAVE_MODEL_D,
+                     "inside": [round(v, 2) for v in (*cave_world(0.0, -6.0)[:1], CAVE_Y + 0.2, cave_world(0.0, -6.0)[1])]})
 
 r2 = lambda v: round(v, 2)
 SIMPLE = 6  # 小地圖畫的路：每 6 點取一點就夠了
