@@ -87,6 +87,7 @@ export class Breeze {
             float sandW = smoothstep(0.47, 0.53, mask.b + wiggle);
             float shoreband = smoothstep(0.1, 0.2, mask.b) * (1.0 - smoothstep(0.8, 0.9, mask.b));
             float gr = diffuseColor.g - max(diffuseColor.r, diffuseColor.b);  // 線性色彩：沙約 -0.14、草約 +0.29
+            shoreband *= smoothstep(0.04, 0.09, abs(gr));  // 灰色的岩壁（gr 接近 0）不是沙也不是草，別被換成草色（海邊的岩壁會落在交界帶裡）
             vec3 grassSide = mix(uGrassFlat, diffuseColor.rgb, smoothstep(0.2, 0.26, gr));
             vec3 sandSide = mix(uSandFlat, diffuseColor.rgb, 1.0 - smoothstep(-0.13, -0.09, gr));
             diffuseColor.rgb = mix(diffuseColor.rgb, mix(grassSide, sandSide, sandW), shoreband);

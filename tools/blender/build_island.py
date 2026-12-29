@@ -246,9 +246,9 @@ def _cave_ground(x, z, h):
         lat = 1.0 - smoothstep((abs(s_) - 16.0) / 8.0)  # 洞口兩側的山壁也要夠高，從島上往洞口斜看時不會越過矮的山肩看到後面的天空
         d_ = CAVE_PAD[1] - f
         ramp = CAVE_Y + min(4.5 * d_, CAVE_ROOF + 1.7 * max(d_ - CAVE_ROOF / 4.5, 0.0)) * lat  # 先很陡地升到洞頂上面，再用接近山坡的坡度繼續往上（不留一階平台）
-        # 只在洞口兩側（lat > 0）才墊高；以前連離洞口很遠的地方（lat = 0）也墊到 CAVE_Y，
-        # 整條橫跨全島的帶子都被削成 8.4 公尺的平台，到海岸邊就變成一道直牆
-        h = max(h, h + (ramp - h) * lat)
+        # 這條橫跨全島的 8.4 公尺平台和海邊的落差是葉山喜歡的樣子（12/29 看過預覽說比較喜歡原本的），照舊；
+        # 落差的牆面改成岩石色（terrain_color 的 cliff_rock）、不長草（grass_amount），底下放岩石
+        h = max(h, ramp)
     return h
 
 
@@ -776,6 +776,14 @@ MOUNTAIN_COLORS = {k: hex_rgba(v) for k, v in {
     "gravel2": "#BFAF86", "wetsoil": "#A39274"}.items()}
 
 
+def cliff_rock(x, z):
+    """這裡是不是一面高低落差的牆（0～1）：周圍 1.2 公尺內高度差超過 2.4 公尺（坡度約 1）開始變岩石，超過 4 全是
+    （看高度差而不是坡度：牆窄到只有一格頂點時，坡度量不到）。山上的陡坡有自己的岩石色，這裡只管山以外"""
+    ys = [height0(x + dx * 1.2, z + dz * 1.2) for dx, dz in ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (-1, -1), (1, -1), (-1, 1))]
+    ys.append(height0(x, z))
+    return smoothstep((max(ys) - min(ys) - 2.4) / 1.6)
+
+
 def terrain_color(x, z, y):
     """每個頂點的顏色；相鄰頂點的顏色在面上漸變，所以交界都是柔的"""
     c = TERRAIN_COLORS
@@ -816,6 +824,13 @@ def terrain_color(x, z, y):
     flat = 1.0 - smoothstep((y - CAVE_Y - 0.2) / 0.6)
     if not is_sand(x, z, y):
         green = mix(mix(c["path"], mc["wetsoil"], 0.8 + 0.2 * dn), green, 1.0 - 0.8 * (1.0 - smoothstep((dd - 0.3) / 1.6)) * flat)
+    if not is_sand(x, z, y) or y > 0.3:  # 高低落差的牆（海邊平台的邊、地基接坡的陡處）：岩石色，不是一整片拉長的綠色
+        cl = cliff_rock(x, z)
+        if cl > 0:
+            rk = noise.noise(Vector((x * 0.16, z * 0.16, 7.0)))
+            ky = 0.5 * noise.noise(Vector((x * 0.3, z * 0.3, 11.0))) + 0.5 * math.sin(y * 2.4 + 3.0 * noise.noise(Vector((x * 0.15, z * 0.15, y * 0.2))))
+            rock = mix(mc["rock"], mc["rock2"], 0.5 + 0.5 * (0.6 * rk + 0.4 * ky))
+            green = mix(green, rock, cl)
     sx, sz, sy = SHELF
     sd = math.hypot(x - sx, z - sz)
     if sd < SHELF_R + 2.5:  # 龍窩的岩台
@@ -2265,7 +2280,7 @@ def build_nature():
         for iz in range(int(-128 / 1.5), int(68 / 1.5) + 1):
             x, z = ix * 1.5 + rr.uniform(-0.5, 0.5), iz * 1.5 + rr.uniform(-0.5, 0.5)
             cs = coast_dist(x, z)
-            if cs < 3.0 or step_rocks >= 260:
+            if cs < 3.0 or step_rocks >= 420:
                 continue
             y = isl.height(x, z)
             if y < 0.7:
@@ -2275,7 +2290,7 @@ def build_nature():
             gx_ = isl.height(x + 0.75, z) - isl.height(x - 0.75, z)
             gz_ = isl.height(x, z + 0.75) - isl.height(x, z - 0.75)
             steep = math.hypot(gx_, gz_) / 1.5
-            step = 0.6 < steep < 2.2 and alpine(x, z) < 1.0 and cave_cliff(x, z) < 0.05 and rr.random() < (0.12 + 0.2 * min(steep - 0.6, 1.0))
+            step = 0.6 < steep < 9.0 and alpine(x, z) < 1.0 and cave_cliff(x, z) < 0.05 and rr.random() < (0.12 + 0.2 * min(steep - 0.6, 1.0) + (0.35 if steep > 1.5 else 0.0))
             if not (bank or step):
                 continue
             sc = rr.uniform(0.3, 0.7) * K * (1.15 if steep > 1.0 else 1.0)
@@ -2304,7 +2319,7 @@ def grass_amount(x, z):
     if y < 0.05:
         return 0.0
     m = mountain(x, z)
-    if alpine(x, z) > 4.5 or mountain_slope(x, z) > 1.2 or cave_cliff(x, z) > 0.3:
+    if alpine(x, z) > 4.5 or mountain_slope(x, z) > 1.2 or cave_cliff(x, z) > 0.3 or cliff_rock(x, z) > 0.3:
         return 0.0
     d, hw, _, _ = river_channel(x, z)
     if d < hw + 0.8:  # 水道裡不長草
