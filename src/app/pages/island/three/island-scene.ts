@@ -644,7 +644,10 @@ export class IslandScene {
     if (!busy && time - this.lastFrame < 1000 / IDLE_FPS) return;
     this.lastFrame = time;
     // 陰影隔幾格才重畫；出海時船跑得快、減少動態效果時很少畫，都每格重畫
-    const shadow = this.frames++ % (SHADOW_EVERY * this.quality.level.shadowGap) === 0 || !!this.departure || !animate;
+    const shadow =
+      this.frames++ % (SHADOW_EVERY * this.quality.level.shadowGap) === 0 ||
+      !!this.departure ||
+      !animate;
     if (shadow) this.renderer.shadowMap.needsUpdate = true;
     this.renderer.render(this.scene, this.camera);
     this.dirty = false;
