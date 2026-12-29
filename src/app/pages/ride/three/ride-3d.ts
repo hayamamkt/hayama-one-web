@@ -54,6 +54,8 @@ export class Ride3d {
   readonly night = input(false);
   /** 史萊姆大量發生中（出發時決定，騎到一半不會變） */
   readonly slimeRush = input(false);
+  /** 碼頭擺出吊飾架（試做） */
+  readonly charms = input(false);
   /** 直的拍（照片 2:3） */
   readonly tall = input(false);
   readonly outfit = input.required<Outfit>();
@@ -108,6 +110,7 @@ export class Ride3d {
           sail: island !== HOME_ISLAND,
           reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
           slimeRush: this.slimeRush(),
+          charms: this.charms(),
           onProgress: (r) => this.progress.emit(r),
           audio: () => (sfx.on() && sfx.awake() ? sfx.output() : null),
           onPhase: (p) => this.phase.emit(p),
@@ -167,6 +170,13 @@ export class Ride3d {
       this.scene?.dispose();
       this.scene = null;
     });
+  }
+
+  /** 吊飾架（試做）：面板直接操作；鏡頭湊過去看 */
+  readonly charmRack = () => this.scene?.charms ?? null;
+
+  setCharmCloseUp(on: boolean): void {
+    if (this.scene) this.scene.charmCloseUp = on;
   }
 
   setPedal(on: boolean): void {

@@ -12,6 +12,7 @@
         [mode]="mode()"
         [night]="night()"
         [slimeRush]="slimeRush"
+        [charms]="charms"
         [tall]="tall()"
         [outfit]="outfit()"
         [showcase]="showcase()"
@@ -102,6 +103,10 @@
     }
     <app-now-playing />
   </div>
+
+  @if (charms && state() === 'ready') {
+    <app-charm-trial [rack]="charmRack" (closeUp)="charmCloseUp($event)" />
+  }
 
   @if (showcase()) {
     <app-wardrobe [(outfit)]="outfit" [(tab)]="wardrobeTab" (closed)="closeWardrobe()" />

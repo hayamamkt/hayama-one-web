@@ -52,6 +52,7 @@ import { SfxButton } from '../../shared/sfx/sfx-button';
 import { type Outfit, outfitMemory } from '../../core/site/outfit';
 import { PhotoCard, type Shot } from './photo-card/photo-card';
 import { RideCamera } from './camera/ride-camera';
+import { CharmTrial } from './charm-trial/charm-trial';
 import { Ride3d } from './three/ride-3d';
 import type {
   CrabState,
@@ -115,6 +116,7 @@ import { islandMemory } from '../island/island-memory';
     SfxButton,
     Wardrobe,
     RideWish,
+    CharmTrial,
     Icon,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -148,6 +150,9 @@ export class RidePage {
   protected readonly tall = signal(false);
   /** 史萊姆大量發生中（進來的時候決定） */
   protected readonly slimeRush: boolean;
+  /** 吊飾架試做（網址 ?charms=1）：跳過換裝和說明，直接逛島 */
+  protected readonly charms: boolean;
+  protected readonly charmRack = () => this.ride()?.charmRack() ?? null;
   /** 這座島完成過哪幾種玩法（瀏覽器記得）、這次剛把本島逛完（小帆船可以出海了） */
   protected readonly done = signal<RideMode[]>([]);
   protected readonly unlocked = signal(false);
@@ -250,6 +255,12 @@ export class RidePage {
     const query = inject(ActivatedRoute).snapshot.queryParamMap;
     this.slimeRush = isSlimeRush(query.get(RUSH_PARAM));
     this.mode.set(this.challenge() ? 'challenge' : parseMode(query.get(MODE_PARAM)));
+    this.charms = query.has('charms');
+    if (this.charms) {
+      this.mode.set('tour');
+      this.briefed.set(true);
+      this.dressed.set(true);
+    }
     afterNextRender(() => {
       const island = this.island();
       if (island) {
@@ -641,6 +652,10 @@ export class RidePage {
     } catch (err) {
       console.warn('挑戰連結複製不了', err);
     }
+  }
+
+  protected charmCloseUp(on: boolean): void {
+    this.ride()?.setCharmCloseUp(on);
   }
 
   protected pedal(on: boolean): void {
