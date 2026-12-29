@@ -1755,7 +1755,23 @@ def build_cave_lid():
         faces.append((a_ + 1, a_ + 3, b_ + 3, b_ + 1))
         faces.append((a_, b_, b_ + 2, a_ + 2))
     o = mesh_obj(verts, faces, mat("#67605E", rough=1.0), solidify=0.15, angle=60)  # 跟山壁同色
+    o.data.materials.append(mat("#595350", rough=1.0))
+    for poly in o.data.polygons:  # 朝天的頂邊比較亮，用深一點的顏色壓下來，才不會多一條棕色的邊
+        if poly.normal.z > 0.5:
+            poly.material_index = 1
     o.name = "rock_cave_lid"
+    # 岩板後面到山壁之間：地形挖洞是一整格（0.6 公尺）一整格挖的，邊緣是鋸齒，從斜上方看得到後面的海和天空。
+    # 照原本的山坡再鋪一片，貼在地形底下一點點，鋸齒的缺口就補滿了
+    rows, cols = [-0.3 - 0.2 * j for j in range(12)], [-8.0 + 0.25 * i for i in range(65)]
+    back = []
+    for f in rows:
+        for s_ in cols:
+            x, z = cave_world(s_, f)
+            back.append((x, z, isl.height(x, z) - 0.04))
+    w = len(cols)
+    patch = face_up(mesh_obj(back, [(j * w + i, j * w + i + 1, (j + 1) * w + i + 1, (j + 1) * w + i)
+                                    for j in range(len(rows) - 1) for i in range(w - 1)], mat("#605D5B", rough=1.0), angle=60))
+    patch.name = "rock_cave_patch"
     # 門檻地板：|s|≤6.5、f 從洞裡 -1.5 到洞外 1.2，貼著洞底高度
     fv = [pt for s_ in (-6.5, 6.5) for pt in [(*cave_world(s_, -1.5), CAVE_Y + 0.02), (*cave_world(s_, 1.2), CAVE_Y + 0.02)]]
     sill = mesh_obj([fv[0], fv[1], fv[3], fv[2]], [(0, 1, 2, 3)], mat("#4A4840", rough=1.0), solidify=0.3, angle=60)
