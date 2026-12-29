@@ -42,7 +42,7 @@ const server = createServer((req, res) => {
   });
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   await page.addInitScript(() => localStorage.setItem('hayama.theme', 'light'));
-  await page.goto('http://localhost:4311/zh-tw/', { waitUntil: 'load' });
+  await page.goto('http://localhost:4311/zh-tw/?quality=0', { waitUntil: 'load' });
   await page.waitForTimeout(12000); // 等島載入完
   await page.screenshot({ path: out });
   await browser.close();

@@ -6,7 +6,8 @@ import { SIT, SIT_HIP, type Rider } from './rider';
 /**
  * 下車逛骰子廣場：腳踏車停在路邊的定點，騎士下車，沿著石板走道走進廣場，在噴水池邊走來走去、許願；
  * 要走了就走回腳踏車、跨上去繼續騎。一路上騎士放在場景裡（世界座標），腳踏車立著腳架在路邊等。
- * 走的範圍：廣場的圓盤（扣掉水池和塔）、通到路邊的走道、停車處旁邊一小圈。
+ * 走的範圍：廣場的圓盤（扣掉水池和塔）、通到路邊的走道、停車處旁邊一小圈，
+ * 還有島上的步道（過馬路到作品陳列館、繞陳列館一圈，見 build_island.py 的 TRAILS）。
  */
 
 /** 走路多快（公尺／秒，照身高縮放）、轉身多快（弧度／秒） */
@@ -30,9 +31,38 @@ export interface Bench {
   hw: number;
   seatY: number;
 }
+/** 島上的步道：中心線（y 是地面高度）、寬的一半 */
+export interface Trail {
+  half: number;
+  pts: [x: number, y: number, z: number][];
+}
 /** 人的身體多寬（離長椅、水池要留的距離）、離多近可以坐下 */
 const BODY = 0.35;
 const SIT_REACH = 0.9;
+
+/** 踩在步道上嗎：回傳那裡的地面高度，不在步道上是 null */
+export function trailAt(trails: readonly Trail[], x: number, z: number): number | null {
+  let best = Infinity;
+  let y: number | null = null;
+  for (const { half, pts } of trails) {
+    for (let i = 1; i < pts.length; i++) {
+      const [ax, ay, az] = pts[i - 1]!;
+      const [bx, by, bz] = pts[i]!;
+      const dx = bx - ax;
+      const dz = bz - az;
+      const k = Math.max(
+        0,
+        Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)),
+      );
+      const d = Math.hypot(x - ax - dx * k, z - az - dz * k);
+      if (d <= half && d < best) {
+        best = d;
+        y = ay + (by - ay) * k;
+      }
+    }
+  }
+  return y;
+}
 
 export class PlazaWalk {
   /** 方向輸入：forward 前進（1）後退（-1）、turn 轉向（1 往左、-1 往右） */
@@ -54,6 +84,7 @@ export class PlazaWalk {
     private readonly bike: Bike,
     private readonly area: PlazaArea,
     private readonly benches: readonly Bench[],
+    private readonly trails: readonly Trail[],
   ) {
     this.body = rider.root;
     const to = area.center.clone().sub(bike.root.position);
@@ -66,10 +97,11 @@ export class PlazaWalk {
     scene: Scene,
     area: PlazaArea,
     benches: readonly Bench[] = [],
+    trails: readonly Trail[] = [],
   ): PlazaWalk | null {
     const rider = bike.lend();
     if (!rider) return null;
-    const walk = new PlazaWalk(rider, bike, area, benches);
+    const walk = new PlazaWalk(rider, bike, area, benches, trails);
     scene.add(rider.root);
     rider.root.position.copy(walk.besideBike());
     walk.place(rider.root.position.x, rider.root.position.z);
@@ -137,6 +169,7 @@ export class PlazaWalk {
     if (this.benches.some((b) => this.inBench(b, x, z, loose ? 0.03 : BODY))) return false;
     if (d <= radius - 0.3) return true;
     if (Math.hypot(x - stop.x, z - stop.z) < START_R) return true;
+    if (trailAt(this.trails, x, z) !== null) return true;
     // 走道：口子到停車處這條線段兩側
     const dx = stop.x - mouth.x;
     const dz = stop.z - mouth.z;
@@ -245,10 +278,12 @@ export class PlazaWalk {
     );
   }
 
-  /** 腳下的高度：廣場是鋪面，走道一路緩緩接到路邊 */
+  /** 腳下的高度：廣場是鋪面，步道照地面，走道一路緩緩接到路邊 */
   private groundAt(x: number, z: number): number {
     const { center, radius, mouth, stop, surfaceY } = this.area;
     if (Math.hypot(x - center.x, z - center.z) <= radius - 0.2) return surfaceY;
+    const trail = trailAt(this.trails, x, z);
+    if (trail !== null) return trail;
     const dx = stop.x - mouth.x;
     const dz = stop.z - mouth.z;
     const k = Math.max(

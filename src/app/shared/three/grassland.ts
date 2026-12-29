@@ -1,6 +1,7 @@
 import { LinearFilter, NoColorSpace, TextureLoader, type Mesh, type Texture } from 'three';
 import type { Breeze } from './breeze';
 import { Meadow, type GrassMask, type MeadowOptions } from './meadow';
+import type { QualityLevel } from './quality';
 import { groundTint, Turf, type TurfOptions } from './turf';
 
 export interface GrasslandOptions {
@@ -67,6 +68,12 @@ export class Grassland {
   /** 草葉跟著鏡頭走（世界座標的 x、z，通常是鏡頭前面一點） */
   follow(x: number, z: number): void {
     for (const m of this.meadows) m.follow(x, z);
+  }
+
+  /** 照畫質調整草皮層數和草葉多寡 */
+  setQuality(q: QualityLevel): void {
+    this.turf.limit(q.shells);
+    for (const m of this.meadows) m.thin(q.blades);
   }
 
   dispose(): void {

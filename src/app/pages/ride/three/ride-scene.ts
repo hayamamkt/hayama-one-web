@@ -30,7 +30,8 @@ import type { PhotoFacts, Subject, Thing } from '../../../core/site/photo-score'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { LampPool } from '../../../shared/three/lamp-pool';
-import { LIGHT, Look } from '../../../shared/three/look';
+import { castsShadow, LIGHT, Look } from '../../../shared/three/look';
+import { Quality } from '../../../shared/three/quality';
 import { type Candidate, type Measured, measure, PHOTO_H, PHOTO_W } from './photo-facts';
 import { tagIsland, tagPlants } from './scenery-tags';
 import { DEFAULT_OUTFIT, type Outfit } from '../../../core/site/outfit';
@@ -51,7 +52,7 @@ import { Walker } from '../../../shared/three/walker';
 import { type FishRiver, RiverFish } from '../../../shared/three/river-fish';
 import { RockMonster, rockSpots } from '../../../shared/three/rock-monster';
 import { CrabRide } from './crab-ride';
-import { type Bench, PlazaWalk } from './plaza-walk';
+import { type Bench, PlazaWalk, type Trail } from './plaza-walk';
 import { Mimic } from './mimic';
 import { paintSky, type SkyLook } from './sky';
 import {
@@ -208,7 +209,7 @@ const TURF_THICK = 0.14;
  * - 外面再接一層 60 公尺見方的稀疏草葉（粗一點，看起來不會太空），在密的那層淡掉的地方接手，再慢慢淡掉
  */
 const GRASS = {
-  turf: { thickness: TURF_THICK, shells: 12, density: 12, tone: 0.8 },
+  turf: { thickness: TURF_THICK, shells: 8, density: 12, tone: 0.8 },
   meadow: {
     count: 60000,
     tile: 30,
@@ -311,6 +312,8 @@ const MAX_PIXEL_RATIO = 1.5;
 export class RideScene {
   private readonly renderer: WebGLRenderer;
   private readonly scene = new Scene();
+  private readonly quality = new Quality();
+  private frames = 0;
   private readonly camera = new PerspectiveCamera(FOV, 1, 0.3, 900);
   private readonly timer = new Timer();
   private readonly hemi = new HemisphereLight();
@@ -434,6 +437,8 @@ export class RideScene {
   private blockers: Object3D[] = [];
   /** 廣場的長椅（人不能穿過去，可以坐） */
   private benches: Bench[] = [];
+  /** 下車以後可以走的步道（本島） */
+  private trails: readonly Trail[] = [];
   private seat: 'can' | 'on' | null = null;
   /** 樹幹（鏡頭不能鑽進去）：位置、半徑、高度，照 8 m 一格分開放 */
   private trunks = new Map<string, { x: number; z: number; r: number; y: number; top: number }[]>();
@@ -454,6 +459,7 @@ export class RideScene {
     this.renderer.toneMappingExposure = 1.05;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = PCFShadowMap;
+    this.renderer.shadowMap.autoUpdate = false; // 由 tick 決定什麼時候重畫陰影
 
     // 陽光的陰影只照腳踏車附近一塊，跟著車走（整座島太大，一張陰影貼圖會糊掉）
     this.sun.castShadow = true;
@@ -515,7 +521,10 @@ export class RideScene {
     this.tower = SigirollTower.install(towers, root, plants.scene, data.outline);
     this.tower?.setNight(this.night);
     growSunflowers(root);
-    this.look.adopt(root, (mesh) => mesh.name !== 'terrain' && mesh.name !== 'lake');
+    this.look.adopt(
+      root,
+      (mesh) => mesh.name !== 'terrain' && mesh.name !== 'lake' && castsShadow(mesh),
+    );
     this.look.adopt(plants.scene);
     skin?.paveRoads(root);
     skin?.dressRocks(plants.scene);
@@ -545,6 +554,7 @@ export class RideScene {
     this.collectTrunks(plants.scene); // 廣場清掉的樹不算
     this.collectBlockers(root, this.fountain?.root); // 塔另外用圓柱算
     if (this.fountain) this.benches = findBenches(root, this.fountain.at);
+    this.trails = data.trails ?? [];
     // 草皮要等廣場和走道的位置定了才鋪：廣場和走道上不長草
     const fx = this.fountain;
     const tower = this.tower;
@@ -623,7 +633,7 @@ export class RideScene {
     // 會動的海面蓋住整座島再多一圈（約 1 一格）
     const reach = Math.max(...data.outline.map(([x, z]) => Math.max(Math.abs(x), Math.abs(z))));
     const size = Math.max(170, Math.ceil(2 * (reach + 20)));
-    this.sea = new Sea(data.outline, size, size);
+    this.sea = new Sea(data.outline, size, Math.ceil(size * 0.7));
     this.sea.seabed(root);
     this.outline = data.outline;
     this.scene.add(this.sea.surface, this.sea.floor);
@@ -650,6 +660,7 @@ export class RideScene {
     else this.startSailing();
 
     this.applyMood();
+    this.applyQuality();
     this.resize();
     // 著色器先編好：不然是第一次入鏡才編，騎到那裡畫面會頓一下
     await this.renderer.compileAsync(this.scene, this.camera).catch(() => null);
@@ -791,7 +802,7 @@ export class RideScene {
     const area = this.fountain?.area;
     if (this.plaza !== 'near' || !area || !this.bike) return;
     this.setRideSelfie(false);
-    this.foot = PlazaWalk.start(this.bike, this.scene, area, this.benches);
+    this.foot = PlazaWalk.start(this.bike, this.scene, area, this.benches, this.trails);
     if (!this.foot) return;
     this.setCanPhoto(false);
     this.setPlaza('walking');
@@ -969,6 +980,24 @@ export class RideScene {
     this.setPhase('riding');
   }
 
+  /** 照目前的畫質調整解析度、陰影貼圖和草。都不動到著色器，不會重編 */
+  private applyQuality(): void {
+    const q = this.quality.level;
+    this.renderer.setPixelRatio(this.pixelRatio());
+    const { shadow } = this.sun;
+    if (shadow.mapSize.x !== q.shadowSize) {
+      shadow.mapSize.setScalar(q.shadowSize);
+      shadow.map?.dispose();
+      shadow.map = null; // 下次畫陰影時照新的大小重建
+    }
+    this.renderer.shadowMap.needsUpdate = true;
+    this.grassland?.setQuality(q);
+  }
+
+  private pixelRatio(): number {
+    return Math.min(devicePixelRatio, MAX_PIXEL_RATIO) * this.quality.level.scale;
+  }
+
   resize(): void {
     const { clientWidth: w, clientHeight: h } = this.canvas;
     if (!w || !h) return;
@@ -1094,6 +1123,7 @@ export class RideScene {
   // ---------------------------------------------------------------- 每一格
 
   private readonly tick = (time: number): void => {
+    if (this.quality.frame(time)) this.applyQuality();
     this.timer.update(time);
     const dt = Math.min(this.timer.getDelta(), 0.1);
     const t = this.timer.getElapsed();
@@ -1142,9 +1172,23 @@ export class RideScene {
       const reach = GRASS.meadow.tile * MEADOW_AHEAD;
       this.grassland.follow(x + ahead.x * reach, z + ahead.z * reach);
     }
+    if (this.snapping) return this.snapSharp();
+    if (this.frames++ % this.quality.level.shadowGap === 0)
+      this.renderer.shadowMap.needsUpdate = true;
     this.renderer.render(this.scene, this.camera);
-    if (this.snapping) this.snap();
   };
+
+  /** 拍照的這一格用原本的解析度畫，降了畫質照片也不會糊；拍完再畫一次平常的，畫面才不會閃 */
+  private snapSharp(): void {
+    const lowered = this.quality.level.scale < 1;
+    if (lowered) this.renderer.setPixelRatio(Math.min(devicePixelRatio, MAX_PIXEL_RATIO));
+    this.renderer.shadowMap.needsUpdate = true;
+    this.renderer.render(this.scene, this.camera);
+    this.snap();
+    if (!lowered) return;
+    this.renderer.setPixelRatio(this.pixelRatio());
+    this.renderer.render(this.scene, this.camera);
+  }
 
   private sail(): void {
     const k = Math.min(1, this.phaseTime / VOYAGE_TIME);
