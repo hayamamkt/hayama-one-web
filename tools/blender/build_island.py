@@ -246,6 +246,8 @@ def _cave_ground(x, z, h):
         lat = 1.0 - smoothstep((abs(s_) - 16.0) / 8.0)  # 洞口兩側的山壁也要夠高，從島上往洞口斜看時不會越過矮的山肩看到後面的天空
         d_ = CAVE_PAD[1] - f
         ramp = CAVE_Y + min(4.5 * d_, CAVE_ROOF + 1.7 * max(d_ - CAVE_ROOF / 4.5, 0.0)) * lat  # 先很陡地升到洞頂上面，再用接近山坡的坡度繼續往上（不留一階平台）
+        # 這條橫跨全島的 8.4 公尺平台和海邊的落差是葉山喜歡的樣子（12/29 看過預覽說比較喜歡原本的），照舊；
+        # 落差的牆面改成岩石色（terrain_color 的 cliff_rock）、不長草（grass_amount），底下放岩石
         h = max(h, ramp)
     return h
 
@@ -761,6 +763,28 @@ MOUNTAIN_COLORS = {k: hex_rgba(v) for k, v in {
     "gravel2": "#BFAF86", "wetsoil": "#A39274"}.items()}
 
 
+def cliff_rock(x, z):
+    """這裡是不是一面高低落差的牆（0～1）：周圍 1.2 公尺內高度差超過 2.4 公尺（坡度約 1）開始變岩石，超過 4 全是
+    （看高度差而不是坡度：牆窄到只有一格頂點時，坡度量不到）。
+    高山一律是 0：山有自己的岩石和雪，葉山說不用改（12/29）"""
+    off_mountain = smoothstep(-mountain_dist(x, z) / 0.08)
+    if off_mountain <= 0 or alpine(x, z) > 0.01:
+        return 0.0
+    ys = [height0(x + dx * 1.2, z + dz * 1.2) for dx in (-1, 0, 1) for dz in (-1, 0, 1)]
+    return smoothstep((max(ys) - min(ys) - 2.4) / 1.6) * off_mountain
+
+
+def river_bank(x, z):
+    """河岸的沙石帶（0～1）：頂點色自己畫好了，網站的沙草交界（Breeze.ground）別把它蓋成草色"""
+    d, hw, _, _ = river_channel(x, z)
+    return 1.0 - smoothstep((d - hw - 1.2) / 1.0)
+
+
+def terrain_marks(x, z):
+    """地形網格的 UV 拿來帶兩個記號給網站的地形著色器：u 是岩壁（貼 Rocks.png）、v 是河岸"""
+    return cliff_rock(x, z), river_bank(x, z)
+
+
 def terrain_color(x, z, y):
     """每個頂點的顏色；相鄰頂點的顏色在面上漸變，所以交界都是柔的"""
     c = TERRAIN_COLORS
@@ -774,7 +798,7 @@ def terrain_color(x, z, y):
         green = mix(c["grass"], c["grass2"], 0.5 + 0.5 * n)
     # 高山：山腳的草慢慢變成深一點的苔草和松林，再變岩石，最上面是雪
     m = mountain(x, z)
-    if m > 0.3:
+    if m > 0.3 and not is_sand(x, z, y):  # 沙灘不染青苔色（山腳靠海的地方，沙灘上會多出一塊沒長草的綠色）
         slope = mountain_slope(x, z)
         k = noise.noise(Vector((x * 0.16, z * 0.16, 7.0)))
         moss = mix(mc["moss"], mc["moss2"], 0.5 + 0.5 * n)
@@ -801,6 +825,13 @@ def terrain_color(x, z, y):
     flat = 1.0 - smoothstep((y - CAVE_Y - 0.2) / 0.6)
     if not is_sand(x, z, y):
         green = mix(mix(c["path"], mc["wetsoil"], 0.8 + 0.2 * dn), green, 1.0 - 0.8 * (1.0 - smoothstep((dd - 0.3) / 1.6)) * flat)
+    if not is_sand(x, z, y) or y > 0.3:  # 高低落差的牆（海邊平台的邊、地基接坡的陡處）：岩石色，不是一整片拉長的綠色
+        cl = cliff_rock(x, z)
+        if cl > 0:
+            rk = noise.noise(Vector((x * 0.16, z * 0.16, 7.0)))
+            ky = 0.5 * noise.noise(Vector((x * 0.3, z * 0.3, 11.0))) + 0.5 * math.sin(y * 2.4 + 3.0 * noise.noise(Vector((x * 0.15, z * 0.15, y * 0.2))))
+            rock = mix(mc["rock"], mc["rock2"], 0.5 + 0.5 * (0.6 * rk + 0.4 * ky))
+            green = mix(green, rock, cl)
     sx, sz, sy = SHELF
     sd = math.hypot(x - sx, z - sz)
     if sd < SHELF_R + 2.5:  # 龍窩的岩台
@@ -1211,7 +1242,7 @@ def build_field(x, z):
 sun_rng = random.Random(20261210)
 
 
-def build_sunflower(i, x, z, h):
+def build_sunflower(i, x, z, h, field=False):
     """一株向日葵（原點在莖的底部），花盤是它的子物件，網站讓莖擺、花盤點頭。
     每株的歪斜、葉子、花盤大小和朝向都不一樣"""
     r = sun_rng
@@ -1227,7 +1258,8 @@ def build_sunflower(i, x, z, h):
         f = 0.3 + k * 0.5 / n_leaf + r.uniform(-0.05, 0.05)
         stem.append(leaf(x + lx * f, z + lz * f, y0 + h * f, r.uniform(0.26, 0.38), leaf_m,
                          yaw=r.uniform(0, 2 * math.pi), pitch=r.uniform(0.25, 0.5)))
-    stem = set_origin(join(stem, f"sunflower_{i}"), x, z, y0)
+    nm = f"sunflower_f{i}" if field else f"sunflower_{i}"  # 田裡的叫 sunflower_f<n>，拍照評分跟葉山的部屋旁的分開
+    stem = set_origin(join(stem, nm), x, z, y0)
     # 花盤：大致朝前（+z），褐色圓盤＋兩圈黃色花瓣
     s = r.uniform(0.8, 1.15)
     hy = y0 + h + 0.05
@@ -1239,7 +1271,7 @@ def build_sunflower(i, x, z, h):
             a = 2 * math.pi * k / n + off
             petals.append(sphere(tx + math.cos(a) * rr * s, tz - 0.01 - ring * 0.02, hy + math.sin(a) * rr * s, 0.5 * s,
                                  petal_m, scale=(0.1, 0.025, 0.24), rot=(0, -a + math.pi / 2, 0), seg=7))
-    head = join([disc] + petals, f"sunflower_{i}_head")
+    head = join([disc] + petals, f"{nm}_head")
     head.rotation_euler = (math.radians(r.uniform(-35, -5)), 0, math.radians(r.uniform(-35, 35)))
     head.parent = stem
     head.matrix_parent_inverse = stem.matrix_world.inverted()
@@ -1380,7 +1412,8 @@ GARDENS = {
 }
 EDGE_MARGIN = 1.2 * K  # 離崖邊、沙灘至少這麼遠
 FOREST = (-36.0, 14.0, 30.0, 28.0)       # 葉山的部屋上面那一大片樹林：中心 x、z，半徑 x、z（河、田、路會自己讓開）
-SUN_FIELD = (12.0, -16.5, 28.0, -7.5)    # 向日葵田（廣場東邊的草地）：x 從、z 從、x 到、z 到
+SUN_FIELD = (12.0, -19.5, 38.0, -10.5)   # 向日葵田（廣場東邊的草地）：x 從、z 從、x 到、z 到（原本 16 × 9，現在 26 × 9：往東延到施工中那塊地的北邊）
+SUN_FIELD_WAS = (12.0, -16.5, 28.0, -7.5)  # 原本的範圍：撒植物時照它判斷，亂數才不會整串錯開（全島的樹跟著搬家），撒完再清掉新田裡的
 SUN_ROW, SUN_COL = 1.7 * K, 1.4 * K       # 田裡每排隔多遠、同一排每株隔多遠
 
 
@@ -1453,8 +1486,8 @@ def field_sunflowers():
     return spots
 
 
-def in_sun_field(x, z, pad=0.0):
-    x0, z0, x1, z1 = SUN_FIELD
+def in_sun_field(x, z, pad=0.0, field=None):
+    x0, z0, x1, z1 = field or SUN_FIELD
     return x0 - pad < x < x1 + pad and z0 - pad < z < z1 + pad
 
 
@@ -1516,6 +1549,23 @@ def river_water():
         uv.data[loop.index].uv = ((0.0, 1.0, 0.5)[k % 3], (k // 3) * RIVER_STEP / 6.0)
     o.name = o.data.name = "thing_river"
     return o
+
+
+def fish_path():
+    """魚游得到的河段（寫進 island.json、home.json 的 fish）：每個點 [x, 水面高度, z, 水道半寬]，每 2 公尺一點。
+    山腰的瀑布（最上游那一段）和河口（離海岸 5 公尺內，水變淺變窄）不給魚游"""
+    pts = []
+    for i in range(0, len(RIVER_PTS), 2):
+        x, z = RIVER_PTS[i]
+        cs = _RIVER_COAST[i]
+        a, b = max(i - 2, 0), min(i + 2, len(RIVER_PTS) - 1)
+        drop = (RIVER_WATER[a] - RIVER_WATER[b]) / ((b - a) * RIVER_STEP or 1)
+        if i < 10 or cs < 5.0 or drop > 0.45 or river_half(i) < 1.6:
+            if pts:
+                break   # 只取從上游數過來第一整段平緩的河
+            continue
+        pts.append([round(x, 2), round(RIVER_WATER[i], 2), round(z, 2), round(river_half(i), 2)])
+    return pts
 
 
 def bridge_sites():
@@ -1595,7 +1645,7 @@ SUNFLOWERS = RING_SUNFLOWERS + FIELD_SUNFLOWERS
 check_footprints(RING_SUNFLOWERS)
 
 # 海底色板在 y=-3（網站的 sea.ts），比它再深一點的格子才刪，刪出來的階梯邊才會藏在色板底下
-isl.build_terrain(terrain_color, 94.0, 106.0, step=0.6, keep=-3.3, cz=-24.0, cut=cave_cut)
+isl.build_terrain(terrain_color, 94.0, 106.0, step=0.6, keep=-3.3, cz=-24.0, cut=cave_cut, marks=terrain_marks)
 # 能騎的路是紅土色、兩邊有奶油色邊線，像自行車道；走路的步道（FOOT）是畫在地上的淺沙色，沒有線
 isl.build_roads(trail="#C28E68", trail_lines="#FFF6E0")
 
@@ -1722,7 +1772,7 @@ build_boat(*BOAT, name="bld_boat")
 anchors["boat"] = (BOAT[0], BOAT[1], 3.7)  # 桅杆頂再高一點
 for i, (x, z, h) in enumerate(SUNFLOWERS):
     before = names()
-    build_sunflower(i, x, z, h)
+    build_sunflower(i, x, z, h, field=i >= len(RING_SUNFLOWERS))
     grow_since(before, (x, z, ground(x, z)))
 river_water()
 # 橋：南邊的海邊路上一座是 1 號，山腳路（電玩館旁邊）一座是 2 號
@@ -1785,6 +1835,11 @@ OCCUPIED += [(x, z, RUNWAY_W / 2 + 1.2) for x in frange(RUNWAY_X[0] - 1.0, RUNWA
              for z in (RUNWAY_Z,)] + [(SPOTS["ninmei"][0], z, TAXI_W / 2 + 0.8) for z in frange(18.0, RUNWAY_Z, 1.5)]
 # isl.blocked 另外還有拍照景點的視線（isl.spot 加的，樹不要擋住鏡頭），那些地方草照長
 isl.blocked += OCCUPIED
+# 這三棟腳下要有草皮（葉山 12/27）：長草時不看外接圓，只避開建築正下方；其他建築照舊
+TURF_FEET = ("breakout", "works", "sigiroll")
+_FEET = [b[0] in TURF_FEET for b in footprint_boxes()]
+_FOOT_BOXES = [b for b, on in zip(footprint_boxes(), _FEET) if on]
+_BARE_DISCS = [c for i, c in enumerate(OCCUPIED) if i >= len(_FEET) or not _FEET[i]]
 print("RUNWAY 離路最近", round(min(isl.nearest_road(x, z, 2)[0] for x in frange(*RUNWAY_X, 1.0)
                                  for z in (RUNWAY_Z - RUNWAY_W / 2, RUNWAY_Z + RUNWAY_W / 2)), 2))
 _, lamp_positions = build_lamps(isl.blocked + [(x, z, SLIME_ROOM) for x, z in SLIME_PATH])
@@ -2038,6 +2093,22 @@ def build_back_nature(plants, free, beds, leafy_, blossom, pines, shrubs, flower
     print("BACK nature trees", trees)
 
 
+def clear_plants(plants, beds, flowers, rocks):
+    """撒完再清：變大的向日葵田裡的，還有長在岩壁上的（樹長進牆壁裡）。放在最後做，其他植物的位置都不會動"""
+    kept = []
+    for sp in plants:
+        tpl, x, z, _, sc, _ = sp
+        if tpl not in rocks and (in_sun_field(x, z, 0.8) or cliff_rock(x, z) > 0.3):
+            if tpl in flowers:
+                cell = (round(x / FLOWER_CELL), round(z / FLOWER_CELL))
+                beds[cell] = max(beds.get(cell, 0) - FLOWERS_PER_CLUMP, 0)
+            SCENERY["trees"] = [t for t in SCENERY["trees"] if math.hypot(t[0] - x, t[2] - z) > 0.01]
+        else:
+            kept.append(sp)
+    print("CLEARED plants", len(plants) - len(kept))
+    plants[:] = kept
+
+
 def build_nature():
     """樹、灌木、花、海邊的石頭：用樣板撒很多分身（GPU instancing），存在 island.plants.glb。
     高度用 isl.height（地形網格用的那個，路兩邊削平過），不用 ground：坡道旁的路比原本的坡低，地被削下去，用 ground 會浮在半空"""
@@ -2053,7 +2124,7 @@ def build_nature():
         if alpine(x, z) > 2.2 or mountain_slope(x, z) > 1.1 or math.hypot(x - SHELF[0], z - SHELF[1]) < SHELF_R + 4.0:  # 山腰以上和龍窩的岩台不種
             return False
         d, hw, _, _ = river_channel(x, z)
-        if d < hw + RIVER_BANK + 1.2 + r or in_sun_field(x, z, 1.0 + r):  # 河邊、向日葵田裡不種
+        if d < hw + RIVER_BANK + 1.2 + r or in_sun_field(x, z, 1.0 + r, SUN_FIELD_WAS):  # 河邊、向日葵田裡不種
             return False
         return all(math.hypot(x - sx, z - sz) > SLIME_ROOM + 0.6 + r for sx, sz in SLIME_PATH[::3])
 
@@ -2221,8 +2292,37 @@ def build_nature():
         if rd < rhw + RIVER_BANK + 1.0:  # 河口的水裡不放石頭
             continue
         plants.append((random.choice(rocks), x, z, isl.height(x, z), random.uniform(0.25, 0.6) * K, random.uniform(0, 6.3)))
+    # ---- 有段差的地方放岩石：河岸（水邊一圈）和島上比較陡的坡（建築地基接回坡面的地方、山腳的陡坡、海邊的小崖）。
+    # 用自己的亂數（上面那些植物的位置不會跟著洗牌）；一顆顆岩石一半埋進土裡，彼此隔開，不擋路、不壓房子
+    rr = random.Random(20261228)
+    step_room = Spacing()
+    step_rocks = 0
+    for ix in range(int(-80 / 1.5), int(80 / 1.5) + 1):
+        for iz in range(int(-128 / 1.5), int(68 / 1.5) + 1):
+            x, z = ix * 1.5 + rr.uniform(-0.5, 0.5), iz * 1.5 + rr.uniform(-0.5, 0.5)
+            cs = coast_dist(x, z)
+            if cs < 3.0 or step_rocks >= 420:
+                continue
+            y = isl.height(x, z)
+            if y < 0.7:
+                continue
+            rd, rhw, _, _ = river_channel(x, z)
+            bank = rhw + 0.2 < rd < rhw + 1.7 and cs > 10.0 and rr.random() < 0.3
+            gx_ = isl.height(x + 0.75, z) - isl.height(x - 0.75, z)
+            gz_ = isl.height(x, z + 0.75) - isl.height(x, z - 0.75)
+            steep = math.hypot(gx_, gz_) / 1.5
+            step = 0.6 < steep < 9.0 and mountain_dist(x, z) < -0.1 and cave_cliff(x, z) < 0.05 and rr.random() < (0.12 + 0.2 * min(steep - 0.6, 1.0) + (0.35 if steep > 1.5 else 0.0))
+            if not (bank or step):
+                continue
+            sc = rr.uniform(0.3, 0.7) * K * (1.15 if steep > 1.0 else 1.0)
+            if free(x, z, 0.4 * sc) and step_room.ok(x, z, 1.8) and not near_ramp(x, z, 0.0):
+                step_room.add(x, z, 1.8)
+                plants.append((rr.choice(rocks), x, z, y - 0.18 * sc, sc, rr.uniform(0, 6.3)))
+                step_rocks += 1
+    print("STEP ROCKS", step_rocks)
     if usn.available():
         build_back_nature(plants, free, beds, leafy_, blossom, pines, shrubs, flowers, tufts, rocks)
+    clear_plants(plants, beds, set(flowers), set(rocks))
     SCENERY["flowers"] = [[cx * FLOWER_CELL, isl.height(cx * FLOWER_CELL, cz * FLOWER_CELL), cz * FLOWER_CELL, n]
                           for (cx, cz), n in beds.items()]
     scatter(plants, "plant")
@@ -2231,7 +2331,7 @@ def build_nature():
 
 # ---------------------------------------------------------------- 草地遮罩
 
-GRASS_MASK = {"x0": -96.0, "z0": -128.0, "size": 192.0, "hmax": 8.0}  # 蓋住整座島（含山背面）；高度 0～hmax 公尺
+GRASS_MASK = {"x0": -96.0, "z0": -128.0, "size": 192.0, "hmax": 16.0}  # 蓋住整座島（含山背面）；高度 0～hmax 公尺（建築的地基墊到快 10 公尺，以前上限 8，超過的地方草都被插在地底下，只剩光禿禿的深綠色）
 GRASS_MASK_PX = 640  # 一格約 0.3 公尺
 
 
@@ -2241,7 +2341,7 @@ def grass_amount(x, z):
     if y < 0.05:
         return 0.0
     m = mountain(x, z)
-    if alpine(x, z) > 4.5 or mountain_slope(x, z) > 1.2 or cave_cliff(x, z) > 0.3:
+    if alpine(x, z) > 4.5 or mountain_slope(x, z) > 1.2 or cave_cliff(x, z) > 0.3 or cliff_rock(x, z) > 0.3:
         return 0.0
     d, hw, _, _ = river_channel(x, z)
     if d < hw + 0.8:  # 水道裡不長草
@@ -2249,10 +2349,17 @@ def grass_amount(x, z):
     s, gf = coast_dist(x, z), grass_from(x, z)
     if y < LEVEL_GRASS - 0.3 and s < gf + 2:
         return 0.0
-    if any(math.hypot(x - bx, z - bz) < br for bx, bz, br in OCCUPIED):
+    # 外接圓整圈不長草，TURF_FEET 那三棟腳下就是一塊光禿禿的深綠色。
+    # 那三棟只避開建築正下方（地基長寬的 56%、外加 0.4 公尺；外圍是前庭、台階和空地，草照長），邊緣慢慢收
+    if any(math.hypot(x - bx, z - bz) < br for bx, bz, br in _BARE_DISCS):
+        return 0.0
+    under = min(math.hypot(max(abs(x - bx) - (w * 0.28 + 0.2), 0.0), max(abs(z - bz) - (dd * 0.28 + 0.2), 0.0))
+                for _, bx, bz, w, dd in _FOOT_BOXES)
+    if under <= 0.0:
         return 0.0
     a = smoothstep((s - gf) / 1.5) * (1 - smoothstep((alpine(x, z) - 2.0) / 2.5)) * smoothstep((d - hw - 0.8) / 1.0)
     a *= smoothstep((math.hypot(x - PLAZA[0], z - PLAZA[1]) - PLAZA_R - 0.3) / 0.8)
+    a *= smoothstep(under / 0.8)  # 建築正下方往外 0.8 公尺慢慢長回來，不留一圈硬邊
     a *= smoothstep((foot_dist(x, z) - FOOT_W - 0.1) / 0.6)
     a *= smoothstep((isl.nearest_road(x, z, 2)[0] - 0.15) / 0.6)
     return a
@@ -2276,7 +2383,8 @@ def build_grass_mask():
             if coast_dist(x, z) < 0:
                 continue
             y = isl.height(x, z)
-            g = round(255 * min(max(y, 0.0), m["hmax"]) / m["hmax"])
+            top = 8.0 if mountain_dist(x, z) > 0 else m["hmax"]  # 高山維持原樣：山上超過 8 公尺的地方不露出草皮
+            g = round(255 * min(max(y, 0.0), top) / m["hmax"])
             rgb[j, i, :2] = (round(255 * grass_amount(x, z)), g)
             sand[j, i] = is_sand(x, z, y)
     # 交界上的格子（跟旁邊不一樣的）再細分 4×4 取樣，算出沙佔幾成：交界才是真的曲線，不是一格格的方塊
@@ -2319,7 +2427,7 @@ walker_path = {"at": [round(v, 2) for v in (wx, isl.height(wx, wz), wz)], "r": w
 isl.write_json("home", OUTLINE, BOAT, lamp_positions, scale=K,
                scenery=SCENERY,
                scarecrow=(scarecrow_at[0], scarecrow_at[2], scarecrow_at[1]), grass=grass_mask,
-               walker=walker_path, mimic=(cave_world(0.0, CAVE_SPOT[2] - CAVE_F_E)[0], CAVE_Y + CAVE_SPOT[1], cave_world(0.0, CAVE_SPOT[2] - CAVE_F_E)[1], *CAVE_FACING),
+               walker=walker_path, fish=fish_path(), mimic=(cave_world(0.0, CAVE_SPOT[2] - CAVE_F_E)[0], CAVE_Y + CAVE_SPOT[1], cave_world(0.0, CAVE_SPOT[2] - CAVE_F_E)[1], *CAVE_FACING),
                cave={"at": [round(CAVE_E[0], 2), CAVE_Y, round(CAVE_E[1], 2)], "facing": [round(CAVE_FACING[0], 3), round(CAVE_FACING[1], 3)],
                      "width": CAVE_MODEL_W, "height": CAVE_MODEL_H, "depth": CAVE_MODEL_D,
                      "inside": [round(v, 2) for v in (*cave_world(0.0, -6.0)[:1], CAVE_Y + 0.2, cave_world(0.0, -6.0)[1])]})
@@ -2345,9 +2453,7 @@ data = {
     "scale": K,
     "grass": grass_mask,
     "walker": walker_path,
+    "fish": fish_path(),
 }
 (OUT_DIR / "island.json").write_text(json.dumps(data, ensure_ascii=False))
 print("ISLAND BUILT")
-
-
-

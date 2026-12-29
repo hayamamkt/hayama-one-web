@@ -1,6 +1,7 @@
 import type { XZ } from '../../../shared/three/geometry';
 import type { GrassMask } from '../../../shared/three/meadow';
 import type { WalkerPath } from '../../../shared/three/walker';
+import type { FishRiver } from '../../../shared/three/river-fish';
 
 /**
  * 騎腳踏車的路網（資料由 tools/blender/build_ride.py、本島由 build_island.py 產生，放在 /models/ride/<島>.json）。
@@ -78,6 +79,8 @@ export interface RideData {
   grass?: GrassMask;
   /** 街機小螃蟹繞圈的地方（本島，電玩館前面） */
   walker?: WalkerPath;
+  /** 河裡的魚游的河段 [x, 水面高度, z, 水道半寬] */
+  fish?: FishRiver;
 }
 
 export const START_NODE = 'dock';

@@ -21,6 +21,17 @@ export interface Notice {
 
 export const NOTICES: readonly Notice[] = [
   {
+    id: 'river-fish-and-cliffs',
+    date: '2026-12-29',
+    text: {
+      'zh-tw':
+        '🐟 河裡有魚了！一群小魚來回游，還有一隻金橘色的大錦鯉，都可以拍照。向日葵田也變大了，海邊的高低落差換成岩石牆，有段差的地方也擺了岩石。',
+      en: '🐟 There are fish in the river now! A school of small ones swims back and forth, plus one big golden koi, and you can photograph them all. The sunflower field got bigger, the cliffs by the sea are now rock faces, and rocks sit where the ground steps.',
+      ja: '🐟 川に魚がいます！小魚の群れが行ったり来たり、金色の大きな鯉も一匹。どれも写真に撮れます。ひまわり畑は広くなり、海辺の段差は岩の壁になり、段差のところにも岩を置きました。',
+    },
+    link: ['ride', 'home'],
+  },
+  {
     id: 'alpine-island',
     date: '2026-12-26',
     text: {
