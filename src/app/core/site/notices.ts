@@ -21,6 +21,17 @@ export interface Notice {
 
 export const NOTICES: readonly Notice[] = [
   {
+    id: 'museum-trail',
+    date: '2026-12-29',
+    text: {
+      'zh-tw':
+        '🥾 骰子廣場多了一條小路，過馬路就是作品陳列館，館外也能繞一圈。騎到廣場旁邊下車，慢慢走上去吧。',
+      en: '🥾 A new footpath leads from the Dice Plaza, across the road and up to the museum, with a loop all the way around it. Park by the plaza, hop off and take a walk.',
+      ja: '🥾 サイコロ広場から小道ができました。道路を渡れば作品展示館、建物のまわりも一周できます。広場のそばで自転車を降りて、のんびり歩いてみてください。',
+    },
+    link: ['ride', 'home'],
+  },
+  {
     id: 'river-fish-and-cliffs',
     date: '2026-12-29',
     text: {

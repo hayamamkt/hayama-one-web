@@ -52,7 +52,7 @@ import { Walker } from '../../../shared/three/walker';
 import { type FishRiver, RiverFish } from '../../../shared/three/river-fish';
 import { RockMonster, rockSpots } from '../../../shared/three/rock-monster';
 import { CrabRide } from './crab-ride';
-import { type Bench, PlazaWalk } from './plaza-walk';
+import { type Bench, PlazaWalk, type Trail } from './plaza-walk';
 import { Mimic } from './mimic';
 import { paintSky, type SkyLook } from './sky';
 import {
@@ -437,6 +437,8 @@ export class RideScene {
   private blockers: Object3D[] = [];
   /** 廣場的長椅（人不能穿過去，可以坐） */
   private benches: Bench[] = [];
+  /** 下車以後可以走的步道（本島） */
+  private trails: readonly Trail[] = [];
   private seat: 'can' | 'on' | null = null;
   /** 樹幹（鏡頭不能鑽進去）：位置、半徑、高度，照 8 m 一格分開放 */
   private trunks = new Map<string, { x: number; z: number; r: number; y: number; top: number }[]>();
@@ -552,6 +554,7 @@ export class RideScene {
     this.collectTrunks(plants.scene); // 廣場清掉的樹不算
     this.collectBlockers(root, this.fountain?.root); // 塔另外用圓柱算
     if (this.fountain) this.benches = findBenches(root, this.fountain.at);
+    this.trails = data.trails ?? [];
     // 草皮要等廣場和走道的位置定了才鋪：廣場和走道上不長草
     const fx = this.fountain;
     const tower = this.tower;
@@ -799,7 +802,7 @@ export class RideScene {
     const area = this.fountain?.area;
     if (this.plaza !== 'near' || !area || !this.bike) return;
     this.setRideSelfie(false);
-    this.foot = PlazaWalk.start(this.bike, this.scene, area, this.benches);
+    this.foot = PlazaWalk.start(this.bike, this.scene, area, this.benches, this.trails);
     if (!this.foot) return;
     this.setCanPhoto(false);
     this.setPlaza('walking');

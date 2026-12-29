@@ -278,9 +278,9 @@ export const ISLAND_GROWTH: readonly Growth[] = [
       ja: '海辺の壁が岩に',
     },
     desc: {
-      'zh-tw': '海邊的綠色直牆換成岩石，三棟建築腳下鋪了草皮，向日葵田變大，河裡也有魚了。',
-      en: 'The green walls by the sea are now rock, turf covers the ground around three buildings, the sunflower field is bigger, and there are fish in the river.',
-      ja: '海辺の緑の壁が岩になり、三つの建物の足もとに芝生が生え、ひまわり畑が広くなり、川には魚もいます。',
+      'zh-tw': '海邊的綠色直牆換成岩石，三棟建築腳下鋪了草皮，向日葵田變大，河裡也有魚了。廣場多了一條通往陳列館的小路。',
+      en: 'The green walls by the sea are now rock, turf covers the ground around three buildings, the sunflower field is bigger, and there are fish in the river. A footpath now links the plaza and the museum.',
+      ja: '海辺の緑の壁が岩になり、三つの建物の足もとに芝生が生え、ひまわり畑が広くなり、川には魚もいます。広場から展示館への小道もできました。',
     },
   },
 ];

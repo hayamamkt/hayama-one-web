@@ -42,7 +42,7 @@ from kit import (blob, box, bush, cyl, empty, finish, join, leaf, mat, mesh_obj,
                  sphere, text, tube)
 from harbor import build_boat, build_dock  # noqa: E402
 from ride_kit import (ROAD_W, Island, Spacing, catmull, clear_scene, export, face_up, flower_templates, mix,  # noqa: E402
-                      rock_templates, scatter, smoothstep, template, tree_templates)
+                      rock_templates, scatter, smooth_heights, smoothstep, template, tree_templates)
 import arcade  # noqa: E402
 import room  # noqa: E402
 import usn  # noqa: E402
@@ -718,9 +718,10 @@ FOOT = [[door("blog", 2.2), (DOCK[0], NODES["gate"][1] - 2.0)],
         [door("breakout", 1.7), road_point(*door("breakout", 1.7))],
         [door("sigiroll", 1.9), road_point(*door("sigiroll", 1.9))],
         [door("works", 3.4), road_point(*door("works", 3.4))],
-        [(PLAZA[0] + PLAZA_R * 0.7, PLAZA[1] + PLAZA_R * 0.7), road_point(PLAZA[0] + PLAZA_R, PLAZA[1] + PLAZA_R)],
-        [cave_world(0.0, 5.5), road_point(*cave_world(0.0, 7.0))]]  # 洞口前的小徑接到背後的路上
+        [(PLAZA[0] + PLAZA_R * 0.7, PLAZA[1] + PLAZA_R * 0.7), road_point(PLAZA[0] + PLAZA_R, PLAZA[1] + PLAZA_R)]]
 FOOT_W = 0.55 * K
+# 山洞口到背後的路以前有一條土路，葉山 12/29 要拿掉（故意讓人騎過頭）：只留下地面的高低，不畫路、草照長
+CAVE_TRACK = (cave_world(0.0, 5.5), road_point(*cave_world(0.0, 7.0)))
 
 
 def road_point3(x, z):
@@ -728,17 +729,64 @@ def road_point3(x, z):
     return min((q for pts in isl.road.values() for q in pts), key=lambda q: math.hypot(q[0] - x, q[2] - z))
 
 
-_pa, _pb = FOOT[-1]
-CORRIDOR = (_pa, _pb, height(*PLAZA), road_point3(*_pb)[1], FOOT_W + 0.6, 2.5)
+CORRIDOR = (*CAVE_TRACK, height(*PLAZA), road_point3(*CAVE_TRACK[1])[1], FOOT_W + 0.6, 2.5)
 
 
 def foot_dist(x, z):
     return min(seg_dist((x, z), a, b) for a, b in FOOT)
 
 
-def foot_paint_dist(x, z):
-    """畫在地形顏色上的步道（廣場那條是獨立網格，不在這裡畫）"""
-    return min(seg_dist((x, z), a, b) for a, b in FOOT[:-1])
+# ---- 逛陳列館的步道（葉山 12/29）：從大門階梯過馬路、斜斜走下岩石坡到骰子廣場；另外繞陳列館一圈。
+# 下車以後真的可以走（plaza-walk.ts 讀 home.json 的 trails）。(控制點, 半寬)
+_wx, _wz = SPOTS["works"]
+MUSEUM_DOOR = (_wx, _wz + 6.6)
+TRAIL_CTRL = [
+    ([MUSEUM_DOOR, (8.0, -22.7), (7.3, -20.9), (4.6, -19.5), (1.2, -18.8), (-2.0, -18.0), (-3.2, -16.7), (-2.2, -15.2),
+      (-0.9, -13.9)], 0.95),
+    ([(8.0, -24.65), (13.5, -24.75), (17.2, -25.2), (18.4, -26.6), (18.4, -30.0), (18.4, -34.0), (18.3, -37.4), (17.0, -38.9),
+      (13.0, -39.1), (8.0, -39.1), (3.0, -39.1), (-0.3, -38.8), (-1.6, -37.4), (-1.7, -32.0), (-1.7, -26.2), (-0.6, -24.75),
+      (3.5, -24.6), (8.0, -24.65)], 0.65),
+]
+TRAIL_FLAT, TRAIL_BLEND = 0.45, 2.2   # 步道兩側多平整 0.45 公尺，再用 2.2 公尺接回坡面
+
+
+def _trail_line(ctrl):
+    """步道的中心線 [(x, y, z)]：在路上貼著路面，下坡段用一樣的坡度降到廣場，其他地方照地面磨平"""
+    xz = catmull(ctrl)
+    ys = [isl.height(x, z) for x, z in xz]
+    if math.hypot(xz[-1][0] - PLAZA[0], xz[-1][1] - PLAZA[1]) < PLAZA_R:
+        i0 = max(i for i, (x, z) in enumerate(xz) if isl.nearest_road(x, z, 2)[0] < 0.4)
+        i1 = next(i for i, (x, z) in enumerate(xz) if math.hypot(x - PLAZA[0], z - PLAZA[1]) < PLAZA_R + 0.9)
+        low = height(*PLAZA) - 0.06  # 比廣場的鋪面低一點，土才不會蓋到鋪面上
+        for i in range(i0, len(ys)):
+            ys[i] = ys[i0] + (low - ys[i0]) * min((i - i0) / (i1 - i0), 1.0)
+    ys = smooth_heights(ys, 3)
+    return [(x, y, z) for (x, z), y in zip(xz, ys)]
+
+
+TRAILS = [(_trail_line(ctrl), half) for ctrl, half in TRAIL_CTRL]
+_trail_cells = {}
+for _line, _half in TRAILS:
+    for _x, _y, _z in _line:
+        _trail_cells.setdefault((int(_x // 4), int(_z // 4)), []).append((_x, _y, _z, _half))
+
+
+def trail_near(x, z):
+    """離步道邊緣多遠（在步道上是負的）、那裡步道多高；附近沒有就是 (inf, 0)"""
+    cx, cz = int(x // 4), int(z // 4)
+    return min(((math.hypot(x - px, z - pz) - half, py) for i in (cx - 1, cx, cx + 1) for j in (cz - 1, cz, cz + 1)
+                for px, py, pz, half in _trail_cells.get((i, j), ())), default=(math.inf, 0.0))
+
+
+def trail_level(x, z, h):
+    """把地面整到步道的高度，往外慢慢接回坡面；馬路上不動"""
+    d, y = trail_near(x, z)
+    w = (1.0 - smoothstep((d - TRAIL_FLAT) / TRAIL_BLEND)) if d < TRAIL_FLAT + TRAIL_BLEND else 0.0
+    return h + (y - h) * w * smoothstep((isl.nearest_road(x, z, 2)[0] - 0.4) / 1.2) if w > 0 else h
+
+
+_road_height = isl.height
+isl.height = lambda x, z: trail_level(x, z, _road_height(x, z))
 
 
 # ---------------------------------------------------------------- 地形
@@ -763,14 +811,20 @@ MOUNTAIN_COLORS = {k: hex_rgba(v) for k, v in {
     "gravel2": "#BFAF86", "wetsoil": "#A39274"}.items()}
 
 
+ARCADE_STEP = (-39.0, -41.5, -30.5, -25.5)  # 電玩館西南邊的台階（x 從、z 從、x 到、z 到）：只有 2 公尺高、長不了草，葉山要貼岩石（12/29）
+
+
 def cliff_rock(x, z):
     """這裡是不是一面高低落差的牆（0～1）：周圍 1.2 公尺內高度差超過 2.4 公尺（坡度約 1）開始變岩石，超過 4 全是
     （看高度差而不是坡度：牆窄到只有一格頂點時，坡度量不到）。
     高山一律是 0：山有自己的岩石和雪，葉山說不用改（12/29）"""
-    off_mountain = smoothstep(-mountain_dist(x, z) / 0.08)
+    off_mountain = smoothstep(-mountain_dist(x, z) / 0.08) * smoothstep((trail_near(x, z)[0] - 0.2) / 0.6)
     if off_mountain <= 0 or alpine(x, z) > 0.01:
         return 0.0
     ys = [height0(x + dx * 1.2, z + dz * 1.2) for dx in (-1, 0, 1) for dz in (-1, 0, 1)]
+    x0, z0, x1, z1 = ARCADE_STEP
+    if x0 < x < x1 and z0 < z < z1:
+        return smoothstep((max(ys) - min(ys) - 1.0) / 0.7) * off_mountain * smoothstep((foot_dist(x, z) - FOOT_W - 0.3) / 0.6)
     return smoothstep((max(ys) - min(ys) - 2.4) / 1.6) * off_mountain
 
 
@@ -783,6 +837,22 @@ def river_bank(x, z):
 def terrain_marks(x, z):
     """地形網格的 UV 拿來帶兩個記號給網站的地形著色器：u 是岩壁（貼 Rocks.png）、v 是河岸"""
     return cliff_rock(x, z), river_bank(x, z)
+
+
+CAVE_FACE = mix(MOUNTAIN_COLORS["rock2"], MOUNTAIN_COLORS["crag"], 0.9)
+
+
+def cave_face(x, z, y, color):
+    """山洞上面那整面山壁一個顏色（葉山 12/29）：洞口的泥土色尖角、壁上的雪斑都蓋掉；山稜的雪、兩側的青苔不動。回傳要蓋多少（0～1）"""
+    s_, f = cave_local(x, z)
+    if not (-20.0 < s_ < 18.0 and -13.0 < f < 1.3):
+        return 0.0
+    foot = 1.0 - smoothstep((f - (0.9 if abs(s_) < 7.5 else 0.0)) / 0.4)
+    ridge = smoothstep((f + 12.6) / 1.2)
+    face = (1.0 - smoothstep((abs(s_) - 12.0) / 1.5)) * foot * ridge
+    lum = 0.3 * color[0] + 0.59 * color[1] + 0.11 * color[2]
+    patch = smoothstep((lum - 0.13) / 0.08) * (1.0 - smoothstep((y - 29.0) / 1.5)) if abs(s_) > 11.0 and f < -5.0 and color[1] <= max(color[0], color[2]) + 0.03 else 0.0
+    return max(face, patch)
 
 
 def terrain_color(x, z, y):
@@ -821,10 +891,11 @@ def terrain_color(x, z, y):
         green = mix(green, rock, cw * max(smoothstep((sl - 0.5) / 0.5), smoothstep((y - CAVE_Y - 0.4) / 0.8)))
     ds_, df_ = cave_local(x, z)
     dn = noise.noise(Vector((x * 0.35, z * 0.35, 3.0)))
-    dd = math.hypot(max(abs(ds_) - 4.2, 0.0), max(1.0 - df_, df_ - 7.4, 0.0)) + 1.2 * dn  # 洞口前的泥地：邊緣用雜訊抖開，漸層接到草地
+    dd = math.hypot(max(abs(ds_) - 4.2, 0.0), max(1.0 - df_, df_ - 1.0, 0.0)) + 0.4 * dn  # 洞口門檻邊一點泥地，馬上接到草地（不畫成一條路）
     flat = 1.0 - smoothstep((y - CAVE_Y - 0.2) / 0.6)
     if not is_sand(x, z, y):
-        green = mix(mix(c["path"], mc["wetsoil"], 0.8 + 0.2 * dn), green, 1.0 - 0.8 * (1.0 - smoothstep((dd - 0.3) / 1.6)) * flat)
+        green = mix(mix(c["path"], mc["wetsoil"], 0.8 + 0.2 * dn), green, 1.0 - 0.8 * (1.0 - smoothstep((dd - 0.2) / 0.7)) * flat)
+    green = mix(green, CAVE_FACE, cave_face(x, z, y, green))
     if not is_sand(x, z, y) or y > 0.3:  # 高低落差的牆（海邊平台的邊、地基接坡的陡處）：岩石色，不是一整片拉長的綠色
         cl = cliff_rock(x, z)
         if cl > 0:
@@ -839,9 +910,8 @@ def terrain_color(x, z, y):
     pd = math.hypot(x - PLAZA[0], z - PLAZA[1])
     if pd < PLAZA_R + 0.3:  # 廣場的同心圓是獨立的貼地網格（build_plaza），地形只鋪一個底色
         green = mix(c["plaza2"], green, smoothstep((pd - PLAZA_R + 0.1) / 0.25))
-    green = mix(c["path"], green, smoothstep((foot_paint_dist(x, z) - FOOT_W) / 0.7))
-    # 廣場小徑：網格底下鋪同色，兩側往草地慢慢漸層（不留一條暗綠色的硬邊）
-    green = mix(c["path"], green, smoothstep((seg_dist((x, z), *walk()) - FOOT_W * 0.8) / 1.3))
+    green = mix(c["path"], green, smoothstep((foot_dist(x, z) - FOOT_W) / 0.7))
+    green = mix(c["path"], green, smoothstep(trail_near(x, z)[0] / 0.6))
     d, hw, bed, water = river_channel(x, z)
     wet = 1.1 + 0.9 * noise.noise(Vector((x * 0.23, z * 0.23, 9.0)))  # 岸帶寬度用雜訊變化：窄、邊緣不整齊
     if d < hw + 2.2:  # 河床和岸邊的濕泥、細沙
@@ -1178,48 +1248,6 @@ def build_plaza():
         p.append(face_up(mesh_obj(verts, faces, col, angle=80)))
     o = join(p, "plaza")
     return set_origin(o, px0, pz0, y)  # 原點放在廣場中心：網站的噴水池擺在這個物件的位置
-
-
-def _walk_end():
-    """廣場小徑的終點：走到路面邊緣就停（不要鋪到路中間，跟路面網格重疊會露出暗綠色的碎片）"""
-    a, b = FOOT[-1]
-    for k in range(101):
-        t = k / 100
-        x, z = a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t
-        if isl.nearest_road(x, z, 2)[0] < 0.1:
-            return a, (x, z)
-    return a, b
-
-
-_WALK = []
-
-
-def walk():
-    if not _WALK:
-        _WALK.append(_walk_end())
-    return _WALK[0]
-
-
-# ---------------------------------------------------------------- 山背面的山洞（寶箱怪）
-
-
-
-def build_plaza_walk():
-    """廣場通到路上的小徑：貼地的一條沙色帶子（獨立網格，邊緣乾淨），不再畫在地形的頂點色上"""
-    a, b = walk()
-    L = math.hypot(b[0] - a[0], b[1] - a[1])
-    n = max(2, int(math.ceil(L / 0.8)))
-    ux, uz = (b[0] - a[0]) / L, (b[1] - a[1]) / L
-    nx, nz = -uz * FOOT_W, ux * FOOT_W
-    verts, faces = [], []
-    for i in range(n + 1):
-        x, z = a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n
-        for side in (-1, 1):
-            vx, vz = x + nx * side, z + nz * side
-            verts.append((vx, vz, isl.height(vx, vz) + 0.04))  # 地形網格實際用的高度（路旁整平過）
-    for i in range(n):
-        faces.append((2 * i, 2 * i + 1, 2 * i + 3, 2 * i + 2))
-    return join([face_up(mesh_obj(verts, faces, mat("#E8CD98", rough=0.95), angle=80))], "plaza_walk")
 
 
 def build_field(x, z):
@@ -1644,8 +1672,9 @@ FIELD_SUNFLOWERS = field_sunflowers()
 SUNFLOWERS = RING_SUNFLOWERS + FIELD_SUNFLOWERS
 check_footprints(RING_SUNFLOWERS)
 
+TERRAIN_HALF, TERRAIN_STEP, TERRAIN_CZ = (94.0, 106.0), 0.6, -24.0
 # 海底色板在 y=-3（網站的 sea.ts），比它再深一點的格子才刪，刪出來的階梯邊才會藏在色板底下
-isl.build_terrain(terrain_color, 94.0, 106.0, step=0.6, keep=-3.3, cz=-24.0, cut=cave_cut, marks=terrain_marks)
+isl.build_terrain(terrain_color, *TERRAIN_HALF, step=TERRAIN_STEP, keep=-3.3, cz=TERRAIN_CZ, cut=cave_cut, marks=terrain_marks)
 # 能騎的路是紅土色、兩邊有奶油色邊線，像自行車道；走路的步道（FOOT）是畫在地上的淺沙色，沒有線
 isl.build_roads(trail="#C28E68", trail_lines="#FFF6E0")
 
@@ -1725,7 +1754,7 @@ def build_cave_lid():
         a_, b_ = i * 2, (n + i) * 2
         faces.append((a_ + 1, a_ + 3, b_ + 3, b_ + 1))
         faces.append((a_, b_, b_ + 2, a_ + 2))
-    o = mesh_obj(verts, faces, mat("#4A4D53", rough=1.0), solidify=0.15, angle=60)
+    o = mesh_obj(verts, faces, mat("#67605E", rough=1.0), solidify=0.15, angle=60)  # 跟山壁同色
     o.name = "rock_cave_lid"
     # 門檻地板：|s|≤6.5、f 從洞裡 -1.5 到洞外 1.2，貼著洞底高度
     fv = [pt for s_ in (-6.5, 6.5) for pt in [(*cave_world(s_, -1.5), CAVE_Y + 0.02), (*cave_world(s_, 1.2), CAVE_Y + 0.02)]]
@@ -1766,7 +1795,6 @@ scarecrow_at = grown(scarecrow_old, (fx, fz, ground(fx, fz)))
 before = names()
 build_plaza()
 grow_since(before, (OLD_PLAZA[0], OLD_PLAZA[1], LEVEL_GRASS), (PLAZA[0], PLAZA[1], ground(*PLAZA)))  # 廣場在斜坡上：墊的平台有多高，椅子和噴水骰塔就搬到多高
-build_plaza_walk()
 _, dock_lamp = build_dock(*DOCK)
 build_boat(*BOAT, name="bld_boat")
 anchors["boat"] = (BOAT[0], BOAT[1], 3.7)  # 桅杆頂再高一點
@@ -2074,7 +2102,7 @@ def build_back_nature(plants, free, beds, leafy_, blossom, pines, shrubs, flower
             continue
         if not inside(x, z) or cave_cliff(x, z) > 0.1 or isl.height(x, z) > CAVE_Y + 1.0 or isl.nearest_road(x, z, 2)[0] < 1.8:
             continue
-        if seg_dist((x, z), *[(p_[0], p_[1]) for p_ in FOOT[-1]]) < 1.2:  # 小徑
+        if seg_dist((x, z), *CAVE_TRACK) < 1.2:  # 洞口正前方
             continue
         if n_scr < 16 and 3.6 < abs(s_) < 8.5 and f < 9.0:
             plants.append((rng.choice(shrubs), x, z, isl.height(x, z), rng.uniform(0.8, 1.3) * K, rng.uniform(0, 6.3)))
@@ -2094,11 +2122,12 @@ def build_back_nature(plants, free, beds, leafy_, blossom, pines, shrubs, flower
 
 
 def clear_plants(plants, beds, flowers, rocks):
-    """撒完再清：變大的向日葵田裡的，還有長在岩壁上的（樹長進牆壁裡）。放在最後做，其他植物的位置都不會動"""
+    """撒完再清：變大的向日葵田裡的、步道上的，還有長在岩壁上的（樹長進牆壁裡）。放在最後做，其他植物的位置都不會動"""
     kept = []
     for sp in plants:
         tpl, x, z, _, sc, _ = sp
-        if tpl not in rocks and (in_sun_field(x, z, 0.8) or cliff_rock(x, z) > 0.3):
+        on_trail = trail_near(x, z)[0] < (0.15 if tpl in flowers else 0.25 * sc)
+        if on_trail or tpl not in rocks and (in_sun_field(x, z, 0.8) or cliff_rock(x, z) > 0.3):
             if tpl in flowers:
                 cell = (round(x / FLOWER_CELL), round(z / FLOWER_CELL))
                 beds[cell] = max(beds.get(cell, 0) - FLOWERS_PER_CLUMP, 0)
@@ -2117,7 +2146,7 @@ def build_nature():
             return False
         if seg_dist((x, z), (-36.0, -76.0), (SHELF[0], SHELF[1])) < 4.5 + r:  # 從背後的路看龍窩的視線
             return False
-        if not isl.free(x, z, r, shore_gap=GRASS_FROM + 1.0) or foot_dist(x, z) < FOOT_W + 0.4 + r:
+        if not isl.free(x, z, r, shore_gap=GRASS_FROM + 1.0) or min(foot_dist(x, z), seg_dist((x, z), *CAVE_TRACK)) < FOOT_W + 0.4 + r:
             return False
         if math.hypot(x - PLAZA[0], z - PLAZA[1]) < PLAZA_R + 1.5:
             return False
@@ -2303,13 +2332,13 @@ def build_nature():
             cs = coast_dist(x, z)
             if cs < 3.0 or step_rocks >= 420:
                 continue
-            y = isl.height(x, z)
+            y = _road_height(x, z)  # 用還沒鋪步道的地面判斷，亂數才不會錯開；步道上的石頭最後由 clear_plants 清掉
             if y < 0.7:
                 continue
             rd, rhw, _, _ = river_channel(x, z)
             bank = rhw + 0.2 < rd < rhw + 1.7 and cs > 10.0 and rr.random() < 0.3
-            gx_ = isl.height(x + 0.75, z) - isl.height(x - 0.75, z)
-            gz_ = isl.height(x, z + 0.75) - isl.height(x, z - 0.75)
+            gx_ = _road_height(x + 0.75, z) - _road_height(x - 0.75, z)
+            gz_ = _road_height(x, z + 0.75) - _road_height(x, z - 0.75)
             steep = math.hypot(gx_, gz_) / 1.5
             step = 0.6 < steep < 9.0 and mountain_dist(x, z) < -0.1 and cave_cliff(x, z) < 0.05 and rr.random() < (0.12 + 0.2 * min(steep - 0.6, 1.0) + (0.35 if steep > 1.5 else 0.0))
             if not (bank or step):
@@ -2317,7 +2346,7 @@ def build_nature():
             sc = rr.uniform(0.3, 0.7) * K * (1.15 if steep > 1.0 else 1.0)
             if free(x, z, 0.4 * sc) and step_room.ok(x, z, 1.8) and not near_ramp(x, z, 0.0):
                 step_room.add(x, z, 1.8)
-                plants.append((rr.choice(rocks), x, z, y - 0.18 * sc, sc, rr.uniform(0, 6.3)))
+                plants.append((rr.choice(rocks), x, z, isl.height(x, z) - 0.18 * sc, sc, rr.uniform(0, 6.3)))
                 step_rocks += 1
     print("STEP ROCKS", step_rocks)
     if usn.available():
@@ -2335,13 +2364,19 @@ GRASS_MASK = {"x0": -96.0, "z0": -128.0, "size": 192.0, "hmax": 16.0}  # 蓋住�
 GRASS_MASK_PX = 640  # 一格約 0.3 公尺
 
 
+def cave_yard(x, z):
+    """山洞口的石階到背後的路之間：跟旁邊一樣是草地"""
+    s_, f = cave_local(x, z)
+    return abs(s_) < 9.0 and f > (2.7 if abs(s_) < 3.2 else 1.6)
+
+
 def grass_amount(x, z):
     """這裡長多少草（0～1）：沙灘、岩壁、路、步道、廣場、建築底下不長，邊緣慢慢變少"""
     y = isl.height(x, z)
     if y < 0.05:
         return 0.0
     m = mountain(x, z)
-    if alpine(x, z) > 4.5 or mountain_slope(x, z) > 1.2 or cave_cliff(x, z) > 0.3 or cliff_rock(x, z) > 0.3:
+    if alpine(x, z) > 4.5 or (mountain_slope(x, z) > 1.2 and trail_near(x, z)[0] > 3.5) or (cave_cliff(x, z) > 0.3 and not cave_yard(x, z)) or cliff_rock(x, z) > 0.3:
         return 0.0
     d, hw, _, _ = river_channel(x, z)
     if d < hw + 0.8:  # 水道裡不長草
@@ -2360,9 +2395,22 @@ def grass_amount(x, z):
     a = smoothstep((s - gf) / 1.5) * (1 - smoothstep((alpine(x, z) - 2.0) / 2.5)) * smoothstep((d - hw - 0.8) / 1.0)
     a *= smoothstep((math.hypot(x - PLAZA[0], z - PLAZA[1]) - PLAZA_R - 0.3) / 0.8)
     a *= smoothstep(under / 0.8)  # 建築正下方往外 0.8 公尺慢慢長回來，不留一圈硬邊
-    a *= smoothstep((foot_dist(x, z) - FOOT_W - 0.1) / 0.6)
+    a *= smoothstep((foot_dist(x, z) - FOOT_W - 0.1) / 0.6) * smoothstep((trail_near(x, z)[0] - 0.05) / 0.5)
     a *= smoothstep((isl.nearest_road(x, z, 2)[0] - 0.15) / 0.6)
     return a
+
+
+def mesh_height(x, z):
+    """地形網格在這裡實際多高（一格 0.6 公尺，格子裡是平的三角形；兩種對角線取高的）：
+    步道旁的陡坡照 isl.height 插草，草會被三角形蓋住，禿一塊深綠色"""
+    u, v = (x + TERRAIN_HALF[0]) / TERRAIN_STEP, (z - TERRAIN_CZ + TERRAIN_HALF[1]) / TERRAIN_STEP
+    i, j = math.floor(u), math.floor(v)
+    a, b = u - i, v - j
+    h00, h10, h01, h11 = (isl.height((i + di) * TERRAIN_STEP - TERRAIN_HALF[0], (j + dj) * TERRAIN_STEP + TERRAIN_CZ - TERRAIN_HALF[1])
+                          for di, dj in ((0, 0), (1, 0), (0, 1), (1, 1)))
+    one = h00 + a * (h10 - h00) + b * (h11 - h10) if a > b else h00 + b * (h01 - h00) + a * (h11 - h01)
+    two = h00 + a * (h10 - h00) + b * (h01 - h00) if a + b < 1 else h11 + (1 - a) * (h01 - h11) + (1 - b) * (h10 - h11)
+    return max(one, two)
 
 
 def build_grass_mask():
@@ -2383,8 +2431,9 @@ def build_grass_mask():
             if coast_dist(x, z) < 0:
                 continue
             y = isl.height(x, z)
-            top = 8.0 if mountain_dist(x, z) > 0 else m["hmax"]  # 高山維持原樣：山上超過 8 公尺的地方不露出草皮
-            g = round(255 * min(max(y, 0.0), top) / m["hmax"])
+            tall = max(y, mesh_height(x, z)) if trail_near(x, z)[0] < 3.0 else y
+            top = 8.0 if mountain_dist(x, z) > 0 and not cave_yard(x, z) else m["hmax"]  # 高山維持原樣：山上超過 8 公尺的地方不露出草皮
+            g = round(255 * min(max(tall, 0.0), top) / m["hmax"])
             rgb[j, i, :2] = (round(255 * grass_amount(x, z)), g)
             sand[j, i] = is_sand(x, z, y)
     # 交界上的格子（跟旁邊不一樣的）再細分 4×4 取樣，算出沙佔幾成：交界才是真的曲線，不是一格格的方塊
@@ -2424,10 +2473,18 @@ grass_mask = build_grass_mask()
 wx, wz, wr = WALKER_PATH
 walker_path = {"at": [round(v, 2) for v in (wx, isl.height(wx, wz), wz)], "r": wr,
                "park": [round(v, 2) for v in WALKER_PARK], "post": [round(v, 2) for v in WALKER_POST]}
+
+
+def trails_json():
+    """下車以後走的步道：中心線（實際地面的高度，大約每公尺一點）和半寬"""
+    return [{"half": half, "pts": [[round(v, 2) for v in (x, isl.height(x, z), z)] for x, _, z in line[::2] + line[-1:]]}
+            for line, half in TRAILS]
+
+
 isl.write_json("home", OUTLINE, BOAT, lamp_positions, scale=K,
                scenery=SCENERY,
                scarecrow=(scarecrow_at[0], scarecrow_at[2], scarecrow_at[1]), grass=grass_mask,
-               walker=walker_path, fish=fish_path(), mimic=(cave_world(0.0, CAVE_SPOT[2] - CAVE_F_E)[0], CAVE_Y + CAVE_SPOT[1], cave_world(0.0, CAVE_SPOT[2] - CAVE_F_E)[1], *CAVE_FACING),
+               walker=walker_path, fish=fish_path(), trails=trails_json(), mimic=(cave_world(0.0, CAVE_SPOT[2] - CAVE_F_E)[0], CAVE_Y + CAVE_SPOT[1], cave_world(0.0, CAVE_SPOT[2] - CAVE_F_E)[1], *CAVE_FACING),
                cave={"at": [round(CAVE_E[0], 2), CAVE_Y, round(CAVE_E[1], 2)], "facing": [round(CAVE_FACING[0], 3), round(CAVE_FACING[1], 3)],
                      "width": CAVE_MODEL_W, "height": CAVE_MODEL_H, "depth": CAVE_MODEL_D,
                      "inside": [round(v, 2) for v in (*cave_world(0.0, -6.0)[:1], CAVE_Y + 0.2, cave_world(0.0, -6.0)[1])]})
