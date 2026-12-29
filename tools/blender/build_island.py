@@ -292,30 +292,17 @@ def mountain(x, z):
     h = _mountain(x, z)
     if not PAD_BOXES:
         return h
-    pads = []   # (離平台多遠, 這個平台自己的解)：地基內是平台高度，往外接回坡面
+    best = None
     for bx, bz, w, dd, target in PAD_BOXES:
         d = math.hypot(max(abs(x - bx) - w / 2, 0.0), max(abs(z - bz) - dd / 2, 0.0))
-        pads.append((d, target, PAD_MARGIN, PAD_BLEND))
+        if best is None or d < best[0]:
+            best = (d, target, PAD_MARGIN, PAD_BLEND)
     for cx, cz, r, target, margin, blend in PAD_DISCS:
         d = max(math.hypot(x - cx, z - cz) - r, 0.0)
-        pads.append((d, target, margin, blend))
-    d0, t0, m0, b0 = min(pads, key=lambda p_: p_[0])
-    if d0 <= 1e-9:   # 站在某個平台上：照它的高度
-        return t0
-    # 多個平台互相靠近時，以前只聽「最近的那個」，兩個平台的勢力範圍交界就是一道高度突然跳掉的直牆。
-    # 改成每個平台各算一個解，再依離平台的距離（近的權重大）加權平均，整片地形連續
-    tot = acc = 0.0
-    for d, target, margin, blend in pads:
-        if d > margin + blend + 12.0:
-            continue
-        wgt = 1.0 / (d * d * d)
-        tot += wgt
-        acc += wgt * (target + (h - target) * smoothstep((d - margin) / blend))
-    if tot <= 0.0:
-        return t0 + (h - t0) * smoothstep((d0 - m0) / b0)
-    # 遠處（所有平台都超出範圍）：加上一個「最近平台之外就是原本山坡」的權重，不讓遠處的平台拖著地面走
-    far = 1.0 / ((m0 + b0 + 12.0) ** 3)
-    return (acc + far * h) / (tot + far)
+        if best is None or d < best[0]:
+            best = (d, target, margin, blend)
+    d, target, margin, blend = best
+    return target + (h - target) * smoothstep((d - margin) / blend)
 
 
 SNOW_FROM = 11.0       # 高原之上超過這個高度是雪頂（看尖峰的高度 alpine，不是海拔）
@@ -778,10 +765,24 @@ MOUNTAIN_COLORS = {k: hex_rgba(v) for k, v in {
 
 def cliff_rock(x, z):
     """這裡是不是一面高低落差的牆（0～1）：周圍 1.2 公尺內高度差超過 2.4 公尺（坡度約 1）開始變岩石，超過 4 全是
-    （看高度差而不是坡度：牆窄到只有一格頂點時，坡度量不到）。山上的陡坡有自己的岩石色，這裡只管山以外"""
-    ys = [height0(x + dx * 1.2, z + dz * 1.2) for dx, dz in ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (-1, -1), (1, -1), (-1, 1))]
-    ys.append(height0(x, z))
-    return smoothstep((max(ys) - min(ys) - 2.4) / 1.6)
+    （看高度差而不是坡度：牆窄到只有一格頂點時，坡度量不到）。
+    高山一律是 0：山有自己的岩石和雪，葉山說不用改（12/29）"""
+    off_mountain = smoothstep(-mountain_dist(x, z) / 0.08)
+    if off_mountain <= 0 or alpine(x, z) > 0.01:
+        return 0.0
+    ys = [height0(x + dx * 1.2, z + dz * 1.2) for dx in (-1, 0, 1) for dz in (-1, 0, 1)]
+    return smoothstep((max(ys) - min(ys) - 2.4) / 1.6) * off_mountain
+
+
+def river_bank(x, z):
+    """河岸的沙石帶（0～1）：頂點色自己畫好了，網站的沙草交界（Breeze.ground）別把它蓋成草色"""
+    d, hw, _, _ = river_channel(x, z)
+    return 1.0 - smoothstep((d - hw - 1.2) / 1.0)
+
+
+def terrain_marks(x, z):
+    """地形網格的 UV 拿來帶兩個記號給網站的地形著色器：u 是岩壁（貼 Rocks.png）、v 是河岸"""
+    return cliff_rock(x, z), river_bank(x, z)
 
 
 def terrain_color(x, z, y):
@@ -797,7 +798,7 @@ def terrain_color(x, z, y):
         green = mix(c["grass"], c["grass2"], 0.5 + 0.5 * n)
     # 高山：山腳的草慢慢變成深一點的苔草和松林，再變岩石，最上面是雪
     m = mountain(x, z)
-    if m > 0.3:
+    if m > 0.3 and not is_sand(x, z, y):  # 沙灘不染青苔色（山腳靠海的地方，沙灘上會多出一塊沒長草的綠色）
         slope = mountain_slope(x, z)
         k = noise.noise(Vector((x * 0.16, z * 0.16, 7.0)))
         moss = mix(mc["moss"], mc["moss2"], 0.5 + 0.5 * n)
@@ -830,9 +831,6 @@ def terrain_color(x, z, y):
             rk = noise.noise(Vector((x * 0.16, z * 0.16, 7.0)))
             ky = 0.5 * noise.noise(Vector((x * 0.3, z * 0.3, 11.0))) + 0.5 * math.sin(y * 2.4 + 3.0 * noise.noise(Vector((x * 0.15, z * 0.15, y * 0.2))))
             rock = mix(mc["rock"], mc["rock2"], 0.5 + 0.5 * (0.6 * rk + 0.4 * ky))
-            # 暗號：綠色比紅、藍高 0.03（山上的岩石都是 g 比 r 低）。網站的地形著色器看到這種灰就換成 Rocks.png 的石頭紋（breeze.ts）
-            v = rock[0]
-            rock = (v, v + 0.03, v - 0.01, rock[3])
             green = mix(green, rock, cl)
     sx, sz, sy = SHELF
     sd = math.hypot(x - sx, z - sz)
@@ -1415,6 +1413,7 @@ GARDENS = {
 EDGE_MARGIN = 1.2 * K  # 離崖邊、沙灘至少這麼遠
 FOREST = (-36.0, 14.0, 30.0, 28.0)       # 葉山的部屋上面那一大片樹林：中心 x、z，半徑 x、z（河、田、路會自己讓開）
 SUN_FIELD = (12.0, -19.5, 38.0, -10.5)   # 向日葵田（廣場東邊的草地）：x 從、z 從、x 到、z 到（原本 16 × 9，現在 26 × 9：往東延到施工中那塊地的北邊）
+SUN_FIELD_WAS = (12.0, -16.5, 28.0, -7.5)  # 原本的範圍：撒植物時照它判斷，亂數才不會整串錯開（全島的樹跟著搬家），撒完再清掉新田裡的
 SUN_ROW, SUN_COL = 1.7 * K, 1.4 * K       # 田裡每排隔多遠、同一排每株隔多遠
 
 
@@ -1487,8 +1486,8 @@ def field_sunflowers():
     return spots
 
 
-def in_sun_field(x, z, pad=0.0):
-    x0, z0, x1, z1 = SUN_FIELD
+def in_sun_field(x, z, pad=0.0, field=None):
+    x0, z0, x1, z1 = field or SUN_FIELD
     return x0 - pad < x < x1 + pad and z0 - pad < z < z1 + pad
 
 
@@ -1646,7 +1645,7 @@ SUNFLOWERS = RING_SUNFLOWERS + FIELD_SUNFLOWERS
 check_footprints(RING_SUNFLOWERS)
 
 # 海底色板在 y=-3（網站的 sea.ts），比它再深一點的格子才刪，刪出來的階梯邊才會藏在色板底下
-isl.build_terrain(terrain_color, 94.0, 106.0, step=0.6, keep=-3.3, cz=-24.0, cut=cave_cut)
+isl.build_terrain(terrain_color, 94.0, 106.0, step=0.6, keep=-3.3, cz=-24.0, cut=cave_cut, marks=terrain_marks)
 # 能騎的路是紅土色、兩邊有奶油色邊線，像自行車道；走路的步道（FOOT）是畫在地上的淺沙色，沒有線
 isl.build_roads(trail="#C28E68", trail_lines="#FFF6E0")
 
@@ -1836,8 +1835,11 @@ OCCUPIED += [(x, z, RUNWAY_W / 2 + 1.2) for x in frange(RUNWAY_X[0] - 1.0, RUNWA
              for z in (RUNWAY_Z,)] + [(SPOTS["ninmei"][0], z, TAXI_W / 2 + 0.8) for z in frange(18.0, RUNWAY_Z, 1.5)]
 # isl.blocked 另外還有拍照景點的視線（isl.spot 加的，樹不要擋住鏡頭），那些地方草照長
 isl.blocked += OCCUPIED
-_FOOT_BOXES = footprint_boxes()
-_N_FOOT = len(_FOOT_BOXES)   # OCCUPIED 前面這幾筆是建築的外接圓（長草不看它們，改看長方形）
+# 這三棟腳下要有草皮（葉山 12/27）：長草時不看外接圓，只避開建築正下方；其他建築照舊
+TURF_FEET = ("breakout", "works", "sigiroll")
+_FEET = [b[0] in TURF_FEET for b in footprint_boxes()]
+_FOOT_BOXES = [b for b, on in zip(footprint_boxes(), _FEET) if on]
+_BARE_DISCS = [c for i, c in enumerate(OCCUPIED) if i >= len(_FEET) or not _FEET[i]]
 print("RUNWAY 離路最近", round(min(isl.nearest_road(x, z, 2)[0] for x in frange(*RUNWAY_X, 1.0)
                                  for z in (RUNWAY_Z - RUNWAY_W / 2, RUNWAY_Z + RUNWAY_W / 2)), 2))
 _, lamp_positions = build_lamps(isl.blocked + [(x, z, SLIME_ROOM) for x, z in SLIME_PATH])
@@ -2091,6 +2093,22 @@ def build_back_nature(plants, free, beds, leafy_, blossom, pines, shrubs, flower
     print("BACK nature trees", trees)
 
 
+def clear_plants(plants, beds, flowers, rocks):
+    """撒完再清：變大的向日葵田裡的，還有長在岩壁上的（樹長進牆壁裡）。放在最後做，其他植物的位置都不會動"""
+    kept = []
+    for sp in plants:
+        tpl, x, z, _, sc, _ = sp
+        if tpl not in rocks and (in_sun_field(x, z, 0.8) or cliff_rock(x, z) > 0.3):
+            if tpl in flowers:
+                cell = (round(x / FLOWER_CELL), round(z / FLOWER_CELL))
+                beds[cell] = max(beds.get(cell, 0) - FLOWERS_PER_CLUMP, 0)
+            SCENERY["trees"] = [t for t in SCENERY["trees"] if math.hypot(t[0] - x, t[2] - z) > 0.01]
+        else:
+            kept.append(sp)
+    print("CLEARED plants", len(plants) - len(kept))
+    plants[:] = kept
+
+
 def build_nature():
     """樹、灌木、花、海邊的石頭：用樣板撒很多分身（GPU instancing），存在 island.plants.glb。
     高度用 isl.height（地形網格用的那個，路兩邊削平過），不用 ground：坡道旁的路比原本的坡低，地被削下去，用 ground 會浮在半空"""
@@ -2106,7 +2124,7 @@ def build_nature():
         if alpine(x, z) > 2.2 or mountain_slope(x, z) > 1.1 or math.hypot(x - SHELF[0], z - SHELF[1]) < SHELF_R + 4.0:  # 山腰以上和龍窩的岩台不種
             return False
         d, hw, _, _ = river_channel(x, z)
-        if d < hw + RIVER_BANK + 1.2 + r or in_sun_field(x, z, 1.0 + r):  # 河邊、向日葵田裡不種
+        if d < hw + RIVER_BANK + 1.2 + r or in_sun_field(x, z, 1.0 + r, SUN_FIELD_WAS):  # 河邊、向日葵田裡不種
             return False
         return all(math.hypot(x - sx, z - sz) > SLIME_ROOM + 0.6 + r for sx, sz in SLIME_PATH[::3])
 
@@ -2293,7 +2311,7 @@ def build_nature():
             gx_ = isl.height(x + 0.75, z) - isl.height(x - 0.75, z)
             gz_ = isl.height(x, z + 0.75) - isl.height(x, z - 0.75)
             steep = math.hypot(gx_, gz_) / 1.5
-            step = 0.6 < steep < 9.0 and alpine(x, z) < 1.0 and cave_cliff(x, z) < 0.05 and rr.random() < (0.12 + 0.2 * min(steep - 0.6, 1.0) + (0.35 if steep > 1.5 else 0.0))
+            step = 0.6 < steep < 9.0 and mountain_dist(x, z) < -0.1 and cave_cliff(x, z) < 0.05 and rr.random() < (0.12 + 0.2 * min(steep - 0.6, 1.0) + (0.35 if steep > 1.5 else 0.0))
             if not (bank or step):
                 continue
             sc = rr.uniform(0.3, 0.7) * K * (1.15 if steep > 1.0 else 1.0)
@@ -2304,6 +2322,7 @@ def build_nature():
     print("STEP ROCKS", step_rocks)
     if usn.available():
         build_back_nature(plants, free, beds, leafy_, blossom, pines, shrubs, flowers, tufts, rocks)
+    clear_plants(plants, beds, set(flowers), set(rocks))
     SCENERY["flowers"] = [[cx * FLOWER_CELL, isl.height(cx * FLOWER_CELL, cz * FLOWER_CELL), cz * FLOWER_CELL, n]
                           for (cx, cz), n in beds.items()]
     scatter(plants, "plant")
@@ -2330,9 +2349,9 @@ def grass_amount(x, z):
     s, gf = coast_dist(x, z), grass_from(x, z)
     if y < LEVEL_GRASS - 0.3 and s < gf + 2:
         return 0.0
-    # 建築底下的草：以前用外接圓（又大又圓）整圈不長，三棟建築腳下就是一塊光禿禿的深綠色。
-    # 現在只避開建築正下方（地基長寬的 56%、外加 0.4 公尺；地基外圍是前庭、台階和空地，草照長），邊緣慢慢收；其他東西（花圃、向日葵、跑道…）照舊用圓
-    if any(math.hypot(x - bx, z - bz) < br for bx, bz, br in OCCUPIED[_N_FOOT:]):
+    # 外接圓整圈不長草，TURF_FEET 那三棟腳下就是一塊光禿禿的深綠色。
+    # 那三棟只避開建築正下方（地基長寬的 56%、外加 0.4 公尺；外圍是前庭、台階和空地，草照長），邊緣慢慢收
+    if any(math.hypot(x - bx, z - bz) < br for bx, bz, br in _BARE_DISCS):
         return 0.0
     under = min(math.hypot(max(abs(x - bx) - (w * 0.28 + 0.2), 0.0), max(abs(z - bz) - (dd * 0.28 + 0.2), 0.0))
                 for _, bx, bz, w, dd in _FOOT_BOXES)
@@ -2364,7 +2383,8 @@ def build_grass_mask():
             if coast_dist(x, z) < 0:
                 continue
             y = isl.height(x, z)
-            g = round(255 * min(max(y, 0.0), m["hmax"]) / m["hmax"])
+            top = 8.0 if mountain_dist(x, z) > 0 else m["hmax"]  # 高山維持原樣：山上超過 8 公尺的地方不露出草皮
+            g = round(255 * min(max(y, 0.0), top) / m["hmax"])
             rgb[j, i, :2] = (round(255 * grass_amount(x, z)), g)
             sand[j, i] = is_sand(x, z, y)
     # 交界上的格子（跟旁邊不一樣的）再細分 4×4 取樣，算出沙佔幾成：交界才是真的曲線，不是一格格的方塊

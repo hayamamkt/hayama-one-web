@@ -71,7 +71,7 @@ def export(name, out_dir=OUT_DIR):
         raw = out_dir / f"{out}.raw.glb"
         # 有貼圖的東西（Quaternius 的樹、部屋後面大樹的葉子，見 usn.py）要帶 UV；其他都是純色，UV 拿掉省空間
         for o in group:
-            if o.type == "MESH" and o.name != "thing_river" and not any(_textured(m) for m in o.data.materials):  # 河的水面要 UV（水紋靠它流動）
+            if o.type == "MESH" and o.name != "thing_river" and "marks" not in o.data.uv_layers and not any(_textured(m) for m in o.data.materials):  # 河的水面要 UV（水紋靠它流動）
                 while o.data.uv_layers:
                     o.data.uv_layers.remove(o.data.uv_layers[0])
         bpy.ops.export_scene.gltf(filepath=str(raw), export_format="GLB", export_normals=True,
@@ -446,11 +446,12 @@ class Island:
 
     # ------------------------------------------------------------ 建模
 
-    def build_terrain(self, color, hx, hz, step=0.6, keep=-2.5, cut=None, cz=0.0):
+    def build_terrain(self, color, hx, hz, step=0.6, keep=-2.5, cut=None, cz=0.0, marks=None):
         """地形網格：x 在 ±hx、z 在 ±hz 之內，每 step 一格；color(x, z, y) 給頂點顏色。
         海底太深（四個角都低於 keep）的格子不要。刪掉的地方邊緣是一格格的階梯，
         keep 要比海底色板低，階梯才會藏在色板底下，不會隔著半透明的海水露出一排沙色鋸齒。
-        cut(四個角的 (x, z, y)) 回傳 True 的格子也不要（挖洞用，洞自己要補地面）"""
+        cut(四個角的 (x, z, y)) 回傳 True 的格子也不要（挖洞用，洞自己要補地面）。
+        marks(x, z) 回傳兩個 0～1 的記號，存在 UV（圖層叫 marks），給網站的地形著色器用"""
         nx, nz = int(2 * hx / step) + 1, int(2 * hz / step) + 1
         xs = [-hx + c * step for c in range(nx)]
         zs = [cz - hz + r * step for r in range(nz)]
@@ -479,6 +480,12 @@ class Island:
         attr = mesh.color_attributes.new("Col", "FLOAT_COLOR", "POINT")
         for v in mesh.vertices:
             attr.data[v.index].color = color(v.co.x, -v.co.y, v.co.z)
+        if marks:
+            at = [marks(v.co.x, -v.co.y) for v in mesh.vertices]
+            uv = mesh.uv_layers.new(name="marks")
+            for loop in mesh.loops:
+                u, v = at[loop.vertex_index]
+                uv.data[loop.index].uv = (u, 1.0 - v)  # 匯出 glTF 時 v 會上下顛倒，先倒過來
         obj = bpy.data.objects.new("terrain", mesh)
         bpy.context.scene.collection.objects.link(obj)
         m = bpy.data.materials.new("terrain")
