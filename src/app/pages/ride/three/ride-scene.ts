@@ -31,6 +31,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { LampPool } from '../../../shared/three/lamp-pool';
 import { castsShadow, LIGHT, Look } from '../../../shared/three/look';
+import { Quality } from '../../../shared/three/quality';
 import { type Candidate, type Measured, measure, PHOTO_H, PHOTO_W } from './photo-facts';
 import { tagIsland, tagPlants } from './scenery-tags';
 import { DEFAULT_OUTFIT, type Outfit } from '../../../core/site/outfit';
@@ -311,6 +312,8 @@ const MAX_PIXEL_RATIO = 1.5;
 export class RideScene {
   private readonly renderer: WebGLRenderer;
   private readonly scene = new Scene();
+  private readonly quality = new Quality();
+  private frames = 0;
   private readonly camera = new PerspectiveCamera(FOV, 1, 0.3, 900);
   private readonly timer = new Timer();
   private readonly hemi = new HemisphereLight();
@@ -454,6 +457,7 @@ export class RideScene {
     this.renderer.toneMappingExposure = 1.05;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = PCFShadowMap;
+    this.renderer.shadowMap.autoUpdate = false; // 由 tick 決定什麼時候重畫陰影
 
     // 陽光的陰影只照腳踏車附近一塊，跟著車走（整座島太大，一張陰影貼圖會糊掉）
     this.sun.castShadow = true;
@@ -653,6 +657,7 @@ export class RideScene {
     else this.startSailing();
 
     this.applyMood();
+    this.applyQuality();
     this.resize();
     // 著色器先編好：不然是第一次入鏡才編，騎到那裡畫面會頓一下
     await this.renderer.compileAsync(this.scene, this.camera).catch(() => null);
@@ -972,6 +977,24 @@ export class RideScene {
     this.setPhase('riding');
   }
 
+  /** 照目前的畫質調整解析度、陰影貼圖和草。都不動到著色器，不會重編 */
+  private applyQuality(): void {
+    const q = this.quality.level;
+    this.renderer.setPixelRatio(this.pixelRatio());
+    const { shadow } = this.sun;
+    if (shadow.mapSize.x !== q.shadowSize) {
+      shadow.mapSize.setScalar(q.shadowSize);
+      shadow.map?.dispose();
+      shadow.map = null; // 下次畫陰影時照新的大小重建
+    }
+    this.renderer.shadowMap.needsUpdate = true;
+    this.grassland?.setQuality(q);
+  }
+
+  private pixelRatio(): number {
+    return Math.min(devicePixelRatio, MAX_PIXEL_RATIO) * this.quality.level.scale;
+  }
+
   resize(): void {
     const { clientWidth: w, clientHeight: h } = this.canvas;
     if (!w || !h) return;
@@ -1097,6 +1120,7 @@ export class RideScene {
   // ---------------------------------------------------------------- 每一格
 
   private readonly tick = (time: number): void => {
+    if (this.quality.frame(time)) this.applyQuality();
     this.timer.update(time);
     const dt = Math.min(this.timer.getDelta(), 0.1);
     const t = this.timer.getElapsed();
@@ -1145,9 +1169,23 @@ export class RideScene {
       const reach = GRASS.meadow.tile * MEADOW_AHEAD;
       this.grassland.follow(x + ahead.x * reach, z + ahead.z * reach);
     }
+    if (this.snapping) return this.snapSharp();
+    if (this.frames++ % this.quality.level.shadowGap === 0)
+      this.renderer.shadowMap.needsUpdate = true;
     this.renderer.render(this.scene, this.camera);
-    if (this.snapping) this.snap();
   };
+
+  /** 拍照的這一格用原本的解析度畫，降了畫質照片也不會糊；拍完再畫一次平常的，畫面才不會閃 */
+  private snapSharp(): void {
+    const lowered = this.quality.level.scale < 1;
+    if (lowered) this.renderer.setPixelRatio(Math.min(devicePixelRatio, MAX_PIXEL_RATIO));
+    this.renderer.shadowMap.needsUpdate = true;
+    this.renderer.render(this.scene, this.camera);
+    this.snap();
+    if (!lowered) return;
+    this.renderer.setPixelRatio(this.pixelRatio());
+    this.renderer.render(this.scene, this.camera);
+  }
 
   private sail(): void {
     const k = Math.min(1, this.phaseTime / VOYAGE_TIME);

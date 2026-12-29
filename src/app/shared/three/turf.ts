@@ -48,6 +48,9 @@ const STEP = 2;
  */
 export class Turf {
   readonly mesh: Mesh;
+  private readonly geometry: InstancedBufferGeometry;
+  private readonly shells: number;
+  private readonly layers = { value: 1 };
 
   constructor(
     pixels: ImageData,
@@ -56,12 +59,12 @@ export class Turf {
     breeze: Breeze,
     phone: boolean,
   ) {
-    const shells = phone ? Math.min(PHONE_SHELLS, opts.shells) : opts.shells;
-    const geometry = grid(pixels, info);
-    geometry.instanceCount = shells;
+    this.shells = phone ? Math.min(PHONE_SHELLS, opts.shells) : opts.shells;
+    this.geometry = grid(pixels, info);
+    this.limit(Infinity);
     const material = new MeshLambertMaterial({ color: 0xffffff });
     const uniforms = {
-      uShells: { value: shells },
+      uShells: this.layers,
       uThick: { value: opts.thickness },
       uDensity: { value: opts.density },
       uRoot: { value: GRASS.root.clone().multiplyScalar(opts.tone ?? 1) },
@@ -79,10 +82,17 @@ export class Turf {
           '#include <color_fragment>\nturfColor(diffuseColor);',
         );
     };
-    this.mesh = new Mesh(geometry, material);
+    this.mesh = new Mesh(this.geometry, material);
     this.mesh.name = 'turf';
     this.mesh.receiveShadow = true;
     this.mesh.userData['decor'] = true; // 拍照評分的 ID 圖不畫它（photo-facts）
+  }
+
+  /** 最多疊幾層（降畫質用，見 quality.ts）；厚度不變，只是切得比較粗 */
+  limit(shells: number): void {
+    const n = Math.min(this.shells, shells);
+    this.geometry.instanceCount = n;
+    this.layers.value = n;
   }
 
   dispose(): void {

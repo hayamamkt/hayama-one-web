@@ -29,6 +29,7 @@ import { BUILDINGS, type BuildingId } from '../../../core/site/island';
 import type { XZ } from '../../../shared/three/geometry';
 import { Gulls } from './gulls';
 import { castsShadow, LIGHT, Look } from '../../../shared/three/look';
+import { Quality } from '../../../shared/three/quality';
 import { LampPool } from '../../../shared/three/lamp-pool';
 import { fitHeight, loadMob } from '../../../shared/three/mob-loader';
 import { MOON, Sea } from '../../../shared/three/sea';
@@ -171,6 +172,7 @@ const CLOUDS = { count: 14, inner: 1.2, outer: 1.7, low: 0.12, high: 0.3, size: 
 export class IslandScene {
   private readonly renderer: WebGLRenderer;
   private readonly scene = new Scene();
+  private readonly quality = new Quality();
   private readonly camera = new PerspectiveCamera(FOV, 1, 1, 1800);
   private readonly controls: OrbitControls;
   private readonly timer = new Timer();
@@ -438,6 +440,7 @@ export class IslandScene {
     this.buildRing();
     this.applyMood();
     this.placeRing(this.selected);
+    this.applyQuality();
     this.resize();
     this.timer.connect(document);
     this.renderer.setAnimationLoop(this.tick);
@@ -455,6 +458,7 @@ export class IslandScene {
     this.dockBoat();
     this.lastView = '';
     this.dirty = true;
+    this.quality.restart();
     this.renderer.shadowMap.needsUpdate = true; // 小帆船放回碼頭了
     this.resize();
     this.emitView();
@@ -512,6 +516,25 @@ export class IslandScene {
       this.flight = { from: this.controls.target.clone(), to, t: 0, fromDist, toDist };
     }
     this.dirty = true;
+  }
+
+  /** 照目前的畫質調整解析度、陰影貼圖和草。都不動到著色器，不會重編 */
+  private applyQuality(): void {
+    const q = this.quality.level;
+    this.renderer.setPixelRatio(this.pixelRatio());
+    const { shadow } = this.sun;
+    if (shadow.mapSize.x !== q.shadowSize) {
+      shadow.mapSize.setScalar(q.shadowSize);
+      shadow.map?.dispose();
+      shadow.map = null; // 下次畫陰影時照新的大小重建
+    }
+    this.renderer.shadowMap.needsUpdate = true;
+    this.grassland?.setQuality(q);
+    this.dirty = true;
+  }
+
+  private pixelRatio(): number {
+    return Math.min(devicePixelRatio, MAX_PIXEL_RATIO) * this.quality.level.scale;
   }
 
   resize(): void {
@@ -588,6 +611,7 @@ export class IslandScene {
   // ---------------------------------------------------------------- 每一格
 
   private readonly tick = (time: number): void => {
+    if (this.quality.frame(time)) this.applyQuality();
     this.timer.update(time);
     const dt = Math.min(this.timer.getDelta(), 0.1);
     const animate = !this.opts.reducedMotion;
@@ -620,7 +644,7 @@ export class IslandScene {
     if (!busy && time - this.lastFrame < 1000 / IDLE_FPS) return;
     this.lastFrame = time;
     // 陰影隔幾格才重畫；出海時船跑得快、減少動態效果時很少畫，都每格重畫
-    const shadow = this.frames++ % SHADOW_EVERY === 0 || !!this.departure || !animate;
+    const shadow = this.frames++ % (SHADOW_EVERY * this.quality.level.shadowGap) === 0 || !!this.departure || !animate;
     if (shadow) this.renderer.shadowMap.needsUpdate = true;
     this.renderer.render(this.scene, this.camera);
     this.dirty = false;
