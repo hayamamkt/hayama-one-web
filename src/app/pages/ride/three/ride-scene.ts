@@ -48,6 +48,7 @@ import { Bike } from './bike';
 import { findSpawns, RideSlimes } from './ride-slimes';
 import { Treant } from '../../../shared/three/treant';
 import { Walker } from '../../../shared/three/walker';
+import { type FishRiver, RiverFish } from '../../../shared/three/river-fish';
 import { RockMonster, rockSpots } from '../../../shared/three/rock-monster';
 import { CrabRide } from './crab-ride';
 import { type Bench, PlazaWalk } from './plaza-walk';
@@ -348,6 +349,7 @@ export class RideScene {
   private rock: RockMonster | null = null;
   /** 電玩館前面繞圈的街機小螃蟹 */
   private walker: Walker | null = null;
+  private fish: RiverFish | null = null;
   /** 廣場中央的噴水骰塔（只有本島有） */
   private fountain: DiceFountain | null = null;
   /** 希戟羅之塔和住在上面的龍（本島才有） */
@@ -579,6 +581,10 @@ export class RideScene {
       this.treant = treant;
       this.scene.add(treant.root);
     });
+    if (data.fish?.length) {
+      this.fish = new RiverFish(data.fish, this.opts.reducedMotion);
+      this.scene.add(...this.fish.roots);
+    }
     void Walker.load(data.walker, this.night).then((walker) => {
       if (!walker || this.disposed) return;
       walker.setNight(this.night, true); // 載入途中換過日夜
@@ -1113,6 +1119,7 @@ export class RideScene {
     if (this.bike) this.slimes?.update(t, dt, this.bike.root.position, eye, animate);
     if (animate) this.treant?.update(dt);
     if (animate) this.walker?.update(dt);
+    if (animate) this.fish?.update(dt);
     this.crabTrip(dt);
     this.footTrip(dt);
     if (this.bike && animate) this.rock?.update(dt, this.bike.root.position);
@@ -1527,9 +1534,10 @@ export class RideScene {
     ];
     // 自拍：騎士自己也入鏡
     const rider = this.bike?.riderRoot;
+    const fish: Candidate[] = this.fish?.candidates() ?? [];
     const me: Candidate[] =
       (this.selfie || this.rideSelfie) && rider ? [{ kind: 'me', parts: [rider] }] : [];
-    return [...list, ...things, ...mimic, ...monsters, ...(this.slimes?.candidates() ?? []), ...me];
+    return [...list, ...things, ...mimic, ...monsters, ...fish, ...(this.slimes?.candidates() ?? []), ...me];
   }
 
   /** 腳踏車擺到路上：方向跟著路轉，上下坡抬頭低頭，轉彎時往內傾 */
@@ -2195,7 +2203,8 @@ const SUN_OFFSET = new Vector3(-16, 30, 14);
 const THING_NAMES: [RegExp, Thing][] = [
   [/^(mob|bld)_boat$/, 'boat'],
   [/^bld_bike$/, 'bike'],
-  [/^sunflower_\d+$/, 'sunflower'],
+  [/^sunflower_f\d+$/, 'sunflower_field'], // 向日葵田
+  [/^sunflower_\d+$/, 'sunflower'], // 葉山的部屋旁邊那一圈
   [/^dock$/, 'dock'],
 ];
 

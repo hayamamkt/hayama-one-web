@@ -39,7 +39,7 @@ const COLOR = {
 const DISC = 0.44;
 const PETALS = 17;
 
-const SUNFLOWER = /^sunflower_\d+$/;
+const SUNFLOWER = /^sunflower_f?\d+$/;
 
 export function growSunflowers(root: Object3D): void {
   const stems: Object3D[] = [];
@@ -51,7 +51,7 @@ export function growSunflowers(root: Object3D): void {
   for (const stem of stems) {
     const head = root.getObjectByName(`${stem.name}_head`);
     if (head?.parent !== stem) continue;
-    grow(stem, head, kit, Number(stem.name.slice('sunflower_'.length)));
+    grow(stem, head, kit, Number(stem.name.replace(/\D/g, '')));
   }
 }
 
