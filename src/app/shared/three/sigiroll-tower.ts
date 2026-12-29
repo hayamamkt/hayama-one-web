@@ -4,7 +4,6 @@ import {
   type Camera,
   InstancedMesh,
   Matrix4,
-  Raycaster,
   Mesh,
   type Object3D,
   Vector3,
@@ -64,7 +63,7 @@ export class SigirollTower {
   /** 減少動態效果：龍不飛，白天蹲塔上、晚上睡窩裡；換日夜時重擺一次 */
   private posed: boolean | null = null;
   private readonly terrain: Mesh[] = [];
-  private readonly heights = new Map<string, number>();
+  private heights: Map<string, { y: number; d: number }> | null = null;
 
   private constructor(
     private readonly root: Object3D,
@@ -194,16 +193,10 @@ export class SigirollTower {
     return true;
   }
 
-  /** 這個位置的地面高度（2 公尺一格，量過的記起來）；沒有地面是 -Infinity */
+  /** 這個位置的地面高度（2 公尺一格）；沒有地面是 -Infinity */
   private groundAt(x: number, z: number): number {
-    const key = `${Math.round(x / 2)},${Math.round(z / 2)}`;
-    let h = this.heights.get(key);
-    if (h === undefined) {
-      const ray = new Raycaster(new Vector3(x, 200, z), new Vector3(0, -1, 0));
-      h = ray.intersectObjects(this.terrain, false)[0]?.point.y ?? -Infinity;
-      this.heights.set(key, h);
-    }
-    return h;
+    this.heights ??= heightGrid(this.terrain);
+    return this.heights.get(cellOf(x, z))?.y ?? -Infinity;
   }
 
   /** 島外隨便一個方向的海上：跟上次至少差 60 度，左右一大段都離岸夠遠 */
@@ -228,6 +221,35 @@ export class SigirollTower {
     const d = shore + FISHING.offshore;
     return new Vector3(center.x + dx * d, 0, center.z + dz * d);
   }
+}
+
+/** 地面高度的格子多大（公尺） */
+const CELL = 2;
+const cellOf = (x: number, z: number) => `${Math.round(x / CELL)},${Math.round(z / CELL)}`;
+
+/**
+ * 地形每一格的高度：頂點掃一遍，記離格子中心最近的那個（頂點 0.6 公尺一個，夠密）。
+ * 以前是用射線一格一格量，地形有 14 萬個三角形，龍起飛前算路線要量幾千次，整個畫面會凍住好幾秒
+ */
+function heightGrid(terrain: readonly Mesh[]): Map<string, { y: number; d: number }> {
+  const grid = new Map<string, { y: number; d: number }>();
+  const p = new Vector3();
+  for (const mesh of terrain) {
+    mesh.updateWorldMatrix(true, false);
+    const at = mesh.geometry.attributes['position']!;
+    for (let i = 0; i < at.count; i++) {
+      p.fromBufferAttribute(at, i).applyMatrix4(mesh.matrixWorld);
+      const d = Math.hypot(
+        p.x - Math.round(p.x / CELL) * CELL,
+        p.z - Math.round(p.z / CELL) * CELL,
+      );
+      const key = cellOf(p.x, p.z);
+      const cell = grid.get(key);
+      if (!cell) grid.set(key, { y: p.y, d });
+      else if (d < cell.d) [cell.y, cell.d] = [p.y, d];
+    }
+  }
+  return grid;
 }
 
 /** 交接的發光材質叫 neon_8A63FF；這裡不要霓虹燈的閃爍，改用舊塔符號窗的名字（白天微亮、晚上亮） */

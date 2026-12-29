@@ -651,6 +651,9 @@ export class RideScene {
 
     this.applyMood();
     this.resize();
+    // 著色器先編好：不然是第一次入鏡才編，騎到那裡畫面會頓一下
+    await this.renderer.compileAsync(this.scene, this.camera).catch(() => null);
+    if (this.disposed) return;
     this.timer.connect(document);
     this.renderer.setAnimationLoop(this.tick);
   }
@@ -1482,14 +1485,15 @@ export class RideScene {
     if (!data.mimic) return;
     const { at, facing } = data.mimic;
     const home = new Vector3(...at);
+    // 洞裡很暗：寶箱上方一盞小小的暖光，從洞口往裡看才看得到寶箱的輪廓（不投影，照不遠）。
+    // 開始畫之前就要放好：燈的數量一變，全部材質的著色器都得重編，騎到一半畫面會凍住
+    const glow = new PointLight('#ffd9a0', 14, 5, 2);
+    glow.position.set(home.x + facing[0] * 1.0, home.y + 1.7, home.z + facing[1] * 1.0);
+    this.scene.add(glow);
     void Mimic.load(home, new Vector3(facing[0], 0, facing[1])).then((mimic) => {
       if (this.disposed) return;
       this.mimic = mimic;
       this.scene.add(mimic.root);
-      // 洞裡很暗：寶箱上方一盞小小的暖光，從洞口往裡看才看得到寶箱的輪廓（不投影，照不遠）
-      const glow = new PointLight('#ffd9a0', 14, 5, 2);
-      glow.position.set(home.x + facing[0] * 1.0, home.y + 1.7, home.z + facing[1] * 1.0);
-      this.scene.add(glow);
     });
   }
 
