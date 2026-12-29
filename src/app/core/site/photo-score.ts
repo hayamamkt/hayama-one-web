@@ -32,7 +32,8 @@ export type SubjectKind = 'spot' | 'slime' | 'chest' | 'mimic' | 'thing' | 'me';
 export const THINGS = [
   'boat',
   'bike',
-  'sunflower',
+  'sunflower', // 葉山的部屋旁邊那一圈
+  'sunflower_field', // 向日葵田
   'dock',
   'deckchair',
   'parasol',
@@ -49,6 +50,8 @@ export const THINGS = [
   'sigiroll_nest',
   'bridge',
   'river',
+  'fish', // 河裡的小魚
+  'koi', // 河裡那隻金色的大錦鯉
   'dice_fountain',
   'mimic_cave',
 ] as const;

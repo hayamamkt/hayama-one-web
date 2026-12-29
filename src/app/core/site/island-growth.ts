@@ -269,6 +269,20 @@ export const ISLAND_GROWTH: readonly Growth[] = [
       ja: '山の滝は小川になって島を横切り、海へ。川には橋が二つ。山の裏には暗い洞くつがあります。',
     },
   },
+  {
+    image: '21-cliffs',
+    date: '2026-12-29',
+    title: {
+      'zh-tw': '海邊的牆換成岩石',
+      en: 'The seaside walls turn to rock',
+      ja: '海辺の壁が岩に',
+    },
+    desc: {
+      'zh-tw': '海邊的綠色直牆換成岩石，三棟建築腳下鋪了草皮，向日葵田變大，河裡也有魚了。',
+      en: 'The green walls by the sea are now rock, turf covers the ground around three buildings, the sunflower field is bigger, and there are fish in the river.',
+      ja: '海辺の緑の壁が岩になり、三つの建物の足もとに芝生が生え、ひまわり畑が広くなり、川には魚もいます。',
+    },
+  },
 ];
 
 /** 照片的網址 */

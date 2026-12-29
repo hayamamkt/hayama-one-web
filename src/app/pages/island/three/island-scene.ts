@@ -43,6 +43,7 @@ import { type AudioOut, SigirollTower } from '../../../shared/three/sigiroll-tow
 import { Slime } from './slime';
 import { Treant } from '../../../shared/three/treant';
 import { Walker, type WalkerPath } from '../../../shared/three/walker';
+import { type FishRiver, RiverFish } from '../../../shared/three/river-fish';
 import { RockMonster, rockSpots } from '../../../shared/three/rock-monster';
 import { Wind } from './wind';
 
@@ -85,6 +86,8 @@ export interface IslandData {
   grass?: GrassMask;
   /** 街機小螃蟹在電玩館前面繞圈的地方 */
   walker?: WalkerPath;
+  /** 河裡的魚游的河段 [x, 水面高度, z, 水道半寬] */
+  fish?: FishRiver;
 }
 
 /** 標籤位置：相對畫面的百分比 */
@@ -210,6 +213,7 @@ export class IslandScene {
   private rock: RockMonster | null = null;
   /** 電玩館前面繞圈的街機小螃蟹 */
   private walker: Walker | null = null;
+  private fish: RiverFish | null = null;
   private gulls: Gulls | null = null;
   /** 廣場中央的噴水骰塔 */
   private fountain: DiceFountain | null = null;
@@ -342,6 +346,7 @@ export class IslandScene {
     this.look.adopt(plants.scene);
     skin?.paveRoads(root);
     skin?.dressRocks(plants.scene);
+    skin?.dressCliffs(this.breeze);
     this.breeze.adopt(root, plants.scene);
     this.scene.add(root, plants.scene);
     this.fountain = DiceFountain.install(root, plants.scene, data.paths);
@@ -377,10 +382,14 @@ export class IslandScene {
       this.wind.addStiff(scarecrow);
     }
     root.traverse((obj) => {
-      if (/^sunflower_\d+$/.test(obj.name)) this.wind.addSunflower(obj);
+      if (/^sunflower_f?\d+$/.test(obj.name)) this.wind.addSunflower(obj);
     });
     this.addMonsters(root, plants.scene, skin);
     this.addWalker(data);
+    if (data.fish?.length) {
+      this.fish = new RiverFish(data.fish, this.opts.reducedMotion);
+      this.scene.add(...this.fish.roots);
+    }
     void this.tower?.addDragon(this.look, () => this.applyMood());
     const bigTree = root.getObjectByName('bigtree');
     if (bigTree) this.wind.addTree(bigTree);
@@ -685,6 +694,7 @@ export class IslandScene {
     this.sea?.update(t);
     this.treant?.update(dt);
     this.walker?.update(dt);
+    this.fish?.update(dt);
     this.fountain?.update(t, true);
     this.rock?.update(dt, this.camera.position);
     this.clouds?.update(t);
