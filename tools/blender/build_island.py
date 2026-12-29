@@ -830,6 +830,9 @@ def terrain_color(x, z, y):
             rk = noise.noise(Vector((x * 0.16, z * 0.16, 7.0)))
             ky = 0.5 * noise.noise(Vector((x * 0.3, z * 0.3, 11.0))) + 0.5 * math.sin(y * 2.4 + 3.0 * noise.noise(Vector((x * 0.15, z * 0.15, y * 0.2))))
             rock = mix(mc["rock"], mc["rock2"], 0.5 + 0.5 * (0.6 * rk + 0.4 * ky))
+            # 暗號：綠色比紅、藍高 0.03（山上的岩石都是 g 比 r 低）。網站的地形著色器看到這種灰就換成 Rocks.png 的石頭紋（breeze.ts）
+            v = rock[0]
+            rock = (v, v + 0.03, v - 0.01, rock[3])
             green = mix(green, rock, cl)
     sx, sz, sy = SHELF
     sd = math.hypot(x - sx, z - sz)
@@ -2434,9 +2437,3 @@ data = {
 }
 (OUT_DIR / "island.json").write_text(json.dumps(data, ensure_ascii=False))
 print("ISLAND BUILT")
-
-
-
-import os as _os
-if _os.environ.get("HOOK"):
-    exec(open(_os.environ["HOOK"]).read())

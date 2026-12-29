@@ -88,6 +88,12 @@ export class IslandSkin {
     );
   }
 
+  /** 海邊落差的岩壁：地形著色器（Breeze.ground）照頂點色的暗號貼上同一張石頭紋 */
+  dressCliffs(breeze: { uniforms: { uRockMap: { value: Texture | null }; uRockOn: { value: number } } }): void {
+    breeze.uniforms.uRockMap.value = this.rock;
+    breeze.uniforms.uRockOn.value = 1;
+  }
+
   /** 海邊的石頭（植物檔裡兩種灰色的）貼石頭紋 */
   dressRocks(plants: Object3D): void {
     const done = new Map<MeshStandardMaterial, MeshStandardMaterial>();

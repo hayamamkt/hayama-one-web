@@ -346,6 +346,7 @@ export class IslandScene {
     this.look.adopt(plants.scene);
     skin?.paveRoads(root);
     skin?.dressRocks(plants.scene);
+    skin?.dressCliffs(this.breeze);
     this.breeze.adopt(root, plants.scene);
     this.scene.add(root, plants.scene);
     this.fountain = DiceFountain.install(root, plants.scene, data.paths);

@@ -519,6 +519,7 @@ export class RideScene {
     this.look.adopt(plants.scene);
     skin?.paveRoads(root);
     skin?.dressRocks(plants.scene);
+    skin?.dressCliffs(this.breeze);
     this.breeze.adopt(root, plants.scene);
     this.scene.add(root, plants.scene);
     this.solids = [root, plants.scene];

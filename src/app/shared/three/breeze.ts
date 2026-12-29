@@ -38,6 +38,9 @@ export class Breeze {
     /** 沙草交界附近用的沙色、草地綠（Blender 蓋島時 sand／sand2、grass／grass2 的中間） */
     uSandFlat: { value: new Color('#EAD6A2') },
     uGrassFlat: { value: new Color('#84BF69') },
+    /** 海邊落差的岩壁貼的石頭紋（Rocks.png，IslandSkin 載好後填）；沒填就只有頂點色 */
+    uRockMap: { value: null as Texture | null },
+    uRockOn: { value: 0 },
   };
 
   update(t: number): void {
@@ -64,15 +67,15 @@ export class Breeze {
   ground(material: MeshStandardMaterial): void {
     this.patch(material, (shader) => {
       shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\nvarying vec2 vGroundXZ;')
+        .replace('#include <common>', '#include <common>\nvarying vec2 vGroundXZ;\nvarying vec3 vGroundPos;\nvarying vec3 vGroundN;')
         .replace(
           '#include <project_vertex>',
-          '#include <project_vertex>\nvGroundXZ = (modelMatrix * vec4(transformed, 1.0)).xz;',
+          '#include <project_vertex>\nvGroundPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvGroundXZ = vGroundPos.xz;\nvGroundN = mat3(modelMatrix) * objectNormal;',
         );
       shader.fragmentShader = shader.fragmentShader
         .replace(
           '#include <common>',
-          `#include <common>\nvarying vec2 vGroundXZ;\nuniform sampler2D uTurfMask;\nuniform vec4 uTurfBox;\nuniform vec3 uTurfRoot;\nuniform vec3 uGroundOpen;\nuniform vec3 uSandFlat;\nuniform vec3 uGrassFlat;\n${BREEZE_GLSL}`,
+          `#include <common>\nvarying vec2 vGroundXZ;\nvarying vec3 vGroundPos;\nvarying vec3 vGroundN;\nuniform sampler2D uRockMap;\nuniform float uRockOn;\nuniform sampler2D uTurfMask;\nuniform vec4 uTurfBox;\nuniform vec3 uTurfRoot;\nuniform vec3 uGroundOpen;\nuniform vec3 uSandFlat;\nuniform vec3 uGrassFlat;\n${BREEZE_GLSL}`,
         )
         .replace(
           '#include <color_fragment>',
@@ -87,7 +90,19 @@ export class Breeze {
             float sandW = smoothstep(0.47, 0.53, mask.b + wiggle);
             float shoreband = smoothstep(0.1, 0.2, mask.b) * (1.0 - smoothstep(0.8, 0.9, mask.b));
             float gr = diffuseColor.g - max(diffuseColor.r, diffuseColor.b);  // 線性色彩：沙約 -0.14、草約 +0.29
-            shoreband *= smoothstep(0.04, 0.09, abs(gr));  // 灰色的岩壁（gr 接近 0）不是沙也不是草，別被換成草色（海邊的岩壁會落在交界帶裡）
+            shoreband *= smoothstep(0.04, 0.09, abs(gr));
+            // 海邊落差的岩壁（Blender 蓋島時把岩石色的綠色頻道墊高 0.03 當暗號）：從三個方向投 Rocks.png，
+            // 乘上頂點色的亮度，壁面才有明暗；山上的岩石、雪的 gr 不在這個範圍，不受影響
+            float cliffW = uRockOn * smoothstep(0.012, 0.02, gr) * (1.0 - smoothstep(0.045, 0.055, gr))
+                        * (1.0 - smoothstep(0.55, 0.8, abs(normalize(cross(dFdx(vGroundPos), dFdy(vGroundPos))).y)));  // 用面的真實斜度（頂點法線被周圍抹平了）；要夠陡才算壁；草地和沙灘交界的顏色也會經過這個範圍，平地不能算
+            if (cliffW > 0.0) {
+              vec3 an = pow(abs(normalize(vGroundN)), vec3(4.0));
+              an /= (an.x + an.y + an.z);
+              vec3 rk = texture2D(uRockMap, vGroundPos.zy * 0.2).rgb * an.x
+                      + texture2D(uRockMap, vGroundPos.xz * 0.2).rgb * an.y
+                      + texture2D(uRockMap, vGroundPos.xy * 0.2).rgb * an.z;
+              diffuseColor.rgb = mix(diffuseColor.rgb, rk * (diffuseColor.r * 3.2), cliffW);
+            }  // 灰色的岩壁（gr 接近 0）不是沙也不是草，別被換成草色（海邊的岩壁會落在交界帶裡）
             vec3 grassSide = mix(uGrassFlat, diffuseColor.rgb, smoothstep(0.2, 0.26, gr));
             vec3 sandSide = mix(uSandFlat, diffuseColor.rgb, 1.0 - smoothstep(-0.13, -0.09, gr));
             diffuseColor.rgb = mix(diffuseColor.rgb, mix(grassSide, sandSide, sandW), shoreband);
