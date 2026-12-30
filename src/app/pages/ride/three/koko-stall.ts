@@ -36,8 +36,9 @@ const HELLO = 13;
 const BYE = 24;
 /** 多遠就不畫摳摳（躲在櫃檯後面，本來也看不清楚） */
 const FAR = 55;
-/** 隔幾秒講兩句 */
+/** 隔幾秒動一下：講兩句，每幾次有一次改成轉身整理架子 */
 const CHATTY = 9;
+const TIDY_EVERY = 3;
 /** 吊飾樣品跟架子上的比是多大 */
 const SAMPLE = 0.56;
 const LAMP = 5;
@@ -50,7 +51,7 @@ const IN_HAND = 0.44;
 const VIEW_FROM = new Vector3(0.1, 1.45, 2.55);
 const VIEW_AT = new Vector3(-0.14, 1.2, 0);
 
-type Clip = 'idle' | 'talk' | 'entrance' | 'give';
+type Clip = 'idle' | 'talk' | 'tidy' | 'entrance' | 'give';
 
 export class KokoStall {
   readonly root = new Group();
@@ -64,6 +65,7 @@ export class KokoStall {
   private current: AnimationAction | null = null;
   private greeted = false;
   private quiet = 0;
+  private chats = 0;
   /** 右手（掛吊飾的地方）、六種吊飾各一個，掏到誰才顯示誰 */
   private readonly hand: Object3D | undefined;
   private readonly held = new Map<string, Object3D>();
@@ -137,7 +139,7 @@ export class KokoStall {
     } else if (d > BYE) this.greeted = false;
     else if (this.greeted && (this.quiet += dt) > CHATTY) {
       this.quiet = 0;
-      this.play('talk');
+      this.play(++this.chats % TIDY_EVERY ? 'talk' : 'tidy');
     }
     this.mixer.update(dt);
     this.handOver();
