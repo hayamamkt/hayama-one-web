@@ -76,6 +76,7 @@ export class DragonDay {
    * @param o.isNight () => 現在是不是晚上
    * @param o.fish 遇到 [小魚, 大魚, 巨大魚] 的比例、o.win 巨大魚抓得到的機率（0～1）
    * @param o.rest [最少, 最多] 蹲在塔上休息幾秒
+   * @param o.onToss (bone, clink) => 吃完丟骨頭時叫：bone 是已經放進場景的那根，clink(位置, 大小聲) 出落地的聲音；不給就掉下去不見
    * @param o.sound 聲音（dragon-sound.js 的 DragonSound）；不給就安靜
    */
   constructor(gltf, o) {
@@ -524,8 +525,10 @@ export class DragonDay {
   /** 把吃完的魚骨頭往塔下丟 */
   toss() {
     this.bone.visible = false;
+    const rate = this.fish === this.giant ? 0.75 : 1;
+    if (this.o.onToss) return this.o.onToss(this.loose(this.bone), (p, k) => this.noise('bones', k, rate, p)); // 塔底下有骨堆：交給它接著演
     const { fwd, pos } = this.at(this.o.perch);
-    this.fall(this.bone, fwd.clone().multiplyScalar(5).setY(6), pos.y - 11.3, 1, (p) => this.noise('bones', 1.6, this.fish === this.giant ? 0.75 : 1, p));
+    this.fall(this.bone, fwd.clone().multiplyScalar(5).setY(6), pos.y - 11.3, 1, (p) => this.noise('bones', 1.6, rate, p));
   }
   /** 複製一份手上的東西，放到場景裡同一個位置 */
   loose(obj) {

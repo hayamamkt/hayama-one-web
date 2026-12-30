@@ -63,6 +63,7 @@ import { RouteRecorder } from '../../../core/site/route';
 import { Bike } from './bike';
 import { GhostRiders, type GhostTrip } from './ghost-riders';
 import { findSpawns, RideSlimes } from './ride-slimes';
+import { Goblin } from '../../../shared/three/goblin';
 import { Treant } from '../../../shared/three/treant';
 import { Walker } from '../../../shared/three/walker';
 import { type FishRiver, RiverFish } from '../../../shared/three/river-fish';
@@ -394,6 +395,8 @@ export class RideScene {
   private treant: Treant | null = null;
   private rock: RockMonster | null = null;
   /** 電玩館前面繞圈的街機小螃蟹 */
+  /** 到處亂走、幫龍清骨頭的哥布林 */
+  private goblin: Goblin | null = null;
   private walker: Walker | null = null;
   private fish: RiverFish | null = null;
   /** 廣場中央的噴水骰塔（只有本島有） */
@@ -695,6 +698,7 @@ export class RideScene {
       this.scene.add(rock.root);
     });
     void this.tower?.addDragon(this.look, () => this.applyMood());
+    void this.addGoblin(data);
     this.bike = bike;
     if (this.outfit) void bike.setOutfit(this.outfit); // 載入途中又換過裝
     this.placeStars();
@@ -755,6 +759,22 @@ export class RideScene {
     if (this.isHome) void this.openPier();
   }
 
+  /** 哥布林要知道哪裡走得過去；別的島民的地盤先圍起來，車子和冒出來的史萊姆遇到了再讓路 */
+  private async addGoblin(data: RideData): Promise<void> {
+    if (!this.tower) return;
+    const grid = await this.tower.survey(data.walker);
+    const { pile } = this.tower;
+    const bike = () => this.bike?.root.position ?? null;
+    const others = () => [
+      ...(this.bike ? [this.bike.root.position] : []),
+      ...(this.slimes?.objects.filter((o) => o.visible).map((o) => o.position) ?? []),
+    ];
+    const goblin = await Goblin.load({ grid, pile, others, bike }, () => this.night);
+    if (!goblin || this.disposed) return;
+    this.goblin = goblin;
+    this.scene.add(goblin.root);
+  }
+
   /** 換天色：開始畫以後會演一段日落或日出，還沒開始（或減少動態效果）就直接換好 */
   setHour(hour: Hour): void {
     const instant = !this.drawing || this.opts.reducedMotion;
@@ -767,6 +787,7 @@ export class RideScene {
   private setNight(night: boolean): void {
     this.night = night;
     this.walker?.setNight(night, this.opts.reducedMotion);
+    this.goblin?.setNight(night, this.opts.reducedMotion);
     this.tower?.setNight(night);
   }
 
@@ -1464,6 +1485,7 @@ export class RideScene {
     if (this.bike) this.slimes?.update(t, dt, this.bike.root.position, eye, animate);
     if (animate) this.treant?.update(dt);
     if (animate) this.walker?.update(dt);
+    if (animate) this.goblin?.update(dt);
     if (animate) this.fish?.update(dt);
     this.crabTrip(dt);
     this.footTrip(dt);
@@ -1927,6 +1949,7 @@ export class RideScene {
       ...(this.rock
         ? [{ kind: 'thing' as const, id: 'rock_monster', parts: [this.rock.root] }]
         : []),
+      ...(this.goblin ? [{ kind: 'thing' as const, id: 'goblin', parts: [this.goblin.root] }] : []),
       ...(this.walker ? [{ kind: 'thing' as const, id: 'robot', parts: [this.walker.root] }] : []),
       ...(this.tower?.dragon
         ? [

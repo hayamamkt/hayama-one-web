@@ -21,6 +21,17 @@ export interface Notice {
 
 export const NOTICES: readonly Notice[] = [
   {
+    id: 'goblin-cleaner',
+    date: '2026-12-30',
+    text: {
+      'zh-tw':
+        '🦴 島上搬來一隻哥布林，瘦到肋骨數得出來，整天到處亂晃。龍現在會把吃剩的魚骨頭往塔下丟，越堆越高，堆滿了牠就會跑去清掉。點牠一下，牠會嚇一大跳。',
+      en: '🦴 A goblin has moved to the island, so skinny you can count its ribs, and it wanders about all day. The dragon now drops its leftover fishbones below the tower; once the pile is full, the goblin runs over to clear it. Give it a tap and it jumps out of its skin.',
+      ja: '🦴 島にゴブリンが引っ越してきました。あばら骨が数えられるほどやせっぽちで、一日じゅう島をうろうろ。竜が食べ残した魚の骨を塔の下に落とすようになり、山がいっぱいになると片づけに走ります。タップすると、とびあがって驚きます。',
+    },
+    link: ['ride', 'home'],
+  },
+  {
     id: 'follow-the-dragon',
     date: '2026-12-30',
     text: {

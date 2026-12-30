@@ -430,6 +430,8 @@ export const en: Dict = {
         robot: 'Arcade Crab',
         rock_monster: 'Golem',
         treant: 'Little Treant',
+        goblin: 'Goblin',
+        bone_pile: 'Fishbone Pile',
         slime_king: 'Big Puru King',
         sigiroll_dragon: 'Dragon',
         sigiroll_nest: "Dragon's Nest",
@@ -570,6 +572,16 @@ export const en: Dict = {
           'Little Treant: "Shh, I\'m being a tree. The big one is my cover."',
           "It hides behind the big tree to spy on Hayama's Room. This time, someone spied back.",
           "It thinks it's well hidden. Let's not show it this photo.",
+        ],
+        goblin: [
+          'Goblin: “What are you looking at? Never seen anyone at work before?”',
+          'So skinny you can count the ribs. I did. Same number on both sides, fine craftsmanship.',
+          'It wanders the island all day looking terribly busy. Busy with what? It’s still working that out.',
+        ],
+        bone_pile: [
+          'The dragon finishes dinner and drops the rest downstairs. On other islands you’d get fined for that.',
+          'Nothing but bones, picked perfectly clean. A litterbug, yes, but never a wasteful one.',
+          'Get your photos in now. Once the pile is full, somebody small and green comes to collect.',
         ],
         slime_king: [
           'Big Puru King: "You may photograph me. Once the crown is straight."',

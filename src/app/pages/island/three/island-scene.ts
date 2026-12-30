@@ -57,6 +57,7 @@ import { onShopFloor } from '../../ride/three/koko-spot';
 import { Sky } from '../../ride/three/sky';
 import { ANGER, KingVisit, Pokes } from './king-visit';
 import { Slime } from './slime';
+import { Goblin } from '../../../shared/three/goblin';
 import { Treant } from '../../../shared/three/treant';
 import { Walker, type WalkerPath } from '../../../shared/three/walker';
 import { type FishRiver, RiverFish } from '../../../shared/three/river-fish';
@@ -257,6 +258,8 @@ export class IslandScene {
   /** 西羅來的怪物：躲在大樹後面的小樹精、裝成石頭的石頭怪 */
   private treant: Treant | null = null;
   private rock: RockMonster | null = null;
+  /** 到處亂走、幫龍清骨頭的哥布林 */
+  private goblin: Goblin | null = null;
   /** 電玩館前面繞圈的街機小螃蟹 */
   private walker: Walker | null = null;
   private fish: RiverFish | null = null;
@@ -460,6 +463,7 @@ export class IslandScene {
     });
     this.addMonsters(root, plants.scene, skin);
     this.addWalker(data);
+    void this.addGoblin(data);
     void this.addPierDecor();
     if (data.fish?.length) {
       this.fish = new RiverFish(data.fish, this.opts.reducedMotion);
@@ -571,6 +575,7 @@ export class IslandScene {
     this.slime?.setNight(night);
     this.gulls?.setNight(night);
     this.walker?.setNight(night, this.opts.reducedMotion);
+    this.goblin?.setNight(night, this.opts.reducedMotion);
     this.tower?.setNight(night);
   }
 
@@ -901,10 +906,27 @@ export class IslandScene {
     });
   }
 
+  /** 哥布林要知道哪裡走得過去；別的島民的地盤先圍起來，剩下的遇到了再讓路 */
+  private async addGoblin(data: IslandData): Promise<void> {
+    if (!this.tower) return;
+    const [x, , z] = data.scarecrow;
+    const grid = await this.tower.survey(data.walker, [
+      { x, z, r: 1 },
+      ...data.slimeWalk.map(([sx, sz]) => ({ x: sx, z: sz, r: 0.9 })),
+    ]);
+    const { pile } = this.tower;
+    const others = () => [this.slime, this.kingHere].flatMap((m) => (m ? [m.root.position] : []));
+    const goblin = await Goblin.load({ grid, pile, others }, () => this.night);
+    if (!goblin || this.disposed) return;
+    this.goblin = goblin;
+    this.scene.add(goblin.root);
+  }
+
   private animate(t: number, dt: number): void {
     this.sea?.update(t);
     this.treant?.update(dt);
     this.walker?.update(dt);
+    this.goblin?.update(dt);
     this.fish?.update(dt);
     this.fountain?.update(t, true);
     this.rock?.update(dt, this.camera.position);
@@ -1118,7 +1140,7 @@ export class IslandScene {
 
   /** 點得到的怪物 */
   private pokables(): Pokable[] {
-    const { slime, rock, treant, walker, tower } = this;
+    const { slime, rock, treant, walker, goblin, tower } = this;
     const t = this.timer.getElapsed();
     const list: Pokable[] = [];
     if (slime)
@@ -1154,6 +1176,16 @@ export class IslandScene {
           const awake = walker.poke();
           if (!awake || this.opts.reducedMotion)
             this.emotes.show(awake ? 'gasp' : 'snore', walker.root, 2.4);
+        },
+      });
+    if (goblin)
+      list.push({
+        root: goblin.root,
+        height: 1.5,
+        poke: () => {
+          if (goblin.asleep) this.emotes.show('snore', goblin.root, 1);
+          else this.emotes.show('gasp', goblin.root, 1.7);
+          if (!this.opts.reducedMotion) goblin.poke(this.camera.position);
         },
       });
     if (tower?.dragon)
