@@ -15,6 +15,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { I18n } from '../../core/i18n/i18n';
 import { Seo } from '../../core/seo/seo';
+import { CharmCase } from '../../core/site/charms';
 import { Photos } from '../../core/site/photos';
 import { commentLine } from '../../core/site/photo-lines';
 import { nameOf, type PhotoFacts, scorePhoto } from '../../core/site/photo-score';
@@ -282,6 +283,11 @@ export class RidePage {
   });
   private readonly ride = viewChild(Ride3d);
   private readonly photos = inject(Photos);
+  private readonly charmCase = inject(CharmCase);
+  /** 小舖屋簷下的吊飾：還沒拍到的只掛「？」卡片 */
+  protected readonly samples = computed(() =>
+    this.charmCase.states(this.photos.all().values(), HOME_ISLAND),
+  );
   private readonly sfx = inject(Sfx);
   private readonly visitors = inject(Visitors);
   private finishTimer: ReturnType<typeof setTimeout> | undefined;
@@ -563,7 +569,6 @@ export class RidePage {
 
   /** 小舖換吊飾時，讓島上的摳摳真的掏出來（演到一半點畫面就跳過） */
   protected readonly stage: CharmStage = {
-    serve: (states) => this.ride()?.serveCharms(states),
     say: (away) => this.ride()?.kokoSays(away),
     give: (id, onSound) => this.ride()?.giveCharm(id, onSound) ?? Promise.resolve(),
     skip: () => this.ride()?.skipGive(),

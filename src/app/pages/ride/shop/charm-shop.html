@@ -53,11 +53,11 @@
           (click)="pick(charm)"
         >
           @if (flat()) {
-            <app-charm-pic [charm]="charm.id" [shadow]="state === 'locked'" />
+            <app-charm-pic [charm]="charm.id" [secret]="state === 'locked'" />
           }
-          <span class="tag" aria-hidden="true">{{
-            state === 'ready' ? c.trade : state === 'got' ? '✓' : '？'
-          }}</span>
+          @if (state !== 'locked') {
+            <span class="tag" aria-hidden="true">{{ state === 'ready' ? c.trade : '✓' }}</span>
+          }
         </button>
       </li>
     }

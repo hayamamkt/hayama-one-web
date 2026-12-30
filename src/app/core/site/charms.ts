@@ -72,6 +72,15 @@ export function charmsIn(photo: Pick<Photo, 'island' | 'cast' | 'subject'>): Cha
   return CHARMS.filter((c) => c.island === photo.island && c.cast.some((id) => seen.has(id)));
 }
 
+/** 小舖裡的一種吊飾：還沒拍到（只看得到「？」卡片）、可以換了、已經換過 */
+export type SampleState = 'locked' | 'ready' | 'got';
+
+/** 一張還能換吊飾的照片；一張照片拍到兩隻，兩種都能換 */
+export interface Offer {
+  readonly photo: Photo;
+  readonly charm: Charm;
+}
+
 const KEY = 'hayama.charms.v1';
 
 @Injectable({ providedIn: 'root' })
@@ -96,6 +105,25 @@ export class CharmCase {
   /** 這張照片還能換哪幾個 */
   tradable(photo: Pick<Photo, 'island' | 'cast' | 'subject'>): Charm[] {
     return charmsIn(photo).filter((c) => !this.has(c.id));
+  }
+
+  /** 這座島的照片還能換什麼，新的在前面 */
+  offers(photos: Iterable<Photo>, island: RideIsland): Offer[] {
+    return [...photos]
+      .filter((p) => p.island === island)
+      .flatMap((photo) => this.tradable(photo).map((charm) => ({ photo, charm })))
+      .sort((a, b) => b.photo.taken - a.photo.taken);
+  }
+
+  /** 這座島每種吊飾現在的狀態 */
+  states(photos: Iterable<Photo>, island: RideIsland): Record<string, SampleState> {
+    const ready = new Set(this.offers(photos, island).map((o) => o.charm.id));
+    return Object.fromEntries(
+      CHARMS.filter((c) => c.island === island).map(({ id }) => [
+        id,
+        this.has(id) ? 'got' : ready.has(id) ? 'ready' : 'locked',
+      ]),
+    );
   }
 
   /** 收下一個吊飾；已經有了就不算 */

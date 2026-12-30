@@ -77,7 +77,8 @@ import { type Bench, PLAZA_NEAR, PlazaWalk, type Trail } from './plaza-walk';
 import type { Plate } from '../../../core/site/visitors';
 import { DiceStall } from './dice-stall';
 import { onShopFloor } from './koko-spot';
-import { KokoStall, type SampleState, type StallSpots } from './koko-stall';
+import type { SampleState } from '../../../core/site/charms';
+import { KokoStall, type StallSpots } from './koko-stall';
 import { CharmRack } from './charm-rack';
 import { TriGrid } from './tri-grid';
 import { WalkCamera } from './walk-camera';
@@ -452,6 +453,7 @@ export class RideScene {
   private atStall = false;
   /** 站在小舖的櫃檯前面 */
   private atCounter = false;
+  private samples: Readonly<Record<string, SampleState>> = {};
   private stallAt = '';
   /** 寶箱怪跳出來了，等牠撲到洞口張嘴才真的拍（照片裡是牠撲過來的樣子） */
   private waitMimic = false;
@@ -1176,6 +1178,7 @@ export class RideScene {
     if (this.disposed) return;
     rack?.setPlates(this.plates);
     stall?.setLit(litOf(this.cycle.now));
+    stall?.show(this.samples);
     for (const o of [rack?.root, stall?.root]) {
       if (!o) continue;
       await this.renderer.compileAsync(o, this.camera, this.scene).catch(() => null);
@@ -1194,6 +1197,7 @@ export class RideScene {
     if (!this.stall || !this.bike) return false;
     if (this.atCounter) return true;
     this.atCounter = true;
+    this.stall.serve(true);
     this.setRideSelfie(false);
     this.speed = 0;
     this.pedaling = { key: false, pointer: false, button: false };
@@ -1204,14 +1208,15 @@ export class RideScene {
     if (!this.atCounter) return;
     this.atCounter = false;
     this.skipGive();
-    this.stall?.serve(null);
+    this.stall?.serve(false);
     if (this.bike) this.bike.root.visible = true;
     this.showStall(null);
   }
 
-  /** 屋簷下的吊飾哪些能換 */
-  serveCharms(states: Readonly<Record<string, SampleState>>): void {
-    if (this.atCounter) this.stall?.serve(states);
+  /** 屋簷下的吊飾：還沒拍到的只掛一張「？」卡片 */
+  setSamples(states: Readonly<Record<string, SampleState>>): void {
+    this.samples = states;
+    this.stall?.show(states);
   }
 
   kokoSays(away: boolean): void {
@@ -1698,9 +1703,14 @@ export class RideScene {
     if (this.frames++ % this.quality.level.shadowGap === 0)
       this.renderer.shadowMap.needsUpdate = true;
     this.lights.step();
-    this.renderer.render(this.scene, this.camera);
+    this.draw();
     this.emitDragon();
   };
+
+  private draw(): void {
+    this.bike?.shade.update(this.renderer.shadowMap.needsUpdate);
+    this.renderer.render(this.scene, this.camera);
+  }
 
   /**
    * 車子停下來的時候，龍旁邊掛「跟著龍飛」；邊騎邊掛會分心，直接點龍還是可以。
@@ -1727,11 +1737,11 @@ export class RideScene {
     const lowered = this.quality.level.scale < 1;
     if (lowered) this.renderer.setPixelRatio(Math.min(devicePixelRatio, MAX_PIXEL_RATIO));
     this.renderer.shadowMap.needsUpdate = true;
-    this.renderer.render(this.scene, this.camera);
+    this.draw();
     this.snap();
     if (!lowered) return;
     this.renderer.setPixelRatio(this.pixelRatio());
-    this.renderer.render(this.scene, this.camera);
+    this.draw();
   }
 
   private sail(): void {
