@@ -134,6 +134,8 @@ export class CharmShop {
   });
   /** 挑了哪一種：底下只排拍到牠的照片 */
   protected readonly picked = signal<Charm | null>(null);
+  /** 這座島的吊飾全部換到了 */
+  protected readonly complete = computed(() => this.charms().every((c) => this.box.has(c.id)));
   protected readonly choices = computed(() => {
     const id = this.picked()?.id;
     return this.offers().filter((o) => o.charm.id === id);

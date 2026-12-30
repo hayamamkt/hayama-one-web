@@ -85,7 +85,7 @@
         }
       </ul>
     } @else {
-      <p class="hint">{{ offers().length ? c.choose : c.nothing + ' ' + c.hint }}</p>
+      <p class="hint">{{ offers().length ? c.choose : complete() ? c.all : c.nothing }}</p>
       <div class="asks">
         <button type="button" class="pill" (click)="why()">{{ c.why }}</button>
         <button type="button" class="pill" (click)="frame()">{{ c.frame }}</button>
