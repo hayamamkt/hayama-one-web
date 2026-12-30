@@ -5,7 +5,8 @@
 輸出 public/models/mobs/koko.glb，約定跟其他島民一樣（見 build_mobs.py）：
 - 原點在腳底、臉朝 +Z，身高約 1；名字以 Line 結尾的是描邊外殼
 - 眼睛 FaceNormal（平常）、FaceHappy（笑瞇）和嘴巴 MouthHalf、MouthOpen 由動畫自己切換
-- 動畫：idle、talk（講話，可以重複播）、entrance（從櫃檯底下跳出來）、give（從斜背的錢袋掏出吊飾）
+- 動畫：idle、talk（講話，可以重複播）、entrance（從櫃檯底下跳出來）、give（從斜背的錢袋掏出吊飾）、
+  tidy（側身整理架子，背後的「金」會露出來，5 秒）
 - 空節點 Charm 在右手上：give 播到 GIVE_SHOW 秒以後，網站把吊飾掛在這裡；Bell 是鈴鐺
 
 座標用 (x, y, z)：y 向上、z 向前，跟網站一樣。每個零件都以自己的關節為原點來捏。
@@ -20,6 +21,7 @@ import numpy as np
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from common import hex_rgba  # noqa: E402
 
+BADGE = pathlib.Path(__file__).resolve().parent / "assets" / "koko_badge.png"  # koko_badge.py 畫的
 OUT = pathlib.Path(__file__).resolve().parents[2] / "public" / "models" / "mobs" / "koko.glb"
 
 FUR, FUR_DARK, SKIN, SKIN_DARK = "#B8703F", "#7A4326", "#FFD8AE", "#EDB085"
@@ -279,6 +281,7 @@ def build_body(root):
     border = [(*q, 0.0065) for q in edge + hem + [(-x, y, z) for x, y, z in reversed(edge)]]
     buttons = [ball(_on_body(opening(v) + 9, top + (bottom - top) * v, loose(v) + 0.012), (0.011, 0.011, 0.008), 10) for v in (0.5, 0.72)]
     part("Vest", [(cloth, VEST), (tube(border, 8, 96), TRIM)] + [(b, TRIM) for b in buttons], body, [cloth])
+    build_badge(body, lambda y: loose((top - y) / (top - bottom)))
     build_pouch(body)
     # 鈴鐺的繩子：前面低、後面高，鬆鬆地掛在背心外面
     cord = [_on_body(a, 0.268 - 0.034 * math.cos(math.radians(a)), 0.034 + 0.044 * max(0, math.cos(math.radians(a))) ** 2) + (0.013,) for a in range(0, 361, 30)]
@@ -286,11 +289,40 @@ def build_body(root):
     return body
 
 
+def build_badge(body, off, middle=0.142, half=0.092, n=10):
+    """背後的圓圈「金」：一小片貼著布的網格加一張小貼圖，看起來像刺繡（off(y) 是布離身體多遠）"""
+    grid = np.linspace(-1, 1, n + 1)
+    verts, uvs = [], []
+    for v in grid:
+        y = middle + half * v
+        r = body_r(y) + off(y) + 0.0125
+        for u in grid:
+            a = math.pi + half * u / r
+            verts.append((r * math.sin(a), y, r * DEPTH * math.cos(a)))
+            uvs.append((u / 2 + 0.5, v / 2 + 0.5))
+    k = n + 1
+    faces = [(i * k + j, i * k + j + 1, (i + 1) * k + j + 1, (i + 1) * k + j) for i in range(n) for j in range(n)]
+    o = to_mesh("Badge", [((verts, faces), "#FFFFFF")], body)
+    layer = o.data.uv_layers.new(name="UVMap")
+    for loop, at in zip(o.data.loops, layer.data):
+        at.uv = uvs[loop.vertex_index]
+    m = o.data.materials[0] = bpy.data.materials.new("Badge")
+    m.use_nodes = True
+    nodes, wires = m.node_tree.nodes, m.node_tree.links
+    tex = nodes.new("ShaderNodeTexImage")
+    tex.image = bpy.data.images.load(str(BADGE))
+    bsdf = nodes["Principled BSDF"]
+    bsdf.inputs["Roughness"].default_value = 0.8
+    wires.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
+    wires.new(tex.outputs["Alpha"], bsdf.inputs["Alpha"])
+
+
 def build_pouch(body):
-    """斜背的小錢袋：背帶從左肩繞到右前腰，吊飾都從這裡掏出來"""
+    """斜背的小錢袋：背帶從左肩繞到右前腰，吊飾都從這裡掏出來。
+    背後那段從兩邊袖口鑽進背心裡，才不會擋到「金」"""
     strap = [_on_body(a, y, off) + (0.0095,) for a, y, off in (
-        (-42, 0.045, 0.04), (-15, 0.115, 0.024), (15, 0.185, 0.022), (45, 0.255, 0.024), (80, 0.292, 0.03), (125, 0.275, 0.024),
-        (180, 0.18, 0.026), (235, 0.09, 0.03), (285, 0.045, 0.034), (318, 0.045, 0.04))]
+        (-42, 0.045, 0.04), (-15, 0.115, 0.024), (15, 0.185, 0.022), (45, 0.255, 0.024), (75, 0.275, 0.016), (100, 0.25, -0.006), (140, 0.2, -0.006),
+        (180, 0.15, -0.006), (225, 0.095, -0.006), (260, 0.05, -0.004), (290, 0.04, 0.03), (318, 0.045, 0.04))]
     x, y, z = _on_body(-42, -0.012, 0.05)
     face = math.radians(-42)
 
@@ -600,7 +632,22 @@ def give(t):
     return pose, "FaceHappy" if 1.4 < t < 3.45 else "FaceNormal", hold(t, 1.4, 1.6, 3.2, 3.5)
 
 
-CLIPS = {"idle": (idle, 4.0), "talk": (talk, 4.0), "entrance": (entrance, 4.0), "give": (give, 4.0)}
+def tidy(t):
+    """側過身整理架上的東西，歪頭看一看再轉回來；背後的「金」剛好露出來，牠自己沒發現"""
+    pose = rest(t * 0.8)
+    away = hold(t, 0.3, 1.0, 3.7, 4.5)
+    reach = hold(t, 0.9, 1.3, 3.1, 3.6)
+    pat = math.sin(2 * math.pi * 2 * t) * hold(t, 1.3, 1.5, 2.3, 2.5)
+    pose["All"] = {"r": (0, 0, 146 * away), "p": (0, 0.012 * abs(math.sin(4 * math.pi * t)) * hold(t, 0.3, 0.5, 0.8, 1.0), 0)}
+    for side, s in (("L", 1), ("R", -1)):  # 兩隻手輪流撥，伸得夠開才不會全被大頭和身體擋住
+        blend(pose, "Arm" + side, reach, r=(26, s * 88 + 13 * pat, 0), s=(1, 1.3, 1))
+        blend(pose, "Fore" + side, reach, r=(24 + 14 * s * pat, s * 10, 0))
+    blend(pose, "Head", away, r=(3, 3 * pat, 10))
+    blend(pose, "Head", hold(t, 2.4, 2.7, 3.0, 3.4), r=(4, -11, 8))
+    return pose, "FaceNormal", 0
+
+
+CLIPS = {"idle": (idle, 4.0), "talk": (talk, 4.0), "entrance": (entrance, 4.0), "give": (give, 4.0), "tidy": (tidy, 5.0)}
 
 
 def animate():
@@ -656,7 +703,7 @@ def main():
     build_tail(body)
     animate()
     OUT.parent.mkdir(parents=True, exist_ok=True)
-    bpy.ops.export_scene.gltf(filepath=str(OUT), export_format="GLB", export_extras=False, export_texcoords=False,
+    bpy.ops.export_scene.gltf(filepath=str(OUT), export_format="GLB", export_extras=False, export_texcoords=True,
                               export_animation_mode="NLA_TRACKS", export_frame_step=STEP, export_optimize_animation_size=True)
     tris = sum(len(p.vertices) - 2 for m in bpy.data.meshes for p in m.polygons)
     print("KOKO BUILT", tris, "三角形", OUT.stat().st_size, "bytes")

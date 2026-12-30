@@ -17,14 +17,14 @@ import bpy
 from mathutils import Matrix
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from kit import box, cyl, empty, join, mat, mesh_obj, pot, leafy, sphere, text, tube  # noqa: E402
+from kit import box, cyl, empty, join, mat, mesh_obj, pot, leafy, sphere, tube  # noqa: E402
 
 OUT = pathlib.Path(__file__).resolve().parents[2] / "public" / "models" / "koko_shop.glb"
 ASSETS = pathlib.Path(__file__).resolve().parent / "assets"
 
 WOOD, WOOD_DARK, WOOD_LIGHT = "#B5804F", "#8A5A3B", "#D9B07A"
 WALL, TOP, STRIPE, CREAM = "#6FB9AE", "#E3BE86", "#F0A93B", "#FFF6E4"
-GOLD, GOLD_DARK, INK, ROPE, ARROW = "#F2B632", "#B97A1C", "#3A2A22", "#D8C49A", "#E8705F"
+GOLD, GOLD_DARK, ROPE, ARROW = "#F2B632", "#B97A1C", "#D8C49A", "#E8705F"
 
 W, FRONT, BACK = 2.5, 0.62, -0.78  # 寬、櫃檯正面、後牆的 z
 COUNTER = 0.68                     # 櫃檯高
@@ -141,10 +141,6 @@ def goods():
     for x, c in ((0.62, "#F2857B"), (0.84, "#8A5BE0")):
         p += [cyl(x, BACK + 0.14, 1.55, 0.085, 0.2, mat(c), verts=18, bevel=0.02), cyl(x, BACK + 0.14, 1.75, 0.07, 0.04, mat(WOOD_DARK), verts=18, bevel=0.01)]
     p += [box(-0.36, BACK + 0.09, 1.56, 0.24, 0.03, 0.2, mat(WOOD_DARK), rot=0.06, bevel=0.01), box(-0.36, BACK + 0.108, 1.585, 0.185, 0.006, 0.145, mat("#D9C79A"), rot=0.06)]
-    # 小費箱：上面有投幣孔，從來沒開張
-    p += [box(0.9, FRONT - 0.12, COUNTER + 0.045, 0.24, 0.18, 0.17, mat("#E8705F"), bevel=0.02),
-          box(0.9, FRONT - 0.12, COUNTER + 0.213, 0.11, 0.022, 0.006, mat(INK)),
-          text("TIPS", 0.9, FRONT - 0.028, COUNTER + 0.13, 0.085, mat(CREAM), depth=0.004)]
     # 櫃檯鈴
     p += [cyl(-0.72, FRONT - 0.06, COUNTER + 0.045, 0.075, 0.02, mat(WOOD_DARK), verts=20, bevel=0.006), sphere(-0.72, FRONT - 0.06, COUNTER + 0.065, 0.062, mat("#C3CAD6"), scale=(1, 1, 0.8)),
           sphere(-0.72, FRONT - 0.06, COUNTER + 0.125, 0.014, mat(GOLD), seg=10)]
