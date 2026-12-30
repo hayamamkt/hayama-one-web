@@ -115,7 +115,7 @@ li.minus b {
   bottom: -12px;
   margin: 10px -12px -12px;
   padding: 6px 12px 12px;
-  background: var(--paper);
+  background: rgb(var(--paper-rgb));
 }
 .pill {
   min-height: 38px;
