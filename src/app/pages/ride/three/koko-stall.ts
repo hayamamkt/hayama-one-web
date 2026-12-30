@@ -13,6 +13,7 @@ import {
 } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { loadMob } from '../../../shared/three/mob-loader';
+import { SHOP_AT, SHOP_FACING, SHOP_SIZE } from './koko-spot';
 import { KOKO_OUTFITS } from './koko-outfits';
 import { charmMaterial, type CharmModel, CHARMS, loadCharm } from './charm-models';
 
@@ -22,14 +23,6 @@ import { charmMaterial, type CharmModel, CHARMS, loadCharm } from './charm-model
  * 有人騎過來，摳摳就從櫃檯底下跳出來打招呼，之後待著、偶爾講兩句；屋簷下掛著六種吊飾的樣品，風吹會晃。
  * 真的換吊飾在小舖的面板裡（shop/charm-shop.ts），這裡只管島上看得到的樣子。
  */
-
-/** 下碼頭的左手邊，跟右邊的吊飾架隔著路相對；正面（+z）轉向騎過來的人 */
-const AT = new Vector3(-40.9, 0.98, 42.4);
-const FACING = 0.5;
-const SIZE = 1.2;
-/** 地板的半寬、半深（公尺），底下不長草 */
-const HALF_W = 1.7;
-const HALF_D = 1.2;
 
 /** 多近跳出來打招呼、多遠算離開了（下次再來會再跳一次） */
 const HELLO = 13;
@@ -77,9 +70,9 @@ export class KokoStall {
     charms: readonly (CharmModel | null)[],
   ) {
     this.root.name = 'thing_koko_shop';
-    this.root.position.copy(AT);
-    this.root.rotation.y = FACING;
-    this.root.scale.setScalar(SIZE);
+    this.root.position.copy(SHOP_AT);
+    this.root.rotation.y = SHOP_FACING;
+    this.root.scale.setScalar(SHOP_SIZE);
     shop.traverse((o) => {
       if (!(o instanceof Mesh)) return;
       o.castShadow = o.receiveShadow = true;
@@ -113,13 +106,6 @@ export class KokoStall {
       ...CHARMS.map((spec) => loadCharm(spec).catch(() => null)),
     ]);
     return new KokoStall(shop, koko, charms);
-  }
-
-  /** 這裡是小舖的地板嗎（鋪草皮時跳過） */
-  static clears(x: number, z: number): boolean {
-    const [dx, dz] = [x - AT.x, z - AT.z];
-    const [c, s] = [Math.cos(FACING), Math.sin(FACING)];
-    return Math.abs(dx * c - dz * s) < HALF_W && Math.abs(dx * s + dz * c) < HALF_D;
   }
 
   setNight(night: boolean): void {
@@ -228,7 +214,7 @@ export class KokoStall {
 }
 
 /** 照訪客那邊的星期幾換衣服，一天一個顏色 */
-function dress(koko: Object3D): void {
+export function dress(koko: Object3D): void {
   const { main, trim } = KOKO_OUTFITS[new Date().getDay()]!;
   koko.traverse((o) => {
     if (!(o instanceof Mesh)) return;

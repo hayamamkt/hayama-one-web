@@ -41,8 +41,8 @@ const HOOKS_FOR = [[], [1], [0, 2], [0, 1, 2]] as const;
  * 架子的中心：下碼頭後的右邊沙灘。跟拍鏡頭偏車子右邊，手機直拿時畫面很窄，放左邊會跑出畫面；
  * 架子平行碼頭的話一眼只看得到最前面幾個，所以轉 45 度，正面（+z）迎著從海邊騎過來的人
  */
-const AT = new Vector3(-32.3, 0, 46.7);
-const FACING = -Math.PI / 4;
+export const RACK_AT = new Vector3(-32.3, 0, 46.7);
+export const RACK_FACING = -Math.PI / 4;
 
 /** 相鄰吊飾、相鄰牌子、相鄰兩排隔多遠（吊飾不能蓋到下一排的字）；最上面一排的掛鉤多高 */
 const GAP = 0.72;
@@ -101,8 +101,8 @@ export class CharmRack {
 
   private constructor(private readonly kinds: Kind[]) {
     this.root.name = 'charm_rack';
-    this.root.position.copy(AT);
-    this.root.rotation.y = FACING;
+    this.root.position.copy(RACK_AT);
+    this.root.rotation.y = RACK_FACING;
     this.signs = new CharmSigns(signs(), PLATE_W, PLATE_H);
     this.root.add(buildRack(), this.signs.mesh, ...kinds.flatMap((k) => k.meshes));
     for (const hook of hooks()) {
@@ -296,7 +296,7 @@ function plateX(col: number): number {
 // ---------------------------------------------------------------- 木架
 
 /** 三根柱子、每排一根橫桿、12 塊牌子、小屋頂，顏色跟碼頭一樣；全部併成一個網格 */
-function buildRack(): Mesh {
+export function buildRack(): Mesh {
   const post = new Color('#8A5A3B');
   const wood = new Color('#B98E5E');
   const plate = new Color('#D9B07E');

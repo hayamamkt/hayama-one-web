@@ -41,6 +41,7 @@ import { IslandSkin } from '../../../shared/three/island-skin';
 import { growSunflowers } from '../../../shared/three/sunflower';
 import type { GrassMask } from '../../../shared/three/meadow';
 import { type AudioOut, SigirollTower } from '../../../shared/three/sigiroll-tower';
+import { onShopFloor } from '../../ride/three/koko-spot';
 import { Slime } from './slime';
 import { Treant } from '../../../shared/three/treant';
 import { Walker, type WalkerPath } from '../../../shared/three/walker';
@@ -112,6 +113,8 @@ export interface IslandSceneHandlers {
 
 export interface IslandSceneOptions extends IslandSceneHandlers {
   reducedMotion: boolean;
+  /** 廣場骰子攤的牌子寫什麼，一行一句 */
+  stallSign: readonly string[];
   /** 島的模型下載了多少（0～1）；伺服器沒給檔案大小就不會呼叫 */
   onProgress?: (ratio: number) => void;
   /** 龍的聲音從這裡出去（網站音效的總音量） */
@@ -360,7 +363,7 @@ export class IslandScene {
       data.grass,
       GRASS,
       this.breeze,
-      (x, z) => !!fx?.clears(x, z) || !!tower?.clears(x, z),
+      (x, z) => !!fx?.clears(x, z) || !!tower?.clears(x, z) || onShopFloor(x, z),
     );
     if (this.disposed) return data;
     if (this.grassland) this.scene.add(...this.grassland.meshes);
@@ -388,6 +391,7 @@ export class IslandScene {
     });
     this.addMonsters(root, plants.scene, skin);
     this.addWalker(data);
+    void this.addPierDecor();
     if (data.fish?.length) {
       this.fish = new RiverFish(data.fish, this.opts.reducedMotion);
       this.scene.add(...this.fish.roots);
@@ -701,6 +705,22 @@ export class IslandScene {
       this.rock = rock;
       this.scene.add(rock.root);
     });
+  }
+
+  /** 碼頭的小舖、吊飾架和廣場的骰子攤：島先出來，這些晚一點到沒關係 */
+  private async addPierDecor(): Promise<void> {
+    try {
+      const { loadPierDecor } = await import('../../ride/three/pier-decor');
+      const plaza = this.fountain?.floor ?? null;
+      const decor = await loadPierDecor(plaza, this.opts.stallSign);
+      for (const o of decor) await this.renderer.compileAsync(o, this.camera, this.scene);
+      if (this.disposed) return;
+      this.scene.add(...decor);
+      this.renderer.shadowMap.needsUpdate = true;
+      this.dirty = true;
+    } catch (err) {
+      console.warn('碼頭的小舖沒來', err);
+    }
   }
 
   /** 街機小螃蟹是電玩館的店員：點牠等於點電玩館 */
