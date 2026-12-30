@@ -85,6 +85,7 @@ export class PlazaWalk {
     private readonly area: PlazaArea,
     private readonly benches: readonly Bench[],
     private readonly trails: readonly Trail[],
+    private readonly blocks: readonly Bench[],
   ) {
     this.body = rider.root;
     const to = area.center.clone().sub(bike.root.position);
@@ -98,10 +99,11 @@ export class PlazaWalk {
     area: PlazaArea,
     benches: readonly Bench[] = [],
     trails: readonly Trail[] = [],
+    blocks: readonly Bench[] = [],
   ): PlazaWalk | null {
     const rider = bike.lend();
     if (!rider) return null;
-    const walk = new PlazaWalk(rider, bike, area, benches, trails);
+    const walk = new PlazaWalk(rider, bike, area, benches, trails, blocks);
     scene.add(rider.root);
     rider.root.position.copy(walk.besideBike());
     walk.place(rider.root.position.x, rider.root.position.z);
@@ -166,7 +168,9 @@ export class PlazaWalk {
     const { center, radius, keepOut, mouth, stop, halfWidth } = this.area;
     const d = Math.hypot(x - center.x, z - center.z);
     if (d < (loose ? keepOut - 0.5 : keepOut)) return false;
-    if (this.benches.some((b) => this.inBench(b, x, z, loose ? 0.03 : BODY))) return false;
+    const margin = loose ? 0.03 : BODY;
+    const hit = (b: Bench) => this.inBench(b, x, z, margin);
+    if (this.benches.some(hit) || this.blocks.some(hit)) return false;
     if (d <= radius - 0.3) return true;
     if (Math.hypot(x - stop.x, z - stop.z) < START_R) return true;
     if (trailAt(this.trails, x, z) !== null) return true;

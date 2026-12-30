@@ -56,6 +56,7 @@ import { RockMonster, rockSpots } from '../../../shared/three/rock-monster';
 import { CrabRide } from './crab-ride';
 import { type Bench, PlazaWalk, type Trail } from './plaza-walk';
 import type { Plate } from '../../../core/site/visitors';
+import { DiceStall } from './dice-stall';
 import { KokoStall } from './koko-stall';
 import { CharmRack } from './charm-rack';
 import { Mimic } from './mimic';
@@ -142,6 +143,8 @@ export interface RideSceneOptions {
   /** 開場搭小帆船從外海開進來（本島不用，直接從碼頭出發） */
   sail: boolean;
   reducedMotion: boolean;
+  /** 廣場骰子攤的牌子寫什麼，一行一句 */
+  stallSign?: readonly string[];
   /** 史萊姆大量發生中 */
   slimeRush?: boolean;
   onProgress?: (ratio: number) => void;
@@ -385,6 +388,8 @@ export class RideScene {
   private rack: CharmRack | null = null;
   private stall: KokoStall | null = null;
   private plates: readonly Plate[] = [];
+  /** 廣場上走路要繞開的東西（骰子攤） */
+  private plazaBlocks: readonly Bench[] = [];
   /** 鏡頭正湊在小舖前面 */
   private atStall = false;
   /** 寶箱怪跳出來了，等牠撲到洞口張嘴才真的拍（照片裡是牠撲過來的樣子） */
@@ -576,6 +581,12 @@ export class RideScene {
     this.collectBlockers(root, this.fountain?.root); // 塔另外用圓柱算
     if (this.fountain) this.benches = findBenches(root, this.fountain.at);
     this.trails = data.trails ?? [];
+    if (this.fountain?.area && this.isHome && this.opts.stallSign) {
+      const { center, surfaceY } = this.fountain.area;
+      const stall = new DiceStall(center.clone().setY(surfaceY), this.opts.stallSign);
+      this.scene.add(stall.root);
+      this.plazaBlocks = [stall.block];
+    }
     // 草皮要等廣場和走道的位置定了才鋪：廣場和走道上不長草
     const fx = this.fountain;
     const tower = this.tower;
@@ -602,6 +613,8 @@ export class RideScene {
       if (parts.length) this.spotParts.set(spot.id, parts);
     }
     this.things = findThings(root);
+    const dice = this.scene.getObjectByName('thing_dice_stall');
+    if (dice) this.things.push(...findThings(dice));
     // 史萊姆：等路網和地形都好了才找得到出現的地方；慢一點載好也沒關係，先開始騎
     this.loadMimic(data);
     void RideSlimes.load(this.net, [root], this.opts.slimeRush).then((slimes) => {
@@ -886,7 +899,14 @@ export class RideScene {
     const area = this.fountain?.area;
     if (this.plaza !== 'near' || !area || !this.bike) return;
     this.setRideSelfie(false);
-    this.foot = PlazaWalk.start(this.bike, this.scene, area, this.benches, this.trails);
+    this.foot = PlazaWalk.start(
+      this.bike,
+      this.scene,
+      area,
+      this.benches,
+      this.trails,
+      this.plazaBlocks,
+    );
     if (!this.foot) return;
     this.setCanPhoto(false);
     this.setPlaza('walking');

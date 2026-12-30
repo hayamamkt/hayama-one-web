@@ -905,6 +905,8 @@ export const en: Dict = {
     crab: { on: 'Ride the crab', off: 'Back to the bike' },
     /** Dice Plaza: dismount, walk back to the bike, walking buttons */
     plaza: {
+      /** 骰子攤的牌子，一行一句（畫在島上，不能太長） */
+      stall: ['Payment system', 'application pending', '(year three)'],
       stop: 'Walk the plaza',
       back: 'Back to the bike',
       wish: 'Make a wish',
