@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
 import { I18n } from '../../../core/i18n/i18n';
+import { CharmCase } from '../../../core/site/charms';
 import type { Photo } from '../../../core/site/photos';
 import { StampMark } from '../../../shared/journal/stamp';
 import type { PhotoScore } from '../../../core/site/photo-score';
@@ -45,6 +46,10 @@ export class PhotoCard {
     const r = this.i18n.t().ride;
     return (main ? cast.slice(1) : cast).map((m) => castLabel(r, m)).join(' · ');
   });
+
+  /** 拍到怪物、還沒換過牠的吊飾 */
+  private readonly charms = inject(CharmCase);
+  protected readonly tradable = computed(() => this.charms.tradable(this.shot().photo).length > 0);
 
   /** 列出來的評語：加減分最多的四條（「拍到主角」那條不用講） */
   protected readonly notes = computed(() =>

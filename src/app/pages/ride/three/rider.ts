@@ -9,6 +9,7 @@ import {
   Mesh,
   type MeshBasicMaterial,
   type Object3D,
+  Quaternion,
   SRGBColorSpace,
   type Texture,
   TextureLoader,
@@ -49,6 +50,12 @@ export const SIT: Record<
 export const SIT_HIP = 0.5;
 /** 走一輪前進多遠：身高（eye）的幾倍（量兩隻腳前後擺多開） */
 const STRIDE = 0.75;
+/** 揮手：右手的上臂、前臂往哪邊伸（騎士自己的座標，-x 是右手邊），前臂左右擺多大、一秒擺幾下 */
+const WAVE = {
+  upper: new Vector3(-0.75, 0.65, 0.1).normalize(),
+  sway: 0.55,
+  beat: 2.2,
+};
 /** 晚上：材質不吃光，自己把顏色乘暗一點、偏藍一點，才跟月光下的島搭得起來 */
 const NIGHT = new Color(0.4, 0.45, 0.66);
 const WHITE = new Color(1, 1, 1);
@@ -98,6 +105,8 @@ export class Rider {
   private night = false;
   /** 走路的程度：0 是站著、1 是在走 */
   private pace = 0;
+  /** 揮手之前手臂的姿勢 */
+  private armRest: [Object3D, Quaternion][] = [];
   /** 下一次眨眼還有幾秒；正在閉眼的話是負的 */
   private blink = 2;
 
@@ -216,6 +225,7 @@ export class Rider {
 
   /** 騎車的姿勢。crank：曲柄轉到幾弧度；steer：把手（正＝往左）；stand：停車撐地 0～1 */
   ride(crank: number, steer = 0, stand = 0): void {
+    this.restArm();
     const t = (((crank / (Math.PI * 2)) % 1) + 1) % 1;
     const turn = Math.max(-1, Math.min(1, steer / RIDE.steer));
     const w = {
@@ -267,6 +277,35 @@ export class Rider {
     const s = Math.min(Math.max((t - a) / (b - a), 0), 1);
     const k = s * s * (3 - 2 * s);
     return slide * (clip === 'StandUp' ? k : 1 - k);
+  }
+
+  /**
+   * 舉起右手揮一揮：擺好騎車的姿勢（ride）之後叫。k 是舉多高（0～1），t 是秒數。
+   * 動畫只在姿勢有變時才寫骨頭，所以記下原本的姿勢，下一次 ride 先還原，手才不會越轉越歪
+   */
+  wave(k: number, t: number): void {
+    const arm = ['UpperArmR', 'LowerArmR'].flatMap((n) => this.root.getObjectByName(n) ?? []);
+    if (arm.length < 2 || k <= 0) return;
+    this.restArm();
+    const sway = Math.sin(t * WAVE.beat * Math.PI * 2) * WAVE.sway;
+    const to = [WAVE.upper, new Vector3(sway - 0.1, 1, 0.1).normalize()];
+    const body = this.root.getWorldQuaternion(new Quaternion());
+    this.armRest = arm.map((bone) => [bone, bone.quaternion.clone()]);
+    arm.forEach((bone, i) => {
+      bone.updateWorldMatrix(true, false);
+      const now = bone.getWorldQuaternion(new Quaternion());
+      // 骨頭自己的 +Y 朝手掌：轉到想要的方向，再換回父骨頭的座標
+      const from = new Vector3(0, 1, 0).applyQuaternion(now);
+      const want = to[i]!.clone().applyQuaternion(body);
+      const world = new Quaternion().setFromUnitVectors(from, want).multiply(now);
+      const parent = bone.parent!.getWorldQuaternion(new Quaternion()).invert();
+      bone.quaternion.slerp(parent.multiply(world), k);
+    });
+  }
+
+  private restArm(): void {
+    for (const [bone, rest] of this.armRest) bone.quaternion.copy(rest);
+    this.armRest = [];
   }
 
   /** 每一格叫一次：偶爾眨個眼 */

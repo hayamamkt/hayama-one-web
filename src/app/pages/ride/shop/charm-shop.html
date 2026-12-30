@@ -1,0 +1,101 @@
+@let c = i18n.t().ride.charms;
+@let lang = i18n.lang();
+<dialog #dialog [attr.aria-label]="c.shop" (click)="backdrop($event)" (close)="closed.emit()">
+  <header>
+    <h2>{{ c.shop }}</h2>
+    <button type="button" class="x" [attr.aria-label]="c.close" (click)="leave()">×</button>
+  </header>
+
+  <section class="counter">
+    <button
+      type="button"
+      class="keeper"
+      [class.away]="away()"
+      [attr.aria-label]="c.talk"
+      [title]="c.talk"
+      (click)="talk()"
+    >
+      <span class="face" aria-hidden="true">🐵</span>
+      @for (n of [beat()]; track n) {
+        <span class="ding" aria-hidden="true">🔔</span>
+      }
+    </button>
+    <button type="button" class="bubble" (click)="talk()">
+      <b>{{ c.keeper }}</b>
+      <span aria-live="polite">{{ line() }}</span>
+    </button>
+    <button
+      type="button"
+      class="frame"
+      [attr.aria-label]="c.frame"
+      [title]="c.frame"
+      (click)="frame()"
+    >
+      <svg viewBox="0 0 60 48" aria-hidden="true">
+        <rect x="2" y="2" width="56" height="44" rx="2" fill="#8a5a3a" />
+        <rect x="6" y="6" width="48" height="36" fill="#e6d3a3" />
+        <g fill="none" stroke="#a48a5a" stroke-width="2" opacity="0.8">
+          <circle cx="16" cy="38" r="15" clip-path="inset(0 0 6px 0)" />
+          <path d="M16 38l10-11M16 38L6 27M16 38V23" />
+        </g>
+        <path d="M54 6v17c-6 1-11-3-13-8-1-4 1-8 4-9z" fill="#d8a684" opacity="0.85" />
+      </svg>
+    </button>
+  </section>
+
+  <div class="asks">
+    <button type="button" class="ask" (click)="why()">{{ c.why }}</button>
+    @if (gifted()) {
+      <button type="button" class="ask" (click)="catchOut()">{{ b()!.ask[lang] }}</button>
+      @if (caught()) {
+        <button type="button" class="ask" (click)="catchOut(true)">{{ b()!.askOnes[lang] }}</button>
+      }
+    }
+  </div>
+
+  @if (fresh(); as f) {
+    <section class="fresh" role="status">
+      <app-charm-pic [charm]="f.id" />
+      <p>{{ c.got.replace('{name}', f.name) }}</p>
+      <button type="button" class="pill" (click)="fresh.set(null)">{{ c.again }}</button>
+    </section>
+  } @else {
+    <section>
+      @if (offers().length) {
+        <h3>{{ c.pick }}</h3>
+        <ul class="photos">
+          @for (o of offers(); track o.photo.id) {
+            <li>
+              <button type="button" (click)="trade(o)">
+                <img [src]="o.photo.url" alt="" />
+                <span class="for">
+                  <app-charm-pic [charm]="o.charm.id" shadow />
+                  {{ c.trade }}
+                </span>
+              </button>
+            </li>
+          }
+        </ul>
+      } @else {
+        <h3>{{ c.nothing }}</h3>
+        <p class="hint">{{ c.hint }}</p>
+      }
+    </section>
+  }
+
+  <ul class="charms">
+    @for (charm of charms(); track charm.id) {
+      @let has = box.has(charm.id);
+      <li>
+        <button type="button" [class.got]="has" (click)="poke(charm.id)">
+          <app-charm-pic [charm]="charm.id" [shadow]="!has" />
+          <span>{{ has ? charm.name[lang] : '？？？' }}</span>
+        </button>
+      </li>
+    }
+  </ul>
+
+  @if (canHang()) {
+    <button type="button" class="pill primary" (click)="plate.emit()">⏱ {{ c.plate }}</button>
+  }
+</dialog>

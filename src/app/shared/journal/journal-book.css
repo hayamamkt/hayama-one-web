@@ -167,6 +167,48 @@ h3 small {
   font-weight: 700;
 }
 
+/* 照片／吊飾兩個分頁 */
+.tabs {
+  display: flex;
+  gap: 6px;
+  margin-top: 14px;
+  border-bottom: 2px solid rgb(var(--ink-rgb) / 0.12);
+}
+.tabs button {
+  min-height: 40px;
+  padding: 0 18px;
+  border: 0;
+  border-bottom: 4px solid transparent;
+  margin-bottom: -2px;
+  background: none;
+  color: rgb(var(--ink-rgb) / 0.65);
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+}
+.tabs [aria-pressed='true'] {
+  border-color: var(--siroll-500);
+  color: var(--ink);
+}
+.journal > app-charm-page {
+  flex: 0 1 auto;
+  margin-top: 14px;
+}
+/* 拍到怪物、還沒換吊飾的照片 */
+.swap {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--siroll-500);
+  font-size: 15px;
+}
+
 /* 中間的書：拆開來直接排進對話框，只有書頁那層吃掉剩下的高度 */
 .journal > .book {
   display: contents;
@@ -206,6 +248,7 @@ h3 small {
   box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.06);
 }
 .slot {
+  position: relative;
   display: block;
   padding: 0;
   border: 0;

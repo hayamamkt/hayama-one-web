@@ -24,6 +24,8 @@
         (crab)="onCrab($event)"
         (plaza)="onPlaza($event)"
         (seat)="onSeat($event)"
+        (shop)="nearShop.set($event)"
+        (trip)="onTrip($event)"
         (askLeave)="wantLeave($event)"
         (turn)="turnCamera()"
         (mimic)="onMimic()"
@@ -32,7 +34,7 @@
         (stars)="onStars($event)"
         (rhythm)="rhythm.set($event)"
         (surroundings)="surroundings.set($event)"
-        (ready)="state.set('ready')"
+        (ready)="onReady()"
         (failed)="state.set('failed')"
       />
     }
@@ -170,6 +172,9 @@
           @if (!res && left > 0) {
             <p class="left">⭐ {{ r.timer.left.replace('{n}', '' + left) }}</p>
           }
+          @if (trip(); as ghost) {
+            <app-leave-ghost [island]="current!" [ghost]="ghost" />
+          }
           <p>{{ home() ? r.docked.homeDesc : r.docked.desc }}</p>
           <div class="actions">
             @if (home()) {
@@ -202,7 +207,15 @@
               <!-- 小帆船要等白天才出海 -->
               <a class="pill" [routerLink]="['/', lang, 'ride']">{{ r.docked.sail }} ⛵</a>
             }
+            @if (home()) {
+              <button type="button" class="pill" (click)="openShop()">
+                {{ r.charms.shop }} 🎐
+              </button>
+            }
             @if (res) {
+              <button type="button" class="pill" (click)="openPlate()">
+                {{ r.plate.title }} ⏱
+              </button>
               <button type="button" class="pill" (click)="sendChallenge(res.seconds)">
                 {{ r.timer.challenge }} 🏁
               </button>
@@ -276,7 +289,10 @@
                 </p>
               }
               <div class="actions">
-                <button type="button" class="pill primary" (click)="sendChallenge(res.seconds)">
+                <button type="button" class="pill primary" (click)="openPlate()">
+                  {{ r.plate.title }} ⏱
+                </button>
+                <button type="button" class="pill" (click)="sendChallenge(res.seconds)">
                   {{ r.timer.challenge }} 🏁
                 </button>
                 <button type="button" class="pill" (click)="finished.set(false)">
@@ -302,6 +318,11 @@
               @if (canPhoto()) {
                 <button type="button" class="pill" (click)="enterPhoto()">
                   📷 {{ r.photo.open }} <kbd class="key">C</kbd>
+                </button>
+              }
+              @if (nearShop() && home()) {
+                <button type="button" class="pill" (click)="openShop()">
+                  🎐 {{ r.charms.shop }} <kbd class="key">G</kbd>
                 </button>
               }
               @if (plaza(); as p) {
@@ -443,6 +464,25 @@
             </div>
           }
         }
+      }
+    }
+  }
+
+  @if (current && panel() === 'shop') {
+    @defer (on immediate) {
+      <app-charm-shop
+        [island]="current"
+        [greet]="greet()"
+        [canHang]="!!bestTime()"
+        (plate)="openPlate()"
+        (closed)="panel() === 'shop' && panel.set(null)"
+      />
+    }
+  }
+  @if (bestTime(); as seconds) {
+    @if (current && panel() === 'plate') {
+      @defer (on immediate) {
+        <app-ride-plate [island]="current" [seconds]="seconds" (closed)="closePlate($event.hung)" />
       }
     }
   }

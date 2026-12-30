@@ -66,6 +66,11 @@ import type {
 import { RideModes } from './modes/ride-modes';
 import { RideWish } from './wish/ride-wish';
 import { RideRhythm } from './rhythm/ride-rhythm';
+import type { KokoTopic } from '../../core/site/koko-lines';
+import { type Ghost, Visitors } from '../../core/site/visitors';
+import { LeaveGhost } from './ghost/leave-ghost';
+import { RidePlate } from './plate/ride-plate';
+import { CharmShop } from './shop/charm-shop';
 import { Wardrobe, type WardrobeTab } from './wardrobe/wardrobe';
 import { ThemeButton } from '../../shared/theme/theme-button';
 import { islandMemory } from '../island/island-memory';
@@ -94,6 +99,9 @@ import { islandMemory } from '../island/island-memory';
  *
  * 換裝（右上角 👕）：選男生女生，帽子、上衣、褲子、鞋子和車子各自挑款式、挑顏色，記在瀏覽器，下次出海還是這一身。
  *
+ * 訪客：島上看得到別人騎過的身影（three/ghost-riders.ts）；騎回碼頭問要不要留下自己的（ghost/leave-ghost.ts）。
+ * 車子停在碼頭可以進吊飾小舖，拿拍到怪物的照片換吊飾（shop/charm-shop.ts）；有成績就能掛秒數牌（plate/ride-plate.ts）。
+ *
  * 音效（右上角 🔊）：跳上岸的車鈴、吃星星（一顆比一顆高）、選岔路、快門、明信片收進手帳、吃完全部星星的號角。
  */
 @Component({
@@ -115,6 +123,9 @@ import { islandMemory } from '../island/island-memory';
     SfxButton,
     Wardrobe,
     RideWish,
+    CharmShop,
+    RidePlate,
+    LeaveGhost,
     Icon,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -176,6 +187,15 @@ export class RidePage {
   );
   /** 許願池的面板開著 */
   protected readonly wishOpen = signal(false);
+  /** 車子停在碼頭、可以進吊飾小舖；小舖、秒數牌的面板開著（同時只會開一個） */
+  protected readonly nearShop = signal(false);
+  protected readonly panel = signal<'shop' | 'plate' | null>(null);
+  /** 摳摳見面第一句說什麼 */
+  protected readonly greet = signal<KokoTopic>('enter');
+  /** 剛騎完的這一趟（路線＋穿搭）：問騎的人要不要把身影留在島上 */
+  protected readonly trip = signal<Ghost | null>(null);
+  /** 這座島的最佳紀錄（秒）：有成績才能掛秒數牌 */
+  protected readonly bestTime = signal<number | null>(null);
   /** 拍照時轉過來自拍 */
   protected readonly selfie = signal(false);
   /** 邊騎邊自拍（逛島）：鏡頭在騎士前面回頭看，車子照樣走 */
@@ -233,6 +253,7 @@ export class RidePage {
   private readonly ride = viewChild(Ride3d);
   private readonly photos = inject(Photos);
   private readonly sfx = inject(Sfx);
+  private readonly visitors = inject(Visitors);
   private finishTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor() {
@@ -254,6 +275,7 @@ export class RidePage {
       const island = this.island();
       if (island) {
         this.done.set(rideProgress.done(island));
+        this.bestTime.set(bestRuns.get(island));
         if (island !== HOME_ISLAND) lastIsland.set(island);
         this.photos.markVisited(island);
         void this.photos.load();
@@ -376,6 +398,7 @@ export class RidePage {
       return code === 'Enter' && !this.showcase() ? () => this.briefed.set(true) : () => {};
     if (this.wishOpen()) return code === 'Escape' ? () => this.wishOpen.set(false) : () => {};
     if (code === 'KeyF' && this.plaza()) return () => this.togglePlaza();
+    if (code === 'KeyG' && this.nearShop()) return () => this.openShop();
     if (code === 'KeyT' && this.seat()) return () => this.toggleSeat();
     if (code === 'KeyG' && this.plaza() === 'pool') return () => this.openWish();
     if (this.askLeave()) {
@@ -442,6 +465,37 @@ export class RidePage {
     this.sfx.play('choose');
     this.wishOpen.set(false);
     this.ride()?.togglePlaza();
+  }
+
+  // ---------------------------------------------------------------- 訪客：身影、小舖、秒數牌
+
+  /** 場景好了：去拿別的訪客騎過的身影（拿不到就沒有，不影響騎車） */
+  protected async onReady(): Promise<void> {
+    this.state.set('ready');
+    const island = this.island();
+    if (!island) return;
+    const ghosts = await this.visitors.ghosts(island);
+    if (ghosts.length) this.ride()?.setGhosts(ghosts);
+  }
+
+  protected onTrip(route: string | null): void {
+    this.trip.set(route ? { route, outfit: this.outfit() } : null);
+  }
+
+  protected openShop(greet: KokoTopic = 'enter'): void {
+    this.greet.set(greet);
+    this.panel.set('shop');
+  }
+
+  protected openPlate(): void {
+    this.finished.set(false);
+    this.panel.set('plate');
+  }
+
+  /** 掛好牌子就回小舖，摳摳會講兩句（剛破紀錄講破紀錄的） */
+  protected closePlate(hung: boolean): void {
+    if (!hung) return this.panel.set(null);
+    this.openShop(this.result()?.record ? 'record' : 'hang');
   }
 
   /** 坐下／起身 */
@@ -604,6 +658,7 @@ export class RidePage {
     this.complete('challenge');
     const best = bestRuns.get(island);
     const record = bestRuns.offer(island, seconds);
+    this.bestTime.set(bestRuns.get(island));
     this.result.set({ seconds, best, record });
     this.sfx.play('allStars');
     if (record) this.sfx.play('record');

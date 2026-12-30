@@ -12,6 +12,7 @@ import {
 import type { Outfit } from '../../../core/site/outfit';
 import { loadState, sparkling, today } from '../../../core/site/wish-store';
 import { Sfx } from '../../../shared/sfx/sfx';
+import type { GhostTrip } from './ghost-riders';
 import type { PhotoFacts } from '../../../core/site/photo-score';
 import { HOME_ISLAND, type RideIsland, type RideMode, rideModel } from '../../../core/site/ride';
 import {
@@ -76,6 +77,10 @@ export class Ride3d {
   readonly crab = output<CrabState | null>();
   readonly plaza = output<PlazaState | null>();
   readonly seat = output<'can' | 'on' | null>();
+  /** 車子停在碼頭，可以進吊飾小舖 */
+  readonly shop = output<boolean>();
+  /** 騎回碼頭：這一趟的路線 */
+  readonly trip = output<string | null>();
   /** 拍照時想往前騎：問要不要結束拍照 */
   readonly askLeave = output<boolean>();
   /** 拍照時按了滑鼠右鍵：相機轉直、轉橫 */
@@ -119,6 +124,8 @@ export class Ride3d {
           onCrab: (state) => this.crab.emit(state),
           onPlaza: (state) => this.plaza.emit(state),
           onSeat: (state) => this.seat.emit(state),
+          onShop: (near) => this.shop.emit(near),
+          onTrip: (route) => this.trip.emit(route),
           onAskLeave: (stray) => this.askLeave.emit(stray),
           onTurn: () => this.turn.emit(),
           onMimic: () => this.mimic.emit(),
@@ -167,6 +174,11 @@ export class Ride3d {
       this.scene?.dispose();
       this.scene = null;
     });
+  }
+
+  /** 別的訪客騎過的身影 */
+  setGhosts(trips: readonly GhostTrip[]): void {
+    void this.scene?.setGhosts(trips);
   }
 
   setPedal(on: boolean): void {

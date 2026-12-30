@@ -45,7 +45,9 @@ import { IslandSkin } from '../../../shared/three/island-skin';
 import { growSunflowers } from '../../../shared/three/sunflower';
 import { fitHeight, loadMob } from '../../../shared/three/mob-loader';
 import { HOME_ISLAND, isQuietKey, type RideMode } from '../../../core/site/ride';
+import { RouteRecorder } from '../../../core/site/route';
 import { Bike } from './bike';
+import { GhostRiders, type GhostTrip } from './ghost-riders';
 import { findSpawns, RideSlimes } from './ride-slimes';
 import { Treant } from '../../../shared/three/treant';
 import { Walker } from '../../../shared/three/walker';
@@ -159,6 +161,8 @@ export interface RideSceneOptions {
   onPlaza?: (state: PlazaState | null) => void;
   /** 長椅：can 走到椅子旁邊可以坐、on 坐著 */
   onSeat?: (state: 'can' | 'on' | null) => void;
+  /** 車子停在碼頭上，可以進吊飾小舖 */
+  onShop?: (near: boolean) => void;
   /** 拍照時按了 Esc（stray 是 false）或沒用到的鍵（stray 是 true）：問騎的人要不要結束拍照 */
   onAskLeave?: (stray: boolean) => void;
   /** 拍照時按了滑鼠右鍵：相機轉直、轉橫 */
@@ -169,6 +173,8 @@ export interface RideSceneOptions {
   onSnap?: (photo: HTMLCanvasElement, facts: PhotoFacts) => void;
   /** 挑戰模式每踩一腳（或打滑）送出節奏 */
   onRhythm?: (rhythm: Rhythm) => void;
+  /** 騎回碼頭了：這一趟的路線（太短就沒有），留不留由騎的人決定 */
+  onTrip?: (route: string | null) => void;
   /** 環境音：附近有多少海、多少樹（各 0～1），每零點幾秒送一次 */
   onSurroundings?: (around: { sea: number; leaves: number }) => void;
 }
@@ -267,6 +273,8 @@ const CRAB_NEAR = 8;
 const TOWER_BLOCK_R = 2.9;
 const TOWER_BLOCK_H = 6.4;
 const PLAZA_NEAR = 4;
+/** 吊飾小舖開在這條路上（碼頭）：車子停在這條路就能進去 */
+const SHOP_ROAD = 'harbor';
 /** 坐著時的鏡頭：在牠繞的空地上（沒有樹擋著），離圓心多遠、落後牠多少弧度、比牠高多少、看牠的哪裡 */
 const CRAB_CAM = { r: 4, behind: 1.9, up: 2.8, look: 1.3 };
 /** 車子比這個慢就算停住，可以拍照；比 FOOT_DOWN 慢、又沒在踩，騎士就一腳踩地撐著 */
@@ -363,6 +371,10 @@ export class RideScene {
   private crab: CrabState | null = null;
   private foot: PlazaWalk | null = null;
   private sparkle = false;
+  private shop = false;
+  /** 別的訪客騎過的身影；這一趟的路線 */
+  private ghosts: GhostRiders | null = null;
+  private recorder = new RouteRecorder();
   private plaza: PlazaState | null = null;
   /** 山洞裡的寶箱怪（只有本島有） */
   private mimic: Mimic | null = null;
@@ -782,6 +794,24 @@ export class RideScene {
     this.opts.onSpeed(kmh);
   }
 
+  /** 別的訪客騎過的身影：騎到一半才拿到也沒關係，著色器編好了才放進來，畫面不會頓 */
+  async setGhosts(trips: readonly GhostTrip[]): Promise<void> {
+    if (!this.net || this.ghosts) return;
+    const ghosts = await GhostRiders.load(trips, this.net, this.night);
+    if (!ghosts || this.disposed) return;
+    for (const o of ghosts.objects)
+      await this.renderer.compileAsync(o, this.camera, this.scene).catch(() => null);
+    if (this.disposed) return;
+    this.ghosts = ghosts;
+    this.scene.add(...ghosts.objects);
+  }
+
+  private setShop(near: boolean): void {
+    if (near === this.shop) return;
+    this.shop = near;
+    this.opts.onShop?.(near);
+  }
+
   private setPlaza(state: PlazaState | null): void {
     if (state === this.plaza) return;
     this.plaza = state;
@@ -1049,6 +1079,7 @@ export class RideScene {
       this.setCanPhoto(false);
       this.setCrab(null);
       this.setPlaza(null);
+      this.setShop(false);
       this.rideSelfie = false;
     }
     this.opts.onPhase(phase);
@@ -1156,6 +1187,7 @@ export class RideScene {
     if (animate) this.fish?.update(dt);
     this.crabTrip(dt);
     this.footTrip(dt);
+    if (this.bike && animate) this.ghosts?.update(dt, t, this.bike.root.position, this.camera);
     if (this.bike && animate) this.rock?.update(dt, this.bike.root.position);
     this.mimic?.update(t, dt, eye);
     // 照寶箱怪自己的動畫時間算（畫面卡的時候牆上的時鐘會跑在牠前面）
@@ -1271,6 +1303,9 @@ export class RideScene {
     this.setCanPhoto(this.mode === 'tour' && !this.showcase && this.speed < STILL && !pedal);
     this.setCrab(this.nearCrab() ? 'near' : null);
     this.setPlaza(this.nearPlaza() ? 'near' : null);
+    const { edge, s, dir } = this.place!;
+    this.setShop(this.canPhoto && edge.data.name === SHOP_ROAD);
+    this.recorder.add(dt, edge.data.id, s / edge.length, dir, this.speed > STILL);
     this.showSpeed(this.speed);
     if (this.mode === 'challenge') {
       if (!this.showcase) this.tickLap(dt);
@@ -1280,11 +1315,13 @@ export class RideScene {
       this.speed = 0;
       this.opts.onSpeed((this.lastKmh = 0));
       this.setPhase('docked');
+      this.opts.onTrip?.(this.recorder.finish());
     }
   }
 
   /** 新的一趟：星星全部擺回去，計時歸零 */
   private resetRun(): void {
+    this.recorder = new RouteRecorder();
     this.lap = null;
     this.lastTenths = -1;
     this.done = false;
@@ -1586,7 +1623,15 @@ export class RideScene {
     const fish: Candidate[] = this.fish?.candidates() ?? [];
     const me: Candidate[] =
       (this.selfie || this.rideSelfie) && rider ? [{ kind: 'me', parts: [rider] }] : [];
-    return [...list, ...things, ...mimic, ...monsters, ...fish, ...(this.slimes?.candidates() ?? []), ...me];
+    return [
+      ...list,
+      ...things,
+      ...mimic,
+      ...monsters,
+      ...fish,
+      ...(this.slimes?.candidates() ?? []),
+      ...me,
+    ];
   }
 
   /** 腳踏車擺到路上：方向跟著路轉，上下坡抬頭低頭，轉彎時往內傾 */
@@ -2123,6 +2168,8 @@ export class RideScene {
     const down = e.type === 'keydown';
     const target = e.target as HTMLElement | null;
     if (target?.closest('input, textarea, select')) return;
+    // 面板開著（小舖、秒數牌、照片書）：按鍵是給面板的，後面的車不要跟著跑
+    if (down && target?.closest('dialog')) return;
     if (this.phase === 'photo') {
       // 焦點在按鈕上時，空白鍵、Enter 讓按鈕自己處理；放開按鍵也要處理（不然會一直轉）
       this.pedaling.key = false;

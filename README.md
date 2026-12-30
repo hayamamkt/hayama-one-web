@@ -161,6 +161,14 @@ blender -b --factory-startup --python tools/blender/build_ride.py -- cape   # �
 - `src/app/core/site/postcards.ts`：訪客自己的旅行手帳，存在瀏覽器的 IndexedDB（照片放 localStorage 太大），一個打卡點只留最新的一張；去過哪些島記在 localStorage。不會上傳到任何地方
 - `src/app/shared/journal/`：📔 按鈕和手帳對話框，首頁和騎車頁都有。每座島一頁，沒拍到的是問號，沒去過的島連名字都是問號。點明信片放大，「寄給朋友」用系統的分享選單（附上那座島的網址），不支援分享檔案的瀏覽器改成存檔
 
+### 訪客：身影、吊飾、秒數牌
+
+- 存什麼：騎過的路線和穿搭（身影）、秒數牌（3 個字元、秒數、最多 3 個吊飾）放 Firestore，每人各一份，只能改自己的；照片和換到的吊飾只在訪客自己的瀏覽器。留在島上之前都會先問
+- `src/app/core/site/visitors.ts`：讀寫資料庫，沒用 Firebase SDK，直接打 REST。正式站用 `islands/home`，預覽和本機用 `islands/home-test`，不會混在一起。連不上或免費額度用完就當作沒有別人，島照常玩
+- 資料庫規則和測試在 `tools/firestore/`；改規則要到 Firebase 後台重新發布，合併不會自動套用
+- `route.ts`（路線怎麼記）、`initials.ts`（3 個字元、擋不雅的組合，清單要跟規則一致）、`charms.ts`（有哪些吊飾；加新的就多寫一筆，圖放 `public/art/ride/charms/`）
+- 畫面：`pages/ride/shop/`（吊飾小舖）、`plate/`（秒數牌）、`ghost/`（要不要留下身影）、`three/ghost-riders.ts`（半透明的騎士，靠近會揮手）
+
 ## 網址
 
 `/zh-tw/`（首頁）、`/zh-tw/games/<slug>/`、`/zh-tw/news/`、`/zh-tw/news/<slug>/`、`/zh-tw/ride/`（出海：抽一座島）、`/zh-tw/ride/<島>/`，英文日文把 `zh-tw` 換成 `en`、`ja`。

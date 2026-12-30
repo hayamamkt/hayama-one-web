@@ -1,0 +1,286 @@
+dialog {
+  width: min(560px, calc(100% - 20px));
+  max-height: calc(100% - 20px);
+  padding: 18px 20px 20px;
+  border: 0;
+  border-radius: 22px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 20px 60px rgb(0 0 0 / 0.3);
+  overflow-y: auto;
+}
+dialog::backdrop {
+  background: rgb(16 24 34 / 0.55);
+}
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+h2 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 900;
+}
+h3 {
+  margin: 14px 0 8px;
+  font-size: 15px;
+  font-weight: 800;
+}
+.x {
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink);
+  font-size: 24px;
+}
+button {
+  font: inherit;
+  cursor: pointer;
+}
+ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* 櫃檯：摳摳、牠講的話、後面牆上的舊照片。高度固定，講長講短畫面都不會跳 */
+.counter {
+  display: grid;
+  grid-template-columns: 84px 1fr 56px;
+  gap: 12px;
+  align-items: center;
+  margin-top: 6px;
+}
+.keeper {
+  position: relative;
+  width: 84px;
+  height: 84px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--siroll-100);
+}
+.face {
+  display: block;
+  font-size: 54px;
+  line-height: 84px;
+  transition: transform 0.4s;
+}
+.away .face {
+  transform: rotateY(180deg);
+  filter: brightness(0.45);
+}
+.ding {
+  position: absolute;
+  left: 50%;
+  bottom: -8px;
+  margin-left: -12px;
+  font-size: 20px;
+  line-height: 24px;
+  transform-origin: 50% 0;
+  animation: ding 0.7s ease-out;
+}
+@keyframes ding {
+  20% {
+    rotate: 24deg;
+  }
+  45% {
+    rotate: -18deg;
+  }
+  70% {
+    rotate: 9deg;
+  }
+}
+.bubble {
+  display: grid;
+  align-content: center;
+  gap: 2px;
+  min-height: 116px;
+  padding: 10px 14px;
+  border: 0;
+  border-radius: 16px;
+  background: rgb(var(--ink-rgb) / 0.07);
+  color: var(--ink);
+  text-align: left;
+  line-height: 1.55;
+}
+.bubble b {
+  color: var(--link);
+  font-size: 13px;
+}
+.frame {
+  align-self: start;
+  padding: 0;
+  border: 0;
+  background: none;
+  rotate: 5deg;
+}
+.frame svg {
+  display: block;
+  width: 56px;
+}
+.asks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.ask {
+  min-height: 40px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--siroll-100);
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.photos {
+  display: flex;
+  gap: 10px;
+  padding-bottom: 6px;
+  overflow-x: auto;
+}
+.photos li {
+  flex: 0 0 130px;
+}
+.photos button {
+  width: 100%;
+  padding: 6px;
+  border: 0;
+  border-radius: 10px;
+  background: rgb(var(--ink-rgb) / 0.07);
+  color: var(--ink);
+}
+.photos img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 3 / 2;
+  object-fit: cover;
+  border-radius: 6px;
+}
+.for {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 34px;
+  font-weight: 800;
+}
+.for app-charm-pic {
+  width: 30px;
+  padding: 2px;
+  border-radius: 6px;
+  /* 剪影是深色的，兩種主題都墊米色紙才看得到 */
+  background: #f3ead8;
+}
+.hint {
+  margin: 0;
+  color: rgb(var(--ink-rgb) / 0.7);
+  font-size: 14px;
+}
+
+.fresh {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  margin-top: 10px;
+}
+.fresh app-charm-pic {
+  width: 130px;
+  transform-origin: 50% 0;
+  animation: hang 1.2s ease-out;
+}
+.fresh p {
+  margin: 0 0 4px;
+  font-size: 18px;
+  font-weight: 900;
+}
+@keyframes hang {
+  0% {
+    rotate: 24deg;
+    scale: 0.5;
+  }
+  30% {
+    rotate: -16deg;
+    scale: 1;
+  }
+  60% {
+    rotate: 8deg;
+  }
+}
+
+.charms {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 6px;
+  margin: 16px 0;
+}
+.charms button {
+  width: 100%;
+  padding: 6px 2px;
+  border: 0;
+  border-radius: 10px;
+  background: #f3ead8; /* 跟照片書的紙一樣，深淺色都不變 */
+  color: rgb(0 0 0 / 0.5);
+  font-size: 12px;
+  font-weight: 800;
+}
+.charms .got {
+  color: #2b2f36;
+}
+.charms app-charm-pic {
+  width: min(100%, 56px);
+  margin: 0 auto;
+}
+
+.pill {
+  min-height: 44px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 999px;
+  background: rgb(var(--ink-rgb) / 0.08);
+  color: var(--ink);
+  font-weight: 800;
+}
+.pill.primary {
+  display: block;
+  margin: 0 auto;
+  background: var(--siroll-500);
+  color: #fff;
+}
+
+@media (max-width: 480px) {
+  .counter {
+    grid-template-columns: 64px 1fr;
+  }
+  .keeper {
+    width: 64px;
+    height: 64px;
+  }
+  .face {
+    font-size: 42px;
+    line-height: 64px;
+  }
+  .frame {
+    position: absolute;
+    top: 18px;
+    right: 72px;
+  }
+  .frame svg {
+    width: 44px;
+  }
+  .charms {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ding,
+  .fresh app-charm-pic {
+    animation: none;
+  }
+}

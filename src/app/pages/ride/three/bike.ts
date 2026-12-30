@@ -229,8 +229,15 @@ export class Bike {
     this.rider?.update(dt);
   }
 
-  setNight(night: boolean): void {
+  /** 騎士舉手揮一揮（別人的身影擦身而過時）：每一格最後叫 */
+  wave(k: number, t: number): void {
+    this.rider?.wave(k, t);
+  }
+
+  /** beam 是 false 就不開車燈：場景裡的燈多一盞，全部材質都要重編 */
+  setNight(night: boolean, beam = true): void {
     this.night = night;
+    if (!beam) return void this.rider?.setNight(night);
     this.lamp.intensity = night ? 18 : 0;
     this.lamp.visible = night; // 白天車燈不亮，連算都不用算
     this.rider?.setNight(night);

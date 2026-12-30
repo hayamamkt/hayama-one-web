@@ -1,4 +1,5 @@
 import type { Lang } from '../i18n/langs';
+import { openSealed, sealedFile } from './sealed';
 
 /**
  * 骰子廣場的許願籤。這裡只有「願望」的名字：20 種願望，每種 6 張籤，照 D20 的點數分六段（BANDS），共 120 張。
@@ -125,34 +126,10 @@ export const WISHES: readonly Wish[] = [
 /** 編碼用的鹽（scripts/build-wishes.mjs 用同一個字串） */
 const SALT = 'hayama-one/dice-plaza/v1';
 
-async function sha256(text: string): Promise<Uint8Array> {
-  return new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)));
-}
-
-const hex = (bytes: Uint8Array) =>
-  Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
-
 /** 這張籤的檔名（雜湊，看不出是哪個願望、幾點） */
-export async function fortuneFile(wishId: string, band: number): Promise<string> {
-  return `/wishes/${hex(await sha256(`${SALT}|name|${wishId}|${band}`)).slice(0, 24)}.bin`;
-}
+export const fortuneFile = (wishId: string, band: number): Promise<string> =>
+  sealedFile('wishes', SALT, `${wishId}|${band}`);
 
 /** 下載這張籤、解開；三種語言的籤文都在裡面 */
-export async function loadFortune(wishId: string, band: number): Promise<Record<Lang, string>> {
-  const res = await fetch(await fortuneFile(wishId, band));
-  if (!res.ok) throw new Error(`籤載入失敗 ${res.status}`);
-  const bytes = new Uint8Array(await res.arrayBuffer());
-  const key = await crypto.subtle.importKey(
-    'raw',
-    (await sha256(`${SALT}|key|${wishId}|${band}`)) as BufferSource,
-    'AES-GCM',
-    false,
-    ['decrypt'],
-  );
-  const plain = await crypto.subtle.decrypt(
-    { name: 'AES-GCM', iv: bytes.slice(0, 12) },
-    key,
-    bytes.slice(12),
-  );
-  return JSON.parse(new TextDecoder().decode(plain)) as Record<Lang, string>;
-}
+export const loadFortune = (wishId: string, band: number): Promise<Record<Lang, string>> =>
+  openSealed('wishes', SALT, `${wishId}|${band}`);

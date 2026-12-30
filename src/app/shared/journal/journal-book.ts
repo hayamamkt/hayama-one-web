@@ -31,6 +31,8 @@ import {
   type RideIsland,
   type RideSpot,
 } from '../../core/site/ride';
+import { CharmCase } from '../../core/site/charms';
+import { CharmPage } from '../charms/charm-page';
 import { ScoreSheet } from './score-sheet';
 import { PrintView } from './print';
 import { PrintEditor } from './print-editor';
@@ -43,10 +45,11 @@ import { PrintEditor } from './print-editor';
  * 中間是一頁頁貼好的照片（一頁兩張，最多 20 頁；沒滿的話最後總有空位），下面是底片匣：拍了還沒貼的照片和分數，可以貼上或丟掉。
  * 上下兩塊固定，只有中間的書頁會捲。
  * 點書裡的照片可以調整（print-editor.ts）、寄給朋友。
+ * 另一個分頁是這座島的吊飾（charm-page.ts）；拍到怪物、還沒換吊飾的照片，角落有個小吊飾記號。
  */
 @Component({
   selector: 'app-journal-book',
-  imports: [PrintView, PrintEditor, ScoreSheet],
+  imports: [PrintView, PrintEditor, ScoreSheet, CharmPage],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './journal-book.html',
   styleUrl: './journal-book.css',
@@ -67,6 +70,9 @@ export class JournalBook {
   protected readonly bookPages = BOOK_PAGES;
   /** 翻開的是哪一本 */
   protected readonly open = signal<RideIsland>('home');
+  /** 看照片還是看吊飾 */
+  protected readonly tab = signal<'photos' | 'charms'>('photos');
+  protected readonly charms = inject(CharmCase);
   /** 正在調整的照片（id） */
   protected readonly editing = signal<string | null>(null);
   /** 底片匣裡點開看評分的那張 */

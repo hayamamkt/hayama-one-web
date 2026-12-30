@@ -161,3 +161,11 @@ li.minus b {
     animation: none;
   }
 }
+
+/* 拍到怪物：這張可以拿去碼頭換吊飾 */
+.swap {
+  margin: 0 0 8px;
+  color: var(--link);
+  font-size: 13px;
+  font-weight: 800;
+}
