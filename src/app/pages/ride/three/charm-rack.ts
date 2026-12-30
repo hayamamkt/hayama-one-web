@@ -17,9 +17,11 @@ import {
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { charmMaterial, type CharmModel, CHARMS, loadCharm, paint } from './charm-models';
+import { CharmSigns } from './charm-signs';
 
 /**
- * 碼頭邊的吊飾架（試做）：一座木架掛 12 塊牌子，每塊牌子底下掛 3 個吊飾，掛滿是 36 個。
+ * 碼頭邊的吊飾架：一座木架掛 12 塊秒數牌，牌子上是三個字元和時間，底下最多掛 3 個吊飾，掛滿是 36 個。
+ * 牌子的內容用 setPlates 給，隨時可以再給一次，新掛上去的吊飾會彈一下。
  *
  * 六種怪物的吊飾模型見 charm-models.ts。每種用 GPU instancing 一次畫完，掛再多個繪製次數也不變。
  *
@@ -30,7 +32,10 @@ import { charmMaterial, type CharmModel, CHARMS, loadCharm, paint } from './char
 const COLS = 4;
 const ROWS = 3;
 const PER_PLATE = 3;
-export const CHARM_SLOTS = COLS * ROWS * PER_PLATE;
+const PLATES = COLS * ROWS;
+export const CHARM_SLOTS = PLATES * PER_PLATE;
+/** 掛 1、2、3 個時用哪幾個鉤子：1 個掛中間，2 個掛兩邊 */
+const HOOKS_FOR = [[], [1], [0, 2], [0, 1, 2]] as const;
 
 /**
  * 架子的中心：下碼頭後的右邊沙灘。跟拍鏡頭偏車子右邊，手機直拿時畫面很窄，放左邊會跑出畫面；
@@ -39,11 +44,11 @@ export const CHARM_SLOTS = COLS * ROWS * PER_PLATE;
 const AT = new Vector3(-32.3, 0, 46.7);
 const FACING = -Math.PI / 4;
 
-/** 相鄰吊飾、相鄰牌子、相鄰兩排隔多遠；最上面一排的掛鉤多高 */
+/** 相鄰吊飾、相鄰牌子、相鄰兩排隔多遠（吊飾不能蓋到下一排的字）；最上面一排的掛鉤多高 */
 const GAP = 0.72;
 const PLATE = PER_PLATE * GAP + 0.1;
-const ROW = 1.02;
-const TOP = 3.75;
+const ROW = 1.18;
+const TOP = 4.05;
 /** 吊飾再往碼頭轉一點，臉才對著騎過來的人 */
 const TURN = 0.25;
 
@@ -57,14 +62,22 @@ const BIKE_WIND = 1.1;
 /** 剛掛上去彈一下要幾秒 */
 const POP = 0.35;
 
+/** 一塊秒數牌。charms 是吊飾 id（charm-models.ts 的 CHARMS），最多 3 個；不認得的會略過 */
+export interface RackPlate {
+  initials: string;
+  seconds: number;
+  charms: readonly string[];
+}
+
 /** 一種吊飾和它的網格 */
 interface Kind {
   model: CharmModel;
   meshes: InstancedMesh[];
 }
 
+/** 一個鉤子；kind 是掛著誰，null 是空的 */
 interface Charm {
-  kind: Kind;
+  kind: Kind | null;
   hook: Vector3;
   /** 前後（繞架子的 x 軸）、左右（繞 z 軸）的角度和角速度 */
   tilt: number;
@@ -81,7 +94,7 @@ interface Charm {
 export class CharmRack {
   readonly root = new Group();
   private readonly charms: Charm[] = [];
-  private count = 0;
+  private readonly signs: CharmSigns;
   /** 上一格腳踏車在哪（架子的座標） */
   private lastBike: Vector3 | null = null;
   private readonly bikeAt = new Vector3();
@@ -90,12 +103,11 @@ export class CharmRack {
     this.root.name = 'charm_rack';
     this.root.position.copy(AT);
     this.root.rotation.y = FACING;
-    this.root.add(buildRack(), ...kinds.flatMap((k) => k.meshes));
-    hooks().forEach((hook, i) => {
-      // 一種接一種掛，每排錯開，同一種才不會上下對齊
-      const kind = kinds[(i + 2 * Math.floor(i / (COLS * PER_PLATE))) % kinds.length];
+    this.signs = new CharmSigns(signs(), PLATE_W, PLATE_H);
+    this.root.add(buildRack(), this.signs.mesh, ...kinds.flatMap((k) => k.meshes));
+    for (const hook of hooks()) {
       this.charms.push({
-        kind,
+        kind: null,
         hook,
         tilt: 0,
         roll: 0,
@@ -105,8 +117,8 @@ export class CharmRack {
         phase: Math.random() * Math.PI * 2,
         age: Infinity,
       });
-    });
-    this.show(0);
+    }
+    this.pose();
   }
 
   static async load(): Promise<CharmRack> {
@@ -131,41 +143,47 @@ export class CharmRack {
     return new CharmRack(kinds);
   }
 
-  /** 掛著幾個 */
-  get hung(): number {
-    return this.count;
-  }
-
-  /** 暫時的：正式版由吊飾架那邊交過來 */
-  setPlates(plates: readonly { charms: readonly string[] }[]): void {
-    this.show(plates.reduce((n, p) => n + p.charms.length, 0));
-  }
-
-  /** 掛 n 個，立刻出現 */
-  show(n: number): void {
-    this.count = MathUtils.clamp(n, 0, CHARM_SLOTS);
+  /**
+   * 掛上這幾塊牌子（最多 12 塊，多的不管），取代原本的。第一塊在中間那排最靠路的位置，
+   * 騎過去第一眼就看到；沒給到的牌子是空白的。跟原本不一樣的吊飾會彈一下、晃幾秒
+   */
+  setPlates(plates: readonly RackPlate[]): void {
+    const shown = plates.slice(0, PLATES);
+    this.signs.write(shown);
+    const next = new Map<number, Kind>();
+    shown.forEach((plate, p) => {
+      const kinds = plate.charms
+        .map((id) => this.kinds.find((k) => k.model.spec.id === id))
+        .filter((k) => !!k)
+        .slice(0, PER_PLATE);
+      kinds.forEach((kind, i) => next.set(p * PER_PLATE + HOOKS_FOR[kinds.length][i], kind));
+    });
+    this.charms.forEach((c, i) => {
+      const kind = next.get(i) ?? null;
+      if (kind === c.kind) return;
+      c.kind = kind;
+      [c.age, c.tilt, c.roll, c.vTilt, c.vRoll] = [0, 0.35, 0.25, 0, 2];
+    });
     this.pose();
   }
 
-  /** 換到一個新的：掛到下一個空位，彈一下再晃個幾秒。掛滿了回傳 false */
-  hang(): boolean {
-    if (this.count >= CHARM_SLOTS) return false;
-    const c = this.charms[this.count];
-    [c.age, c.tilt, c.roll, c.vTilt, c.vRoll] = [0, 0.35, 0.25, 0, 2];
-    this.show(this.count + 1);
-    return true;
+  /** 掛著的第 i 個吊飾（空的鉤子不算）；沒有就是 null */
+  private hanging(i: number): (Charm & { kind: Kind }) | null {
+    return this.charms.filter((c): c is Charm & { kind: Kind } => !!c.kind)[i] ?? null;
   }
 
   /** 第 i 個吊飾是誰 */
   nameOf(i: number): string {
-    return this.charms[i].kind.model.spec.name;
+    return this.hanging(i)?.kind.model.spec.name ?? '';
   }
 
   /** 近看第 i 個：鏡頭放哪、看哪裡 */
   closeUp(i: number, pos: Vector3, look: Vector3): void {
-    const { hook, kind } = this.charms[i];
-    look.set(hook.x, hook.y - kind.model.middle + 0.05, hook.z);
-    pos.set(look.x + Math.sin(TURN) * 1.7, look.y + 0.1, look.z + Math.cos(TURN) * 1.7);
+    const charm = this.hanging(i);
+    if (!charm) return;
+    const { hook, kind } = charm;
+    look.set(hook.x, hook.y - kind.model.middle + 0.1, hook.z);
+    pos.set(look.x + Math.sin(TURN) * 1.9, look.y + 0.1, look.z + Math.cos(TURN) * 1.9);
     this.root.updateWorldMatrix(true, false);
     this.root.localToWorld(look);
     this.root.localToWorld(pos);
@@ -184,8 +202,8 @@ export class CharmRack {
     // 一格最多算 1/60 秒，畫面慢的時候單擺才不會越算越大
     const steps = Math.ceil(dt * 60);
     const h = dt / steps;
-    for (let i = 0; i < this.count; i++) {
-      const c = this.charms[i];
+    for (const c of this.charms) {
+      if (!c.kind) continue;
       c.age += dt;
       const gust = 0.55 + 0.45 * Math.sin(t * 0.37 + c.hook.x * 0.25);
       const flutter = Math.sin(t * 2.6 + c.phase) + 0.6 * Math.sin(t * 4.1 + c.phase * 2);
@@ -206,8 +224,8 @@ export class CharmRack {
   /** 把每個吊飾的角度寫進 instancing 的矩陣 */
   private pose(): void {
     for (const { meshes } of this.kinds) for (const m of meshes) m.count = 0;
-    for (let i = 0; i < this.count; i++) {
-      const c = this.charms[i];
+    for (const c of this.charms) {
+      if (!c.kind) continue;
       SWING.setFromEuler(EULER.set(c.tilt, 0, c.roll));
       SWING.multiply(FACE);
       const k = c.age < POP ? MathUtils.lerp(0.3, 1, easeOutBack(c.age / POP)) : 1;
@@ -243,19 +261,33 @@ function easeOutBack(x: number): number {
   return 1 + (c + 1) * (x - 1) ** 3 + c * (x - 1) ** 2;
 }
 
-/** 掛鉤的位置：從中間那排靠路的牌子開始（手機直拿也看得到），一塊掛滿再換下一塊 */
+/** 第幾塊牌子在哪一排、哪一欄：從中間那排靠路的開始（手機直拿也看得到），再來上排、下排 */
+const PLATE_ORDER = [1, 0, 2].flatMap((row) =>
+  [...Array(COLS).keys()].map((col) => ({ row, col })),
+);
+
+/** 掛鉤的位置：一塊牌子三個，照牌子的順序 */
 function hooks(): Vector3[] {
-  const out: Vector3[] = [];
-  for (const row of [1, 0, 2])
-    for (let col = 0; col < COLS; col++)
-      for (let k = 0; k < PER_PLATE; k++)
-        out.push(
-          new Vector3(plateX(col) + (k - (PER_PLATE - 1) / 2) * GAP, TOP - row * ROW, HOOK_Z),
-        );
-  return out;
+  return PLATE_ORDER.flatMap(({ row, col }) =>
+    [...Array(PER_PLATE).keys()].map(
+      (k) => new Vector3(plateX(col) + (k - (PER_PLATE - 1) / 2) * GAP, TOP - row * ROW, HOOK_Z),
+    ),
+  );
+}
+
+/** 牌面的中心（貼在牌子正面） */
+function signs(): Vector3[] {
+  return PLATE_ORDER.map(
+    ({ row, col }) => new Vector3(plateX(col), TOP - row * ROW + PLATE_UP, PLATE_Z + 0.031),
+  );
 }
 
 const HOOK_Z = 0.2;
+/** 牌子多寬多高、中心比掛鉤高多少、離架子多遠 */
+const PLATE_W = PLATE - 0.16;
+const PLATE_H = 0.35;
+const PLATE_UP = 0.225;
+const PLATE_Z = 0.12;
 
 function plateX(col: number): number {
   return (col - (COLS - 1) / 2) * PLATE;
@@ -267,7 +299,7 @@ function plateX(col: number): number {
 function buildRack(): Mesh {
   const post = new Color('#8A5A3B');
   const wood = new Color('#B98E5E');
-  const plates = ['#E3BE8C', '#DDB581', '#E9C89A'].map((c) => new Color(c));
+  const plate = new Color('#D9B07E');
   const metal = new Color('#3A3F4A');
   const parts: BufferGeometry[] = [];
   const add = (g: BufferGeometry, c: Color) => parts.push(paint(g, c));
@@ -282,11 +314,11 @@ function buildRack(): Mesh {
     );
   }
   for (let row = 0; row < ROWS; row++) {
-    const y = TOP - row * ROW + 0.2;
+    const y = TOP - row * ROW + PLATE_UP;
     add(new BoxGeometry(width + 0.3, 0.09, 0.09).translate(0, y + 0.12, 0.03), wood);
     for (let col = 0; col < COLS; col++) {
       const x = plateX(col);
-      add(new BoxGeometry(PLATE - 0.16, 0.3, 0.06).translate(x, y, 0.12), plates[(row + col) % 3]);
+      add(new BoxGeometry(PLATE_W, PLATE_H, 0.06).translate(x, y, PLATE_Z), plate);
       for (let k = 0; k < PER_PLATE; k++) {
         const hx = x + (k - (PER_PLATE - 1) / 2) * GAP;
         add(new BoxGeometry(0.03, 0.03, 0.12).translate(hx, TOP - row * ROW + 0.01, 0.17), metal);
