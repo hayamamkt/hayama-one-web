@@ -78,7 +78,6 @@ export class KokoStall {
   /** 有客人站在櫃檯前面時，每種吊飾的狀態；沒有客人是 null */
   private guest: Readonly<Record<string, SampleState>> | null = null;
   private away = false;
-  private readonly lamp = new PointLight('#ffd08a', 0, 7, 1.6);
   private readonly shades: MeshStandardMaterial[] = [];
   private current: AnimationAction | null = null;
   private greeted = false;
@@ -93,6 +92,7 @@ export class KokoStall {
     shop: Object3D,
     private readonly koko: Object3D,
     charms: readonly (CharmModel | null)[],
+    private readonly lamp: PointLight,
   ) {
     this.root.name = 'thing_koko_shop';
     this.root.position.copy(SHOP_AT);
@@ -112,8 +112,9 @@ export class KokoStall {
       koko.scale.copy(spot.scale);
     }
     const lampAt = shop.getObjectByName('LampSpot');
-    if (lampAt) this.lamp.position.copy(lampAt.position);
-    this.root.add(shop, koko, this.lamp);
+    this.root.updateWorldMatrix(false, false);
+    if (lampAt) this.root.localToWorld(this.lamp.position.copy(lampAt.position));
+    this.root.add(shop, koko);
     this.hand = koko.getObjectByName('Charm');
     this.hangSamples(shop, charms);
     dress(koko);
@@ -124,18 +125,26 @@ export class KokoStall {
     this.play('idle');
   }
 
-  static async load(): Promise<KokoStall> {
+  /** 燈籠的光：開始畫之前就要放進場景。小舖晚一點才到，那時候才多一盞燈，全部材質都要重編 */
+  static lantern(): PointLight {
+    const light = new PointLight('#ffd08a', 0, 7, 1.6);
+    light.position.copy(SHOP_AT);
+    return light;
+  }
+
+  static async load(lamp: PointLight): Promise<KokoStall> {
     const [shop, koko, ...charms] = await Promise.all([
       new GLTFLoader().loadAsync('/models/koko_shop.glb').then((g) => g.scene),
       loadMob('koko'),
       ...CHARMS.map((spec) => loadCharm(spec).catch(() => null)),
     ]);
-    return new KokoStall(shop, koko, charms);
+    return new KokoStall(shop, koko, charms, lamp);
   }
 
-  setNight(night: boolean): void {
-    this.lamp.intensity = night ? LAMP : 0;
-    for (const m of this.shades) m.emissiveIntensity = night ? 2.2 : 0;
+  /** 燈籠開幾成（白天 0、晚上 1） */
+  setLit(lit: number): void {
+    this.lamp.intensity = LAMP * lit;
+    for (const m of this.shades) m.emissiveIntensity = 2.2 * lit;
   }
 
   update(t: number, dt: number, bike: Vector3): void {

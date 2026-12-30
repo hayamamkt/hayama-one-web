@@ -43,6 +43,8 @@ export const zhTW = {
   island: {
     mood: '島上的時間',
     day: '白天',
+    dusk: '夕陽',
+    dawn: '日出',
     night: '夜晚',
     music: '音樂：白天爵士、晚上 city pop',
     allPlaces: '島上的所有地方',
@@ -287,7 +289,7 @@ export const zhTW = {
     speed: '時速',
     pedal: '踩踏板',
     brake: '煞車',
-    stamp: { rare: '稀有', slimeRush: '史萊姆大量發生' },
+    stamp: { rare: '稀有', slimeRush: '史萊姆大量發生', sunset: '夕陽', sunrise: '日出' },
     rush: '史萊姆大量發生中！',
     guide: {
       title: '出發前看一下',
@@ -406,6 +408,8 @@ export const zhTW = {
         thing: '沒見過的東西',
       },
       views: {
+        sunset: '夕陽',
+        sunrise: '日出',
         stairs: '樓梯',
         lamps: '路燈',
         flowers: '花',
@@ -445,6 +449,8 @@ export const zhTW = {
         rush: '稀有印章：史萊姆大量發生',
         mimic: '拍到寶箱怪！',
         whole: '拍到全貌',
+        sunset: '拍到夕陽了！',
+        sunrise: '拍到日出了！',
         flowers: '風景照：花',
         lamps: '風景照：路燈',
         trees: '風景照：樹林',
@@ -693,6 +699,16 @@ export const zhTW = {
           '對著大海發呆，很懂。',
           '海很藍，心很靜，分數普通。',
           '這張適合配一句「我想去海邊」。',
+        ],
+        sunset: [
+          '太陽下班了，下班前特地幫你打了光。',
+          '這顆太陽準時得很，你也很準時。',
+          '拍完記得回頭看，路燈正一盞一盞亮起來。',
+        ],
+        sunrise: [
+          '這個時間就醒著，太陽也覺得你很厲害。',
+          '太陽剛起床，頭髮還沒梳就被你拍到了。',
+          '早安。今天的第一道光，你先看到了。',
         ],
         clouds: [
           '雲是今天的主角，它們排練了很久。',

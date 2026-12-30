@@ -14,6 +14,7 @@ import { Router, RouterLink } from '@angular/router';
 import { LatestNews } from '../../core/content/latest-news';
 import { I18n } from '../../core/i18n/i18n';
 import { Seo } from '../../core/seo/seo';
+import { Daylight, type Hour } from '../../core/site/daylight';
 import { BUILDINGS, Building, BuildingId } from '../../core/site/island';
 import { noticeDate, taipeiDate } from '../../core/site/notices';
 import {
@@ -81,7 +82,13 @@ export class IslandPage {
 
   /** 選了哪棟；null 是什麼都沒選，卡片顯示歡迎文字 */
   protected readonly selectedId = signal<BuildingId | null>(islandMemory.selected);
-  protected readonly night = signal(islandMemory.night);
+  protected readonly light = inject(Daylight);
+  protected readonly night = this.light.night;
+  /** 日夜按鈕：訪客的時鐘到了傍晚、清晨，中間多一顆「夕陽」或「日出」 */
+  protected readonly hours = computed<Hour[]>(() => {
+    const golden = this.light.golden();
+    return golden ? ['day', golden, 'night'] : ['day', 'night'];
+  });
 
   /** 本島完成過哪幾種玩法（瀏覽器記得；伺服器端當作都還沒）：兩種都完成了小帆船才出海 */
   protected readonly homeDone = signal<RideMode[]>([]);
@@ -128,7 +135,6 @@ export class IslandPage {
     // 記下來，換頁回來時還是同一個樣子
     effect(() => {
       islandMemory.selected = this.selectedId();
-      islandMemory.night = this.night();
       islandMemory.anchors = this.anchors();
       islandMemory.view = this.view();
     });
@@ -139,6 +145,7 @@ export class IslandPage {
     const ambience = inject(Ambience);
     inject(DestroyRef).onDestroy(ambience.start(islandMix(this.night())));
     effect(() => ambience.set(islandMix(this.night())));
+    afterNextRender(() => this.light.start());
     afterNextRender(() => this.homeDone.set(rideProgress.done(HOME_ISLAND)));
     // 卡片的高度會跟著內容變（換一棟建築、換語言），視窗大小也會變：都重新量
     const destroyRef = inject(DestroyRef);

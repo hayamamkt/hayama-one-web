@@ -26,11 +26,20 @@ import {
   Vector3,
   WebGLRenderer,
 } from 'three';
-import type { PhotoFacts, Subject, Thing } from '../../../core/site/photo-score';
+import {
+  type GoldenView,
+  type PhotoFacts,
+  type Subject,
+  type Thing,
+  withSun,
+} from '../../../core/site/photo-score';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { LampPool } from '../../../shared/three/lamp-pool';
-import { castsShadow, LIGHT, Look } from '../../../shared/three/look';
+import type { Hour } from '../../../core/site/daylight';
+import { castsShadow, LAMP, Look } from '../../../shared/three/look';
+import { LightSwitch } from '../../../shared/three/light-switch';
+import { litOf, needsLamps, SkyCycle, SUN, sunDisc } from '../../../shared/three/sky-cycle';
 import { Quality } from '../../../shared/three/quality';
 import { type Candidate, type Measured, measure, PHOTO_H, PHOTO_W } from './photo-facts';
 import { tagIsland, tagPlants } from './scenery-tags';
@@ -61,7 +70,8 @@ import { onShopFloor } from './koko-spot';
 import { KokoStall, type SampleState, type StallSpots } from './koko-stall';
 import { CharmRack } from './charm-rack';
 import { Mimic } from './mimic';
-import { paintSky, type SkyLook } from './sky';
+import { riderTint } from './rider';
+import { Sky } from './sky';
 import {
   type Exit,
   type Place,
@@ -337,6 +347,9 @@ export class RideScene {
   private readonly sun = new DirectionalLight();
   private readonly look = new Look();
   private lamps: LampPool | null = null;
+  /** 小舖的燈籠：小舖晚一點才到，光先放好 */
+  private readonly lantern = KokoStall.lantern();
+  private readonly lights: LightSwitch;
   private sea: Sea | null = null;
   private readonly breeze = new Breeze();
   private grassland: Grassland | null = null;
@@ -344,7 +357,6 @@ export class RideScene {
   private readonly ahead = new Vector3();
   private clouds: Clouds | null = null;
   /** 天空（漸層背景、霧色、霧最多吃幾成），日夜切換時重畫 */
-  private sky: SkyLook | null = null;
 
   private net: RoadNet | null = null;
   private bike: Bike | null = null;
@@ -444,6 +456,12 @@ export class RideScene {
   private rhythm = { foot: null as Foot | null, at: 0, gap: 0, combo: 0 };
 
   private readonly camTarget = new Vector3();
+  private readonly cycle = new SkyCycle();
+  private readonly beam = new Vector3();
+  private readonly sky = new Sky();
+  /** 開始畫了：從這裡開始，燈要先在背景準備好才能開 */
+  private drawing = false;
+  /** 天黑了：島民回去睡覺、充電 */
   private night = false;
   /** 海岸線（環境音量離海多遠用）、下一次聽四周還要幾秒 */
   private outline: [number, number][] = [];
@@ -492,6 +510,12 @@ export class RideScene {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = PCFShadowMap;
     this.renderer.shadowMap.autoUpdate = false; // 由 tick 決定什麼時候重畫陰影
+
+    this.lights = new LightSwitch(this.renderer, this.scene, this.camera, (on) => {
+      this.lamps?.show(on);
+      this.lantern.visible = on;
+      if (this.bike) this.bike.lamp.visible = on;
+    });
 
     // 陽光的陰影只照腳踏車附近一塊，跟著車走（整座島太大，一張陰影貼圖會糊掉）
     this.sun.castShadow = true;
@@ -562,6 +586,7 @@ export class RideScene {
     skin?.dressRocks(plants.scene);
     skin?.dressCliffs(this.breeze);
     this.breeze.adopt(root, plants.scene);
+    this.look.lineUp(root, data.lamps);
     this.scene.add(root, plants.scene);
     this.solids = [root, plants.scene];
     this.net = new RoadNet(data);
@@ -581,7 +606,6 @@ export class RideScene {
       data.edges.map((e) => e.pts.map(([x, , z]): [number, number] => [x, z])),
       hit && hit.d < 30 ? new Vector3(sx, sy, sz) : null,
     );
-    this.fountain?.setNight(this.night);
     this.fountain?.setSparkle(this.sparkle);
     this.collectTrunks(plants.scene); // 廣場清掉的樹不算
     this.collectBlockers(root, this.fountain?.root); // 塔另外用圓柱算
@@ -668,7 +692,8 @@ export class RideScene {
       LAMP_LIGHTS,
       7.5 * lampScale,
     );
-    this.scene.add(...this.lamps.objects);
+    this.scene.add(...this.lamps.objects, this.sky.mesh);
+    if (this.isHome) this.scene.add(this.lantern);
     // 會動的海面蓋住整座島再多一圈（約 1 一格）
     const reach = Math.max(...data.outline.map(([x, z]) => Math.max(Math.abs(x), Math.abs(z))));
     const size = Math.max(170, Math.ceil(2 * (reach + 20)));
@@ -705,17 +730,24 @@ export class RideScene {
     await this.renderer.compileAsync(this.scene, this.camera).catch(() => null);
     if (this.disposed) return;
     this.timer.connect(document);
+    this.drawing = true;
     this.renderer.setAnimationLoop(this.tick);
     if (this.isHome) void this.openPier();
   }
 
-  setNight(night: boolean): void {
+  /** 換天色：開始畫以後會演一段日落或日出，還沒開始（或減少動態效果）就直接換好 */
+  setHour(hour: Hour): void {
+    const instant = !this.drawing || this.opts.reducedMotion;
+    this.cycle.set(hour, instant);
+    this.setNight(hour === 'night');
+    if (instant) this.applyMood();
+  }
+
+  /** 島民的作息：天全黑才算晚上（傍晚、清晨還醒著），一按夜晚就開始往回走 */
+  private setNight(night: boolean): void {
     this.night = night;
     this.walker?.setNight(night, this.opts.reducedMotion);
-    this.stall?.setNight(night);
-    this.fountain?.setNight(night);
     this.tower?.setNight(night);
-    this.applyMood();
   }
 
   setOutfit(outfit: Outfit): void {
@@ -826,12 +858,13 @@ export class RideScene {
   /** 別的訪客騎過的身影：騎到一半才拿到也沒關係，著色器編好了才放進來，畫面不會頓 */
   async setGhosts(trips: readonly GhostTrip[]): Promise<void> {
     if (!this.net || this.ghosts) return;
-    const ghosts = await GhostRiders.load(trips, this.net, this.night);
+    const ghosts = await GhostRiders.load(trips, this.net, riderTint(this.cycle.now));
     if (!ghosts || this.disposed) return;
     for (const o of ghosts.objects)
       await this.renderer.compileAsync(o, this.camera, this.scene).catch(() => null);
     if (this.disposed) return;
     this.ghosts = ghosts;
+    ghosts.setTint(riderTint(this.cycle.now)); // 載入途中天色變了
     this.scene.add(...ghosts.objects);
   }
 
@@ -843,11 +876,13 @@ export class RideScene {
   private async openPier(): Promise<void> {
     const [rack, stall] = await Promise.all([
       CharmRack.load().catch((err: unknown) => (console.warn('吊飾架沒來', err), null)),
-      KokoStall.load().catch((err: unknown) => (console.warn('吊飾小舖沒開', err), null)),
+      KokoStall.load(this.lantern).catch(
+        (err: unknown) => (console.warn('吊飾小舖沒開', err), null),
+      ),
     ]);
     if (this.disposed) return;
     rack?.setPlates(this.plates);
-    stall?.setNight(this.night);
+    stall?.setLit(litOf(this.cycle.now));
     for (const o of [rack?.root, stall?.root]) {
       if (!o) continue;
       await this.renderer.compileAsync(o, this.camera, this.scene).catch(() => null);
@@ -1181,7 +1216,7 @@ export class RideScene {
     this.grassland?.dispose();
     this.skin?.dispose();
     this.timer.dispose();
-    this.sky?.background.dispose();
+    this.sky.dispose();
     this.renderer.dispose();
   }
 
@@ -1278,6 +1313,7 @@ export class RideScene {
     const t = this.timer.getElapsed();
     this.phaseTime += dt;
     const animate = !this.opts.reducedMotion;
+    if (this.cycle.update(dt)) this.applyMood();
 
     if (this.phase === 'sailing') this.sail();
     else if (this.phase === 'landing') this.land();
@@ -1352,15 +1388,13 @@ export class RideScene {
     const clear = MathUtils.smoothstep(k, 0.05, 0.75);
     fog.near = MathUtils.lerp(4, FOG_NEAR, clear);
     fog.far = MathUtils.lerp(30, FOG_FAR, clear);
-    if (this.sky) {
-      fog.color.copy(MIST).lerp(this.sky.fog, clear);
-      // 濃霧裡海也要整片白掉；霧散了才留下比天空深一階的遠海
-      this.sea?.setDistance(
-        MathUtils.lerp(1, this.sky.haze, clear),
-        this.sky.glow,
-        this.sky.sheen * clear,
-      );
-    }
+    fog.color.copy(MIST).lerp(this.sky.fog, clear);
+    // 濃霧裡海也要整片白掉；霧散了才留下比天空深一階的遠海
+    this.sea?.setDistance(
+      MathUtils.lerp(1, this.sky.haze, clear),
+      this.sky.glow,
+      this.sky.sheen * clear,
+    );
     this.clouds?.setOpacity(clear); // 霧散了才看得到雲
     if (k >= 1) {
       this.resetFog();
@@ -1639,12 +1673,20 @@ export class RideScene {
       .getContext('2d')!
       .drawImage(gl, (w - cropW) / 2, (h - cropH) / 2, cropW, cropH, 0, 0, pw, ph);
     const forward = new Vector3(0, 0, -1).applyQuaternion(this.camera.quaternion);
-    const toSun = this.sun.position.clone().sub(this.sun.target.position).normalize();
+    const m = this.cycle.now;
+    // 傍晚和清晨，看得到的太陽貼著海面
+    const golden = GOLDEN_VIEW[this.cycle.hour];
+    const toSun = golden
+      ? sunDisc(m)
+      : this.sun.position.clone().sub(this.sun.target.position).normalize();
     const eye = this.camera.position;
+    const sun = MathUtils.radToDeg(forward.angleTo(toSun));
+    const measured = this.measure(this.candidates());
     const facts: PhotoFacts = {
-      ...this.measure(this.candidates()),
+      ...measured,
+      scenery: golden ? withSun(measured.scenery, golden, sun) : measured.scenery,
       pitch: MathUtils.radToDeg(this.rideSelfie ? SELFIE_PITCH : this.view.pitch),
-      sun: MathUtils.radToDeg(forward.angleTo(toSun)),
+      sun,
       rush: this.slimes?.rush ?? false,
       best: this.spots
         .filter((s) => s.best && Math.hypot(s.best[0] - eye.x, s.best[2] - eye.z) < BEST_R)
@@ -1999,7 +2041,7 @@ export class RideScene {
             new Vector3(),
           );
     this.sun.target.position.copy(c);
-    this.sun.position.copy(c).add(SUN_OFFSET);
+    this.sun.position.copy(c).add(this.beam);
   }
 
   /**
@@ -2184,24 +2226,35 @@ export class RideScene {
 
   // ---------------------------------------------------------------- 日夜
 
+  /** 照現在的天色調燈光、海、雲、天空。換天色的那十幾秒每一格都會叫，不能在這裡換掉材質或霧 */
   private applyMood(): void {
-    this.look.apply(this.night, this.hemi, this.sun);
-    const lamp = LIGHT[this.night ? 'night' : 'day'].lamp;
-    this.lamps?.setIntensity(lamp);
-    this.starLook.emissiveIntensity = this.night ? 1.4 : 0.5; // 晚上星星亮一點
-    this.bike?.setNight(this.night);
-    this.clouds?.setNight(this.night);
+    const m = this.cycle.now;
+    const lit = litOf(m);
+    this.look.apply(m, this.hemi, this.sun, SUN_FAR, SUN); // 晚上的光照舊從白天的方向來
+    this.beam.copy(this.sun.position).sub(this.sun.target.position);
+    this.lights.set(needsLamps(m), !this.drawing);
+    this.lamps?.setIntensity(LAMP, lit);
+    this.fountain?.setLit(lit);
+    this.stall?.setLit(lit);
+    this.starLook.emissiveIntensity = MathUtils.lerp(0.5, 1.4, lit); // 晚上星星亮一點
+    if (this.bike) {
+      this.bike.lamp.intensity = HEADLIGHT * lit;
+      this.bike.setTint(riderTint(m));
+    }
+    this.ghosts?.setTint(riderTint(m));
+    this.clouds?.paint(m);
     if (!this.sea) return;
-    this.sky?.background.dispose();
-    this.sky = paintSky(this.night, this.sea.paint(this.night).far);
-    this.scene.background = this.sky.background;
+    this.sky.paint(m, this.sea.paint(m));
     if (this.phase === 'sailing' && this.scene.fog) return; // 航行中的霧由 sail() 管
     this.resetFog();
   }
 
   private resetFog(): void {
-    if (!this.sky) return;
-    this.scene.fog = new Fog(this.sky.fog.clone(), FOG_NEAR, FOG_FAR);
+    this.scene.fog ??= new Fog(0, FOG_NEAR, FOG_FAR);
+    const fog = this.scene.fog as Fog;
+    fog.color.copy(this.sky.fog);
+    fog.near = FOG_NEAR;
+    fog.far = FOG_FAR;
     this.sea?.setDistance(this.sky.haze, this.sky.glow, this.sky.sheen);
     this.clouds?.setOpacity(1);
   }
@@ -2445,7 +2498,12 @@ const CLICK_SLOP = 5;
 const DRAGON_NEAR = 26;
 
 const EYE_EULER = new Euler();
-const SUN_OFFSET = new Vector3(-16, 30, 14);
+/** 陽光離車子多遠 */
+const SUN_FAR = 36.8;
+/** 車頭燈全亮時多亮 */
+const HEADLIGHT = 18;
+/** 這種天色拍得到夕陽、日出 */
+const GOLDEN_VIEW: Partial<Record<Hour, GoldenView>> = { dusk: 'sunset', dawn: 'sunrise' };
 
 /**
  * 島上的東西：照物件的名字認（Blender 蓋島時取的名字；碼頭每座島都有，叫 dock）。

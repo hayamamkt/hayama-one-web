@@ -11,5 +11,4 @@ export const islandMemory: {
   anchors: Anchors | null;
   view: View | null;
   selected: BuildingId | null;
-  night: boolean;
-} = { data: null, anchors: null, view: null, selected: null, night: false };
+} = { data: null, anchors: null, view: null, selected: null };

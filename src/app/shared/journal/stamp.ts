@@ -1,9 +1,9 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { I18n } from '../../core/i18n/i18n';
-import type { Stamp } from '../../core/site/slime-rush';
+import type { Stamp } from '../../core/site/stamp';
 
 /**
- * 蓋在照片上的紅色圓印章（史萊姆大量發生時拍到史萊姆）：上面「稀有」、中間是哪一種、底下日期。
+ * 蓋在照片上的紅色圓印章（稀有的事：史萊姆大量發生、夕陽、日出）：上面「稀有」、中間是哪一種、底下日期。
  * 印章是蓋在白色相紙上的，所以顏色固定，不跟主題變。大小跟著外面的字級（font-size）縮放。
  */
 @Component({

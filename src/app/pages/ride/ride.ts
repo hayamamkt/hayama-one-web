@@ -76,7 +76,8 @@ import type { StallSpots } from './three/koko-stall';
 import { CharmShop, type CharmStage } from './shop/charm-shop';
 import { Wardrobe, type WardrobeTab } from './wardrobe/wardrobe';
 import { ThemeButton } from '../../shared/theme/theme-button';
-import { islandMemory } from '../island/island-memory';
+import { Daylight } from '../../core/site/daylight';
+import { stampOf } from '../../core/site/stamp';
 
 /**
  * 騎腳踏車：首頁點門口的腳踏車騎本島（/ride/home/），點小帆船出海去別的島。
@@ -155,7 +156,8 @@ export class RidePage {
     { requireSync: true },
   );
   /** 晚上騎：跟著首頁的白天／晚上（晚上只能騎本島，小帆船要等白天才出海） */
-  protected readonly night = signal(islandMemory.night);
+  protected readonly light = inject(Daylight);
+  protected readonly night = this.light.night;
   /** 玩法：挑戰連結一定是挑戰；網址沒指定就等騎的人選（null） */
   protected readonly mode = signal<RideMode | null>(null);
   /** 看過出發前的教學說明了（這一趟頁面裡看一次就好） */
@@ -285,6 +287,7 @@ export class RidePage {
     this.mode.set(this.challenge() ? 'challenge' : parseMode(query.get(MODE_PARAM)));
     this.metering = query.has('fps');
     afterNextRender(() => {
+      this.light.start();
       const island = this.island();
       if (island) {
         this.done.set(rideProgress.done(island));
@@ -644,7 +647,7 @@ export class RidePage {
         comment: result.comment,
         subject,
         cast: result.cast,
-        stamp: result.notes.some((n) => n.key === 'rush') ? 'slimeRush' : null,
+        stamp: stampOf(result.notes),
         shape: photo.height > photo.width ? 'tall' : 'wide',
       });
       const line = commentLine(

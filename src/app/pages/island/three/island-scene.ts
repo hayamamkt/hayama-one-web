@@ -28,11 +28,14 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import { BUILDINGS, type BuildingId } from '../../../core/site/island';
 import type { XZ } from '../../../shared/three/geometry';
 import { Gulls } from './gulls';
-import { castsShadow, LIGHT, Look } from '../../../shared/three/look';
+import type { Hour } from '../../../core/site/daylight';
+import { castsShadow, LAMP, Look } from '../../../shared/three/look';
+import { LightSwitch } from '../../../shared/three/light-switch';
+import { litOf, needsLamps, SkyCycle, SUN } from '../../../shared/three/sky-cycle';
 import { Quality } from '../../../shared/three/quality';
 import { LampPool } from '../../../shared/three/lamp-pool';
 import { fitHeight, loadMob } from '../../../shared/three/mob-loader';
-import { MOON, Sea } from '../../../shared/three/sea';
+import { Sea } from '../../../shared/three/sea';
 import { Clouds } from '../../../shared/three/clouds';
 import { Breeze } from '../../../shared/three/breeze';
 import { DiceFountain } from '../../../shared/three/dice-fountain';
@@ -128,8 +131,8 @@ const GRASS = {
   meadow: { count: 60000, tile: 60, height: 0.3, width: 0.07 },
 };
 const FOV = 30;
-/** 白天太陽的位置（原本那座小島的尺寸，用的時候乘上 reach）；晚上的月亮見 placeSun */
-const SUN_DAY = new Vector3(-16, 30, 14);
+/** 太陽、月亮離島中心多遠（原本那座小島的尺寸，用的時候乘上 reach） */
+const SUN_FAR = 36.8;
 
 /** 原本那座小島海岸最遠的 x：島放大幾倍（reach）跟它比 */
 const BASE_REACH = 18.2;
@@ -185,6 +188,7 @@ export class IslandScene {
   private readonly sun = new DirectionalLight();
   private lamps: LampPool | null = null;
   private neonLight: PointLight | null = null;
+  private readonly lights: LightSwitch;
   private readonly look = new Look();
   private sea: Sea | null = null;
   private clouds: Clouds | null = null;
@@ -229,6 +233,8 @@ export class IslandScene {
   private grassland: Grassland | null = null;
   private skin: IslandSkin | null = null;
 
+  private readonly sky = new SkyCycle();
+  /** 天黑了：島民回去睡覺、充電 */
   private night = false;
   private selected: BuildingId | null = null;
   /** 鏡頭飛到選到的建築：看的點從 from 到 to，離它的距離從 fromDist 拉近到 toDist */
@@ -245,6 +251,8 @@ export class IslandScene {
   private frames = 0;
   private lastView = '';
   private disposed = false;
+  /** 開始畫了：從這裡開始，燈要先在背景準備好才能開 */
+  private drawing = false;
   private pointerDown: Vector2 | null = null;
 
   constructor(
@@ -265,7 +273,18 @@ export class IslandScene {
     this.renderer.shadowMap.type = PCFShadowMap;
     this.renderer.shadowMap.autoUpdate = false; // 由 tick 決定什麼時候重畫陰影
 
-    this.sun.position.copy(SUN_DAY);
+    this.lights = new LightSwitch(
+      this.renderer,
+      this.scene,
+      this.camera,
+      (on) => {
+        this.lamps?.show(on);
+        if (this.neonLight) this.neonLight.visible = on;
+      },
+      () => (this.dirty = true),
+    );
+
+    this.sun.position.copy(SUN).multiplyScalar(SUN_FAR);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
     this.sun.shadow.bias = -0.0006;
@@ -353,9 +372,9 @@ export class IslandScene {
     skin?.dressRocks(plants.scene);
     skin?.dressCliffs(this.breeze);
     this.breeze.adopt(root, plants.scene);
+    this.look.lineUp(root, data.lamps);
     this.scene.add(root, plants.scene);
     this.fountain = DiceFountain.install(root, plants.scene, data.paths);
-    this.fountain?.setNight(this.night);
     const fx = this.fountain;
     const tower = this.tower;
     this.grassland = await Grassland.load(
@@ -447,6 +466,7 @@ export class IslandScene {
     this.applyQuality();
     this.resize();
     this.timer.connect(document);
+    this.drawing = true;
     this.renderer.setAnimationLoop(this.tick);
     return data;
   }
@@ -485,14 +505,21 @@ export class IslandScene {
     });
   }
 
-  setNight(night: boolean): void {
+  /** 換天色：載好以後會演一段日落或日出，還沒載好（或減少動態效果）就直接換好 */
+  setHour(hour: Hour): void {
+    const instant = !this.data || this.opts.reducedMotion;
+    this.sky.set(hour, instant);
+    this.setNight(hour === 'night');
+    if (instant) this.applyMood();
+  }
+
+  /** 島民的作息：天全黑才算晚上（傍晚、清晨還醒著），一按夜晚就開始往回走 */
+  private setNight(night: boolean): void {
     this.night = night;
     this.slime?.setNight(night);
     this.gulls?.setNight(night);
     this.walker?.setNight(night, this.opts.reducedMotion);
-    this.fountain?.setNight(night);
     this.tower?.setNight(night);
-    this.applyMood();
   }
 
   /** 頁面底下被卡片蓋住幾 px（直向畫面才用得到） */
@@ -635,6 +662,7 @@ export class IslandScene {
     if (this.lamps?.follow(x, z)) this.dirty = true;
     this.grassland?.follow(x, z);
 
+    if (this.sky.update(dt)) this.applyMood();
     const t = this.timer.getElapsed();
     if (animate) this.animate(t, dt);
     const audio = this.opts.audio ?? (() => null);
@@ -792,27 +820,20 @@ export class IslandScene {
     this.ring.geometry = new RingGeometry(b.r - 0.28, b.r, 48).rotateX(-Math.PI / 2);
   }
 
-  /**
-   * 白天太陽在島的左前方；晚上換成月亮，擺到島的後面（跟海上那條月光同一個方向），
-   * 影子才會往鏡頭這邊倒，不會出現「天上兩個月亮」
-   */
-  private placeSun(): void {
-    const day = SUN_DAY.clone().multiplyScalar(this.reach);
-    if (this.night) this.sun.position.copy(MOON).multiplyScalar(day.length());
-    else this.sun.position.copy(day);
-  }
-
+  /** 照現在的天色調燈光、海、雲、霧。換天色的那十幾秒每一格都會叫，不能在這裡換掉材質或霧 */
   private applyMood(): void {
-    this.placeSun();
-    this.look.apply(this.night, this.hemi, this.sun);
-    this.lamps?.setIntensity(LIGHT[this.night ? 'night' : 'day'].lamp);
-    if (this.neonLight) this.neonLight.visible = this.night; // 白天霓虹不亮，連算都不用算
-    this.clouds?.setNight(this.night);
-    this.renderer.shadowMap.needsUpdate = true;
+    const m = this.sky.now;
+    const lit = litOf(m);
+    this.look.apply(m, this.hemi, this.sun, SUN_FAR * this.reach);
+    this.lights.set(needsLamps(m), !this.drawing);
+    this.lamps?.setIntensity(LAMP, lit);
+    this.fountain?.setLit(lit);
+    this.clouds?.paint(m);
     if (this.sea) {
-      const deep = this.sea.paint(this.night).far;
+      const deep = this.sea.paint(m).far;
       this.scene.background = deep;
-      this.scene.fog = new Fog(deep.clone(), 90 * this.reach, 200 * this.reach);
+      if (this.scene.fog) this.scene.fog.color.copy(deep);
+      else this.scene.fog = new Fog(deep.clone(), 90 * this.reach, 200 * this.reach);
     }
     this.dirty = true;
   }
@@ -854,7 +875,7 @@ export class IslandScene {
       this.camera.position.copy(this.home).add(offset.multiplyScalar(this.reach));
     }
     const r = this.reach;
-    this.placeSun();
+    this.sun.position.copy(SUN).multiplyScalar(SUN_FAR * r);
     Object.assign(this.sun.shadow.camera, {
       left: -22 * r,
       right: 22 * r,

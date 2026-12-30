@@ -41,6 +41,8 @@ export const en: Dict = {
   island: {
     mood: 'Time on the island',
     day: 'Day',
+    dusk: 'Sunset',
+    dawn: 'Sunrise',
     night: 'Night',
     music: 'Music: jazz by day, city pop by night',
     allPlaces: 'Every place on the island',
@@ -319,7 +321,7 @@ export const en: Dict = {
     speed: 'Speed',
     pedal: 'Pedal',
     brake: 'Brake',
-    stamp: { rare: 'RARE', slimeRush: 'Slime outbreak' },
+    stamp: { rare: 'RARE', slimeRush: 'Slime outbreak', sunset: 'Sunset', sunrise: 'Sunrise' },
     rush: 'Slime outbreak!',
     guide: {
       title: 'Before you ride',
@@ -441,6 +443,8 @@ export const en: Dict = {
         thing: 'Something new',
       },
       views: {
+        sunset: 'sunset',
+        sunrise: 'sunrise',
         stairs: 'stairs',
         lamps: 'street lamp',
         flowers: 'flowers',
@@ -480,6 +484,8 @@ export const en: Dict = {
         rush: 'Rare stamp: slime outbreak',
         mimic: 'You caught a Mimic!',
         whole: 'The whole thing in frame',
+        sunset: 'You caught the sunset!',
+        sunrise: 'You caught the sunrise!',
         flowers: 'Scenery: flowers',
         lamps: 'Scenery: a street lamp',
         trees: 'Scenery: trees',
@@ -732,6 +738,16 @@ export const en: Dict = {
           'Staring at the sea. I get it.',
           'Blue sea, calm mind, average score.',
           'Caption idea: “I want to go to the beach.”',
+        ],
+        sunset: [
+          'The sun was clocking out, and it lit your photo on the way.',
+          'That sun is very punctual. So are you.',
+          'Now turn around. The street lamps are coming on one by one.',
+        ],
+        sunrise: [
+          'Awake at this hour? Even the sun is impressed.',
+          'The sun just got up and you caught it with bed hair.',
+          'Good morning. You saw the first light of the day.',
         ],
         clouds: [
           'The clouds are the stars today. They rehearsed for ages.',

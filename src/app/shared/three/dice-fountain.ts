@@ -141,7 +141,7 @@ export class DiceFountain {
     }),
   );
   private spin = 0;
-  private night = false;
+  private lit = 0;
   private bloomK = 0;
   private bloomWant = 0;
   private bloomShown = -1;
@@ -244,10 +244,11 @@ export class DiceFountain {
     return Math.hypot(x - cx - dx * k, z - cz - dz * k) < PATH_HALF + 1.2;
   }
 
-  /** 白天晚上：晚上骰子和洞口會亮 */
-  setNight(night: boolean): void {
-    this.night = night;
-    for (const g of this.glowMaterials) g.material.emissiveIntensity = night ? g.night : g.day;
+  /** 燈開幾成（白天 0、晚上 1）：天黑了骰子和洞口會亮 */
+  setLit(lit: number): void {
+    this.lit = lit;
+    for (const g of this.glowMaterials)
+      g.material.emissiveIntensity = g.day + (g.night - g.day) * lit;
   }
 
   /** 每一格：水柱、漣漪、飄著轉的 D20、許願的動畫。animate 是 false（減少動態）就停在好看的一格 */
@@ -383,7 +384,7 @@ export class DiceFountain {
         });
       }
       this.root.add(tower);
-      this.setNight(this.night);
+      this.setLit(this.lit);
     } catch (e) {
       console.warn('骰塔模型載入失敗', e);
     }
@@ -704,7 +705,12 @@ export class DiceFountain {
         const jitter = hash(i * 7 + row * 131);
         const x = cx + Math.cos(a) * (r + (jitter - 0.5) * 0.3);
         const z = cz + Math.sin(a) * (r + (jitter - 0.5) * 0.3);
-        if (nearRoad(x, z, roads) || onWalk(x - cx, z - cz) || (z < cz && Math.abs(x - cx) < STAIRS_HALF)) continue;
+        if (
+          nearRoad(x, z, roads) ||
+          onWalk(x - cx, z - cz) ||
+          (z < cz && Math.abs(x - cx) < STAIRS_HALF)
+        )
+          continue;
         spots.push({ x: x - cx, z: z - cz, s: 0.8 + hash(i * 3 + row) * 0.6 });
       }
     }
