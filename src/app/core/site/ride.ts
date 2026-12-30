@@ -15,7 +15,7 @@ export const HOME_ISLAND = 'home' satisfies RideIsland;
  * 首頁的小帆船寫「即將營業」、騎車頁不給出海的按鈕、直接打離島或 /ride/ 的網址都導回首頁。
  * 離島整理好了，改成 true 就全部打開
  */
-export const SEA_OPEN: boolean = false;
+export const SEA_OPEN: boolean = true;
 
 /** 搭小帆船出海才到得了的島（出海時從這裡面抽） */
 export const SEA_ISLANDS = RIDE_ISLANDS.filter(
