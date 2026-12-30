@@ -24,7 +24,8 @@ import type { PhotoFacts } from '../../../core/site/photo-score';
 import { HOME_ISLAND, type RideIsland, type RideMode, rideModel } from '../../../core/site/ride';
 import { islandMemory } from '../../island/island-memory';
 import { rideMemory } from '../ride-memory';
-import type { SampleState, StallSpots } from './koko-stall';
+import type { SampleState } from '../../../core/site/charms';
+import type { StallSpots } from './koko-stall';
 import {
   type CrabState,
   type PlazaState,
@@ -89,6 +90,8 @@ export class Ride3d {
 
   /** 可以跟著龍飛（看完說明、騎在車上） */
   readonly followable = input(false);
+  /** 小舖屋簷下的吊飾，哪些還沒拍到 */
+  readonly samples = input<Readonly<Record<string, SampleState>>>({});
 
   readonly progress = output<number>();
   readonly phase = output<RidePhase>();
@@ -180,6 +183,7 @@ export class Ride3d {
       scene.setTall(this.tall());
       scene.setFollowable(this.followable());
       scene.setStallSign(i18n.t().ride.plaza.stall);
+      scene.setSamples(this.samples());
       scene.setShowcase(this.showcase(), this.showcaseFocus());
     };
     /** 蓋一座新的，或接上留著的那座 */
@@ -268,6 +272,10 @@ export class Ride3d {
       this.scene?.setFollowable(on);
     });
     effect(() => {
+      const states = this.samples();
+      this.scene?.setSamples(states);
+    });
+    effect(() => {
       const words = i18n.t().ride.plaza.stall;
       this.scene?.setStallSign(words);
     });
@@ -300,10 +308,6 @@ export class Ride3d {
 
   leaveShop(): void {
     this.scene?.leaveShop();
-  }
-
-  serveCharms(states: Readonly<Record<string, SampleState>>): void {
-    this.scene?.serveCharms(states);
   }
 
   kokoSays(away: boolean): void {

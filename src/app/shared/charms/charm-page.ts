@@ -6,7 +6,7 @@ import { HOME_ISLAND, type RideIsland } from '../../core/site/ride';
 import { CharmHolder } from './charm-holder';
 import { CharmPic } from './charm-pic';
 
-/** 照片書的吊飾分頁：這座島的吊飾一格一格，沒換到的是剪影；換到的可以拿起來轉著看 */
+/** 照片書的吊飾分頁：這座島的吊飾一格一格，沒換到的是「？」卡片；換到的可以拿起來轉著看 */
 @Component({
   selector: 'app-charm-page',
   imports: [CharmHolder, CharmPic],
@@ -29,8 +29,10 @@ import { CharmPic } from './charm-pic';
             [title]="has ? c.hold : ''"
             (click)="holder.hold({ id: charm.id, name: charm.name[lang] }, tile)"
           >
-            <app-charm-pic [charm]="charm.id" [shadow]="!has" />
-            <span>{{ has ? charm.name[lang] : '？？？' }}</span>
+            <app-charm-pic [charm]="charm.id" [secret]="!has" />
+            @if (has) {
+              <span>{{ charm.name[lang] }}</span>
+            }
           </button>
         </li>
       }
