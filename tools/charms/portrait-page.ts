@@ -13,7 +13,12 @@ import {
   Vector3,
   WebGLRenderer,
 } from 'three';
-import { charmMaterial, CHARMS, loadCharm, specOf } from '../../src/app/pages/ride/three/charm-models';
+import {
+  charmMaterial,
+  CHARMS,
+  loadCharm,
+  specOf,
+} from '../../src/app/pages/ride/three/charm-models';
 
 const SIZE = 256;
 /** 先畫大張再縮小，邊緣才平滑 */
