@@ -1,0 +1,97 @@
+rules_version = '2';
+
+// 「訪客」的資料庫規則。改了這個檔，要到 Firebase 後台「Firestore Database → 規則」整份貼上、按發布才會生效。
+// 測試：見 tools/firestore/README.md。
+//
+// islands/{place}/plates/{uid}  秒數牌：一人一塊，破紀錄才會變快
+// islands/{place}/rides/{uid}   騎過的身影：一人一筆，下一趟會蓋掉上一趟
+//
+// place 是島的 id；預覽網站用 <島>-test，試掛的牌子不會跑到正式的島上。
+// 誰都可以看（一次最多 12 筆），只有本人（匿名登入的 uid）能改自己的那一筆。其他地方一律鎖住。
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isMe(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+
+    function openPlace(place) {
+      return place in ['home', 'home-test'];
+    }
+
+    // 兩次存檔至少隔 3 秒，免得有人用程式一直寫，把免費額度用光
+    function notTooSoon() {
+      return request.time > resource.data.at + duration.value(3, 's');
+    }
+
+    // 街機的 3 個字元；擋掉的組合跟 src/app/core/site/initials.ts 的 BLOCKED 一樣（initials.spec.ts 會比對）
+    function goodInitials(s) {
+      return s is string && s.matches('^[A-Z0-9]{3}$') && !(s in [
+        'ASS', 'A55', 'AS5', 'A5S', 'CUM', 'COK', 'C0K', 'COC', 'C0C', 'CNT', 'CLT', 'DIK', 'D1K', 'DIC', 'D1C',
+        'FAG', 'FA6', 'F4G', 'FAP', 'FUC', 'FUK', 'FUQ', 'FCK', 'FKU', 'FKK', 'FUX', 'GAY', 'GOK', 'JAP', 'JEW',
+        'JIZ', 'KKK', 'KKE', 'KYS', 'NGA', 'NGR', 'NIG', 'N1G', 'NI6', 'NIP', 'NAZ', 'PIS', 'P15', 'PUS', 'PNS',
+        'SEX', 'S3X', '5EX', '53X', 'SHT', 'SLT', 'SS1', 'TIT', 'T1T', 'TWT', 'VAG', 'WTF', 'XXX', 'CAO', 'GAN',
+        'CNM', 'NMB', 'TMD', 'NMS', '88X', 'H8U', 'DIE', 'RAP', 'PDO', 'WOP', 'GUK', 'CHN', 'ISI', 'KIL', 'KLL'
+      ]);
+    }
+
+    function goodCharm(c) {
+      return c is string && c.matches('^[a-z0-9]{2,16}$');
+    }
+
+    function goodCharms(list) {
+      return list is list && list.size() <= 3
+        && (list.size() < 1 || goodCharm(list[0]))
+        && (list.size() < 2 || (goodCharm(list[1]) && list[1] != list[0]))
+        && (list.size() < 3 || (goodCharm(list[2]) && list[2] != list[0] && list[2] != list[1]));
+    }
+
+    // 時間以 0.1 秒為單位。繞完全島的路大約 680 公尺，衝到最快也要 45 秒，低於 40 秒一定是假的
+    function goodPlate(d) {
+      return d.keys().hasOnly(['initials', 'time', 'charms', 'dice', 'at'])
+        && d.keys().hasAll(['initials', 'time', 'charms', 'dice', 'at'])
+        && goodInitials(d.initials)
+        && d.time is int && d.time >= 400 && d.time <= 36000
+        && goodCharms(d.charms)
+        && goodDice(d.dice)
+        && d.at == request.time;
+    }
+
+    // 抽籤用的亂數：要「隨機幾塊」的時候，從某個數字開始往後拿
+    function goodDice(n) {
+      return n is number && n >= 0 && n < 1;
+    }
+
+    // route 是沿路每隔幾秒一個點，寫成一長串文字；outfit 是穿搭的號碼
+    function goodRide(d) {
+      return d.keys().hasOnly(['route', 'outfit', 'dice', 'at'])
+        && d.keys().hasAll(['route', 'outfit', 'dice', 'at'])
+        && d.route is string && d.route.size() >= 20 && d.route.size() <= 6000
+        && d.route.matches('^[a-z0-9_:;,.]+$')
+        && d.outfit is string && d.outfit.size() <= 80 && d.outfit.matches('^[a-z]+(\\.[0-9]{1,3}){10,24}$')
+        && goodDice(d.dice)
+        && d.at == request.time;
+    }
+
+    match /islands/{place} {
+      match /plates/{uid} {
+        allow get: if openPlace(place);
+        allow list: if openPlace(place) && request.query.limit <= 12;
+        allow create: if openPlace(place) && isMe(uid) && goodPlate(request.resource.data);
+        allow update: if openPlace(place) && isMe(uid) && goodPlate(request.resource.data)
+          && request.resource.data.time <= resource.data.time && notTooSoon();
+        allow delete: if openPlace(place) && isMe(uid);
+      }
+      match /rides/{uid} {
+        allow get: if openPlace(place);
+        allow list: if openPlace(place) && request.query.limit <= 12;
+        allow create: if openPlace(place) && isMe(uid) && goodRide(request.resource.data);
+        allow update: if openPlace(place) && isMe(uid) && goodRide(request.resource.data) && notTooSoon();
+        allow delete: if openPlace(place) && isMe(uid);
+      }
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
