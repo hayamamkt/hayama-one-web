@@ -24,6 +24,7 @@
         (crab)="onCrab($event)"
         (plaza)="onPlaza($event)"
         (seat)="onSeat($event)"
+        (walkLearned)="walkHint.set(false)"
         (askLeave)="wantLeave($event)"
         (turn)="turnCamera()"
         (mimic)="onMimic()"
@@ -298,7 +299,7 @@
           }
           <!-- 逛島：停下來拍照（📷）、邊騎邊自拍（🤳，自拍時多一個快門） -->
           @if (mode() === 'tour') {
-            <div class="snaps" [class.selfie]="rideSelfie()">
+            <div class="snaps" [class.selfie]="rideSelfie()" [class.walking]="walking()">
               @if (canPhoto()) {
                 <button type="button" class="pill" (click)="enterPhoto()">
                   📷 {{ r.photo.open }} <kbd class="key">C</kbd>
@@ -374,49 +375,13 @@
               </div>
             }
           }
-          @if (touch() && walking() && !wishOpen()) {
-            <div class="pads walk">
-              <button
-                type="button"
-                class="pad"
-                (pointerdown)="walk(0, 1)"
-                (pointerup)="walk(0, 0)"
-                (pointerleave)="walk(0, 0)"
-                (pointercancel)="walk(0, 0)"
-              >
-                ⟲ {{ r.plaza.left }}
-              </button>
-              <button
-                type="button"
-                class="pad"
-                (pointerdown)="walk(1, 0)"
-                (pointerup)="walk(0, 0)"
-                (pointerleave)="walk(0, 0)"
-                (pointercancel)="walk(0, 0)"
-              >
-                ▲ {{ r.plaza.up }}
-              </button>
-              <button
-                type="button"
-                class="pad"
-                (pointerdown)="walk(-1, 0)"
-                (pointerup)="walk(0, 0)"
-                (pointerleave)="walk(0, 0)"
-                (pointercancel)="walk(0, 0)"
-              >
-                ▼ {{ r.plaza.down }}
-              </button>
-              <button
-                type="button"
-                class="pad"
-                (pointerdown)="walk(0, -1)"
-                (pointerup)="walk(0, 0)"
-                (pointerleave)="walk(0, 0)"
-                (pointercancel)="walk(0, 0)"
-              >
-                ⟳ {{ r.plaza.right }}
-              </button>
-            </div>
+          @if (walking() && !wishOpen()) {
+            @if (walkHint()) {
+              <p class="note walk-hint">{{ touch() ? r.plaza.hintTouch : r.plaza.hintKeys }}</p>
+            }
+            @if (touch()) {
+              <app-walk-stick (move)="walk($event)" />
+            }
           }
           @if (touch() && mode() === 'tour' && onBike()) {
             <div class="pads">

@@ -1,7 +1,9 @@
 import island from '../../../../../public/models/island.json';
 import home from '../../../../../public/models/ride/home.json';
 import { PLAZA_RADIUS } from '../../../shared/three/dice-fountain';
-import { trailAt } from './plaza-walk';
+import { Group, Scene, Vector3 } from 'three';
+import type { Bike } from './bike';
+import { PlazaWalk, trailAt } from './plaza-walk';
 import type { RideData } from './road';
 
 const { trails = [] } = home as unknown as RideData;
@@ -43,5 +45,56 @@ describe('下車走的步道（本島）', () => {
   it('離開步道就不是步道', () => {
     expect(trailAt(trails, 8, -32)).toBeNull(); // 陳列館裡面
     expect(trailAt([], 8, -25)).toBeNull();
+  });
+});
+
+describe('在步道上走路', () => {
+  const Y = 0.14;
+  const area = {
+    center: new Vector3(PLAZA.x, Y, PLAZA.z),
+    radius: PLAZA_RADIUS,
+    keepOut: 5.2,
+    mouth: new Vector3(...toRoad!.pts.at(-1)!),
+    stop: new Vector3(...toRoad!.pts[0]!),
+    halfWidth: 1.5,
+    surfaceY: Y,
+  };
+  const start = () => {
+    const root = new Group();
+    const bike = { root: new Group(), lend: () => ({ root, eye: 1.5, stroll: () => {} }) };
+    bike.root.position.copy(area.stop);
+    return PlazaWalk.start(bike as unknown as Bike, new Scene(), area, [], trails)!;
+  };
+
+  /** 朝步道的方向偏 off 度一直推，每一格都要有前進 */
+  const stuck = (off: number) => {
+    const walk = start();
+    let still = 0;
+    for (const { pts } of [toMuseum!, ring!])
+      for (let i = 1; i < pts.length; i++) {
+        const [a, b] = [pts[i - 1]!, pts[i]!];
+        walk.position.set(...a);
+        walk.view = Math.atan2(b[0] - a[0], b[2] - a[2]) + (off * Math.PI) / 180;
+        walk.input = { x: 0, y: 1 };
+        for (let f = 0; f < 30; f++) {
+          const { x, z } = walk.position;
+          walk.update(1 / 60);
+          if (Math.hypot(walk.position.x - x, walk.position.z - z) < 1e-6) still++;
+        }
+      }
+    return still / ((toMuseum!.pts.length + ring!.pts.length - 2) * 30);
+  };
+
+  it('走歪了會順著邊邊滑過去，不會停住', () => {
+    for (const off of [0, 20, -20, 40, -40]) expect(stuck(off)).toBeLessThan(0.03);
+  });
+
+  it('方向照鏡頭：按右就往畫面的右邊走', () => {
+    const walk = start();
+    walk.position.set(PLAZA.x, Y, PLAZA.z + 7.4);
+    walk.view = 0; // 看向 +z，畫面的右邊是 -x
+    walk.input = { x: 1, y: 0 };
+    for (let f = 0; f < 10; f++) walk.update(1 / 60);
+    expect(walk.position.x).toBeLessThan(PLAZA.x - 0.2);
   });
 });
