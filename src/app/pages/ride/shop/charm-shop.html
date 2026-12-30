@@ -72,7 +72,7 @@
         <ul class="photos">
           @for (o of offers(); track o.photo.id) {
             <li>
-              <button type="button" (click)="trade(o)">
+              <button type="button" (click)="$event.stopPropagation(); trade(o)">
                 <img [src]="o.photo.url" alt="" />
                 <span class="for">
                   <app-charm-pic [charm]="o.charm.id" shadow />
