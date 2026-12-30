@@ -10,6 +10,7 @@ import {
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import type { Look } from '../../../shared/three/look';
+import { OwnShade } from '../../../shared/three/own-shade';
 import type { Outfit } from '../../../core/site/outfit';
 import {
   bikeFor,
@@ -114,6 +115,8 @@ class Frame {
 export class Bike {
   /** 整台車（含騎士）：場景設定它的位置與方向 */
   readonly root = new Group();
+  /** 車身上的影子：每次畫之前要 update */
+  readonly shade = new OwnShade(this.root);
   /** 停車時往旁邊斜的那一層（繞著輪子著地的線轉） */
   private readonly tilt = new Group();
   /** 車頭燈：天黑才亮。開關由場景管（headlight） */
@@ -276,9 +279,11 @@ export class Bike {
   private loadFrame(model: BikeModel): Promise<Frame> {
     let p = this.frames.get(model);
     if (!p) {
-      p = this.loader
-        .loadAsync(`${KIT}/${model}.glb`)
-        .then((gltf) => new Frame(gltf.scene, model, this.look));
+      p = this.loader.loadAsync(`${KIT}/${model}.glb`).then((gltf) => {
+        const frame = new Frame(gltf.scene, model, this.look);
+        this.shade.adopt(frame.root);
+        return frame;
+      });
       p.catch(() => this.frames.delete(model));
       this.frames.set(model, p);
     }

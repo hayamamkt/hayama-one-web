@@ -1698,9 +1698,14 @@ export class RideScene {
     if (this.frames++ % this.quality.level.shadowGap === 0)
       this.renderer.shadowMap.needsUpdate = true;
     this.lights.step();
-    this.renderer.render(this.scene, this.camera);
+    this.draw();
     this.emitDragon();
   };
+
+  private draw(): void {
+    this.bike?.shade.update(this.renderer.shadowMap.needsUpdate);
+    this.renderer.render(this.scene, this.camera);
+  }
 
   /**
    * 車子停下來的時候，龍旁邊掛「跟著龍飛」；邊騎邊掛會分心，直接點龍還是可以。
@@ -1727,11 +1732,11 @@ export class RideScene {
     const lowered = this.quality.level.scale < 1;
     if (lowered) this.renderer.setPixelRatio(Math.min(devicePixelRatio, MAX_PIXEL_RATIO));
     this.renderer.shadowMap.needsUpdate = true;
-    this.renderer.render(this.scene, this.camera);
+    this.draw();
     this.snap();
     if (!lowered) return;
     this.renderer.setPixelRatio(this.pixelRatio());
-    this.renderer.render(this.scene, this.camera);
+    this.draw();
   }
 
   private sail(): void {
