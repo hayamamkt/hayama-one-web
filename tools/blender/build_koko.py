@@ -23,8 +23,9 @@ from common import hex_rgba  # noqa: E402
 OUT = pathlib.Path(__file__).resolve().parents[2] / "public" / "models" / "mobs" / "koko.glb"
 
 FUR, FUR_DARK, SKIN, SKIN_DARK = "#B8703F", "#7A4326", "#FFD8AE", "#EDB085"
-VEST, TRIM, STRAP, POUCH, POUCH_DARK = "#553526", "#D9A15A", "#8C5630", "#EFDDB2", "#C9AC78"
-GOLD, CORD = "#F2B632", "#D8322E"
+VEST, TRIM, STRAP, POUCH, POUCH_DARK = "#FF4F9A", "#FFE9F2", "#8C5630", "#EFDDB2", "#C9AC78"
+CORD = "#D8322E"
+NAMED = {VEST: "Outfit", TRIM: "OutfitTrim"}  # 網站照星期幾換顏色的材質（koko-outfits.ts），預設是星期一
 BRASS, BRASS_WORN, RUST = "#AD8538", "#8A5F30", "#6E4530"  # 做舊的黃銅、磨損、鏽色
 INK, MOUTH, TONGUE, WHITE = "#1D1512", "#5A1F22", "#F0787A", "#FFFFFF"
 LINE = "#1D1512"
@@ -160,7 +161,7 @@ _mats = {}
 
 def material(color):
     if color not in _mats:
-        m = bpy.data.materials.new("Koko" + color.lstrip("#"))
+        m = bpy.data.materials.new(NAMED.get(color, "Koko" + color.lstrip("#")))
         m.use_nodes = True
         bsdf = m.node_tree.nodes["Principled BSDF"]
         bsdf.inputs["Base Color"].default_value = hex_rgba(color)
@@ -277,7 +278,7 @@ def build_body(root):
     hem = [_on_body(a, bottom, loose(1) + 0.007) for a in np.linspace(opening(1), 360 - opening(1), 17)[1:-1]]
     border = [(*q, 0.0065) for q in edge + hem + [(-x, y, z) for x, y, z in reversed(edge)]]
     buttons = [ball(_on_body(opening(v) + 9, top + (bottom - top) * v, loose(v) + 0.012), (0.011, 0.011, 0.008), 10) for v in (0.5, 0.72)]
-    part("Vest", [(cloth, VEST), (tube(border, 8, 96), TRIM)] + [(b, GOLD) for b in buttons], body, [cloth])
+    part("Vest", [(cloth, VEST), (tube(border, 8, 96), TRIM)] + [(b, TRIM) for b in buttons], body, [cloth])
     build_pouch(body)
     # 鈴鐺的繩子：前面低、後面高，鬆鬆地掛在背心外面
     cord = [_on_body(a, 0.268 - 0.034 * math.cos(math.radians(a)), 0.034 + 0.044 * max(0, math.cos(math.radians(a))) ** 2) + (0.013,) for a in range(0, 361, 30)]
@@ -492,7 +493,7 @@ def build_tail(body):
 FPS = 30
 STEP = 2  # 每幾格打一個影格
 D = math.pi / 180
-GIVE_SHOW = 1.5  # give 播到這裡，吊飾已經在手上
+GIVE_SHOW = 1.5  # give 播到這裡，吊飾已經在手上；音效 pull 早 0.5 秒放，最亮的一下剛好對上
 
 
 def ease(t, a, b):
@@ -591,7 +592,7 @@ def give(t):
     blend(pose, "ForeR", dig, r=(8, 4 + 8 * rummage, 0))
     blend(pose, "Head", dig, r=(-15, 5 * rummage, -16))
     blend(pose, "Body", dig, r=(-3, 2.5 * rummage, 0))
-    blend(pose, "ArmR", show, r=(50, -92, 0), s=(1, 1.15, 1))
+    blend(pose, "ArmR", show, r=(62, -98, 0), s=(1, 1.35, 1))
     blend(pose, "ForeR", show, r=(10, -12, 0))
     blend(pose, "ArmL", show, r=(12, 62, 0))
     blend(pose, "Head", show, r=(5, -7, -8))
