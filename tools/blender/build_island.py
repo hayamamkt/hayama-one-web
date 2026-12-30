@@ -41,7 +41,7 @@ from common import B, hex_rgba  # noqa: E402
 from kit import (blob, box, bush, cyl, empty, finish, join, leaf, mat, mesh_obj, pine_tree, round_tree, set_origin,  # noqa: E402
                  sphere, text, tube)
 from harbor import build_boat, build_dock  # noqa: E402
-from ride_kit import (ROAD_W, Island, Spacing, catmull, clear_scene, export, face_up, flower_templates, mix,  # noqa: E402
+from ride_kit import (ROAD_LIFT, ROAD_W, ribbon, Island, Spacing, catmull, clear_scene, export, face_up, flower_templates, mix,  # noqa: E402
                       rock_templates, scatter, smooth_heights, smoothstep, template, tree_templates)
 import arcade  # noqa: E402
 import room  # noqa: E402
@@ -736,35 +736,48 @@ def foot_dist(x, z):
     return min(seg_dist((x, z), a, b) for a, b in FOOT)
 
 
+def sand_dist(x, z):
+    """離畫在地上的沙色小徑多遠。廣場那條（最後一條）改鋪石板（build_plaza_walk），不畫沙色；
+    種樹還是照 foot_dist 避開它，亂數順序才不會變、全島的樹才不會搬家"""
+    return min(seg_dist((x, z), a, b) for a, b in FOOT[:-1])
+
+
 # ---- 逛陳列館的步道（葉山 12/29）：從大門階梯過馬路、斜斜走下岩石坡到骰子廣場；另外繞陳列館一圈。
 # 下車以後真的可以走（plaza-walk.ts 讀 home.json 的 trails）。(控制點, 半寬)
+# 最後一條是廣場的石板走道：從路邊停車的地方（離廣場最近的那一點，ride-scene.ts 也這樣選）直直走進廣場
 _wx, _wz = SPOTS["works"]
 MUSEUM_DOOR = (_wx, _wz + 6.6)
+PLAZA_STOP = min(((x, z) for x, _, z in isl.road["plaza"]), key=lambda q: math.hypot(q[0] - PLAZA[0], q[1] - PLAZA[1]))
+_ux, _uz = [(a - b) / math.hypot(PLAZA_STOP[0] - PLAZA[0], PLAZA_STOP[1] - PLAZA[1]) for a, b in zip(PLAZA_STOP, PLAZA)]
+# 石板走道的半寬（跟 dice-fountain.ts 的 PATH_HALF 一樣）、石板比中心線高多少、底下的土比中心線低多少
+PLAZA_WALK_HW, PLAZA_WALK_LIFT, PLAZA_WALK_BED = 1.5, 0.07, 0.05
 TRAIL_CTRL = [
     ([MUSEUM_DOOR, (8.0, -22.7), (7.3, -20.9), (4.6, -19.5), (1.2, -18.8), (-2.0, -18.0), (-3.2, -16.7), (-2.2, -15.2),
       (-0.9, -13.9)], 0.95),
     ([(8.0, -24.65), (13.5, -24.75), (17.2, -25.2), (18.4, -26.6), (18.4, -30.0), (18.4, -34.0), (18.3, -37.4), (17.0, -38.9),
       (13.0, -39.1), (8.0, -39.1), (3.0, -39.1), (-0.3, -38.8), (-1.6, -37.4), (-1.7, -32.0), (-1.7, -26.2), (-0.6, -24.75),
       (3.5, -24.6), (8.0, -24.65)], 0.65),
+    ([PLAZA_STOP] + [(PLAZA[0] + _ux * d, PLAZA[1] + _uz * d) for d in (15.5, 12.5, PLAZA_R - 0.6)], PLAZA_WALK_HW),
 ]
 TRAIL_FLAT, TRAIL_BLEND = 0.45, 2.2   # 步道兩側多平整 0.45 公尺，再用 2.2 公尺接回坡面
 
 
-def _trail_line(ctrl):
-    """步道的中心線 [(x, y, z)]：在路上貼著路面，下坡段用一樣的坡度降到廣場，其他地方照地面磨平"""
+def _trail_line(ctrl, reach=0.9, sink=0.06):
+    """步道的中心線 [(x, y, z)]：在路上貼著路面，到廣場那段用一樣的坡度接過去（離廣場邊 reach 公尺就到齊），其他地方照地面磨平"""
     xz = catmull(ctrl)
     ys = [isl.height(x, z) for x, z in xz]
     if math.hypot(xz[-1][0] - PLAZA[0], xz[-1][1] - PLAZA[1]) < PLAZA_R:
         i0 = max(i for i, (x, z) in enumerate(xz) if isl.nearest_road(x, z, 2)[0] < 0.4)
-        i1 = next(i for i, (x, z) in enumerate(xz) if math.hypot(x - PLAZA[0], z - PLAZA[1]) < PLAZA_R + 0.9)
-        low = height(*PLAZA) - 0.06  # 比廣場的鋪面低一點，土才不會蓋到鋪面上
+        i1 = next(i for i, (x, z) in enumerate(xz) if math.hypot(x - PLAZA[0], z - PLAZA[1]) < PLAZA_R + reach)
+        low = height(*PLAZA) - sink  # 比廣場的鋪面低一點，土才不會蓋到鋪面上
         for i in range(i0, len(ys)):
             ys[i] = ys[i0] + (low - ys[i0]) * min((i - i0) / (i1 - i0), 1.0)
     ys = smooth_heights(ys, 3)
     return [(x, y, z) for (x, z), y in zip(xz, ys)]
 
 
-TRAILS = [(_trail_line(ctrl), half) for ctrl, half in TRAIL_CTRL]
+TRAILS = [(_trail_line(ctrl), half) for ctrl, half in TRAIL_CTRL[:-1]]
+TRAILS.append((_trail_line(TRAIL_CTRL[-1][0], reach=0.5, sink=-0.03), PLAZA_WALK_HW))  # 石板鋪上去剛好跟廣場鋪面（高 0.12）差不多齊
 _trail_cells = {}
 for _line, _half in TRAILS:
     for _x, _y, _z in _line:
@@ -782,7 +795,14 @@ def trail_level(x, z, h):
     """把地面整到步道的高度，往外慢慢接回坡面；馬路上不動"""
     d, y = trail_near(x, z)
     w = (1.0 - smoothstep((d - TRAIL_FLAT) / TRAIL_BLEND)) if d < TRAIL_FLAT + TRAIL_BLEND else 0.0
-    return h + (y - h) * w * smoothstep((isl.nearest_road(x, z, 2)[0] - 0.4) / 1.2) if w > 0 else h
+    if w <= 0:
+        return h
+    road = isl.nearest_road(x, z, 2)[0]
+    if math.hypot(x - PLAZA_STOP[0], z - PLAZA_STOP[1]) < 8.5 and seg_dist((x, z), PLAZA_STOP, PLAZA) < 4.5:
+        # 廣場的石板走道：從路邊就開始爬坡，路的另一側不動；土比石板低一點，格子的三角形才不會從石板冒出來
+        along = (PLAZA_STOP[0] - x) * _ux + (PLAZA_STOP[1] - z) * _uz
+        return h + (y - PLAZA_WALK_BED - h) * w * smoothstep((along - 1.0) / 0.5) * smoothstep(road / 0.4)
+    return h + (y - h) * w * smoothstep((road - 0.4) / 1.2)
 
 
 _road_height = isl.height
@@ -910,7 +930,7 @@ def terrain_color(x, z, y):
     pd = math.hypot(x - PLAZA[0], z - PLAZA[1])
     if pd < PLAZA_R + 0.3:  # 廣場的同心圓是獨立的貼地網格（build_plaza），地形只鋪一個底色
         green = mix(c["plaza2"], green, smoothstep((pd - PLAZA_R + 0.1) / 0.25))
-    green = mix(c["path"], green, smoothstep((foot_dist(x, z) - FOOT_W) / 0.7))
+    green = mix(c["path"], green, smoothstep((sand_dist(x, z) - FOOT_W) / 0.7))
     green = mix(c["path"], green, smoothstep(trail_near(x, z)[0] / 0.6))
     d, hw, bed, water = river_channel(x, z)
     wet = 1.1 + 0.9 * noise.noise(Vector((x * 0.23, z * 0.23, 9.0)))  # 岸帶寬度用雜訊變化：窄、邊緣不整齊
@@ -1248,6 +1268,31 @@ def build_plaza():
         p.append(face_up(mesh_obj(verts, faces, col, angle=80)))
     o = join(p, "plaza")
     return set_origin(o, px0, pz0, y)  # 原點放在廣場中心：網站的噴水池擺在這個物件的位置
+
+
+def build_plaza_walk():
+    """廣場的石板走道：從路邊貼著地面一路鋪到廣場的鋪面底下，兩邊鑲一條跟廣場一樣的陶土色邊。
+    石板貼圖由網站鋪（island-skin.ts 的 paveRoads），跟騎車的路同一種"""
+    out = lambda x, z: isl.nearest_road(x, z)[0]  # 離路面邊緣多遠（在路上是負的）
+    centre = [q for q in TRAILS[-1][0] if math.hypot(q[0] - PLAZA[0], q[2] - PLAZA[1]) > PLAZA_R - 0.5]  # 剛好塞進廣場的邊
+
+    def paving(x, y, z):
+        """石板的高度：路口照路面（路自己有坡，走道的兩個角高度不一樣），離開路邊 1 公尺就完全照走道的坡"""
+        near = 1.0 - smoothstep(out(x, z) / 1.0)
+        return (y + PLAZA_WALK_LIFT) * (1.0 - near) + (isl.height(x, z) + ROAD_LIFT) * near
+
+    # 從路的正中央鋪起，兩個角才不會缺一塊（跟路的貼圖一樣，看不出接縫）；橫的切 6 格，才貼得住路口的坡
+    n = 6
+    offs = [PLAZA_WALK_HW * (2 * k / n - 1) for k in range(n + 1)]
+    rows = [[(x - _uz * o, y, z + _ux * o) for o in offs] for x, y, z in centre]
+    verts = [(x, z, paving(x, y, z)) for row in rows for x, y, z in row]
+    faces = [(i * (n + 1) + k, i * (n + 1) + k + 1, (i + 1) * (n + 1) + k + 1, (i + 1) * (n + 1) + k)
+             for i in range(len(rows) - 1) for k in range(n)]
+    p = [face_up(mesh_obj(verts, faces, mat("#C28E68", rough=1.0), angle=60))]
+    for off in (-PLAZA_WALK_HW + 0.1, PLAZA_WALK_HW - 0.1):
+        edge = [(x - _uz * off, y, z + _ux * off) for x, y, z in centre]
+        p.append(ribbon([(x, paving(x, y, z), z) for x, y, z in edge if out(x, z) > 0.0], 0.13, 0.015, mat("#CC9068", rough=0.9)))
+    return join(p, "plaza_walk")
 
 
 def build_field(x, z):
@@ -1676,6 +1721,8 @@ TERRAIN_HALF, TERRAIN_STEP, TERRAIN_CZ = (94.0, 106.0), 0.6, -24.0
 # 海底色板在 y=-3（網站的 sea.ts），比它再深一點的格子才刪，刪出來的階梯邊才會藏在色板底下
 isl.build_terrain(terrain_color, *TERRAIN_HALF, step=TERRAIN_STEP, keep=-3.3, cz=TERRAIN_CZ, cut=cave_cut, marks=terrain_marks)
 # 能騎的路是紅土色、兩邊有奶油色邊線，像自行車道；走路的步道（FOOT）是畫在地上的淺沙色，沒有線
+# 廣場走道接上來的那一側，邊線留一個開口
+isl.line_gaps = [(PLAZA_STOP[0] - _ux * 0.8, PLAZA_STOP[1] - _uz * 0.8, PLAZA_WALK_HW)]
 isl.build_roads(trail="#C28E68", trail_lines="#FFF6E0")
 
 
@@ -1811,6 +1858,7 @@ scarecrow_at = grown(scarecrow_old, (fx, fz, ground(fx, fz)))
 before = names()
 build_plaza()
 grow_since(before, (OLD_PLAZA[0], OLD_PLAZA[1], LEVEL_GRASS), (PLAZA[0], PLAZA[1], ground(*PLAZA)))  # 廣場在斜坡上：墊的平台有多高，椅子和噴水骰塔就搬到多高
+build_plaza_walk()
 _, dock_lamp = build_dock(*DOCK)
 build_boat(*BOAT, name="bld_boat")
 anchors["boat"] = (BOAT[0], BOAT[1], 3.7)  # 桅杆頂再高一點
@@ -2411,7 +2459,7 @@ def grass_amount(x, z):
     a = smoothstep((s - gf) / 1.5) * (1 - smoothstep((alpine(x, z) - 2.0) / 2.5)) * smoothstep((d - hw - 0.8) / 1.0)
     a *= smoothstep((math.hypot(x - PLAZA[0], z - PLAZA[1]) - PLAZA_R - 0.3) / 0.8)
     a *= smoothstep(under / 0.8)  # 建築正下方往外 0.8 公尺慢慢長回來，不留一圈硬邊
-    a *= smoothstep((foot_dist(x, z) - FOOT_W - 0.1) / 0.6) * smoothstep((trail_near(x, z)[0] - 0.05) / 0.5)
+    a *= smoothstep((sand_dist(x, z) - FOOT_W - 0.1) / 0.6) * smoothstep((trail_near(x, z)[0] - 0.05) / 0.5)
     a *= smoothstep((isl.nearest_road(x, z, 2)[0] - 0.15) / 0.6)
     return a
 
@@ -2493,7 +2541,9 @@ walker_path = {"at": [round(v, 2) for v in (wx, isl.height(wx, wz), wz)], "r": w
 
 def trails_json():
     """下車以後走的步道：中心線（實際地面的高度，大約每公尺一點）和半寬"""
-    return [{"half": half, "pts": [[round(v, 2) for v in (x, isl.height(x, z), z)] for x, _, z in line[::2] + line[-1:]]}
+    def surface(line, x, y, z):  # 廣場走道踩在石板上，其他踩在地上
+        return y + PLAZA_WALK_LIFT if line is TRAILS[-1][0] else isl.height(x, z)
+    return [{"half": half, "pts": [[round(v, 2) for v in (x, surface(line, x, y, z), z)] for x, y, z in line[::2] + line[-1:]]}
             for line, half in TRAILS]
 
 
