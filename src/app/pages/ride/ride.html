@@ -105,7 +105,9 @@
   </div>
 
   @if (charms && state() === 'ready') {
-    <app-charm-trial [rack]="charmRack" (closeUp)="charmCloseUp($event)" />
+    @defer (on immediate) {
+      <app-charm-trial [rack]="charmRack" (closeUp)="charmCloseUp($event)" />
+    }
   }
 
   @if (showcase()) {

@@ -654,8 +654,8 @@ export class RidePage {
     }
   }
 
-  protected charmCloseUp(on: boolean): void {
-    this.ride()?.setCharmCloseUp(on);
+  protected charmCloseUp(index: number | null): void {
+    this.ride()?.setCharmCloseUp(index);
   }
 
   protected pedal(on: boolean): void {

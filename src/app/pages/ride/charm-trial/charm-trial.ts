@@ -9,6 +9,7 @@ import {
   signal,
 } from '@angular/core';
 import { Sfx } from '../../../shared/sfx/sfx';
+import { CHARMS } from '../three/charm-models';
 import { CHARM_SLOTS, type CharmRack } from '../three/charm-rack';
 
 /**
@@ -26,10 +27,17 @@ import { CHARM_SLOTS, type CharmRack } from '../three/charm-rack';
       <button type="button" class="main" [disabled]="hung() >= slots" (click)="swap()">
         📷 換吊飾
       </button>
-      <button type="button" [attr.aria-pressed]="close()" (click)="toggleClose()">近看</button>
     </div>
     <div class="row">
-      @for (n of [0, 1, slots]; track n) {
+      <button type="button" [attr.aria-pressed]="!!close()" [disabled]="!hung()" (click)="next()">
+        🔍 {{ close() ?? '近看' }}
+      </button>
+      @if (close()) {
+        <button type="button" (click)="leave()">退回</button>
+      }
+    </div>
+    <div class="row">
+      @for (n of [0, 6, slots]; track n) {
         <button type="button" [attr.aria-pressed]="hung() === n" (click)="show(n)">
           {{ n }} 隻
         </button>
@@ -43,12 +51,14 @@ import { CHARM_SLOTS, type CharmRack } from '../three/charm-rack';
 export class CharmTrial {
   /** 場景裡的吊飾架（還沒載好是 null） */
   readonly rack = input.required<() => CharmRack | null>();
-  /** 鏡頭湊過去看 */
-  readonly closeUp = output<boolean>();
+  /** 鏡頭湊過去看第幾個（null 是退回來） */
+  readonly closeUp = output<number | null>();
 
   protected readonly slots = CHARM_SLOTS;
-  protected readonly hung = signal(1);
-  protected readonly close = signal(false);
+  protected readonly hung = signal(CHARMS.length);
+  /** 正在近看誰 */
+  protected readonly close = signal<string | null>(null);
+  private looking = -1;
   protected readonly fps = signal(0);
   protected readonly worst = signal(0);
   private readonly sfx = inject(Sfx);
@@ -86,6 +96,7 @@ export class CharmTrial {
   protected show(n: number): void {
     this.rack()()?.show(n);
     this.hung.set(n);
+    if (this.looking >= n) this.leave();
   }
 
   /** 假裝拿一張照片換到一隻 */
@@ -96,8 +107,18 @@ export class CharmTrial {
     this.sfx.play('card');
   }
 
-  protected toggleClose(): void {
-    this.close.update((c) => !c);
-    this.closeUp.emit(this.close());
+  /** 近看：每按一次換下一種，看完一輪從頭來 */
+  protected next(): void {
+    const rack = this.rack()();
+    if (!rack?.hung) return;
+    this.looking = (this.looking + 1) % Math.min(rack.hung, CHARMS.length);
+    this.close.set(rack.nameOf(this.looking));
+    this.closeUp.emit(this.looking);
+  }
+
+  protected leave(): void {
+    this.looking = -1;
+    this.close.set(null);
+    this.closeUp.emit(null);
   }
 }

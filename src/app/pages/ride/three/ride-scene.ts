@@ -53,6 +53,7 @@ import { type FishRiver, RiverFish } from '../../../shared/three/river-fish';
 import { RockMonster, rockSpots } from '../../../shared/three/rock-monster';
 import { CrabRide } from './crab-ride';
 import { type Bench, PlazaWalk, type Trail } from './plaza-walk';
+import { CHARMS } from './charm-models';
 import { CharmRack } from './charm-rack';
 import { Mimic } from './mimic';
 import { paintSky, type SkyLook } from './sky';
@@ -369,9 +370,9 @@ export class RideScene {
   private plaza: PlazaState | null = null;
   /** 山洞裡的寶箱怪（只有本島有） */
   private mimic: Mimic | null = null;
-  /** 碼頭邊的吊飾架（試做，?charms=1 才有）；closeUp 是鏡頭湊過去看 */
+  /** 碼頭邊的吊飾架（試做，?charms=1 才有）；closeUp 是鏡頭湊過去看第幾個 */
   charms: CharmRack | null = null;
-  charmCloseUp = false;
+  charmCloseUp: number | null = null;
   /** 寶箱怪跳出來了，等牠撲到洞口張嘴才真的拍（照片裡是牠撲過來的樣子） */
   private waitMimic = false;
   /** 一般騎車時的上下視角（直向畫面比較寬） */
@@ -664,7 +665,7 @@ export class RideScene {
     if (this.opts.charms) {
       this.charms = await CharmRack.load();
       if (this.disposed) return;
-      this.charms.show(1);
+      this.charms.show(CHARMS.length);
       this.scene.add(this.charms.root);
     }
 
@@ -1730,7 +1731,7 @@ export class RideScene {
     const look = new Vector3();
     this.desiredCamera(pos, look);
     this.keepCameraOut(pos);
-    if (this.charmCloseUp) this.charms?.closeUp(pos, look);
+    if (this.charmCloseUp !== null) this.charms?.closeUp(this.charmCloseUp, pos, look);
     const k = 1 - Math.exp(-dt * (this.phase === 'sailing' ? 6 : 3.2));
     // 跟拍鏡頭照常跟著車子（沒在自拍時，從鏡頭現在的位置接著跟）
     if (this.selfieBlend === 0) this.followPos.copy(this.camera.position);

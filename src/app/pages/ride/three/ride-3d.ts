@@ -175,8 +175,8 @@ export class Ride3d {
   /** 吊飾架（試做）：面板直接操作；鏡頭湊過去看 */
   readonly charmRack = () => this.scene?.charms ?? null;
 
-  setCharmCloseUp(on: boolean): void {
-    if (this.scene) this.scene.charmCloseUp = on;
+  setCharmCloseUp(index: number | null): void {
+    if (this.scene) this.scene.charmCloseUp = index;
   }
 
   setPedal(on: boolean): void {
