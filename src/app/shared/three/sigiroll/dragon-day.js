@@ -72,7 +72,9 @@ export class DragonDay {
   /**
    * @param gltf  dragon.glb 讀進來的結果
    * @param o.perch / o.nest  塔頂、窩的空物件（sigiroll_tower_perch、sigiroll_nest_bed），要先放進場景
-   * @param o.center 繞島的圓心、o.radius 半徑、o.height 高度；o.sea 抓魚的海面位置（y＝水面），給很多個就隨機挑
+   * @param o.center 繞島的圓心、o.radius 半徑（[東西, 南北] 就是橢圓）、o.height 高度、o.turn 固定往哪邊繞（1 或 -1，不給就看起飛的方向）；
+   * @param o.approach 從塔的哪個方向飛回來（水平的單位向量），不給就是塔的正後方；
+   * @paramo.sea 抓魚的海面位置（y＝水面），給很多個就隨機挑
    * @param o.isNight () => 現在是不是晚上
    * @param o.fish 遇到 [小魚, 大魚, 巨大魚] 的比例、o.win 巨大魚抓得到的機率（0～1）
    * @param o.rest [最少, 最多] 蹲在塔上休息幾秒
@@ -183,7 +185,7 @@ export class DragonDay {
       if (hunt && this.full) { this.say('full', 3); this.noise('nope'); continue; } // 叫牠去也不去
       hungry = !hunt;
       if (hunt) { yield* this.hunt(want, now); this.job = null; }
-      else yield this.flight(this.loopPath(want ? 1 : 2 + (Math.random() < 0.5)), 'takeoff', 'land', this.at(this.o.perch).yaw);
+      else yield this.flight(this.loopPath(want ? 0 : Math.random() < 0.5 ? 1 : 0), 'takeoff', 'land', this.at(this.o.perch).yaw);
     }
   }
   /** 這次去哪裡抓魚：o.sea 可以是一個位置、很多位置（隨機挑，不連續挑同一個），或會回傳位置的函式 */
@@ -349,13 +351,17 @@ export class DragonDay {
   }
   place({ pos, yaw }) { this.root.position.copy(pos); this.root.rotation.set(0, yaw, 0); this.yaw = yaw; }
   out({ pos, fwd }, up = 4) { return [pos.clone(), pos.clone().addScaledVector(fwd, 9).addScaledVector(UP, up * 0.5), pos.clone().addScaledVector(fwd, 24).addScaledVector(UP, up * 1.6)]; }
+  /** 飛回塔上：從 o.approach 那邊進來，停下來時再轉向前面 */
+  dock(P) { return this.into(this.o.approach ? { pos: P.pos, fwd: this.o.approach.clone().negate() } : P); }
   into({ pos, fwd }) { return [pos.clone().addScaledVector(fwd, -30).addScaledVector(UP, 7), pos.clone().addScaledVector(fwd, -11).addScaledVector(UP, 3), pos.clone()]; } // 從塔後面飛回來，剛好面向前面
   ring(a, k = 0) {
-    const { center: c, radius: r, height: h } = this.o;
+    const { center: c, radius, height: h } = this.o, [rx, rz] = Array.isArray(radius) ? radius : [radius, radius];
+    const r = (rx * rz) / Math.hypot(rz * Math.sin(a), rx * Math.cos(a));
     return new THREE.Vector3(c.x + Math.sin(a) * r, h + Math.sin(k * 1.7) * 3, c.z + Math.cos(a) * r);
   }
-  /** 離開的方向比較順的那一邊：1 或 -1 */
+  /** 往哪邊繞：1 或 -1。沒指定就挑離開的方向比較順的那一邊 */
   spin(from) {
+    if (this.o.turn) return this.o.turn;
     const c = this.o.center, p1 = from.at(-1), p0 = from.at(-2), a = Math.atan2(p1.x - c.x, p1.z - c.z);
     return Math.sign((p1.x - p0.x) * Math.cos(a) - (p1.z - p0.z) * Math.sin(a)) || 1;
   }
@@ -366,7 +372,7 @@ export class DragonDay {
     let span = ((ang(to[0]) - a0) * dir) % TAU;
     if (span < 0) span += TAU;
     span += rounds * TAU;
-    const s = 0.7, e = span - 0.9, n = Math.max(0, Math.round((e - s) / 0.7));
+    const s = 0.7, e = span - 0.5, n = Math.max(0, Math.round((e - s) / 0.7));
     return Array.from({ length: e > s ? n + 1 : 0 }, (_, k) => this.ring(a0 + dir * (s + ((e - s) * k) / Math.max(n, 1)), k));
   }
   /** 穿過這些點的路線，再把急轉彎磨圓（越靠近頭尾磨得越少，才停得準） */
@@ -397,16 +403,16 @@ export class DragonDay {
     s.arcLengthDivisions = n * 6;
     return s;
   }
-  loopPath(rounds) { const P = this.at(this.o.perch), a = this.out(P), b = this.into(P); return this.curve([...a, ...this.around(a, b, rounds), ...b]); }
+  loopPath(rounds) { const P = this.at(this.o.perch), a = this.out(P), b = this.dock(P); return this.curve([...a, ...this.around(a, b, rounds), ...b]); }
   homePath(A, B, toTower = false) {
     const a = this.out(A, 6);
     // 回窩從開口那邊進去（後面有大石頭）
-    const b = toTower ? this.into(B) : this.into({ pos: B.pos, fwd: B.fwd.clone().negate() });
+    const b = toTower ? this.dock(B) : this.into({ pos: B.pos, fwd: B.fwd.clone().negate() });
     return this.curve([...a, ...this.around(a, b, 0), ...b]);
   }
   /** 去海面抓魚再回塔。snacks＝小魚幾隻：在 sea 外面的海上低低繞圈，每隔一段抓一隻 */
   huntPath(snacks = 0) {
-    const P = this.at(this.o.perch), a = this.out(P), b = this.into(P), { center } = this.o, sea = this.sea, GAP = 46;
+    const P = this.at(this.o.perch), a = this.out(P), b = this.dock(P), { center } = this.o, sea = this.sea, GAP = 46;
     const dir = this.spin(a), d = sea.clone().sub(center).setY(0).normalize(), side = new THREE.Vector3(d.z, 0, -d.x).multiplyScalar(dir);
     const pt = (f, s, y) => sea.clone().addScaledVector(d, f).addScaledVector(side, s).setY(sea.y + y);
     const go = [pt(-22, -46, 26), pt(-4, -22, 16)], up = [pt(-4, 22, 14), pt(-22, 46, 24)];

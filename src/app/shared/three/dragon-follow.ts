@@ -26,6 +26,8 @@ const PITCH_MAX = 1.15;
 const LAG = { place: 2.4, yaw: 1.1, look: 5, lift: 3 };
 /** 龍停在塔上時繞到旁邊看（弧度），才看得到牠在吃什麼 */
 const ASIDE = 1.25;
+/** 鏡頭跟著轉彎最快多快（弧度／秒）：龍降落時會原地轉身，跟太快會暈 */
+const SWING = 0.7;
 /** 往前多遠先看有沒有山（秒），早一點開始拉高 */
 const AHEAD = 0.7;
 /** 不管怎樣都不低於「最低高度」減這麼多 */
@@ -43,6 +45,7 @@ export class DragonFollow {
   private k = 0;
   private yaw: number;
   private side = 0;
+  private aside = 0;
   private lift = 0;
   private readonly orbit = { yaw: 0, pitch: PITCH, zoom: 1 };
   private readonly at = new Vector3();
@@ -143,9 +146,12 @@ export class DragonFollow {
     this.last.copy(this.heart);
     const { yaw, still } = this.tower.pose;
     const ease = (rate: number) => 1 - Math.exp(-dt * rate);
-    this.side += ((still ? ASIDE : 0) - this.side) * ease(0.8);
     const turn = Math.atan2(Math.sin(yaw - this.yaw), Math.cos(yaw - this.yaw));
-    this.yaw += turn * ease(LAG.yaw);
+    // 停好的那一刻決定繞到哪一邊：牠降落時轉過來多少，鏡頭就少繞多少，不要整圈甩過去
+    if (!still) this.aside = 0;
+    else if (!this.aside) this.aside = turn > 0.1 ? -ASIDE : ASIDE;
+    this.side += (this.aside - this.side) * ease(0.8);
+    this.yaw += MathUtils.clamp(turn * ease(LAG.yaw), -SWING * dt, SWING * dt);
     this.look.lerp(this.heart, ease(LAG.look));
 
     // 沒有抬高時的位置慢慢追；要抬多高另外慢慢追，兩個加起來才是鏡頭

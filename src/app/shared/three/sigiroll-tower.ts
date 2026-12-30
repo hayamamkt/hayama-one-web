@@ -20,7 +20,7 @@ import { DragonSound } from './sigiroll/dragon-sound';
 
 /**
  * 希戟羅之塔：換掉島模型裡的舊塔（bld_sigiroll 和塔頂的骰子），塔頂住著一隻龍。
- * 龍平常蹲在塔上，不定時繞島飛兩三圈、到海上抓魚；晚上飛回海邊草地上的窩睡覺（見 sigiroll/dragon-day.js）。
+ * 龍平常蹲在塔上，不定時沿著海岸繞島一兩圈、到海上抓魚；晚上飛回海邊草地上的窩睡覺（見 sigiroll/dragon-day.js）。
  *
  * 首頁的島和騎車頁共用。塔和窩跟島一起載入；龍比較大，慢一點載好也沒關係。
  * 塔或窩載不到就留著舊塔。
@@ -44,8 +44,17 @@ const NEST = {
 /** 窩開口前面，左右這麼寬之內的樹拿掉（翅膀張開約 5 公尺） */
 const RUNWAY_HALF = 6;
 const RUNWAY_LENGTH = 20;
-/** 繞島：圓心、半徑、高度（比電玩館的招牌高） */
-const LOOP = { center: new Vector3(0, 0, -11), radius: 62, height: 34 };
+/**
+ * 繞島：沿著海岸線繞整座島，高山留在圈子裡面，不用爬上去再衝下來。
+ * 從上面看是順時針；回塔上從東邊進來（塔的背後就是山壁），那一側的地最低
+ */
+const LOOP = {
+  center: new Vector3(3, 0, -32),
+  radius: [80, 86] as const,
+  height: 31,
+  turn: -1,
+  approach: new Vector3(0.92, 0, 0.4),
+};
 /** 抓魚的地方離海岸多遠；左右這麼寬之內都要是海（俯衝時飛得很低） */
 const FISHING = { offshore: 26, halfWidth: 55 };
 /** 抓魚的方向要避開窩那一邊（弧度）：窩在山上，俯衝時飛得很低，不要往山的方向俯衝 */
