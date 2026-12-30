@@ -71,7 +71,7 @@ import type { KokoTopic } from '../../core/site/koko-lines';
 import { type Ghost, type Plate, Visitors } from '../../core/site/visitors';
 import { LeaveGhost } from './ghost/leave-ghost';
 import { RidePlate } from './plate/ride-plate';
-import { CharmShop } from './shop/charm-shop';
+import { CharmShop, type CharmStage } from './shop/charm-shop';
 import { Wardrobe, type WardrobeTab } from './wardrobe/wardrobe';
 import { ThemeButton } from '../../shared/theme/theme-button';
 import { islandMemory } from '../island/island-memory';
@@ -497,6 +497,12 @@ export class RidePage {
     this.greet.set(greet);
     this.panel.set('shop');
   }
+
+  /** 小舖換吊飾時，讓島上的摳摳真的掏出來（演到一半點畫面就跳過） */
+  protected readonly stage: CharmStage = {
+    give: (id, onPull) => this.ride()?.giveCharm(id, onPull) ?? Promise.resolve(),
+    skip: () => this.ride()?.skipGive(),
+  };
 
   protected openPlate(): void {
     this.finished.set(false);

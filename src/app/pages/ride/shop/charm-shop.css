@@ -12,6 +12,11 @@ dialog {
 dialog::backdrop {
   background: rgb(16 24 34 / 0.55);
 }
+/* 摳摳在後面的島上掏吊飾：面板透明，但還在（點一下就跳過） */
+.watching,
+.watching::backdrop {
+  opacity: 0;
+}
 header {
   display: flex;
   align-items: center;

@@ -39,6 +39,13 @@ const CHATTY = 9;
 /** 吊飾樣品跟架子上的比是多大 */
 const SAMPLE = 0.56;
 const LAMP = 5;
+/** 掏吊飾（give 動作）：第幾秒掏出來、第幾秒收掉；拿在手上多大 */
+const PULL = 1.5;
+const GIVE_END = 3.5;
+const IN_HAND = 0.42;
+/** 湊過去看牠掏：鏡頭放哪、看哪裡（小舖的座標） */
+const VIEW_FROM = new Vector3(0.25, 1.5, 3.3);
+const VIEW_AT = new Vector3(0, 1.22, 0);
 
 type Clip = 'idle' | 'talk' | 'entrance' | 'give';
 
@@ -54,6 +61,10 @@ export class KokoStall {
   private current: AnimationAction | null = null;
   private greeted = false;
   private quiet = 0;
+  /** 右手（掛吊飾的地方）、六種吊飾各一個，掏到誰才顯示誰 */
+  private readonly hand: Object3D | undefined;
+  private readonly held = new Map<string, Object3D>();
+  private giving: { charm: Object3D; onPull: () => void; done: () => void } | null = null;
 
   private constructor(
     shop: Object3D,
@@ -79,8 +90,9 @@ export class KokoStall {
     }
     const lampAt = shop.getObjectByName('LampSpot');
     if (lampAt) this.lamp.position.copy(lampAt.position);
-    this.hangSamples(shop, charms);
     this.root.add(shop, koko, this.lamp);
+    this.hand = koko.getObjectByName('Charm');
+    this.hangSamples(shop, charms);
     this.parts = [shop, koko];
     this.mixer = new AnimationMixer(koko);
     this.actions = new Map(koko.animations.map((c) => [c.name, this.mixer.clipAction(c)]));
@@ -124,6 +136,49 @@ export class KokoStall {
       this.play('talk');
     }
     this.mixer.update(dt);
+    this.handOver();
+  }
+
+  /** 從錢袋掏出 id 那種吊飾：掏出來那一刻叫 onPull，演完（或被打斷）才結束。沒有那種就不演 */
+  give(id: string, onPull: () => void): Promise<void> {
+    this.stopGiving();
+    const charm = this.held.get(id);
+    if (!charm || !this.actions.has('give')) return Promise.resolve();
+    this.greeted = true;
+    this.quiet = 0;
+    this.play('give');
+    return new Promise((done) => (this.giving = { charm, onPull, done }));
+  }
+
+  stopGiving(): void {
+    if (!this.giving) return;
+    const { charm, done } = this.giving;
+    this.giving = null;
+    charm.visible = false;
+    this.play('idle');
+    done();
+  }
+
+  /** 看牠掏東西的鏡頭 */
+  view(pos: Vector3, look: Vector3): void {
+    this.root.localToWorld(pos.copy(VIEW_FROM));
+    this.root.localToWorld(look.copy(VIEW_AT));
+  }
+
+  private handOver(): void {
+    if (!this.giving || !this.hand) return;
+    const time = this.actions.get('give')!.time;
+    const { charm, onPull } = this.giving;
+    if (time >= GIVE_END || this.current !== this.actions.get('give')) return this.stopGiving();
+    if (time < PULL) return;
+    if (!charm.visible) {
+      charm.visible = true;
+      onPull();
+    }
+    this.root.worldToLocal(this.hand.getWorldPosition(charm.position));
+    charm.rotation.z = Math.sin(time * 7) * 0.12;
+    // 掏出來那一下彈大一點
+    charm.scale.setScalar(IN_HAND * (1 + 0.5 * Math.exp(-(time - PULL) * 6)));
   }
 
   private play(name: Clip): void {
@@ -148,12 +203,17 @@ export class KokoStall {
     const material = charmMaterial();
     charms.forEach((charm, i) => {
       const hook = shop.getObjectByName(`Hook${i}`);
-      if (!charm || !hook) return;
+      if (!charm) return;
       const sample = new Group();
-      sample.position.copy(hook.position);
-      sample.scale.setScalar(SAMPLE);
       sample.add(new Mesh(charm.solid, material));
       if (charm.skin) sample.add(new Mesh(charm.skin.geometry, charm.skin.material));
+      const held = sample.clone();
+      held.visible = false;
+      this.root.add(held);
+      this.held.set(charm.spec.id, held);
+      if (!hook) return;
+      sample.position.copy(hook.position);
+      sample.scale.setScalar(SAMPLE);
       shop.add(sample);
       this.samples.push(sample);
     });

@@ -182,6 +182,15 @@ export class Ride3d {
     void this.scene?.setGhosts(trips);
   }
 
+  /** 摳摳掏出這種吊飾（掏出來那一刻叫 onPull），演完才結束 */
+  giveCharm(id: string, onPull: () => void): Promise<void> {
+    return this.scene?.giveCharm(id, onPull) ?? Promise.resolve();
+  }
+
+  skipGive(): void {
+    this.scene?.skipGive();
+  }
+
   /** 吊飾架上的牌子，第一塊是自己的 */
   setPlates(plates: readonly Plate[]): void {
     this.scene?.setPlates(plates);

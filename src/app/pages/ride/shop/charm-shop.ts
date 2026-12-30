@@ -30,6 +30,12 @@ import type { RideIsland } from '../../../core/site/ride';
 import { CharmPic } from '../../../shared/charms/charm-pic';
 import { Sfx } from '../../../shared/sfx/sfx';
 
+/** 面板後面的島：摳摳在那裡掏吊飾 */
+export interface CharmStage {
+  give(id: string, onPull: () => void): Promise<void>;
+  skip(): void;
+}
+
 /** 放著不理牠多久會自言自語 */
 const IDLE = 22_000;
 /** 講一句話，嘴巴張多久 */
@@ -56,6 +62,7 @@ export class CharmShop {
   readonly island = input.required<RideIsland>();
   /** 有成績可以掛牌子 */
   readonly canHang = input(false);
+  readonly stage = input<CharmStage>();
   /** 剛從秒數牌回來要說的話 */
   readonly greet = input<KokoTopic>('enter');
   readonly closed = output<void>();
@@ -77,6 +84,8 @@ export class CharmShop {
     return this.talking() ? 'talk' : 'smile';
   });
   protected readonly truth = signal(this.memory.truth);
+  /** 摳摳正在掏：面板先讓開，看得到後面的島 */
+  protected readonly watching = signal(false);
   /** 剛換到的吊飾 */
   protected readonly fresh = signal<{ id: string; name: string } | null>(null);
   /** 接著要講完的幾句（一次點一下） */
@@ -164,8 +173,12 @@ export class CharmShop {
     this.say(first!);
   }
 
-  protected trade({ charm }: { charm: Charm }): void {
+  protected async trade({ charm }: { charm: Charm }): Promise<void> {
+    if (this.watching()) return;
     if (!this.box.collect(charm.id)) return this.topic('again');
+    this.watching.set(true);
+    await this.stage()?.give(charm.id, () => this.sfx.play('card'));
+    this.watching.set(false);
     const lang = this.i18n.lang();
     this.topic('trade');
     this.queue = [GRUDGES[charm.id]?.[lang] ?? ''].filter(Boolean);
@@ -173,7 +186,7 @@ export class CharmShop {
       const { key } = nextSay(['complete'], this.memory.heard);
       this.queue.push(sayOf(key, lang));
     }
-    this.receive(charm.id, charm.name[lang]);
+    this.fresh.set({ id: charm.id, name: charm.name[lang] });
   }
 
   /** 點自己已經有的吊飾：同一種又來換 */
@@ -186,6 +199,7 @@ export class CharmShop {
   }
 
   protected backdrop(e: MouseEvent): void {
+    if (this.watching()) return this.stage()?.skip();
     if (e.target === this.dialog().nativeElement) this.leave();
   }
 

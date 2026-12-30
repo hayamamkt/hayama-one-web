@@ -479,6 +479,7 @@
       <app-charm-shop
         [island]="current"
         [greet]="greet()"
+        [stage]="stage"
         [canHang]="!!bestTime()"
         (plate)="openPlate()"
         (closed)="panel() === 'shop' && panel.set(null)"

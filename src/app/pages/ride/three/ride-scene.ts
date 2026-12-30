@@ -385,6 +385,8 @@ export class RideScene {
   private rack: CharmRack | null = null;
   private stall: KokoStall | null = null;
   private plates: readonly Plate[] = [];
+  /** 鏡頭正湊在小舖前面 */
+  private atStall = false;
   /** 寶箱怪跳出來了，等牠撲到洞口張嘴才真的拍（照片裡是牠撲過來的樣子） */
   private waitMimic = false;
   /** 一般騎車時的上下視角（直向畫面比較寬） */
@@ -839,6 +841,18 @@ export class RideScene {
     this.rack = rack;
     this.stall = stall;
     if (stall) this.things.push({ id: 'koko_shop', parts: stall.parts });
+  }
+
+  /** 鏡頭湊到小舖前面，看摳摳掏出 id 那種吊飾；關掉動態效果就不演。skipGive 提早結束 */
+  async giveCharm(id: string, onPull: () => void): Promise<void> {
+    if (!this.stall || this.opts.reducedMotion) return;
+    this.atStall = true;
+    await this.stall.give(id, onPull);
+    this.atStall = false;
+  }
+
+  skipGive(): void {
+    this.stall?.stopGiving();
   }
 
   setPlates(plates: readonly Plate[]): void {
@@ -1803,9 +1817,12 @@ export class RideScene {
     }
     const pos = new Vector3();
     const look = new Vector3();
-    this.desiredCamera(pos, look);
-    this.keepCameraOut(pos);
-    const k = 1 - Math.exp(-dt * (this.phase === 'sailing' ? 6 : 3.2));
+    if (this.atStall && this.stall) this.stall.view(pos, look);
+    else {
+      this.desiredCamera(pos, look);
+      this.keepCameraOut(pos);
+    }
+    const k = 1 - Math.exp(-dt * (this.phase === 'sailing' || this.atStall ? 6 : 3.2));
     // 跟拍鏡頭照常跟著車子（沒在自拍時，從鏡頭現在的位置接著跟）
     if (this.selfieBlend === 0) this.followPos.copy(this.camera.position);
     this.followPos.lerp(pos, k);

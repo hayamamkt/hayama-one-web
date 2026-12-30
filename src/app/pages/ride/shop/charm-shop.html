@@ -1,6 +1,12 @@
 @let c = i18n.t().ride.charms;
 @let lang = i18n.lang();
-<dialog #dialog [attr.aria-label]="c.shop" (click)="backdrop($event)" (close)="closed.emit()">
+<dialog
+  #dialog
+  [attr.aria-label]="c.shop"
+  [class.watching]="watching()"
+  (click)="backdrop($event)"
+  (close)="closed.emit()"
+>
   <header>
     <h2>{{ c.shop }}</h2>
     <button type="button" class="x" [attr.aria-label]="c.close" (click)="leave()">×</button>
