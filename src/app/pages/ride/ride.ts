@@ -37,6 +37,7 @@ import {
   isQuietKey,
   SEA_OPEN,
 } from '../../core/site/ride';
+import { DragonBar } from '../../shared/dragon/dragon-bar';
 import { Icon } from '../../shared/icon';
 import { Journal } from '../../shared/journal/journal';
 import { isSlimeRush, RUSH_PARAM } from '../../core/site/slime-rush';
@@ -100,6 +101,9 @@ import { islandMemory } from '../island/island-memory';
  * 但不能移動；想往前騎會先問「結束拍照嗎？」。按快門白光一閃，電腦幫照片打分數、講一句評語
  * （photo-score.ts），照片先放進照片書的底片匣（右上角 📔），想留的當場貼進書裡，拍壞的丟掉。
  *
+ * 跟著龍飛（逛島）：點龍、或停車時牠身上的「跟著龍飛」，鏡頭就跟牠去繞島、抓魚，車子在原地等；
+ * 空中也可以拍照。「我要下車」一直都在，也可以按 Esc。
+ *
  * 換裝（右上角 👕）：選男生女生，帽子、上衣、褲子、鞋子和車子各自挑款式、挑顏色，記在瀏覽器，下次出海還是這一身。
  *
  * 訪客：島上看得到別人騎過的身影（three/ghost-riders.ts）；騎回碼頭問要不要留下自己的（ghost/leave-ghost.ts）。
@@ -131,6 +135,7 @@ import { islandMemory } from '../island/island-memory';
     RidePlate,
     StaleNote,
     LeaveGhost,
+    DragonBar,
     Icon,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -183,8 +188,10 @@ export class RidePage {
   protected readonly crab = signal<CrabState | null>(null);
   /** 騎士在腳踏車上（不是去坐小螃蟹）：踩踏板、岔路的按鈕才出來 */
   protected readonly onBike = computed(
-    () => this.crab() !== 'busy' && this.crab() !== 'on' && !this.walking(),
+    () => this.crab() !== 'busy' && this.crab() !== 'on' && !this.walking() && !this.aloft(),
   );
+  /** 正在跟著龍飛 */
+  protected readonly aloft = signal(false);
   /** 骰子廣場：車停在定點（near）、下車在廣場上走（walking）、走到池邊（pool，可以許願）；離很遠是 null */
   protected readonly plaza = signal<PlazaState | null>(null);
   /** 長椅：can 可以坐、on 坐著 */
@@ -423,8 +430,13 @@ export class RidePage {
       if (code === 'KeyK') return () => this.keepShot(false);
       if (code === 'KeyX' || code === 'Delete') return () => this.discardShot();
     }
+    if (this.aloft() && this.phase() !== 'photo') {
+      if (code === 'Escape') return () => this.leaveDragon();
+      return code === 'KeyC' ? () => this.enterPhoto() : null;
+    }
     if (code === 'KeyV' && this.phase() === 'photo') return () => this.turnCamera();
-    if (code === 'KeyE' && this.phase() === 'photo') return () => this.toggleSelfie();
+    if (code === 'KeyE' && this.phase() === 'photo' && !this.aloft())
+      return () => this.toggleSelfie();
     if (code === 'KeyE' && this.canRideSelfie()) return () => this.toggleRideSelfie();
     const shutterKey = ['Enter', 'NumpadEnter', 'KeyZ'].includes(code);
     if (shutterKey && this.rideSelfie()) return () => this.rideShutter();
@@ -456,7 +468,8 @@ export class RidePage {
       this.phase() === 'riding' &&
       !this.showcase() &&
       this.crab() !== 'busy' &&
-      !this.walking()
+      !this.walking() &&
+      !this.aloft()
     );
   }
 
@@ -464,6 +477,19 @@ export class RidePage {
   protected toggleRideSelfie(): void {
     this.rideSelfie.update((s) => !s && this.canRideSelfie());
     this.ride()?.setRideSelfie(this.rideSelfie());
+  }
+
+  // ---------------------------------------------------------------- 跟著龍飛
+
+  protected onAloft(on: boolean): void {
+    this.aloft.set(on);
+    if (!on) return;
+    this.sfx.play('choose');
+    this.rideSelfie.set(false);
+  }
+
+  protected leaveDragon(): void {
+    this.ride()?.leaveDragon();
   }
 
   /** 坐上小螃蟹、下來 */
@@ -593,7 +619,9 @@ export class RidePage {
    * stray 是按到沒用到的鍵：評分卡開著的時候不問（正在看分數，按錯鍵不要蓋上去）
    */
   protected wantLeave(stray = false): void {
-    if (stray && this.shot()) return;
+    if (stray && (this.shot() || this.aloft())) return;
+    // 在天上收起相機不用問：還在龍旁邊，隨時可以再拿出來
+    if (this.aloft()) return this.leavePhoto();
     this.askLeave.set(true);
   }
 

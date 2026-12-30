@@ -8,10 +8,12 @@ import {
   inject,
   input,
   output,
+  viewChild,
 } from '@angular/core';
 import type { Outfit } from '../../../core/site/outfit';
 import { loadState, sparkling, today } from '../../../core/site/wish-store';
 import { I18n } from '../../../core/i18n/i18n';
+import { DragonTag } from '../../../shared/dragon/dragon-tag';
 import { Sfx } from '../../../shared/sfx/sfx';
 import type { Plate } from '../../../core/site/visitors';
 import type { GhostTrip } from './ghost-riders';
@@ -38,7 +40,8 @@ import {
 @Component({
   selector: 'app-ride-3d',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  template: '<canvas aria-hidden="true"></canvas>',
+  imports: [DragonTag],
+  template: '<canvas aria-hidden="true"></canvas><app-dragon-tag (follow)="followDragon()" />',
   styles: `
     :host {
       display: block;
@@ -65,6 +68,9 @@ export class Ride3d {
   readonly showcase = input<Showcase | null>(null);
   /** 換裝時鏡頭看整個人，還是蹲低看腳（挑鞋襪） */
   readonly showcaseFocus = input<ShowcaseFocus>('body');
+
+  /** 可以跟著龍飛（看完說明、騎在車上） */
+  readonly followable = input(false);
 
   readonly progress = output<number>();
   readonly phase = output<RidePhase>();
@@ -96,6 +102,8 @@ export class Ride3d {
   readonly rhythm = output<Rhythm>();
   /** 按快門拍到的照片 */
   readonly snap = output<{ photo: HTMLCanvasElement; facts: PhotoFacts }>();
+  /** 開始跟著龍飛、回到車子旁邊了 */
+  readonly aloft = output<boolean>();
   /** 附近有多少海、多少樹（環境音用） */
   readonly surroundings = output<{ sea: number; leaves: number }>();
   /** 模型載好、開始畫了 */
@@ -104,6 +112,7 @@ export class Ride3d {
 
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private scene: RideScene | null = null;
+  private readonly tag = viewChild.required(DragonTag);
 
   constructor() {
     const destroyRef = inject(DestroyRef);
@@ -139,6 +148,8 @@ export class Ride3d {
           onMimic: () => this.mimic.emit(),
           onSnap: (photo, facts) => this.snap.emit({ photo, facts }),
           onRhythm: (r) => this.rhythm.emit(r),
+          onDragon: (spot) => this.tag().place(spot),
+          onAloft: (on) => this.aloft.emit(on),
           onSurroundings: (a) => this.surroundings.emit(a),
         }));
         scene.setMode(this.mode());
@@ -146,6 +157,7 @@ export class Ride3d {
         scene.setSparkle(sparkling(loadState(), today()));
         scene.setOutfit(this.outfit());
         scene.setTall(this.tall());
+        scene.setFollowable(this.followable());
         await scene.load();
         if (this.scene !== scene) return; // 載入途中已經離開這頁
         const observer = new ResizeObserver(() => scene.resize());
@@ -178,10 +190,23 @@ export class Ride3d {
       const tall = this.tall();
       this.scene?.setTall(tall);
     });
+    effect(() => {
+      const on = this.followable();
+      this.scene?.setFollowable(on);
+    });
     destroyRef.onDestroy(() => {
       this.scene?.dispose();
       this.scene = null;
     });
+  }
+
+  /** 鏡頭跟著龍飛、下車回到腳踏車旁邊 */
+  followDragon(): void {
+    this.scene?.followDragon();
+  }
+
+  leaveDragon(): void {
+    this.scene?.leaveDragon();
   }
 
   /** 別的訪客騎過的身影 */

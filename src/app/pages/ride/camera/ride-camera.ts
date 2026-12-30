@@ -22,6 +22,9 @@ export class RideCamera {
   /** 正在自拍 */
   readonly selfie = input(false);
 
+  /** 正在跟著龍飛：不能自拍，「往前騎」變成收起相機 */
+  readonly aloft = input(false);
+
   readonly shutter = output<void>();
   /** 相機轉直、轉橫 */
   readonly turn = output<void>();

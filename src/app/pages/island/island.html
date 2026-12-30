@@ -1,6 +1,6 @@
 @let t = i18n.t();
 @let lang = i18n.lang();
-<main class="island" [class.night]="night()" [class.sailing]="sailing()">
+<main class="island" [class.night]="night()" [class.sailing]="sailing()" [class.flying]="aloft()">
   <div class="stage" [class.hidden]="mode() === '3d'">
     <app-island-art class="art" aria-hidden="true" />
   </div>
@@ -8,6 +8,7 @@
   @if (mode() !== 'failed') {
     @defer (on idle; when warm) {
       <app-island-3d
+        #three
         class="three"
         [class.on]="mode() === '3d'"
         [night]="night()"
@@ -15,6 +16,7 @@
         [cover]="cover()"
         [depart]="sailing()"
         (departed)="setOff()"
+        (aloft)="aloft.set($event)"
         (pick)="select($event)"
         (anchors)="anchors.set($event)"
         (progress)="progress.set($event)"
@@ -57,6 +59,10 @@
       }
     }
   </div>
+
+  @if (aloft()) {
+    <app-dragon-bar (leave)="leaveDragon()" />
+  }
 
   <header class="badge">
     <h1>{{ t.site.name }}</h1>
