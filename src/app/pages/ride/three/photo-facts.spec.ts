@@ -1,5 +1,13 @@
 import { Object3D } from 'three';
-import { type Candidate, overlap, SCENERY_CODE, sceneryOf, subject, tally, tile } from './photo-facts';
+import {
+  type Candidate,
+  overlap,
+  SCENERY_CODE,
+  sceneryOf,
+  subject,
+  tally,
+  tile,
+} from './photo-facts';
 
 /**
  * 做一張假的 ID 圖：w × h 格，照片在正中間那一半（外圍是照片外面）。
