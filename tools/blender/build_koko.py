@@ -25,7 +25,7 @@ BADGE = pathlib.Path(__file__).resolve().parent / "assets" / "koko_badge.png"  #
 OUT = pathlib.Path(__file__).resolve().parents[2] / "public" / "models" / "mobs" / "koko.glb"
 
 FUR, FUR_DARK, SKIN, SKIN_DARK = "#B8703F", "#7A4326", "#FFD8AE", "#EDB085"
-VEST, TRIM, STRAP, POUCH, POUCH_DARK = "#FF4F9A", "#FFE9F2", "#8C5630", "#EFDDB2", "#C9AC78"
+VEST, TRIM, STRAP, POUCH, POUCH_DARK = "#F5123F", "#FFF1D6", "#8C5630", "#EFDDB2", "#C9AC78"
 CORD = "#D8322E"
 NAMED = {VEST: "Outfit", TRIM: "OutfitTrim"}  # 網站照星期幾換顏色的材質（koko-outfits.ts），預設是星期一
 BRASS, BRASS_WORN, RUST = "#AD8538", "#8A5F30", "#6E4530"  # 做舊的黃銅、磨損、鏽色
@@ -285,7 +285,8 @@ def build_body(root):
     build_pouch(body)
     # 鈴鐺的繩子：前面低、後面高，鬆鬆地掛在背心外面
     cord = [_on_body(a, 0.268 - 0.034 * math.cos(math.radians(a)), 0.034 + 0.044 * max(0, math.cos(math.radians(a))) ** 2) + (0.013,) for a in range(0, 361, 30)]
-    part("Cord", [(tube(cord, 10, 36), CORD)], body)
+    loop = tube(cord, 10, 36)
+    part("Cord", [(loop, CORD)], body, [loop])  # 描邊把紅繩和週一的紅背心分開
     return body
 
 
