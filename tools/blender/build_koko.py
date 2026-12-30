@@ -4,8 +4,8 @@
 
 輸出 public/models/mobs/koko.glb，約定跟其他島民一樣（見 build_mobs.py）：
 - 原點在腳底、臉朝 +Z，身高約 1；名字以 Line 結尾的是描邊外殼
-- 表情 FaceNormal（平常）、FaceMoney（眼睛變銅錢）、FaceHappy（笑瞇眼）由動畫自己切換
-- 動畫：idle、scratch（想到錢就抓頭）、entrance（從櫃檯底下跳出來）、give（從口袋掏出吊飾）
+- 眼睛 FaceNormal（平常）、FaceMoney（變銅錢）、FaceHappy（笑瞇）和嘴巴 MouthHalf、MouthOpen 由動畫自己切換
+- 動畫：idle、talk（講話，可以重複播）、scratch（想到錢就抓頭）、entrance（從櫃檯底下跳出來）、give（從口袋掏出吊飾）
 - 空節點 Charm 在右手上：give 播到 GIVE_SHOW 秒以後，網站把吊飾掛在這裡；Bell 是鈴鐺
 
 座標用 (x, y, z)：y 向上、z 向前，跟網站一樣。每個零件都以自己的關節為原點來捏。
@@ -336,6 +336,8 @@ def build_bell(body):
 
 # ---------------------------------------------------------------- 頭
 
+FACES = ("FaceNormal", "FaceMoney", "FaceHappy")
+MOUTHS = ("MouthHalf", "MouthOpen")  # 都不顯示就是閉著嘴笑
 HEAD = (0.35, 0.245, 0.255)  # 又扁又寬
 POWER = 2.35
 
@@ -386,51 +388,65 @@ def build_ears(head):
         part(name + "Mesh", [(place(cup), FUR), (place(inner), SKIN_DARK)], ear, [place(cup)])
 
 
-EYE = (0.135, 0.005)  # 眼睛離中線多遠、多高
+EYE = (0.146, 0.014)  # 眼睛離中線多遠、多高：分得很開，比嘴巴高一些
+# 微笑的右半邊：從中間的尖角往下彎，嘴角再翹回跟尖角一樣高
+SMILE = [(0, -0.046), (0.028, -0.076), (0.06, -0.092), (0.095, -0.08), (0.12, -0.046)]
 
 
 def build_faces(head):
-    normal, money, happy = (joint(n, head) for n in ("FaceNormal", "FaceMoney", "FaceHappy"))
+    """眼睛三種（一次顯示一種）、嘴巴一道 ω 形的微笑；講話時下巴從中間往下開一個 U 形小嘴"""
+    normal, money, happy, half, wide = (joint(n, head) for n in (*FACES, *MOUTHS))
     ex, ey = EYE
-    # 嘴巴：兩道淺淺的彎，中間一個小尖角。左右分開畫，尖角才不會被磨圓
-    mouth = [(tube(on_face([(0, -0.042), (s * 0.022, -0.066), (s * 0.055, -0.081), (s * 0.09, -0.08), (s * 0.116, -0.068)], 0.0052, 0.002), 8, 20), INK)
-             for s in (-1, 1)]
+    # 左右分開畫，中間的尖角才不會被磨圓
+    part("Smile", [(tube(on_face([(s * x, y) for x, y in SMILE], 0.0056, 0.002), 8, 24), INK) for s in (-1, 1)], head)
+    part("Half", open_mouth(0.038, -0.117), half)
+    part("Open", open_mouth(0.046, -0.15), wide)
 
     # 平常：小小的黑圓眼
     beads = []
     for s in (-1, 1):
         z = face_z(ex, ey)
-        beads += [(ball((s * ex, ey, z), (0.0215, 0.0225, 0.014), 18, turned={"y": s * 0.36}), INK),
-                  (ball((s * ex - 0.006, ey + 0.008, z + 0.0125), (0.0052, 0.0052, 0.003), 10), WHITE)]
-    part("Normal", beads + mouth, normal)
+        beads += [(ball((s * ex, ey, z), (0.023, 0.0235, 0.014), 18, turned={"y": s * 0.4}), INK),
+                  (ball((s * ex - 0.006, ey + 0.008, z + 0.0125), (0.0054, 0.0054, 0.003), 10), WHITE)]
+    part("Normal", beads, normal)
 
     # 想到錢：眼睛變成兩枚銅錢
     coins = []
     for s in (-1, 1):
         def place(sh, s=s):
-            return turn(sh[0], x=math.pi / 2, y=s * 0.36) + (s * ex, ey + 0.012, face_z(ex, ey) + 0.005), sh[1]
+            return turn(sh[0], x=math.pi / 2, y=s * 0.4) + (s * ex, ey + 0.012, face_z(ex, ey) + 0.005), sh[1]
 
         disc = lathe([(0, -0.01), (0.044, -0.01), (0.045, 0.004), (0, 0.007)], 24)
         coins += [(place(disc), GOLD), (place(ring((0, 0.007, 0), 0.042, 0.007, 24)), GOLD_DARK),
                   (place(ball((0, 0.007, 0), (0.0145, 0.004, 0.0145), 16, 8)), INK)]
-    part("Money", coins + mouth, money)
+    part("Money", coins, money)
 
-    # 開心：眼睛笑成兩道彎，嘴巴張開，露出一顆金牙
-    arcs = [(tube(on_face([(s * ex + dx, ey + dy) for dx, dy in ((-0.034, -0.014), (-0.02, 0.01), (0, 0.019), (0.02, 0.01), (0.034, -0.014))], 0.0075, 0.003), 8, 20), INK)
-            for s in (-1, 1)]
-    tooth = ball((0.018, -0.083, face_z(0.018, -0.083) + 0.005), (0.0095, 0.011, 0.006), 12, 3.2)
-    part("Happy", arcs + mouth + open_mouth(-0.078, 0.046, 0.05) + [(tooth, GOLD)], happy)
+    # 開心：眼睛笑成兩道彎
+    arc = ((-0.034, -0.014), (-0.02, 0.01), (0, 0.019), (0.02, 0.01), (0.034, -0.014))
+    part("Happy", [(tube(on_face([(s * ex + dx, ey + dy) for dx, dy in arc], 0.0075, 0.003), 8, 20), INK) for s in (-1, 1)], happy)
 
 
-def open_mouth(top, w, h):
-    """張開的嘴：上緣藏在微笑的線後面，下緣圓圓的，裡面有舌頭"""
-    def shape(a):
-        s, c = math.sin(a), math.cos(a)
-        return 1 / math.hypot(c / w, s / (h if s < 0 else 0.016))
+def open_mouth(w, bottom):
+    """張開的嘴：上緣就是微笑那條線，兩邊從 ±w 往下收成 U 形，底部在 bottom；裡面有舌頭"""
+    line = smooth_path(SMILE, 40)
 
-    lip = tube(on_face([(math.cos(a) * shape(a), top + math.sin(a) * shape(a)) for a in np.linspace(-math.pi, 0, 13)], 0.0042, 0.002), 6, 36)
-    tongue = patch((0, top - h * 0.62), lambda a: 1 / math.hypot(math.cos(a) / (w * 0.52), math.sin(a) / (h * 0.26)), face_z, 0.012, 4, 20)
-    return [(patch((0, top), shape, face_z, 0.009, 6, 32), MOUTH), (lip, INK), (tongue, TONGUE)]
+    def smile(x):
+        return np.interp(abs(x), line[:, 0], line[:, 1])
+
+    def jaw(x):
+        return bottom + (smile(w) - bottom) * abs(x / w) ** 2.4
+
+    def tongue(x):
+        return bottom + 0.42 * (smile(w) - bottom) * (1 - 0.5 * (x / w) ** 2)
+
+    def fill(top, half, lift):  # top 到下巴之間填滿
+        xs, rows = np.linspace(-half, half, 25), 7
+        verts = [(x, y, face_z(x, y) + lift) for x in xs for y in np.linspace(jaw(x), max(top(x), jaw(x)), rows)]
+        faces = [(i * rows + k, (i + 1) * rows + k, (i + 1) * rows + k + 1, i * rows + k + 1) for i in range(24) for k in range(rows - 1)]
+        return np.array(verts), faces
+
+    lip = tube(on_face([(x, jaw(x)) for x in np.linspace(-w, w, 13)], 0.0052, 0.002), 8, 36)
+    return [(fill(smile, w, 0.0085), MOUTH), (fill(tongue, w * 0.78, 0.0095), TONGUE), (lip, INK)]
 
 
 # ---------------------------------------------------------------- 手、腳、尾巴
@@ -497,7 +513,7 @@ def mix(a, b, k):
     return tuple(p + (q - p) * k for p, q in zip(a, b))
 
 
-# 每個動作回傳 {關節: {"r": (前後, 左右, 扭) 度數, "p": 位移, "s": 縮放}}；
+# 每個動作回傳（姿勢, 眼睛, 嘴巴張多開 0～1），姿勢是 {關節: {"r": (前後, 左右, 扭) 度數, "p": 位移, "s": 縮放}}；
 # r 的前後：正的往前抬；左右：正的往角色左手邊（+x）；扭：正的轉向角色左手邊
 def rest(t):
     """站著呼吸、搖尾巴"""
@@ -528,7 +544,21 @@ def idle(t):
     pose = rest(t)
     flick = math.sin(math.pi * min(1, max(0, (t - 2.6) / 0.3)))  # 耳朵抖一下
     blend(pose, "EarL", flick, r=(0, 14, 0))
-    return pose, "FaceNormal"
+    return pose, "FaceNormal", 0
+
+
+def talk(t):
+    """講話：嘴巴一開一合，邊講邊比手畫腳；頭尾都閉嘴，重複播也接得起來"""
+    pose = rest(t)
+    on = hold(t, 0.05, 0.3, 3.6, 3.95)
+    beat = math.sin(2 * math.pi * 1.5 * t)
+    blend(pose, "Head", on, r=(4 + 2.5 * beat, 5 * math.sin(math.pi * t), 6 * math.sin(math.pi * t / 2)))
+    blend(pose, "ArmR", on, r=(42 + 9 * beat, -34, 0))
+    blend(pose, "ForeR", on, r=(48 + 12 * beat, -6, 0))
+    blend(pose, "Bell", on, r=(5 * math.sin(2 * math.pi * 1.5 * t - 0.8), 0, 0))
+    # 快慢兩個節奏疊起來，嘴巴才不會像節拍器
+    chatter = 0.55 + 0.45 * math.sin(2 * math.pi * 3.5 * t) + 0.25 * math.sin(2 * math.pi * 1.25 * t)
+    return pose, "FaceNormal", on * chatter
 
 
 def scratch(t):
@@ -544,7 +574,7 @@ def scratch(t):
     blend(pose, "LegL", k, r=(0, 10, 0), p=(0.012, 0.012, 0))
     blend(pose, "EarR", k, r=(0, 10 * rub, 0))
     blend(pose, "Bell", k, r=(0, 16 * math.sin(2 * math.pi * 3.2 * t - 0.8) * hold(t, 0.55, 0.7, 2.75, 3.2), 0))
-    return pose, "FaceMoney" if 0.45 < t < 3.05 else "FaceNormal"
+    return pose, "FaceMoney" if 0.45 < t < 3.05 else "FaceNormal", 0
 
 
 def entrance(t):
@@ -567,7 +597,7 @@ def entrance(t):
     ring_out = math.exp(-2.2 * (t - 2.0)) if t >= 2.0 else 0.0
     blend(pose, "Bell", 1, r=(20 * air + 26 * ring_out * math.sin(13 * (t - 2.0)), 22 * ring_out * math.sin(10 * (t - 2.0)), 0))
     blend(pose, "Head", wide, r=(10, 5 * math.sin(2 * math.pi * 1.25 * t), 0))
-    return pose, "FaceHappy" if 1.25 < t < 3.35 else "FaceNormal"
+    return pose, "FaceHappy" if 1.25 < t < 3.35 else "FaceNormal", hold(t, 1.25, 1.45, 3.1, 3.4)
 
 
 def give(t):
@@ -585,18 +615,17 @@ def give(t):
     blend(pose, "ArmL", show, r=(12, 62, 0))
     blend(pose, "Head", show, r=(5, -7, -8))
     blend(pose, "Bell", max(dig, show), r=(8 * rummage, 10 * rummage, 0))
-    return pose, "FaceHappy" if 1.4 < t < 3.45 else "FaceNormal"
+    return pose, "FaceHappy" if 1.4 < t < 3.45 else "FaceNormal", hold(t, 1.4, 1.6, 3.2, 3.5)
 
 
-CLIPS = {"idle": (idle, 4.0), "scratch": (scratch, 4.0), "entrance": (entrance, 4.0), "give": (give, 4.0)}
-FACES = ("FaceNormal", "FaceMoney", "FaceHappy")
+CLIPS = {"idle": (idle, 4.0), "talk": (talk, 4.0), "scratch": (scratch, 4.0), "entrance": (entrance, 4.0), "give": (give, 4.0)}
 
 
 def animate():
     """每個關節一段動作，用同名的 NLA 軌道兜成一個動畫"""
     home = {}
     for clip, (fn, seconds) in CLIPS.items():
-        names = [*rest(0), *FACES]
+        names = [*rest(0), *FACES, *MOUTHS]
         for n in names:
             o = bpy.data.objects[n]
             o.rotation_mode = "XYZ"
@@ -604,11 +633,12 @@ def animate():
             ad = o.animation_data or o.animation_data_create()
             ad.action = bpy.data.actions.new(f"{clip}_{n}")
         for f in range(0, round(seconds * FPS) + 1, STEP):
-            pose, face = fn(f / FPS)
+            pose, face, gape = fn(f / FPS)
+            shown = (face, "MouthOpen" if gape > 0.7 else "MouthHalf" if gape > 0.3 else None)
             for n in names:
                 o = bpy.data.objects[n]
-                if n in FACES:
-                    o.scale = (1, 1, 1) if n == face else (0.0001,) * 3
+                if n in FACES or n in MOUTHS:
+                    o.scale = (1, 1, 1) if n in shown else (0.0001,) * 3
                 else:
                     j = pose[n]
                     fwd, side, twist = j.get("r", (0, 0, 0))
