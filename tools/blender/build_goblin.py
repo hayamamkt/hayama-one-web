@@ -1,13 +1,14 @@
-"""哥布林的替身：正式的模型還沒來之前，先用程式捏一隻瘦巴巴的頂著。
+"""哥布林：西羅的模型接上關節，加上在島上要用的六段動作。
 
     blender -b --factory-startup --python tools/blender/build_goblin.py
 
-輸出 public/models/mobs/goblin.glb。正式的模型來了，照下面的約定直接換掉這個檔案，網站的程式不用改：
+來源 tools/blender/assets/goblin_game_look.glb（沒有動畫；戰鬥用的武器、裝扮已經拿掉），輸出 public/models/mobs/goblin.glb。
+網站端的約定（goblin.ts）：
 - 原點在腳底、臉朝 +Z，多高都可以（網站會縮放）；名字以 Line 結尾的是描邊外殼
 - 動畫：idle、walk、run、scoop（彎腰撈一把，1.5 秒，0.8 秒時東西到手）、startle（嚇一跳，0.9 秒）、sleep
 - 空節點 Carry 在背上，網站把骨頭掛在這裡
 
-捏形狀的工具跟摳摳共用（build_koko.py）；座標一樣是 (x, y, z)：y 向上、z 向前。
+工具跟摳摳共用（build_koko.py）；座標一樣是 (x, y, z)：y 向上、z 向前，L 是角色的左手邊（+x）。
 """
 import math
 import pathlib
@@ -17,111 +18,110 @@ import bpy
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import build_koko as kit  # noqa: E402
-from build_koko import D, FPS, STEP, ball, ease, hold, joint, lathe, part, tube, turn  # noqa: E402
+from build_koko import D, FPS, STEP, hold, joint, part, tube  # noqa: E402
 
+SRC = pathlib.Path(__file__).resolve().parent / "assets" / "goblin_game_look.glb"
 OUT = kit.OUT.with_name("goblin.glb")
 
-SKIN, DARK, BELLY, NAIL = "#7FA648", "#5E8136", "#A9C46C", "#E9DFC2"
-CLOTH, ROPE, INK, EYE, INNER = "#7B5236", "#C9A36A", "#1D1512", "#FFD84A", "#C98A6B"
+INK = "#1D1512"
+HIP, CHEST, NECK = 0.92, 1.08, 1.55  # 胯、腰、脖子離地多高（來源模型的單位，全身約 2.5）
 
-HIP, CHEST = 0.34, 0.2  # 胯離地、胸離胯
-ARM, FORE, THIGH, SHIN = 0.17, 0.17, 0.16, 0.16
+# 來源裡直接掛在身上的零件歸哪個關節管；沒寫到的（衣服、披肩、皮帶）跟著胸口
+WITH_HIPS = ("Hips",)
+# 來源的四肢節點 → 這裡的關節（來源的 L 在 -x，左右跟這裡相反）
+LIMBS = {"Arm{}": "Arm{}", "GobElbow{}": "Fore{}", "GobLeg{}": "Leg{}", "GobShin{}": "Shin{}", "GobFoot{}": "Foot{}", "Ear{}": "Ear{}"}
 
 
 def build():
+    bpy.ops.import_scene.gltf(filepath=str(SRC))
+    src = {o.name: o for o in bpy.data.objects}
+    for o in src.values():  # 先讓出名字，關節才能叫原本的名字
+        o.name = "src_" + o.name
+
     goblin = joint("Goblin", None)
-    root = joint("All", goblin, (0, kit.LINE_WIDTH, 0))
+    root = joint("All", goblin)
     hips = joint("Hips", root, (0, HIP, 0))
-    chest = joint("Chest", hips, (0, 0.06, 0))
-    head = joint("Head", chest, (0, 0.29, 0.03))
-    joint("Carry", chest, (0, 0.2, -0.17))
-    build_body(hips, chest)
-    build_head(head)
-    for side, s in (("L", 1), ("R", -1)):
-        build_arm(chest, side, s)
-        build_leg(hips, side, s)
+    chest = joint("Chest", hips, (0, CHEST - HIP, 0))
+    head = joint("Head", chest, (0, NECK - CHEST, 0))
+    joint("Carry", chest, (0, 0.3, -0.42))
+    awake, dozing = joint("EyesOpen", head), joint("EyesShut", head)
+
+    for name, o in src.items():
+        if o.parent is src["GoblinBody"] and o.type == "MESH":
+            move(o, hips if name.removesuffix("Line") in WITH_HIPS else chest)
+    move(src["GobCleanBody"], chest)
+    move(src["GoblinHead"], head)
+    for side, theirs in (("L", "R"), ("R", "L")):
+        for name, ours in LIMBS.items():
+            src[name.format(theirs)].name = ours.format(side)
+        move(src["Arm" + theirs], chest)
+        move(src["GobLeg" + theirs], hips)
+        move(src["Ear" + theirs], head)
+    # 睜眼咧嘴和閉眼偷笑各一組，睡覺時換過去
+    for o in [src[n + s] for n in ("Eye", "EyeRim", "EyeWhite") for s in "LR"] + [src["GobFaceNormal"]]:
+        move(o, awake)
+    move(src["Smirk"], dozing)
+    for n in ("LidL", "LidR", "LidLineL", "LidLineR"):
+        bpy.data.objects.remove(src[n], do_unlink=True)
+    y = 1.98 - NECK
+    part("LidsMesh", [(tube([(s * 0.07, y, 0.452, 0.016), (s * 0.19, y - 0.06, 0.442, 0.018), (s * 0.31, y, 0.375, 0.016)], 6, 10), INK) for s in (-1, 1)], dozing)
+    merge()
 
 
-def build_body(hips, chest):
-    """瘦到看得見肋骨，肚子卻圓圓的；圍一塊破布，腰上綁繩子"""
-    belly = ball((0, 0.02, 0.012), (0.105, 0.1, 0.098), 20)
-    cloth = lathe([(0.0, -0.06), (0.12, -0.115), (0.148, -0.12), (0.135, -0.075), (0.118, -0.01), (0.098, 0.03)], 20, 0.92)
-    rope = kit.ring((0, 0.022, 0), 0.107, 0.014, 22)
-    part("HipsMesh", [(belly, SKIN), (cloth, CLOTH), (rope, ROPE)], hips, [cloth])
-    trunk = tube([(0, 0.0, 0.004, 0.092), (0, 0.1, 0, 0.1), (0, 0.19, -0.006, 0.105), (0, 0.255, 0, 0.055), (0, 0.29, 0.02, 0.042)], 18, 14)
-    ribs = []
-    for y, w in ((0.09, 0.066), (0.13, 0.074), (0.17, 0.078)):
-        for s in (-1, 1):
-            z = 0.101
-            ribs.append(tube([(s * 0.012, y + 0.006, z, 0.007), (s * w * 0.6, y, z - 0.012, 0.0085), (s * w * 1.12, y + 0.016, z - 0.05, 0.006)], 6, 8))
-    part("ChestMesh", [(trunk, SKIN)] + [(r, BELLY) for r in ribs], chest, [trunk])
+def move(o, parent):
+    """換一個爸爸，留在原地"""
+    bpy.context.view_layer.update()
+    at = o.matrix_world.copy()
+    o.parent = parent
+    bpy.context.view_layer.update()
+    o.matrix_world = at
 
 
-def build_head(head):
-    """扁扁的大頭、長耳朵、長鼻子，嘴角露一顆牙"""
-    skull = ball((0, 0.115, 0.01), (0.165, 0.128, 0.142), 28, 2.2)
-    jaw = ball((0, 0.045, 0.045), (0.112, 0.062, 0.1), 20, 2.2)
-    nose = tube([(0, 0.115, 0.13, 0.03), (0, 0.1, 0.19, 0.032), (0, 0.07, 0.245, 0.026), (0, 0.045, 0.262, 0.014)], 12, 12)
-    ears, inner = [], []
-    for s in (-1, 1):
-        ear = ball((0, 0, 0), (0.15, 0.058, 0.02), 18, 1.7, {"z": s * 0.28, "y": s * 0.45})
-        ears.append((ear[0] + (s * 0.255, 0.15, -0.045), ear[1]))
-        cup = ball((0, 0, 0), (0.105, 0.032, 0.008), 14, 1.7, {"z": s * 0.28, "y": s * 0.45})
-        inner.append((cup[0] + (s * 0.25, 0.149, -0.027), cup[1]))
-    eyes, brows = [], []
-    for s in (-1, 1):
-        eyes += [(ball((s * 0.072, 0.142, 0.128), (0.036, 0.034, 0.02), 16, 2, {"y": s * 0.42}), EYE),
-                 (ball((s * 0.066, 0.14, 0.148), (0.011, 0.017, 0.006), 10, 2, {"y": s * 0.3}), INK)]
-        brows.append((tube([(s * 0.03, 0.17, 0.148, 0.011), (s * 0.075, 0.188, 0.138, 0.013), (s * 0.12, 0.178, 0.105, 0.008)], 8, 8), DARK))
-    mouth = tube([(-0.066, 0.052, 0.12, 0.005), (0, 0.032, 0.147, 0.006), (0.066, 0.052, 0.12, 0.005)], 6, 12)
-    fang = lathe([(0.0, 0.0), (0.012, 0.0), (0.009, 0.018), (0.0, 0.034)], 8)
-    fang = fang[0] + (0.046, 0.036, 0.132), fang[1]
-    # 頭頂稀稀疏疏三根毛
-    hair = [tube([(x, 0.23, 0, 0.009), (x * 2.2, 0.285, -0.015, 0.007), (x * 4 + 0.01, 0.315, -0.04, 0.003)], 6, 6) for x in (-0.02, 0.0, 0.022)]
-    lids = [tube([(s * 0.036, 0.138, 0.148, 0.006), (s * 0.072, 0.125, 0.146, 0.007), (s * 0.108, 0.14, 0.122, 0.006)], 6, 8) for s in (-1, 1)]
-    part("EyesMesh", eyes, joint("EyesOpen", head))
-    part("LidsMesh", [(lid, INK) for lid in lids], joint("EyesShut", head))
-    part("HeadMesh", [(skull, SKIN), (jaw, SKIN), (nose, DARK), (mouth, INK), (fang, NAIL)] + brows
-         + [(e, SKIN) for e in ears] + [(c, INNER) for c in inner] + [(h, INK) for h in hair], head, [skull, jaw, nose, *ears])
-
-
-def build_arm(chest, side, s):
-    arm = joint("Arm" + side, chest, (s * 0.115, 0.215, 0))
-    fore = joint("Fore" + side, arm, (0, -ARM, 0))
-    upper = tube([(0, 0, 0, 0.034), (0, -ARM, 0, 0.026)], 10, 4)
-    low = tube([(0, 0, 0, 0.026), (0, -FORE * 0.6, 0, 0.031), (0, -FORE, 0, 0.025)], 10, 6)
-    hand = ball((0, -FORE - 0.03, 0.005), (0.038, 0.045, 0.034), 14)
-    nails = [tube([(x, -FORE - 0.06, 0.018, 0.011), (x * 1.3, -FORE - 0.098, 0.028, 0.006)], 6, 3) for x in (-0.022, 0.0, 0.022)]
-    part(f"Arm{side}Mesh", [(upper, SKIN)], arm, [upper])
-    part(f"Fore{side}Mesh", [(low, SKIN), (hand, DARK)] + [(n, NAIL) for n in nails], fore, [low, hand])
-
-
-def build_leg(hips, side, s):
-    leg = joint("Leg" + side, hips, (s * 0.062, -0.02, 0))
-    shin = joint("Shin" + side, leg, (0, -THIGH, 0))
-    thigh = tube([(0, 0, 0, 0.04), (0, -THIGH, 0, 0.029)], 10, 4)
-    calf = tube([(0, 0, 0, 0.029), (0, -SHIN * 0.5, -0.006, 0.032), (0, -SHIN + 0.03, 0, 0.022)], 10, 6)
-    foot = ball((s * 0.006, -SHIN + 0.024, 0.038), (0.046, 0.03, 0.088), 16, 2.3)
-    toes = [ball((s * 0.006 + x, -SHIN + 0.018, 0.118), (0.013, 0.013, 0.016), 8) for x in (-0.026, 0, 0.026)]
-    part(f"Leg{side}Mesh", [(thigh, SKIN)], leg, [thigh])
-    part(f"Shin{side}Mesh", [(calf, SKIN), (foot, DARK)] + [(t, NAIL) for t in toes], shin, [calf, foot])
+def merge():
+    """同一個關節的零件併成一個網格（描邊另外一個），畫的次數少一半以上；空掉的節點拿掉"""
+    bpy.context.view_layer.update()
+    joints = set(JOINTS) | {"Carry", "Goblin"}
+    meshes = [o for o in bpy.data.objects if o.type == "MESH"]
+    world = {o.name: o.matrix_world.copy() for o in meshes}  # 描邊掛在零件底下，先記好位置再動
+    groups = {}
+    for o in meshes:
+        at = o.parent
+        while at.name not in joints:
+            at = at.parent
+        groups.setdefault((at.name, "Line" if o.name.endswith("Line") else ""), []).append(o)
+    for (name, line), parts in groups.items():
+        owner = bpy.data.objects[name]
+        for o in parts:
+            o.data = o.data.copy()
+            o.data.transform(owner.matrix_world.inverted() @ world[o.name])
+            o.parent = owner
+            o.matrix_parent_inverse.identity()
+            o.matrix_basis.identity()
+        if len(parts) > 1:
+            with bpy.context.temp_override(active_object=parts[0], selected_editable_objects=parts):
+                bpy.ops.object.join()
+        parts[0].name = f"{name}Mesh{line}"
+    for o in [o for o in bpy.data.objects if o.type == "EMPTY" and o.name not in joints]:
+        bpy.data.objects.remove(o, do_unlink=True)
 
 
 # ---------------------------------------------------------------- 動畫
 
-JOINTS = ("All", "Hips", "Chest", "Head", "ArmL", "ArmR", "ForeL", "ForeR", "LegL", "LegR", "ShinL", "ShinR", "EyesOpen", "EyesShut")
+JOINTS = ("All", "Hips", "Chest", "Head", "ArmL", "ArmR", "ForeL", "ForeR", "EarL", "EarR", "LegL", "LegR", "ShinL", "ShinR", "FootL", "FootR",
+          "EyesOpen", "EyesShut")
 HIDDEN = (0.0001,) * 3
 
 
-def stand(t, slouch=1.0):
-    """駝著背站，兩手垂在前面"""
+def stand(t):
+    """微微蹲著，兩手垂在前面"""
     b = math.sin(math.pi * t)
     return {
-        "All": {}, "EyesOpen": {}, "EyesShut": {"s": HIDDEN}, "Hips": {"p": (0, -0.012 + 0.004 * b, 0)},
-        "Chest": {"r": (-16 * slouch + 1.5 * b, 0, 0)}, "Head": {"r": (13 * slouch - b, 0, 0)},
-        "ArmL": {"r": (20 + 2 * b, 9, 0)}, "ArmR": {"r": (20 + 2 * b, -9, 0)},
-        "ForeL": {"r": (24, 0, 0)}, "ForeR": {"r": (24, 0, 0)},
-        "LegL": {"r": (14, 4, 0)}, "LegR": {"r": (14, -4, 0)}, "ShinL": {"r": (-24, 0, 0)}, "ShinR": {"r": (-24, 0, 0)},
+        "All": {}, "EyesOpen": {}, "EyesShut": {"s": HIDDEN}, "Hips": {"p": (0, -0.035 + 0.01 * b, 0)},
+        "Chest": {"r": (-9 + 1.5 * b, 0, 0)}, "Head": {"r": (7 - b, 0, 0)}, "EarL": {"r": (0, 2 * b, 0)}, "EarR": {"r": (0, -2 * b, 0)},
+        "ArmL": {"r": (14 + 2 * b, 6, 0)}, "ArmR": {"r": (14 + 2 * b, -6, 0)},
+        "ForeL": {"r": (34, 0, 0)}, "ForeR": {"r": (34, 0, 0)},
+        "LegL": {"r": (14, 3, 0)}, "LegR": {"r": (14, -3, 0)}, "ShinL": {"r": (-26, 0, 0)}, "ShinR": {"r": (-26, 0, 0)},
+        "FootL": {"r": (12, 0, 0)}, "FootR": {"r": (12, 0, 0)},
     }
 
 
@@ -131,13 +131,22 @@ def set_to(pose, k, **joints):
         j["r"] = kit.mix(j.get("r", (0, 0, 0)), r, k)
 
 
+def flat_feet(pose, k=1.0):
+    """腳底保持平的：把大腿、小腿的角度轉回來"""
+    for side in "LR":
+        bend = pose["Leg" + side]["r"][0] + pose["Shin" + side]["r"][0]
+        pose["Foot" + side] = {"r": (-bend * k, 0, 0)}
+
+
 def idle(t):
-    """左看右看、抓抓肚子"""
+    """左看右看、抖抖耳朵、抓抓肚子"""
     pose = stand(t)
-    look = 26 * (hold(t, 0.4, 0.8, 1.6, 2.0) - hold(t, 1.8, 2.3, 2.9, 3.4))
-    set_to(pose, 1, Head=(13, 0, look))
+    look = 28 * (hold(t, 0.4, 0.8, 1.6, 2.0) - hold(t, 1.8, 2.3, 2.9, 3.4))
+    set_to(pose, 1, Head=(7, 0, look))
+    flick = 16 * math.sin(28 * t) * hold(t, 1.0, 1.1, 1.3, 1.45)
+    set_to(pose, 1, EarL=(0, flick, 0))
     itch = hold(t, 2.4, 2.8, 3.5, 3.9)
-    set_to(pose, itch, ArmR=(26, 12, -14), ForeR=(88 + 9 * math.sin(16 * t), 26, 0))
+    set_to(pose, itch, ArmR=(20, 4, 0), ForeR=(82 + 9 * math.sin(16 * t), 38, 0))
     return pose
 
 
@@ -145,23 +154,26 @@ def stride(t, beat, swing, lean, lift):
     w = 2 * math.pi * t / beat
     pose = stand(0)
     pose["Hips"] = {"p": (0, lift * (abs(math.sin(w)) - 0.6), 0), "r": (0, 3 * math.sin(w), 6 * math.sin(w))}
-    set_to(pose, 1, Chest=(-lean, 0, -10 * math.sin(w)), Head=(lean * 0.75, 3 * math.sin(w), 4 * math.sin(w)))
+    flap = 5 * math.cos(2 * w)
+    set_to(pose, 1, Chest=(-lean, 0, -10 * math.sin(w)), Head=(lean * 0.75, 3 * math.sin(w), 4 * math.sin(w)),
+           EarL=(0, flap, lean * 0.5), EarR=(0, -flap, -lean * 0.5))
     for side, s in (("L", 1), ("R", -1)):
         q = w if s > 0 else w + math.pi
         set_to(pose, 1, **{
-            "Leg" + side: (6 + swing * math.sin(q), 3 * s, 0),
-            "Shin" + side: (-12 - 1.5 * swing * max(0.0, math.cos(q)), 0, 0),
-            "Arm" + side: (14 - swing * 1.1 * math.sin(q), 11 * s, 0),
-            "Fore" + side: (30 + lean * 0.9, 0, 0)})
+            "Leg" + side: (6 + swing * math.sin(q), 2 * s, 0),
+            "Shin" + side: (-10 - 1.5 * swing * max(0.0, math.cos(q)), 0, 0),
+            "Arm" + side: (10 - swing * 1.1 * math.sin(q), 9 * s, 0),
+            "Fore" + side: (34 + lean * 1.2, 0, 0)})
+    flat_feet(pose, 0.8)
     return pose
 
 
 def walk(t):
-    return stride(t, 1.0, 27, 17, 0.014)
+    return stride(t, 1.0, 26, 9, 0.04)
 
 
 def run(t):
-    return stride(t, 0.6, 44, 27, 0.045)
+    return stride(t, 0.6, 42, 17, 0.12)
 
 
 def scoop(t):
@@ -170,37 +182,42 @@ def scoop(t):
     down = hold(t, 0.05, 0.55, 0.78, 1.15)
     toss = hold(t, 0.8, 1.1, 1.2, 1.5)
     rake = 10 * math.sin(26 * t) * hold(t, 0.45, 0.55, 0.7, 0.8)
-    pose["Hips"] = {"p": (0, -0.012 - 0.1 * down, -0.05 * down)}
-    set_to(pose, down, Chest=(-58, 0, 0), Head=(34, 0, 0), ArmL=(72 + rake, 6, 0), ArmR=(72 - rake, -6, 0),
-           ForeL=(16, 0, 0), ForeR=(16, 0, 0), LegL=(62, 10, 0), LegR=(62, -10, 0), ShinL=(-100, 0, 0), ShinR=(-100, 0, 0))
-    set_to(pose, toss, Chest=(-2, 0, 14), ArmR=(168, -16, 0), ForeR=(62, 0, 0), Head=(4, 0, 12))
+    pose["Hips"] = {"p": (0, -0.035 - 0.25 * down, -0.14 * down)}
+    set_to(pose, down, Chest=(-52, 0, 0), Head=(34, 0, 0), ArmL=(62 + rake, 3, 0), ArmR=(62 - rake, -3, 0),
+           ForeL=(14, 0, 0), ForeR=(14, 0, 0), LegL=(60, 10, 0), LegR=(60, -10, 0), ShinL=(-92, 0, 0), ShinR=(-92, 0, 0))
+    set_to(pose, toss, Chest=(-2, 0, 14), ArmR=(150, -28, 0), ForeR=(70, 0, 0), Head=(4, 0, 12))
+    flat_feet(pose)
     return pose
 
 
 def startle(t):
-    """兩手舉高、瞪大眼睛站直，再慢慢縮回來"""
+    """兩手舉高、耳朵豎直，再慢慢縮回來"""
     pose = stand(0)
     k = hold(t, 0.0, 0.12, 0.5, 0.88)
     shake = 5 * math.sin(50 * t) * k
-    set_to(pose, k, Chest=(8, 0, shake), Head=(8, 0, -shake), ArmL=(20, 128, 0), ArmR=(20, -128, 0), ForeL=(38, 0, 0), ForeR=(38, 0, 0),
-           LegL=(-4, 14, 0), LegR=(-4, -14, 0), ShinL=(-10, 0, 0), ShinR=(-10, 0, 0))
+    set_to(pose, k, Chest=(8, 0, shake), Head=(8, 0, -shake), ArmL=(20, 112, 0), ArmR=(20, -112, 0), ForeL=(30, 24, 0), ForeR=(30, -24, 0),
+           LegL=(-2, 12, 0), LegR=(-2, -12, 0), ShinL=(-8, 0, 0), ShinR=(-8, 0, 0), EarL=(0, 30, 0), EarR=(0, -30, 0))
+    flat_feet(pose)
     return pose
 
 
 def sleep(t):
-    """側躺、縮成一團"""
+    """仰著睡成大字形，肚子一起一伏；耳朵太大，側躺會插進土裡"""
     b = math.sin(2 * math.pi * t / 4)
     pose = stand(0)
-    pose["All"] = {"r": (0, 84, 0), "p": (0.4, 0.125, 0)}
+    pose["All"] = {"r": (88, 0, 0), "p": (0, 0.5, HIP)}
     pose["Hips"] = {"p": (0, 0, 0)}
     pose["EyesOpen"], pose["EyesShut"] = {"s": HIDDEN}, {}
-    pose["Chest"] = {"r": (-34 + 2 * b, 0, 0), "s": (1 + 0.025 * b, 1, 1 + 0.03 * b)}
-    set_to(pose, 1, Head=(-16, 7, 0), ArmL=(64, -4, 0), ArmR=(72, 4, 0), ForeL=(74, 0, 0), ForeR=(66, 0, 0),
-           LegL=(84, 2, 0), LegR=(70, 0, 0), ShinL=(-104, 0, 0), ShinR=(-92, 0, 0))
+    pose["Chest"] = {"r": (2, 0, 0), "s": (1 + 0.02 * b, 1, 1 + 0.05 * b)}
+    set_to(pose, 1, Head=(-10, 6, 9), ArmL=(-14, 62, 0), ArmR=(6, -20, 0), ForeL=(12, 0, 0), ForeR=(84, 42, 0),
+           EarL=(0, -4, 0), EarR=(0, 4, 0), LegL=(4, 16, 0), LegR=(34, -14, 0), ShinL=(-4, 0, 0), ShinR=(-74, 0, 0),
+           FootL=(-8, 0, 0), FootR=(18, 0, 0))
     return pose
 
 
-CLIPS = {"idle": (idle, 4.0), "walk": (walk, 1.0), "run": (run, 0.6), "scoop": (scoop, 1.5), "startle": (startle, 0.9), "sleep": (sleep, 4.0)}
+# idle 放最後：匯出時模型停在最後一段的姿勢，網站照這個姿勢量身高
+CLIPS = {"walk": (walk, 1.0), "run": (run, 0.6), "scoop": (scoop, 1.5), "startle": (startle, 0.9), "sleep": (sleep, 4.0),
+         "idle": (idle, 4.0)}
 
 
 def animate():
@@ -242,7 +259,7 @@ def main():
     bpy.ops.export_scene.gltf(filepath=str(OUT), export_format="GLB", export_extras=False,
                               export_animation_mode="NLA_TRACKS", export_optimize_animation_size=True,
                               export_optimize_animation_keep_anim_object=True)
-    tris = sum(len(p.vertices) - 2 for m in bpy.data.meshes for p in m.polygons)
+    tris = sum(len(p.vertices) - 2 for o in bpy.data.objects if o.type == "MESH" for p in o.data.polygons)
     print("GOBLIN BUILT", tris, "三角形", OUT.stat().st_size, "bytes")
 
 

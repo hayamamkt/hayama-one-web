@@ -22,7 +22,7 @@ const HEIGHT = 1.5;
 /** 走、跑多快（公尺／秒）；播放一輪 walk、run 時腳跨多遠（公尺），動畫快慢照這個算 */
 const WALK = 1.05;
 const RUN = 2.7;
-const STRIDE = { walk: 1.1, run: 1.9 };
+const STRIDE = { walk: 0.9, run: 1.5 };
 /** 沒有這段動畫時用哪一段 */
 const STAND_IN: Record<string, string> = {
   run: 'walk',

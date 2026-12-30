@@ -590,7 +590,7 @@ export const en: Dict = {
         ],
         goblin: [
           'Goblin: “What are you looking at? Never seen anyone at work before?”',
-          'So skinny you can count the ribs. I did. Same number on both sides, fine craftsmanship.',
+          'Ears wider than its face, with earrings on top. On windy days I worry a little that it might take off.',
           'It wanders the island all day looking terribly busy. Busy with what? It’s still working that out.',
         ],
         bone_pile: [
