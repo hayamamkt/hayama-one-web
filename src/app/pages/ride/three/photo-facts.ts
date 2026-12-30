@@ -42,6 +42,8 @@ export interface Candidate {
   parts?: readonly Object3D[];
   /** 沒有物件的景點（只知道大概在哪）：用這個方框代替 */
   box?: Box3;
+  /** 正在發光（螢火蟲） */
+  lit?: boolean;
 }
 
 // ---------------------------------------------------------------- 物件 ID 圖
@@ -254,6 +256,7 @@ export function subject(
     y: (whole.v0 + whole.v1) / 2,
     visible: whole.inside ? Math.min(1, clear / whole.inside) : 0,
     core: seen.inside ? seen.core / seen.inside : 0,
+    ...(c.lit && { lit: true }),
   };
 }
 

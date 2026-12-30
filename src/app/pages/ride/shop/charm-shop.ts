@@ -27,6 +27,7 @@ import {
   talkedOut,
 } from '../../../core/site/koko';
 import { GRUDGES, type KokoTopic } from '../../../core/site/koko-lines';
+import { isBug } from '../../../core/site/photo-score';
 import { Photos } from '../../../core/site/photos';
 import type { RideIsland } from '../../../core/site/ride';
 import { loadState } from '../../../core/site/wish-store';
@@ -148,12 +149,22 @@ export class CharmShop {
       if (talkedOut(this.memory.heard) || this.box.owned().length > this.charms().length)
         await this.openB();
       const topic = this.greet();
+      if (topic === 'enter' && this.bringsBug()) return this.topic('bug');
       this.topic(topic === 'enter' && !this.offers().length ? this.quietTopic() : topic);
     });
     inject(DestroyRef).onDestroy(() => {
       clearTimeout(this.idle);
       clearTimeout(this.hush);
     });
+  }
+
+  /** 帶了蟲的照片來：摳摳怕蟲，每次進門唸一句，三句唸完就習慣了 */
+  private bringsBug(): boolean {
+    return (
+      this.memory.heard.length > 0 && // 第一次來還是先說歡迎
+      nextSay(['bug'], this.memory.heard).fresh &&
+      [...this.photos.all().values()].some((p) => p.cast.some((m) => isBug(m.id)))
+    );
   }
 
   /** 沒有照片可以換：第一次來還是先說歡迎 */

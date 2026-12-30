@@ -388,4 +388,66 @@ describe('夕陽、日出', () => {
     const peek = withSun({ sky: 0.05 }, 'sunset', 20);
     expect(stampOf(scorePhoto(shot([boat], { scenery: peek })).notes)).toBeNull();
   });
+
+  describe('蟲', () => {
+    const bug = (id: string, over: Partial<Subject> = {}) =>
+      spot({ kind: 'thing', id, area: 0.016, x: 0.5, y: 0.5, core: 1, ...over });
+    const house = spot({ area: 0.7, cut: 0.3, x: 0.5, y: 0.5, core: 0.12 });
+
+    it('對準一隻小小的蝴蝶，後面整棟房子也搶不走主角，大小也算剛好', () => {
+      const r = scorePhoto(shot([house, bug('butterfly')]));
+      expect(r.main?.id).toBe('butterfly');
+      expect(r.comment).toBe('butterfly');
+      expect(r.notes.map((n) => n.key)).toEqual(expect.arrayContaining(['size', 'sneak']));
+    });
+
+    it('本來就在拍房子，角落飛過一隻蝴蝶不會變成主角，但列進入鏡清單', () => {
+      const r = scorePhoto(shot([spot(), bug('butterfly', { area: 0.004, x: 0.9, core: 0 })]));
+      expect(r.main?.id).toBe('room');
+      expect(r.cast.map((m) => m.id)).toContain('butterfly');
+    });
+
+    it('拍向日葵的時候，旁邊的蜜蜂不搶戲；拉近對準蜜蜂才換牠當主角', () => {
+      const flower = bug('sunflower', { area: 0.2, core: 0.7 });
+      expect(scorePhoto(shot([flower, bug('bee', { area: 0.003 })])).main?.id).toBe('sunflower');
+      expect(scorePhoto(shot([flower, bug('bee', { area: 0.02 })])).main?.id).toBe('bee');
+    });
+
+    it('蝴蝶被嚇跑：評語講牠飛走了，沒有「沒嚇到牠」的加分', () => {
+      const r = scorePhoto(shot([bug('butterfly_away')]));
+      expect(r.comment).toBe('butterfly_away');
+      expect(r.notes.map((n) => n.key)).not.toContain('sneak');
+      expect(r.score).toBeLessThan(scorePhoto(shot([bug('butterfly')])).score);
+    });
+
+    it('螢火蟲亮的那一刻拍才加分', () => {
+      const dark = scorePhoto(shot([bug('firefly'), bug('firefly')]));
+      const lit = scorePhoto(shot([bug('firefly', { lit: true }), bug('firefly', { lit: true })]));
+      expect(lit.notes.map((n) => n.key)).toContain('glow');
+      expect(dark.notes.map((n) => n.key)).not.toContain('glow');
+      expect(lit.score).toBeGreaterThan(dark.score);
+    });
+
+    it('獨角仙蓋印章，旁邊圍著螢火蟲也一樣是主角；史萊姆大量發生的印章優先', () => {
+      const beetle = bug('beetle');
+      const flies = Array.from({ length: 6 }, () => bug('firefly', { area: 0.006, lit: true }));
+      const r = scorePhoto(shot([beetle, ...flies]));
+      expect(r.main?.id).toBe('beetle');
+      expect(stampOf(r.notes)).toBe('beetle');
+      const slime = spot({ kind: 'slime', id: undefined });
+      expect(stampOf(scorePhoto(shot([beetle, slime], { rush: true })).notes)).toBe('slimeRush');
+    });
+
+    it('一群螢火蟲散在樹林裡，主角還是螢火蟲，不是風景照', () => {
+      const flies = [0.1, 0.4, 0.6, 0.9].map((x) => bug('firefly', { area: 0.0015, x, core: 0 }));
+      const facts = shot(flies, { scenery: { trees: 0.5 } });
+      expect(scorePhoto(facts).main?.id).toBe('firefly');
+      const one = shot(flies.slice(0, 1), { scenery: { trees: 0.5 } });
+      expect(scorePhoto(one).comment).toBe('trees');
+    });
+
+    it('遠到只剩一個點就不算拍到', () => {
+      expect(scorePhoto(shot([bug('bee', { area: 0.0008 })])).main).toBeNull();
+    });
+  });
 });

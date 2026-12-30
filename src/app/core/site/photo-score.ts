@@ -57,8 +57,26 @@ export const THINGS = [
   'koko_shop',
   'charm_rack', // 掛秒數牌的架子
   'dice_stall', // 廣場上沒人顧的骰子攤
+  'butterfly',
+  'butterfly_away', // 騎太快，蝴蝶全部飛走了
+  'bee',
+  'dragonfly',
+  'firefly',
+  'beetle', // 獨角仙：很少見，拍到蓋印章
 ] as const;
 export type Thing = (typeof THINGS)[number];
+
+/** 蟲：本來就很小，大小另外算（BUG_SIZE） */
+const BUGS: ReadonlySet<string | undefined> = new Set<Thing>([
+  'butterfly',
+  'butterfly_away',
+  'bee',
+  'dragonfly',
+  'firefly',
+  'beetle',
+]);
+/** 是不是蟲（東西的 id） */
+export const isBug = (id: string | undefined): boolean => BUGS.has(id);
 
 /** 一個入鏡的東西（座標都以照片為準，左上 0、右下 1） */
 export interface Subject {
@@ -78,6 +96,8 @@ export interface Subject {
   core?: number;
   /** 同一種東西合起來算時，有幾個（一片向日葵、一群史萊姆） */
   n?: number;
+  /** 正在發光（螢火蟲亮的那一刻） */
+  lit?: boolean;
 }
 
 /**
@@ -167,6 +187,9 @@ export type NoteKey =
   | 'mimic'
   | 'selfie'
   | 'twoShot'
+  | 'sneak'
+  | 'glow'
+  | 'beetle'
   | SpotTalk
   | View;
 
@@ -213,6 +236,16 @@ const TINY = 0.015;
 const GOOD_MIN = 0.06;
 const GOOD_MAX = 0.4;
 const HUGE = 0.65;
+interface Sizes {
+  seen: number;
+  tiny: number;
+  good: number;
+}
+const SIZE: Sizes = { seen: SEEN, tiny: TINY, good: GOOD_MIN };
+/** 蟲很小：望遠拉到底、站在路邊，一隻蝴蝶也只佔照片的百分之二左右 */
+const BUG_SIZE: Sizes = { seen: 0.0012, tiny: 0.003, good: 0.014 };
+const sizesOf = (s: Subject): Sizes => (isBug(s.id) ? BUG_SIZE : SIZE);
+const isSeen = (s: Subject): boolean => s.area * s.visible >= sizesOf(s).seen;
 /** 被切掉多少以內還算整個在照片裡（全貌）；超過 CUT 開始扣分 */
 const WHOLE = 0.02;
 const CUT = 0.06;
@@ -286,13 +319,19 @@ const STAR_POWER: Record<SubjectKind, number> = {
 };
 /** 大噗溜王後面永遠跟著一整排史萊姆，要夠搶戲才不會被跟班搶走主角 */
 const KING_POWER = 2.5;
+/** 蟲那麼小，拉近了對準牠就是要拍牠：放在照片中間時，搶得過後面一整棟房子 */
+const BUG_POWER = 20;
+/** 幾隻以上算一群 */
+const BUG_CROWD = 3;
+/** 獨角仙旁邊常常圍著一群發亮的螢火蟲，稀客優先 */
+const BEETLE_POWER = 60;
 
 export function scorePhoto(facts: PhotoFacts): PhotoScore {
-  const seen = facts.subjects.filter((s) => s.area * s.visible >= SEEN);
+  const seen = facts.subjects.filter(isSeen);
   // 同一種的合起來（一片向日葵、一群史萊姆），照搶戲程度排好
   // （一朵朵小到不算拍到，合起來的一片花田還是算）
   const groups = cluster(facts.subjects)
-    .filter((g) => g.subject.area * g.subject.visible >= SEEN)
+    .filter((g) => isSeen(g.subject))
     .sort((a, b) => b.presence - a.presence)
     .map((g) => g.subject);
   const biggest = groups[0] ?? null;
@@ -309,9 +348,10 @@ export function scorePhoto(facts: PhotoFacts): PhotoScore {
     const selfie = main.kind === 'me';
     add('subject', 40);
     // 大小（自拍的臉大大的很正常，塞滿也不扣）
-    if (main.area < TINY) add('tiny', 0);
-    else if (selfie && main.area >= GOOD_MIN) add('size', 25);
-    else if (main.area < GOOD_MIN) add('small', 8 + (17 * (main.area - TINY)) / (GOOD_MIN - TINY));
+    const { tiny, good } = sizesOf(main);
+    if (main.area < tiny) add('tiny', 0);
+    else if (selfie && main.area >= good) add('size', 25);
+    else if (main.area < good) add('small', 8 + (17 * (main.area - tiny)) / (good - tiny));
     else if (main.area <= GOOD_MAX) add('size', 25);
     else if (main.area <= HUGE) add('size', 18);
     else add('huge', 8);
@@ -338,6 +378,11 @@ export function scorePhoto(facts: PhotoFacts): PhotoScore {
       if (groups.some((g) => g.kind !== 'me' && g.area * g.visible >= TINY)) add('twoShot', 10);
     }
   }
+
+  // 蟲：沒把牠嚇跑就加分；螢火蟲要等牠亮，獨角仙光是遇到就很難得
+  if (main && isBug(main.id) && main.id !== 'butterfly_away') add('sneak', 6);
+  if (main?.id === 'firefly' && main.lit) add('glow', 12);
+  if (groups.some((g) => g.id === 'beetle')) add('beetle', 12);
 
   // 角度、光線
   if (facts.pitch > 35) add('sky', -10);
@@ -377,16 +422,25 @@ export function scorePhoto(facts: PhotoFacts): PhotoScore {
 /** 0～100 分換成 0～5 顆星 */
 export const starsOf = (score: number): number => Math.max(0, Math.min(5, Math.ceil(score / 20)));
 
+function powerOf({ id, kind }: Subject): number {
+  if (id === 'beetle') return BEETLE_POWER;
+  if (isBug(id)) return BUG_POWER;
+  return id === 'slime_king' ? KING_POWER : STAR_POWER[kind];
+}
+
 /** 誰比較搶戲：看得到的大小 × 留在照片裡的比例 × 上鏡程度 × 擺得多中間 */
 function presence(s: Subject): number {
-  const power = s.id === 'slime_king' ? KING_POWER : STAR_POWER[s.kind];
+  const power = powerOf(s);
   return s.area * s.visible * (1 - s.cut) * power * (FOCUS_BASE + FOCUS_CORE * coreOf(s));
 }
 
 /** 主角只是配角：看得到的部分太小，或不大、又不在照片中間 */
 function isAside(s: Subject): boolean {
   const seen = s.area * s.visible;
-  return seen < TINY || (seen < GOOD_MIN && coreOf(s) < ASIDE_CORE);
+  const { tiny, good } = sizesOf(s);
+  // 一群蟲本來就散在整張照片裡，不用擠在中間
+  if (isBug(s.id) && (s.n ?? 1) >= BUG_CROWD) return seen < tiny;
+  return seen < tiny || (seen < good && coreOf(s) < ASIDE_CORE);
 }
 
 /** 看得到的部分有多少在照片中間；沒量的話，中心點在中間那塊就當全部在，不然當一點點 */
@@ -434,6 +488,7 @@ function merge(list: readonly Subject[]): Subject {
     visible: area ? Math.min(1, seen / area) : 0,
     core: avg(coreOf, bySeen),
     n: list.reduce((n, s) => n + (s.n ?? 1), 0),
+    ...(list.some((s) => s.lit) && { lit: true }),
   };
 }
 
