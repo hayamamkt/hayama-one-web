@@ -168,7 +168,7 @@ blender -b --factory-startup --python tools/blender/build_ride.py -- cape   # �
 - 資料庫規則和測試在 `tools/firestore/`；改規則要到 Firebase 後台重新發布，合併不會自動套用
 - `route.ts`（路線怎麼記）、`initials.ts`（3 個字元、擋不雅的組合，清單要跟規則一致）、`charms.ts`（有哪些吊飾；加新的就多寫一筆，圖放 `public/art/ride/charms/`）
 - 畫面：`pages/ride/shop/`（吊飾小舖）、`plate/`（秒數牌）、`ghost/`（要不要留下身影）、`three/ghost-riders.ts`（半透明的騎士，靠近會揮手）
-- 碼頭：右邊是吊飾架（`three/charm-rack.ts`，牌子的字在 `charm-signs.ts`、吊飾在 `charm-models.ts`），左邊是小舖和摳摳（`three/koko-stall.ts`）。都是騎車頁載好之後才放進來。兌換時面板先讓開、鏡頭湊過去，摳摳掏出換到的那一種。衣服照訪客那邊的星期幾換（`three/koko-outfits.ts`）
+- 碼頭：右邊是吊飾架（`three/charm-rack.ts`，牌子的字在 `charm-signs.ts`、吊飾在 `charm-models.ts`），左邊是小舖和摳摳（`three/koko-stall.ts`）。都是騎車頁載好之後才放進來。進小舖時鏡頭移到櫃檯前（`enterShop`），場景把吊飾和摳摳在畫面上的位置交給 `charm-shop`，疊上看不見的按鈕；兌換時鏡頭再湊近，摳摳掏出換到的那一種。模型沒載到就用小圖（`flat`）。衣服照訪客那邊的星期幾換（`three/koko-outfits.ts`）
 - 圖：吊飾小圖 `node tools/charms/portraits.mjs`、摳摳大頭照 `node tools/koko/portraits.mjs`，模型或顏色改了就重拍
 - 量順不順：騎車頁網址加 `?fps=1`，可以切空架子、掛滿、真的資料
 

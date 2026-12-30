@@ -111,8 +111,8 @@ ul {
   top: var(--y);
   left: var(--x);
   width: var(--gap);
-  height: calc(var(--gap) * 1.5);
-  translate: -50% -42%;
+  height: calc(var(--gap) * 1.7);
+  translate: -50% -56%;
 }
 .charms button {
   position: relative;
