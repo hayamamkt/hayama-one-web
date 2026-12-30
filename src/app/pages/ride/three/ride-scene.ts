@@ -2412,6 +2412,7 @@ export class RideScene {
     if (this.selfieProbe <= 0) {
       this.selfieProbe = SELFIE_PROBE;
       this.ray.set(head, back);
+      this.ray.camera = this.camera; // 龍打呼的 Z 是永遠面向鏡頭的小圖，沒給鏡頭會出錯
       this.ray.far = full + SELFIE_GAP;
       const hit = this.ray.intersectObjects(this.solids, true).find((h) => h.object.visible);
       if (hit) room = Math.max(SELFIE_MIN, hit.distance - SELFIE_GAP);
