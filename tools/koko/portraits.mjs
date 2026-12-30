@@ -1,4 +1,4 @@
-// 摳摳的大頭照：public/art/ride/koko/<表情>.webp（小舖的面板用）
+// 摳摳的大頭照：public/art/ride/koko/<星期幾>-<表情>.webp（小舖的面板用）
 // 用法：node tools/koko/portraits.mjs（在專案根目錄；需要 Playwright 和 Chromium）
 // 摳摳的模型（public/models/mobs/koko.glb）改了就重拍一次。
 import { build } from 'esbuild';
@@ -41,10 +41,12 @@ const tab = await browser.newPage();
 await tab.goto(`http://localhost:${server.address().port}/`);
 await tab.waitForFunction(() => 'shoot' in window);
 await mkdir(OUT, { recursive: true });
-for (const [id, pose] of Object.entries(POSES)) {
-  const url = await tab.evaluate((p) => window.shoot(p), pose);
-  await writeFile(join(OUT, `${id}.webp`), Buffer.from(url.split(',')[1], 'base64'));
-  console.log(`✓ ${id}.webp`);
-}
+// 一天一種衣服顏色，檔名開頭是星期幾（0 是星期日）
+for (let day = 0; day < 7; day++)
+  for (const [id, pose] of Object.entries(POSES)) {
+    const url = await tab.evaluate(([p, d]) => window.shoot(p, d), [pose, day]);
+    await writeFile(join(OUT, `${day}-${id}.webp`), Buffer.from(url.split(',')[1], 'base64'));
+  }
+console.log('✓ 七天、每天四種表情');
 await browser.close();
 server.close();

@@ -182,9 +182,9 @@ export class Ride3d {
     void this.scene?.setGhosts(trips);
   }
 
-  /** 摳摳掏出這種吊飾（掏出來那一刻叫 onPull），演完才結束 */
-  giveCharm(id: string, onPull: () => void): Promise<void> {
-    return this.scene?.giveCharm(id, onPull) ?? Promise.resolve();
+  /** 摳摳掏出這種吊飾（該出聲的時候叫 onSound），演完才結束 */
+  giveCharm(id: string, onSound: () => void): Promise<void> {
+    return this.scene?.giveCharm(id, onSound) ?? Promise.resolve();
   }
 
   skipGive(): void {

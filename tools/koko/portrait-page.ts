@@ -3,12 +3,15 @@ import {
   AmbientLight,
   AnimationMixer,
   DirectionalLight,
+  Mesh,
+  type MeshLambertMaterial,
   PerspectiveCamera,
   Scene,
   SRGBColorSpace,
   Vector3,
   WebGLRenderer,
 } from 'three';
+import { KOKO_OUTFITS } from '../../src/app/pages/ride/three/koko-outfits';
 import { loadMob } from '../../src/app/shared/three/mob-loader';
 
 const SIZE = 256;
@@ -19,11 +22,18 @@ interface Pose {
   turn: number;
 }
 
-async function shoot({ clip, at, turn }: Pose): Promise<string> {
+async function shoot({ clip, at, turn }: Pose, day: number): Promise<string> {
   const renderer = new WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
   renderer.setSize(SIZE, SIZE);
   renderer.outputColorSpace = SRGBColorSpace;
   const koko = await loadMob('koko');
+  const { main, trim } = KOKO_OUTFITS[day]!;
+  koko.traverse((o) => {
+    if (!(o instanceof Mesh)) return;
+    const m = o.material as MeshLambertMaterial;
+    if (m.name === 'Outfit') m.color.set(main);
+    else if (m.name === 'OutfitTrim') m.color.set(trim);
+  });
   const mixer = new AnimationMixer(koko);
   mixer.clipAction(koko.animations.find((a) => a.name === clip)!).play();
   mixer.setTime(at);

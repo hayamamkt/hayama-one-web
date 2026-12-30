@@ -32,7 +32,7 @@ import { Sfx } from '../../../shared/sfx/sfx';
 
 /** 面板後面的島：摳摳在那裡掏吊飾 */
 export interface CharmStage {
-  give(id: string, onPull: () => void): Promise<void>;
+  give(id: string, onSound: () => void): Promise<void>;
   skip(): void;
 }
 
@@ -77,6 +77,8 @@ export class CharmShop {
   protected readonly beat = signal(0);
   /** 摳摳的大頭照（tools/koko/ 拍的）：平常、講話、換到吊飾、背對著你 */
   protected readonly faces = ['smile', 'talk', 'happy', 'back'] as const;
+  /** 衣服一天一個顏色，跟島上的摳摳一樣 */
+  protected readonly day = new Date().getDay();
   private readonly talking = signal(false);
   protected readonly face = computed((): (typeof this.faces)[number] => {
     if (this.away()) return 'back';
@@ -177,7 +179,7 @@ export class CharmShop {
     if (this.watching()) return;
     if (!this.box.collect(charm.id)) return this.topic('again');
     this.watching.set(true);
-    await this.stage()?.give(charm.id, () => this.sfx.play('card'));
+    await this.stage()?.give(charm.id, () => this.sfx.play('pull'));
     this.watching.set(false);
     const lang = this.i18n.lang();
     this.topic('trade');

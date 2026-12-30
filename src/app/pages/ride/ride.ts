@@ -500,7 +500,7 @@ export class RidePage {
 
   /** 小舖換吊飾時，讓島上的摳摳真的掏出來（演到一半點畫面就跳過） */
   protected readonly stage: CharmStage = {
-    give: (id, onPull) => this.ride()?.giveCharm(id, onPull) ?? Promise.resolve(),
+    give: (id, onSound) => this.ride()?.giveCharm(id, onSound) ?? Promise.resolve(),
     skip: () => this.ride()?.skipGive(),
   };
 

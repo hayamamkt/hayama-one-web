@@ -844,10 +844,10 @@ export class RideScene {
   }
 
   /** 鏡頭湊到小舖前面，看摳摳掏出 id 那種吊飾；關掉動態效果就不演。skipGive 提早結束 */
-  async giveCharm(id: string, onPull: () => void): Promise<void> {
+  async giveCharm(id: string, onSound: () => void): Promise<void> {
     if (!this.stall || this.opts.reducedMotion) return;
     this.atStall = true;
-    await this.stall.give(id, onPull);
+    await this.stall.give(id, onSound);
     this.atStall = false;
   }
 

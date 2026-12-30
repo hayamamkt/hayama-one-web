@@ -22,7 +22,11 @@
     >
       <span class="nod" [class.again]="beat() % 2" aria-hidden="true">
         @for (f of faces; track f) {
-          <img [class.on]="f === face()" [src]="'/art/ride/koko/' + f + '.webp'" alt="" />
+          <img
+            [class.on]="f === face()"
+            [src]="'/art/ride/koko/' + day + '-' + f + '.webp'"
+            alt=""
+          />
         }
       </span>
     </button>

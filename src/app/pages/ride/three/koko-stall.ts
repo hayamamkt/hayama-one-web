@@ -5,6 +5,7 @@ import {
   LoopOnce,
   LoopRepeat,
   Mesh,
+  type MeshLambertMaterial,
   MeshStandardMaterial,
   type Object3D,
   PointLight,
@@ -12,6 +13,7 @@ import {
 } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { loadMob } from '../../../shared/three/mob-loader';
+import { KOKO_OUTFITS } from './koko-outfits';
 import { charmMaterial, type CharmModel, CHARMS, loadCharm } from './charm-models';
 
 /**
@@ -39,13 +41,14 @@ const CHATTY = 9;
 /** 吊飾樣品跟架子上的比是多大 */
 const SAMPLE = 0.56;
 const LAMP = 5;
-/** 掏吊飾（give 動作）：第幾秒掏出來、第幾秒收掉；拿在手上多大 */
+/** 掏吊飾（give 動作）：第幾秒放音效（最亮的一下在它開始後半秒）、掏出來、收掉；拿在手上多大 */
+const SOUND = 1;
 const PULL = 1.5;
-const GIVE_END = 3.5;
-const IN_HAND = 0.42;
+const GIVE_END = 3.6;
+const IN_HAND = 0.44;
 /** 湊過去看牠掏：鏡頭放哪、看哪裡（小舖的座標） */
-const VIEW_FROM = new Vector3(0.25, 1.5, 3.3);
-const VIEW_AT = new Vector3(0, 1.22, 0);
+const VIEW_FROM = new Vector3(0.1, 1.45, 2.55);
+const VIEW_AT = new Vector3(-0.14, 1.2, 0);
 
 type Clip = 'idle' | 'talk' | 'entrance' | 'give';
 
@@ -64,7 +67,7 @@ export class KokoStall {
   /** 右手（掛吊飾的地方）、六種吊飾各一個，掏到誰才顯示誰 */
   private readonly hand: Object3D | undefined;
   private readonly held = new Map<string, Object3D>();
-  private giving: { charm: Object3D; onPull: () => void; done: () => void } | null = null;
+  private giving: { charm: Object3D; onSound: (() => void) | null; done: () => void } | null = null;
 
   private constructor(
     shop: Object3D,
@@ -93,6 +96,7 @@ export class KokoStall {
     this.root.add(shop, koko, this.lamp);
     this.hand = koko.getObjectByName('Charm');
     this.hangSamples(shop, charms);
+    dress(koko);
     this.parts = [shop, koko];
     this.mixer = new AnimationMixer(koko);
     this.actions = new Map(koko.animations.map((c) => [c.name, this.mixer.clipAction(c)]));
@@ -139,15 +143,15 @@ export class KokoStall {
     this.handOver();
   }
 
-  /** 從錢袋掏出 id 那種吊飾：掏出來那一刻叫 onPull，演完（或被打斷）才結束。沒有那種就不演 */
-  give(id: string, onPull: () => void): Promise<void> {
+  /** 從錢袋掏出 id 那種吊飾：該出聲的時候叫 onSound，演完（或被打斷）才結束。沒有那種就不演 */
+  give(id: string, onSound: () => void): Promise<void> {
     this.stopGiving();
     const charm = this.held.get(id);
     if (!charm || !this.actions.has('give')) return Promise.resolve();
     this.greeted = true;
     this.quiet = 0;
     this.play('give');
-    return new Promise((done) => (this.giving = { charm, onPull, done }));
+    return new Promise((done) => (this.giving = { charm, onSound, done }));
   }
 
   stopGiving(): void {
@@ -168,13 +172,14 @@ export class KokoStall {
   private handOver(): void {
     if (!this.giving || !this.hand) return;
     const time = this.actions.get('give')!.time;
-    const { charm, onPull } = this.giving;
+    const { charm, onSound } = this.giving;
     if (time >= GIVE_END || this.current !== this.actions.get('give')) return this.stopGiving();
-    if (time < PULL) return;
-    if (!charm.visible) {
-      charm.visible = true;
-      onPull();
+    if (onSound && time >= SOUND) {
+      this.giving.onSound = null;
+      onSound();
     }
+    if (time < PULL) return;
+    charm.visible = true;
     this.root.worldToLocal(this.hand.getWorldPosition(charm.position));
     charm.rotation.z = Math.sin(time * 7) * 0.12;
     // 掏出來那一下彈大一點
@@ -218,4 +223,15 @@ export class KokoStall {
       this.samples.push(sample);
     });
   }
+}
+
+/** 照訪客那邊的星期幾換衣服，一天一個顏色 */
+function dress(koko: Object3D): void {
+  const { main, trim } = KOKO_OUTFITS[new Date().getDay()]!;
+  koko.traverse((o) => {
+    if (!(o instanceof Mesh)) return;
+    const m = o.material as MeshLambertMaterial;
+    if (m.name === 'Outfit') m.color.set(main);
+    else if (m.name === 'OutfitTrim') m.color.set(trim);
+  });
 }
