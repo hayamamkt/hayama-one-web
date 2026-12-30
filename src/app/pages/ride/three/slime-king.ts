@@ -45,8 +45,8 @@ export class SlimeKing {
   }
 
   /** 找不到繞島的路或模型載不到就是 null */
-  static async load(net: RoadNet): Promise<SlimeKing | null> {
-    const route = Ring.around(net);
+  static async load(net: RoadNet, floor: FloorAt): Promise<SlimeKing | null> {
+    const route = Ring.around(net, floor);
     if (!route) return null;
     const root = await loadMob('slime_king').catch((err: unknown) => {
       console.warn('大噗溜王沒來', err);
@@ -109,6 +109,9 @@ export class SlimeKing {
   }
 }
 
+/** (x, z) 這裡、高度 near 附近踩得到的表面多高；沒有就是 -Infinity */
+export type FloorAt = (x: number, z: number, near: number) => number;
+
 /**
  * 繞島一圈的路：把路網每隔幾公尺取一點，照「在島中心的哪個方向」分成一格一格，
  * 每格挑離中心最遠的那一點，依方向串起來就是最外圈。路網不用真的有一條環島路
@@ -117,14 +120,17 @@ export class Ring {
   private readonly points: Vector3[];
   private readonly cum: number[] = [0];
 
-  private constructor(points: Vector3[]) {
+  private constructor(
+    points: Vector3[],
+    private readonly floor: FloorAt,
+  ) {
     this.points = points;
     points.forEach((p, i) =>
       this.cum.push(this.cum[i] + p.distanceTo(points[(i + 1) % points.length])),
     );
   }
 
-  static around(net: RoadNet, bins = 40, step = 2): Ring | null {
+  static around(net: RoadNet, floor: FloorAt, bins = 40, step = 2): Ring | null {
     const all: Vector3[] = [];
     for (const edge of net.edges)
       for (let s = 0; s <= edge.length; s += step) all.push(new Vector3(...edge.at(s)));
@@ -139,7 +145,7 @@ export class Ring {
       if (!b || reach(p) > reach(b)) best[i] = p;
     }
     const ring = best.filter((p): p is Vector3 => !!p);
-    return ring.length >= bins / 2 ? new Ring(ring) : null;
+    return ring.length >= bins / 2 ? new Ring(ring, floor) : null;
   }
 
   /** 繞一圈多長 */
@@ -156,7 +162,11 @@ export class Ring {
     const a = this.points[i];
     const b = this.points[(i + 1) % this.points.length];
     const f = (s - this.cum[i]) / (this.cum[i + 1] - this.cum[i] || 1);
-    return [a.clone().lerp(b, f), Math.atan2(b.x - a.x, b.z - a.z)];
+    // 兩點之間是直線，坡上會離地：踩在看得到的路面上
+    const p = a.clone().lerp(b, f);
+    const y = this.floor(p.x, p.z, p.y);
+    if (Number.isFinite(y)) p.y = y;
+    return [p, Math.atan2(b.x - a.x, b.z - a.z)];
   }
 
   /** 路上離 p 最近的地方（沿著路的距離） */

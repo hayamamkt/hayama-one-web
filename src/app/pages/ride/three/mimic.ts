@@ -93,6 +93,11 @@ export class Mimic {
     return this.state !== 'sleep';
   }
 
+  /** 跳出來到開始退回去之前：洞裡的水晶跟著亮 */
+  get glowing(): boolean {
+    return this.state === 'jump' || this.state === 'out';
+  }
+
   /** 被拍了：跳出來，撲向 eye */
   wake(eye: Vector3): void {
     if (this.state !== 'sleep') return;

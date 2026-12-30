@@ -57,6 +57,7 @@ import {
   SigirollTower,
 } from '../../../shared/three/sigiroll-tower';
 import { type CameraPose, DragonFollow } from '../../../shared/three/dragon-follow';
+import { Footing, realRocks } from '../../../shared/three/footing';
 import { Grassland } from '../../../shared/three/grassland';
 import { IslandSkin } from '../../../shared/three/island-skin';
 import { growSunflowers } from '../../../shared/three/sunflower';
@@ -70,7 +71,7 @@ import { findSpawns, RideSlimes } from './ride-slimes';
 import { Treant } from '../../../shared/three/treant';
 import { Walker } from '../../../shared/three/walker';
 import { type FishRiver, RiverFish } from '../../../shared/three/river-fish';
-import { RockMonster, rockSpots } from '../../../shared/three/rock-monster';
+import { RockMonster } from '../../../shared/three/rock-monster';
 import { CrabRide } from './crab-ride';
 import { type Bench, PLAZA_NEAR, PlazaWalk, type Trail } from './plaza-walk';
 import type { Plate } from '../../../core/site/visitors';
@@ -80,6 +81,7 @@ import { KokoStall, type SampleState, type StallSpots } from './koko-stall';
 import { CharmRack } from './charm-rack';
 import { TriGrid } from './tri-grid';
 import { WalkCamera } from './walk-camera';
+import { CaveMood } from './cave-mood';
 import { Mimic } from './mimic';
 import { riderTint } from './rider';
 import { Sky } from './sky';
@@ -437,6 +439,7 @@ export class RideScene {
   private plaza: PlazaState | null = null;
   /** 山洞裡的寶箱怪（只有本島有） */
   private mimic: Mimic | null = null;
+  private cave: CaveMood | null = null;
   /** 碼頭邊的吊飾架和吊飾小舖（只有本島有）；牌子可能比架子先到 */
   private rack: CharmRack | null = null;
   private stall: KokoStall | null = null;
@@ -727,7 +730,9 @@ export class RideScene {
     if (dice) this.things.push(...findThings(dice));
     // 史萊姆：等路網和地形都好了才找得到出現的地方；慢一點載好也沒關係，先開始騎
     this.loadMimic(data);
-    void RideSlimes.load(this.net, this.heightAt, this.opts.slimeRush).then((slimes) => {
+    const footing = new Footing(root, plants.scene, this.terrain);
+    const floor = (x: number, z: number, near: number) => this.floorAt(x, z, near);
+    void RideSlimes.load(this.net, footing, floor, this.opts.slimeRush).then((slimes) => {
       if (!slimes || this.disposed) return;
       this.slimes = slimes;
       this.scene.add(...slimes.objects);
@@ -751,15 +756,14 @@ export class RideScene {
       this.scene.add(...walker.objects);
     });
     // 石頭怪蹲在海邊的石頭旁邊；島上沒有那種石頭就蹲在路邊
-    const rocks = rockSpots(plants.scene);
-    void RockMonster.load(rocks.length ? rocks : findSpawns(this.net, this.heightAt, 1)).then(
-      (rock) => {
-        if (!rock || this.disposed) return;
-        skin?.dressLikeRocks(rock.root);
-        this.rock = rock;
-        this.scene.add(rock.root);
-      },
-    );
+    const rocks = realRocks(plants.scene);
+    const roadside = rocks.length ? [] : findSpawns(this.net, footing, 1);
+    void RockMonster.load(rocks, footing, roadside).then((rock) => {
+      if (!rock || this.disposed) return;
+      skin?.dressLikeRocks(rock.root);
+      this.rock = rock;
+      this.scene.add(rock.root);
+    });
     void this.tower?.addDragon(this.look, () => this.applyMood());
     this.bike = bike;
     if (this.outfit) void bike.setOutfit(this.outfit); // 載入途中又換過裝
@@ -1669,6 +1673,7 @@ export class RideScene {
     if (this.bike && animate) this.ghosts?.update(dt, t, this.bike.root.position, this.camera);
     if (this.bike && animate) this.rock?.update(dt, this.bike.root.position);
     this.mimic?.update(t, dt, eye);
+    this.cave?.update(dt, !!this.mimic?.glowing);
     if (this.bike && animate) {
       this.rack?.update(t, dt, this.bike.root.position);
       this.stall?.update(t, dt, this.bike.root.position);
@@ -2096,14 +2101,19 @@ export class RideScene {
     if (!data.mimic) return;
     const { at, facing } = data.mimic;
     const home = new Vector3(...at);
-    // 洞裡很暗：寶箱上方一盞小小的暖光，從洞口往裡看才看得到寶箱的輪廓（不投影，照不遠）。
     // 開始畫之前就要放好：燈的數量一變，全部材質的著色器都得重編，騎到一半畫面會凍住
-    const glow = new PointLight('#ffd9a0', 14, 5, 2);
-    glow.position.set(home.x + facing[0] * 1.0, home.y + 1.7, home.z + facing[1] * 1.0);
-    this.scene.add(glow);
+    if (data.cave) {
+      const parts = ['thing_mimic_cave', 'rock_cave_sill'];
+      this.cave = new CaveMood(
+        data.cave,
+        parts.map((name) => this.solids[0]?.getObjectByName(name)),
+      );
+      this.scene.add(this.cave.light);
+    }
     void Mimic.load(home, new Vector3(facing[0], 0, facing[1])).then((mimic) => {
       if (this.disposed) return;
       this.mimic = mimic;
+      this.cave?.adopt(mimic.root);
       this.scene.add(mimic.root);
     });
   }

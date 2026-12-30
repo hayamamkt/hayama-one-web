@@ -43,6 +43,7 @@ import { Sea } from '../../../shared/three/sea';
 import { Clouds } from '../../../shared/three/clouds';
 import { Breeze } from '../../../shared/three/breeze';
 import { DiceFountain } from '../../../shared/three/dice-fountain';
+import { Footing, realRocks } from '../../../shared/three/footing';
 import { Grassland } from '../../../shared/three/grassland';
 import { IslandSkin } from '../../../shared/three/island-skin';
 import { growSunflowers } from '../../../shared/three/sunflower';
@@ -62,7 +63,7 @@ import { Slime } from './slime';
 import { Treant } from '../../../shared/three/treant';
 import { Walker, type WalkerPath } from '../../../shared/three/walker';
 import { type FishRiver, RiverFish } from '../../../shared/three/river-fish';
-import { RockMonster, rockSpots } from '../../../shared/three/rock-monster';
+import { RockMonster } from '../../../shared/three/rock-monster';
 import { Wind } from './wind';
 
 /**
@@ -883,7 +884,13 @@ export class IslandScene {
       this.treant = treant;
       this.scene.add(treant.root);
     });
-    void RockMonster.load(rockSpots(plants)).then((rock) => {
+    const rocks = realRocks(plants);
+    const footing = Footing.around(
+      root,
+      plants,
+      rocks.map((r) => r.at),
+    );
+    void RockMonster.load(rocks, footing).then((rock) => {
       if (!rock || this.disposed) return;
       skin?.dressLikeRocks(rock.root);
       this.rock = rock;
