@@ -1,3 +1,4 @@
+import { isDevMode } from '@angular/core';
 import {
   ACESFilmicToneMapping,
   Box3,
@@ -17,6 +18,7 @@ import {
   PerspectiveCamera,
   Quaternion,
   InstancedMesh,
+  Frustum,
   Matrix4,
   Raycaster,
   Scene,
@@ -41,7 +43,7 @@ import { castsShadow, LAMP, Look } from '../../../shared/three/look';
 import { LightSwitch } from '../../../shared/three/light-switch';
 import { litOf, needsLamps, SkyCycle, SUN, sunDisc } from '../../../shared/three/sky-cycle';
 import { Quality } from '../../../shared/three/quality';
-import { type Candidate, type Measured, measure, PHOTO_H, PHOTO_W } from './photo-facts';
+import { type Candidate, type Measured, PHOTO_H, PHOTO_W, PhotoMeter } from './photo-facts';
 import { tagIsland, tagPlants } from './scenery-tags';
 import { DEFAULT_OUTFIT, type Outfit } from '../../../core/site/outfit';
 import { Sea } from '../../../shared/three/sea';
@@ -294,6 +296,8 @@ const SIT_VIEW = { side: 0.35, pitch: 0.15, dist: 3.9 };
 /** 走回車上時鏡頭離車子超過這麼遠，就直接跳過去，不要一路飛過去 */
 const CAM_JUMP = 14;
 /** 自拍：鏡頭離臉多遠（公尺，照大人的身高；小孩近一點）、從上面往下看一點（弧度） */
+/** 按下 📷 之後，鏡頭在這段時間內（秒）搬到眼睛前面 */
+const RAISE_TIME = 0.4;
 const SELFIE_ARM = 1.9;
 const SELFIE_PITCH = -0.16;
 /** 自拍棒碰到地面、牆、樹：鏡頭停在離它多遠的地方（比鏡頭的近裁切面再遠一點）、最短多長 */
@@ -380,6 +384,7 @@ export class RideScene {
   /** 小舖的燈籠：小舖晚一點才到，光先放好 */
   private readonly lantern = KokoStall.lantern();
   private readonly lights: LightSwitch;
+  private readonly meter: PhotoMeter;
   private sea: Sea | null = null;
   private readonly breeze = new Breeze();
   private grassland: Grassland | null = null;
@@ -558,6 +563,10 @@ export class RideScene {
     this.renderer.shadowMap.type = PCFShadowMap;
     this.renderer.shadowMap.autoUpdate = false; // 由 tick 決定什麼時候重畫陰影
 
+    // 檢查著色器有沒有寫錯要停下來等顯示卡，只有開發時才問
+    this.renderer.debug.checkShaderErrors = isDevMode();
+
+    this.meter = new PhotoMeter(this.renderer, this.scene);
     this.lights = new LightSwitch(this.renderer, this.scene, this.camera, (on) => {
       this.lamps?.show(on);
       this.lantern.visible = on;
@@ -694,7 +703,7 @@ export class RideScene {
     if (dice) this.things.push(...findThings(dice));
     // 史萊姆：等路網和地形都好了才找得到出現的地方；慢一點載好也沒關係，先開始騎
     this.loadMimic(data);
-    void RideSlimes.load(this.net, [root], this.opts.slimeRush).then((slimes) => {
+    void RideSlimes.load(this.net, this.heightAt, this.opts.slimeRush).then((slimes) => {
       if (!slimes || this.disposed) return;
       this.slimes = slimes;
       this.scene.add(...slimes.objects);
@@ -719,12 +728,14 @@ export class RideScene {
     });
     // 石頭怪蹲在海邊的石頭旁邊；島上沒有那種石頭就蹲在路邊
     const rocks = rockSpots(plants.scene);
-    void RockMonster.load(rocks.length ? rocks : findSpawns(this.net, [root], 1)).then((rock) => {
-      if (!rock || this.disposed) return;
-      skin?.dressLikeRocks(rock.root);
-      this.rock = rock;
-      this.scene.add(rock.root);
-    });
+    void RockMonster.load(rocks.length ? rocks : findSpawns(this.net, this.heightAt, 1)).then(
+      (rock) => {
+        if (!rock || this.disposed) return;
+        skin?.dressLikeRocks(rock.root);
+        this.rock = rock;
+        this.scene.add(rock.root);
+      },
+    );
     void this.tower?.addDragon(this.look, () => this.applyMood());
     this.bike = bike;
     if (this.outfit) void bike.setOutfit(this.outfit); // 載入途中又換過裝
@@ -783,7 +794,13 @@ export class RideScene {
     this.timer.connect(document);
     this.drawing = true;
     this.renderer.setAnimationLoop(this.tick);
-    if (this.isHome) void this.openPier();
+    void this.settle();
+  }
+
+  /** 已經看得到島了，剩下的在背後慢慢準備：碼頭的小舖，還有拍照的量尺 */
+  private async settle(): Promise<void> {
+    if (this.isHome) await this.openPier();
+    if (!this.disposed) await this.meter.warm(this.camera, this.candidates());
   }
 
   /** 換天色：開始畫以後會演一段日落或日出，還沒開始（或減少動態效果）就直接換好 */
@@ -1294,7 +1311,7 @@ export class RideScene {
    */
   shutter(): void {
     if (this.phase !== 'photo' || this.waitMimic) return;
-    if (this.mimic && !this.mimic.awake) {
+    if (this.mimic && !this.mimic.awake && this.inView(this.mimic.root)) {
       const [seen] = this.measure([this.mimic.candidate()]).subjects;
       if (seen && seen.area * seen.visible >= MIMIC_SEEN) {
         this.mimic.wake(this.camera.position);
@@ -1304,6 +1321,13 @@ export class RideScene {
       }
     }
     this.snapping = true;
+  }
+
+  /** 大概在不在畫面裡：先用外框粗略看一下，不在就不用仔細量 */
+  private inView(o: Object3D): boolean {
+    const { projectionMatrix, matrixWorldInverse } = this.camera;
+    const seen = new Matrix4().multiplyMatrices(projectionMatrix, matrixWorldInverse);
+    return new Frustum().setFromProjectionMatrix(seen).intersectsBox(new Box3().setFromObject(o));
   }
 
   /** 拍照時拉近（正）拉遠（負），step 是幾度 */
@@ -1408,6 +1432,7 @@ export class RideScene {
     this.bugs?.dispose();
     this.timer.dispose();
     this.sky.dispose();
+    this.meter.dispose();
     this.renderer.dispose();
   }
 
@@ -1947,14 +1972,7 @@ export class RideScene {
 
   /** 量照片裡的東西（photo-facts.ts 的物件 ID 圖） */
   private measure(candidates: Candidate[]): Measured {
-    return measure(
-      this.renderer,
-      this.scene,
-      this.camera,
-      this.crop(),
-      this.photoSize(),
-      candidates,
-    );
+    return this.meter.measure(this.camera, this.crop(), this.photoSize(), candidates);
   }
 
   /** 照片佔畫面寬、高的比例：正中間最大的那塊 3:2（直的拍是 2:3） */
@@ -2261,7 +2279,8 @@ export class RideScene {
    * 自拍時鏡頭退到騎士面前一支自拍棒遠的地方，回頭看著騎士的臉
    */
   private eyeCamera(dt: number): void {
-    const k = 1 - Math.exp(-dt * 7);
+    // 剛舉起相機的那一下要快：按了 📷 還慢慢飄過去，會像在等它載入
+    const k = 1 - Math.exp(-dt * (this.phaseTime < RAISE_TIME ? 22 : 7));
     this.lookQuat.setFromEuler(EYE_EULER.set(this.view.pitch, this.view.yaw + Math.PI, 0, 'YXZ'));
     const at = this.eye(new Vector3());
     if (this.selfie) {
@@ -2461,6 +2480,10 @@ export class RideScene {
       if (o.name === 'terrain' || material.name === 'terrain') this.terrain.add(o);
     });
   }
+
+  /** (x, z) 這裡最高的表面：地形或建築 */
+  private readonly heightAt = (x: number, z: number): number =>
+    Math.max(this.terrain.heightAt(x, z), this.walls.heightAt(x, z));
 
   /** 人站在 (x, z) 會不會碰到樹幹 */
   private hitsTrunk(x: number, z: number, feet: number, radius: number): boolean {

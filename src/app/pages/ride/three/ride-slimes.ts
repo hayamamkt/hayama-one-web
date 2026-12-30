@@ -1,4 +1,4 @@
-import { MathUtils, type Object3D, Raycaster, Vector3 } from 'three';
+import { MathUtils, type Object3D, Vector3 } from 'three';
 import { fitHeight, loadMob } from '../../../shared/three/mob-loader';
 import type { Candidate } from './photo-facts';
 import type { RoadNet } from './road';
@@ -8,7 +8,7 @@ import { SlimeKing } from './slime-king';
  * 騎車時島上的史萊姆：隨機在路邊冒出來，跳來跳去逛一陣子，再縮回地底，換個地方出現。
  * 拍照時靠近的史萊姆會轉過來看鏡頭（入鏡加分，當主角也加分）。
  *
- * 會出現的地方：沿著路每隔一段，往路的左邊或右邊走幾步，往下打一條射線找地面；
+ * 會出現的地方：沿著路每隔一段，往路的左邊或右邊走幾步，看那裡的地面多高；
  * 地面跟路差太多（打到屋頂、掉進海裡）就不算。出現時挑離腳踏車不太遠、也不會貼在臉上的地方。
  *
  * 大量發生（rush）的時候：一次一大群，都擠在腳踏車附近，躲一下就又冒出來。
@@ -89,8 +89,8 @@ export class RideSlimes {
   }
 
   /** 找好可以出現的地方、載入模型。找不到地方（或模型載不到）就是 null，島上沒有史萊姆 */
-  static async load(net: RoadNet, ground: Object3D[], rush = false): Promise<RideSlimes | null> {
-    const spawns = findSpawns(net, ground, rush ? 2 : 1);
+  static async load(net: RoadNet, heightAt: HeightAt, rush = false): Promise<RideSlimes | null> {
+    const spawns = findSpawns(net, heightAt, rush ? 2 : 1);
     if (!spawns.length) return null;
     try {
       const [model, king] = await Promise.all([
@@ -229,13 +229,14 @@ export class RideSlimes {
   }
 }
 
+/** (x, z) 這裡最高的表面多高；什麼都沒有就是 -Infinity */
+export type HeightAt = (x: number, z: number) => number;
+
 /**
  * 沿著路找可以出現的地方；dense 是每段路兩邊各找幾個（大量發生時多找一些）。
  * 石頭怪也用這裡找的地方（路邊的草地）
  */
-export function findSpawns(net: RoadNet, ground: Object3D[], dense: number): Vector3[] {
-  const ray = new Raycaster();
-  const down = new Vector3(0, -1, 0);
+export function findSpawns(net: RoadNet, heightAt: HeightAt, dense: number): Vector3[] {
   const out: Vector3[] = [];
   for (const edge of net.edges) {
     for (let s = STEP / 2 / dense; s < edge.length; s += STEP / dense) {
@@ -247,10 +248,8 @@ export function findSpawns(net: RoadNet, ground: Object3D[], dense: number): Vec
       // 路的方向轉 90 度就是路邊
       const px = x + (-(nz - z) / len) * d;
       const pz = z + ((nx - x) / len) * d;
-      ray.set(new Vector3(px, y + 30, pz), down);
-      const hit = ray.intersectObjects(ground, true)[0];
-      if (!hit || Math.abs(hit.point.y - y) > 1.5) continue;
-      out.push(hit.point.clone());
+      const top = heightAt(px, pz);
+      if (Math.abs(top - y) <= 1.5) out.push(new Vector3(px, top, pz));
     }
   }
   return out;
