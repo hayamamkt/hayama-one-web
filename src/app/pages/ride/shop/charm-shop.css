@@ -252,6 +252,18 @@ h3 {
   .hint {
     display: none;
   }
+  /* 一排就好，放不下就左右滑 */
+  .tray {
+    width: min(760px, 100vw - 24px);
+  }
+  .asks {
+    flex-wrap: nowrap;
+    justify-content: safe center;
+    overflow-x: auto;
+  }
+  .asks .pill {
+    flex: none;
+  }
   .choosing {
     display: flex;
     align-items: center;

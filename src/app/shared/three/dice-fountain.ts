@@ -65,12 +65,17 @@ const FLOWER_COLORS = ['#FFFFFF', '#FFC8DD', '#FFE066', '#C9A8FF', '#FF9F6B', '#
 const FLOWER_RING = { from: PLAZA_RADIUS + 0.35, to: PLAZA_RADIUS + 1.55, step: 0.62 };
 /** 離路多近的花不種 */
 const ROAD_ROOM = 2.4;
-/** 廣場往東南（+x、+z 各一半）通到路上的小徑（見 build_island.py 的 FOOT）；花圈在這裡留缺口 */
+/** 廣場通到路邊的石板走道（島模型裡的 `plaza_walk`，見 build_island.py 的 build_plaza_walk）；花圈在這裡留缺口 */
 const WALK_GAP = 2.0;
-function onWalk(dx: number, dz: number): boolean {
-  const along = (dx + dz) * Math.SQRT1_2;
-  const side = (dx - dz) * Math.SQRT1_2;
-  return along > 0 && Math.abs(side) < WALK_GAP;
+/** 走道從廣場中心往哪個方向（水平的單位向量）；沒有走道就是 null */
+function walkDirection(root: Object3D, at: Vector3): Vector3 | null {
+  const walk = root.getObjectByName('plaza_walk');
+  if (!walk) return null;
+  return new Box3().setFromObject(walk).getCenter(new Vector3()).sub(at).setY(0).normalize();
+}
+function onWalk(dx: number, dz: number, dir: Vector3 | null): boolean {
+  if (!dir) return false;
+  return dx * dir.x + dz * dir.z > 0 && Math.abs(dx * dir.z - dz * dir.x) < WALK_GAP;
 }
 /** 階梯（在廣場北邊）的寬，兩邊多留一點 */
 const STAIRS_HALF = 3.6;
@@ -166,6 +171,7 @@ export class DiceFountain {
     roads: readonly (readonly XZ[])[],
     approach: Vector3 | null,
     plants: Object3D,
+    walk: Vector3 | null,
   ) {
     this.root.name = 'thing_dice_fountain';
     this.root.position.copy(at);
@@ -186,12 +192,13 @@ export class DiceFountain {
               ],
             ]
           : roads,
+        walk,
       ),
     );
     this.geysers = this.buildGeysers();
     this.thrown.visible = false;
     this.root.add(this.geysers, this.thrown);
-    if (approach) this.root.add(this.buildPath(approach));
+    if (approach) this.area = this.walkArea(approach);
     this.root.traverse((obj) => {
       if (!(obj instanceof Mesh)) return;
       obj.castShadow =
@@ -220,7 +227,7 @@ export class DiceFountain {
     hideOldStatue(plaza, at);
     raiseBenches(root, BENCH_RAISE);
     clearPlants(plants, at, approach);
-    const fountain = new DiceFountain(at, roads, approach, plants);
+    const fountain = new DiceFountain(at, roads, approach, plants, walkDirection(root, at));
     root.add(fountain.root);
     void fountain.loadTower();
     // 加進 root 之後座標要換成 root 的：root 在世界原點，不用換
@@ -232,16 +239,9 @@ export class DiceFountain {
     return this.at.clone().setY(this.at.y + 0.14);
   }
 
-  /** 這個位置（世界座標）在廣場或走道上嗎：草皮不長在這裡 */
+  /** 這個位置（世界座標）在廣場上嗎：草皮不長在這裡（走道上的草，建模時就在 island.grass.png 避開了） */
   clears(x: number, z: number): boolean {
-    const { x: cx, z: cz } = this.at;
-    if (Math.hypot(x - cx, z - cz) < PLAZA_RADIUS + 0.6) return true;
-    const stop = this.area?.stop;
-    if (!stop) return false;
-    const dx = stop.x - cx;
-    const dz = stop.z - cz;
-    const k = Math.max(0, Math.min(1, ((x - cx) * dx + (z - cz) * dz) / (dx * dx + dz * dz || 1)));
-    return Math.hypot(x - cx - dx * k, z - cz - dz * k) < PATH_HALF + 1.2;
+    return Math.hypot(x - this.at.x, z - this.at.z) < PLAZA_RADIUS + 0.6;
   }
 
   /** 燈開幾成（白天 0、晚上 1）：天黑了骰子和洞口會亮 */
@@ -486,49 +486,22 @@ export class DiceFountain {
 
   // ---------------------------------------------------------------- 走道
 
-  /** 從廣場邊通到路邊（腳踏車停的地方）的石板走道；也記下可以走的範圍 */
-  private buildPath(stop: Vector3): Group {
-    const g = new Group();
-    const dir = new Vector3(stop.x - this.at.x, 0, stop.z - this.at.z);
-    const dist = dir.length();
-    dir.normalize();
-    const mouth = new Vector3(
-      this.at.x + dir.x * (PLAZA_RADIUS - 0.2),
-      this.floor.y,
-      this.at.z + dir.z * (PLAZA_RADIUS - 0.2),
-    );
-    this.area = {
+  /** 可以走的範圍：廣場，加上從廣場邊通到路邊（腳踏車停的地方）的走道。石板鋪在島的模型裡 */
+  private walkArea(stop: Vector3): PlazaArea {
+    const dir = stop.clone().sub(this.at).setY(0).normalize();
+    const surfaceY = this.floor.y;
+    return {
       center: this.at.clone(),
       radius: PLAZA_RADIUS,
       keepOut: KEEP_OUT,
-      mouth,
+      mouth: this.at
+        .clone()
+        .addScaledVector(dir, PLAZA_RADIUS - 0.2)
+        .setY(surfaceY),
       stop: stop.clone(),
       halfWidth: PATH_HALF,
-      surfaceY: this.floor.y,
+      surfaceY,
     };
-    const start = new Vector3(mouth.x - this.at.x, 0, mouth.z - this.at.z); // 本地座標
-    const length = dist - (PLAZA_RADIUS - 0.2);
-    const rise = stop.y - this.floor.y;
-    const tilt = Math.atan2(rise, length);
-    const yaw = Math.atan2(dir.x, dir.z);
-    const slab = (width: number, offset: number, color: string, lift: number) => {
-      const m = new Mesh(
-        new BoxGeometry(width, 0.16, length / Math.cos(tilt) + 0.6),
-        stone(color, 0.9),
-      );
-      const mid = length / 2;
-      m.position.set(
-        start.x + dir.x * mid + dir.z * offset,
-        0.14 - 0.08 + lift + rise * 0.5 + 0,
-        start.z + dir.z * mid - dir.x * offset,
-      );
-      m.rotation.order = 'YXZ';
-      m.rotation.set(-tilt, yaw, 0);
-      return m;
-    };
-    g.add(slab(PATH_HALF * 2, 0, '#E3D3BC', 0));
-    g.add(slab(0.3, PATH_HALF, '#CC9068', 0.01), slab(0.3, -PATH_HALF, '#CC9068', 0.01));
-    return g;
   }
 
   // ---------------------------------------------------------------- 許願
@@ -691,7 +664,11 @@ export class DiceFountain {
   }
 
   /** 廣場外圈的花：兩排，一叢是一團綠葉加幾朵小花；路口、階梯前面留空 */
-  private buildFlowers(plants: Object3D, roads: readonly (readonly XZ[])[]): Group {
+  private buildFlowers(
+    plants: Object3D,
+    roads: readonly (readonly XZ[])[],
+    walk: Vector3 | null,
+  ): Group {
     const spots: { x: number; z: number; s: number }[] = [];
     const { x: cx, z: cz } = this.at;
     for (
@@ -707,7 +684,7 @@ export class DiceFountain {
         const z = cz + Math.sin(a) * (r + (jitter - 0.5) * 0.3);
         if (
           nearRoad(x, z, roads) ||
-          onWalk(x - cx, z - cz) ||
+          onWalk(x - cx, z - cz, walk) ||
           (z < cz && Math.abs(x - cx) < STAIRS_HALF)
         )
           continue;

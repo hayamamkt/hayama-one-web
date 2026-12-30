@@ -65,12 +65,15 @@ export class IslandSkin {
   }
 
   /**
-   * 能騎的路（物件 roads）鋪石板。roads 裡面面積最大的那塊是路面，其他的（路邊的白線）不動。
+   * 能騎的路（物件 roads）和廣場的走道（plaza_walk）鋪石板。每個物件裡面面積最大的那塊是路面，其他的（路邊的白線）不動。
    * （白線是細細長長的一條，頂點反而比路面多，所以看面積不看頂點數）
    * 在 Look.adopt 之後叫：換的是整理好的材質
    */
   paveRoads(root: Object3D): void {
-    const roads = root.getObjectByName('roads');
+    for (const name of ['roads', 'plaza_walk']) this.pave(root.getObjectByName(name));
+  }
+
+  private pave(roads: Object3D | undefined): void {
     if (!roads) return;
     const meshes: Mesh[] = [];
     roads.traverse((o) => {
