@@ -24,7 +24,7 @@ OUT = pathlib.Path(__file__).resolve().parents[2] / "public" / "models" / "mobs"
 
 FUR, FUR_DARK, SKIN, SKIN_DARK = "#B8703F", "#7A4326", "#FFD8AE", "#EDB085"
 VEST, TRIM, STRAP, POUCH, POUCH_DARK = "#553526", "#D9A15A", "#8C5630", "#EFDDB2", "#C9AC78"
-GOLD, GOLD_DARK, CORD = "#F2B632", "#B97A1C", "#D8322E"
+GOLD, CORD = "#F2B632", "#D8322E"
 BRASS, BRASS_WORN, RUST = "#AD8538", "#8A5F30", "#6E4530"  # 做舊的黃銅、磨損、鏽色
 INK, MOUTH, TONGUE, WHITE = "#1D1512", "#5A1F22", "#F0787A", "#FFFFFF"
 LINE = "#1D1512"
@@ -299,11 +299,7 @@ def build_pouch(body):
     sack = lathe([(0, -0.056), (0.03, -0.054), (0.052, -0.036), (0.059, -0.01), (0.052, 0.016), (0.034, 0.034), (0.026, 0.042),
                   (0.034, 0.054), (0.04, 0.062), (0.032, 0.062), (0.02, 0.046), (0, 0.044)], 20, 0.82)
     knot = ring((0, 0.041, 0), 0.029, 0.006, 18, squash=0.85)
-    disc = lathe([(0, -0.005), (0.026, -0.005), (0.028, 0), (0.026, 0.005), (0, 0.005)], 22)
-    disc = turn(disc[0], x=math.pi / 2) + (0, -0.012, 0.049), disc[1]
-    zero = ring((0, 0, 0), 0.009, 0.0032, 14)
-    zero = turn(zero[0] * (1, 1, 1.45), x=math.pi / 2) + (0, -0.012, 0.055), zero[1]
-    part("Pouch", [(tube(strap, 8, 60), STRAP), (place(sack), POUCH), (place(knot), POUCH_DARK), (place(disc), GOLD), (place(zero), GOLD_DARK)],
+    part("Pouch", [(tube(strap, 8, 60), STRAP), (place(sack), POUCH), (place(knot), POUCH_DARK)],
          body, [place(sack)])
 
 

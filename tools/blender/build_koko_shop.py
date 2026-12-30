@@ -14,7 +14,6 @@ import random
 import sys
 
 import bpy
-from mathutils import Euler, Matrix
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from kit import box, cyl, empty, join, mat, mesh_obj, pot, leafy, sphere, text, tube  # noqa: E402
@@ -23,7 +22,7 @@ OUT = pathlib.Path(__file__).resolve().parents[2] / "public" / "models" / "koko_
 
 WOOD, WOOD_DARK, WOOD_LIGHT = "#B5804F", "#8A5A3B", "#D9B07A"
 WALL, TOP, STRIPE, CREAM = "#6FB9AE", "#E3BE86", "#F0A93B", "#FFF6E4"
-GOLD, GOLD_DARK, INK, ROPE = "#F2B632", "#B97A1C", "#3A2A22", "#D8C49A"
+GOLD, GOLD_DARK, INK, ROPE, ARROW = "#F2B632", "#B97A1C", "#3A2A22", "#D8C49A", "#E8705F"
 
 W, FRONT, BACK = 2.5, 0.62, -0.78  # 寬、櫃檯正面、後牆的 z
 COUNTER = 0.68                     # 櫃檯高
@@ -48,11 +47,6 @@ def counter():
         p.append(box(-W / 2 + 0.2 + k * 0.2625, FRONT - 0.06, 0.08, 0.255, 0.05, COUNTER - 0.1, mat(WOOD if k % 2 else "#C4915E"), bevel=0.014))
     p.append(box(0, FRONT - 0.1, COUNTER - 0.03, W + 0.14, 0.42, 0.075, mat(TOP), bevel=0.028))
     p.append(box(0, FRONT - 0.02, 0.06, W, 0.06, 0.09, mat(WOOD_DARK), bevel=0.015))
-    # 櫃檯正面的招牌銅板：面額 0
-    y, z = 0.36, FRONT - 0.03
-    p += [cyl(0, z, y - 0.02, 0.21, 0.05, mat(GOLD), rot=(math.pi / 2, 0, 0), verts=36, bevel=0.012),
-          tube([(0.17 * math.cos(a), z + 0.03, y + 0.005 + 0.17 * math.sin(a), 0.009) for a in _circle(20)], mat(GOLD_DARK), res=3, closed=True),
-          tube([(0.06 * math.cos(a), z + 0.035, y + 0.005 + 0.095 * math.sin(a), 0.017) for a in _circle(16)], mat(GOLD_DARK), res=3, closed=True)]
     return p
 
 
@@ -77,18 +71,36 @@ def roof():
 
 
 def sign():
-    """屋頂上的招牌：做成一塊大吊飾牌，左邊有圓環"""
+    """屋頂上的招牌：不寫字，用圖案說這攤在做什麼——一張怪物的照片，換一個同一隻怪物的吊飾"""
     z, y = 0.42, RIDGE + 0.07
-    p = [box(0, z, y, 1.55, 0.09, 0.5, mat(WOOD_DARK), bevel=0.05), box(0, z + 0.035, y + 0.05, 1.43, 0.06, 0.4, mat(CREAM), bevel=0.04),
-         text("KOKO", 0.1, z + 0.07, y + 0.245, 0.4, mat(INK), depth=0.018),
-         tube([(-0.93 + 0.13 * math.cos(a), z, y + 0.25 + 0.13 * math.sin(a), 0.026) for a in _circle(16)], mat(GOLD), res=4, closed=True),
-         sphere(-0.62, z + 0.07, y + 0.25, 0.055, mat(GOLD), scale=(1, 0.5, 1))]
-    p += [tube([(s * 0.55, z - 0.01, y + 0.1, 0.03), (s * 0.55, z - 0.02, y - 0.28, 0.03)], mat(WOOD_DARK)) for s in (-1, 1)]
+    mid, front = y + 0.36, z + 0.07
+    p = [box(0, z, y, 1.9, 0.09, 0.72, mat(WOOD_DARK), bevel=0.05), box(0, z + 0.035, y + 0.05, 1.78, 0.06, 0.62, mat(CREAM), bevel=0.04)]
+    p += [tube([(s * 0.65, z - 0.01, y + 0.1, 0.03), (s * 0.65, z - 0.02, y - 0.28, 0.03)], mat(WOOD_DARK)) for s in (-1, 1)]
+    # 照片：拍立得的白框，底邊比較寬
+    p += [box(-0.55, front, mid - 0.25, 0.46, 0.03, 0.5, mat("#FFFFFF"), bevel=0.012), box(-0.55, front + 0.012, mid - 0.13, 0.38, 0.02, 0.34, mat("#F6C667"), bevel=0.004)]
+    p += slime(-0.55, front + 0.024, mid - 0.09, 0.14)
+    # 箭頭
+    p += [box(-0.08, front, mid - 0.035, 0.2, 0.035, 0.07, mat(ARROW), bevel=0.01),
+          mesh_obj([(0.0, front, mid + 0.11), (0.0, front, mid - 0.11), (0.15, front, mid)], [(0, 1, 2)], mat(ARROW), solidify=0.035)]
+    # 吊飾：同一隻怪物，頭上多了圓環
+    p += slime(0.54, front, mid - 0.24, 0.19)
+    p += [tube([(0.54 + 0.058 * math.cos(a), front + 0.005, mid + 0.17 + 0.058 * math.sin(a), 0.014) for a in _circle(16)], mat(GOLD_DARK), res=4, closed=True),
+          box(0.54, front + 0.005, mid + 0.04, 0.07, 0.04, 0.07, mat(GOLD_DARK), bevel=0.012)]
+    return p
+
+
+def slime(x, z, y, r):
+    """圖案用的小史萊姆：半圓的身體、兩顆眼睛、一個微笑；y 是底邊"""
+    rim = [(x + r * math.cos(a), z, y + r * 0.28 + r * 1.2 * math.sin(a)) for a in (math.pi * k / 16 for k in range(17))]
+    rim += [(x - r * 0.8, z, y), (x + r * 0.8, z, y)]
+    p = [mesh_obj(rim, [tuple(range(len(rim)))], mat("#58B4D9"), solidify=0.03)]
+    p += [sphere(x + s * r * 0.36, z + 0.018, y + r * 0.68, r * 0.105, mat(INK), scale=(1, 0.5, 1.15), seg=12) for s in (-1, 1)]
+    p.append(tube([(x - r * 0.17, z + 0.018, y + r * 0.48, r * 0.035), (x, z + 0.018, y + r * 0.39, r * 0.035), (x + r * 0.17, z + 0.018, y + r * 0.48, r * 0.035)], mat(INK)))
     return p
 
 
 def goods():
-    """後牆的層架、櫃檯上的小東西、門口的黑板"""
+    """後牆的層架、櫃檯上的小東西"""
     p = [box(0, BACK + 0.14, 1.5, 2.1, 0.24, 0.05, mat(TOP), bevel=0.015)]
     # 層架：紙箱、玻璃罐裡的圓環、相框
     p += [box(-0.78, BACK + 0.14, 1.55, 0.34, 0.2, 0.22, mat("#CFA676"), bevel=0.015), box(-0.78, BACK + 0.245, 1.6, 0.08, 0.006, 0.12, mat(CREAM)),
@@ -103,16 +115,6 @@ def goods():
     # 櫃檯鈴
     p += [cyl(-0.85, FRONT - 0.08, COUNTER + 0.045, 0.075, 0.02, mat(WOOD_DARK), verts=20, bevel=0.006), sphere(-0.85, FRONT - 0.08, COUNTER + 0.065, 0.062, mat("#C3CAD6"), scale=(1, 1, 0.8)),
           sphere(-0.85, FRONT - 0.08, COUNTER + 0.125, 0.014, mat(GOLD), seg=10)]
-    # 立在門口的黑板
-    bx, bz = -1.62, 0.72
-    board = [box(0, 0, 0.0, 0.5, 0.04, 0.72, mat(WOOD_DARK), bevel=0.012), box(0, 0.024, 0.06, 0.41, 0.012, 0.6, mat("#2F4A46")), text("$0", 0, 0.036, 0.46, 0.26, mat(CREAM), depth=0.004),
-             tube([(-0.12, 0.034, 0.27, 0.007), (0.0, 0.034, 0.255, 0.007), (0.13, 0.034, 0.275, 0.007)], mat(GOLD))]
-    slab = join(board, "board")
-    bpy.context.view_layer.update()
-    lean = Matrix.Translation((bx, -bz, 0.04)) @ Euler((-0.16, 0, 0.22)).to_matrix().to_4x4()  # 字跟著黑板一起往後倒
-    slab.data.transform(lean @ slab.matrix_world)
-    slab.location = (0, 0, 0)
-    p += [slab, box(bx - 0.03, bz - 0.17, 0.03, 0.46, 0.04, 0.68, mat(WOOD), tilt=0.16, rot=0.22, bevel=0.012)]
     # 摳摳墊腳的木箱、門口的盆栽
     p += [box(0, -0.12, 0.1, 0.62, 0.5, 0.52, mat(WOOD_LIGHT), bevel=0.02)]
     p += pot(1.5, 0.45, 0.0, 0.17, 0.26) + leafy(1.5, 0.45, 0.26, 0.42)
