@@ -52,7 +52,7 @@ import { Walker } from '../../../shared/three/walker';
 import { type FishRiver, RiverFish } from '../../../shared/three/river-fish';
 import { RockMonster, rockSpots } from '../../../shared/three/rock-monster';
 import { CrabRide } from './crab-ride';
-import { type Bench, PlazaWalk, type Trail } from './plaza-walk';
+import { type Bench, PLAZA_NEAR, PlazaWalk, type Trail } from './plaza-walk';
 import { TriGrid } from './tri-grid';
 import { WalkCamera } from './walk-camera';
 import { Mimic } from './mimic';
@@ -254,6 +254,9 @@ const SIT_VIEW = { side: 0.35, pitch: 0.15, dist: 3.9 };
 /** 走回車上時鏡頭離車子超過這麼遠，就直接跳過去，不要一路飛過去 */
 const CAM_JUMP = 14;
 /** 自拍：鏡頭離臉多遠（公尺，照大人的身高；小孩近一點）、從上面往下看一點（弧度） */
+/** 腳下的地面最多比預想的高、低多少（公尺） */
+const STEP_HEAD = 0.9;
+const DOWN = new Vector3(0, -1, 0);
 const SELFIE_ARM = 1.9;
 const SELFIE_PITCH = -0.16;
 /** 自拍棒碰到地面、牆、樹：鏡頭停在離它多遠的地方（比鏡頭的近裁切面再遠一點）、最短多長 */
@@ -277,11 +280,9 @@ const TURN = 1.6;
 const DRAG_TURN = 0.005;
 /** 離小螃蟹繞圈的圓心多近可以坐 */
 const CRAB_NEAR = 8;
-/** 車子停在離廣場定點多近，就能下車逛廣場 */
 /** 骰塔擋住鏡頭的範圍（半徑、高度） */
 const TOWER_BLOCK_R = 2.9;
 const TOWER_BLOCK_H = 6.4;
-const PLAZA_NEAR = 4;
 /** 坐著時的鏡頭：在牠繞的空地上（沒有樹擋著），離圓心多遠、落後牠多少弧度、比牠高多少、看牠的哪裡 */
 const CRAB_CAM = { r: 4, behind: 1.9, up: 2.8, look: 1.3 };
 /** 車子比這個慢就算停住，可以拍照；比 FOOT_DOWN 慢、又沒在踩，騎士就一腳踩地撐著 */
@@ -452,6 +453,8 @@ export class RideScene {
   private readonly walls = new TriGrid();
   /** 地形（鏡頭不能鑽到下面、走路要知道地面多高） */
   private readonly terrain = new TriGrid();
+  /** 鋪在地形上面的石板：馬路、廣場的走道 */
+  private readonly paving = new TriGrid();
   /** 下車走路的鏡頭；現在是它在管嗎（許願時換別的鏡頭） */
   private readonly walkCam = new WalkCamera();
   private walkCamOn = false;
@@ -829,7 +832,7 @@ export class RideScene {
     if (this.plaza !== 'near' || !area || !this.bike) return;
     this.setRideSelfie(false);
     this.foot = PlazaWalk.start(this.bike, this.scene, area, this.benches, this.trails, {
-      ground: (x, z) => this.terrain.heightAt(x, z),
+      ground: (x, z, near) => this.floorAt(x, z, near),
       blocked: (x, z, feet, r) =>
         this.walls.near(x, z, feet + 0.35, feet + 1.5, r) || this.hitsTrunk(x, z, feet, r),
     });
@@ -2032,6 +2035,18 @@ export class RideScene {
       const material = o.material as { name?: string };
       if (o.name === 'terrain' || material.name === 'terrain') this.terrain.add(o);
     });
+    for (const name of ['roads', 'plaza_walk'])
+      root.getObjectByName(name)?.traverse((o) => o instanceof Mesh && this.paving.add(o));
+  }
+
+  /** 從比 near 高一步的地方往下看，第一個踩得到的表面（泥土、石板、台階）；沒有就是 -Infinity */
+  private floorAt(x: number, z: number, near: number): number {
+    const from = new Vector3(x, near + STEP_HEAD, z);
+    const far = 2 * STEP_HEAD;
+    const deep = Math.min(
+      ...[this.terrain, this.paving, this.walls].map((grid) => grid.ray(from, DOWN, far)),
+    );
+    return deep < far ? from.y - deep : -Infinity;
   }
 
   /** 人站在 (x, z) 會不會碰到樹幹 */

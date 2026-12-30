@@ -3,7 +3,7 @@ import home from '../../../../../public/models/ride/home.json';
 import { PLAZA_RADIUS } from '../../../shared/three/dice-fountain';
 import { Group, Scene, Vector3 } from 'three';
 import type { Bike } from './bike';
-import { PlazaWalk, trailAt } from './plaza-walk';
+import { PLAZA_NEAR, PlazaWalk, trailAt } from './plaza-walk';
 import type { RideData } from './road';
 
 const { trails = [] } = home as unknown as RideData;
@@ -59,10 +59,10 @@ describe('在步道上走路', () => {
     halfWidth: 1.5,
     surfaceY: Y,
   };
-  const start = () => {
+  const start = (at = area.stop) => {
     const root = new Group();
     const bike = { root: new Group(), lend: () => ({ root, eye: 1.5, stroll: () => {} }) };
-    bike.root.position.copy(area.stop);
+    bike.root.position.copy(at);
     return PlazaWalk.start(bike as unknown as Bike, new Scene(), area, [], trails)!;
   };
 
@@ -96,5 +96,30 @@ describe('在步道上走路', () => {
     walk.input = { x: 1, y: 0 };
     for (let f = 0; f < 10; f++) walk.update(1 / 60);
     expect(walk.position.x).toBeLessThan(PLAZA.x - 0.2);
+  });
+
+  it('車子停在定點附近哪裡，下車都走得動，也走得到廣場', () => {
+    const road = (home as unknown as RideData).edges.find((e) => e.name === 'plaza')!;
+    const spots = road.pts
+      .map((p) => new Vector3(...p))
+      .filter((p) => Math.hypot(p.x - area.stop.x, p.z - area.stop.z) < PLAZA_NEAR);
+    expect(spots.length).toBeGreaterThan(4);
+    for (const at of spots) {
+      const walk = start(at);
+      const { x, z } = walk.position;
+      walk.input = { x: 0, y: 1 };
+      for (let k = 0; k < 8; k++) {
+        walk.position.setX(x).setZ(z);
+        walk.view = (k * Math.PI) / 4;
+        walk.update(1 / 60);
+        expect(Math.hypot(walk.position.x - x, walk.position.z - z)).toBeGreaterThan(0.005);
+      }
+      for (const goal of [area.stop, area.mouth])
+        for (let f = 0; f < 600; f++) {
+          walk.view = Math.atan2(goal.x - walk.position.x, goal.z - walk.position.z);
+          walk.update(1 / 60);
+        }
+      expect(walk.position.setY(0).distanceTo(area.mouth.clone().setY(0))).toBeLessThan(0.3);
+    }
   });
 });
