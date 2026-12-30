@@ -89,7 +89,7 @@ def sign():
           mesh_obj([(0.04, front, SIGN_MID + 0.11), (0.04, front, SIGN_MID - 0.11), (0.18, front, SIGN_MID)], [(0, 1, 2)], mat(ARROW), solidify=0.035)]
     for k in range(3):
         empty(f"SignHook{k}", 0.39 + k * 0.335, front + 0.13, SIGN_MID + 0.24)
-        p.append(cyl(0.39 + k * 0.335, front + 0.06, SIGN_MID + 0.24 - 0.012, 0.012, 0.15, mat(GOLD_DARK), verts=10, rot=(math.pi / 2, 0, 0)))
+        p.append(cyl(0.39 + k * 0.335, front + 0.06, SIGN_MID + 0.24 - 0.075, 0.012, 0.15, mat(GOLD_DARK), verts=10, rot=(math.pi / 2, 0, 0)))
     return p
 
 
