@@ -65,7 +65,7 @@ const FLOWER_COLORS = ['#FFFFFF', '#FFC8DD', '#FFE066', '#C9A8FF', '#FF9F6B', '#
 const FLOWER_RING = { from: PLAZA_RADIUS + 0.35, to: PLAZA_RADIUS + 1.55, step: 0.62 };
 /** 離路多近的花不種 */
 const ROAD_ROOM = 2.4;
-/** 廣場往東南（+x、+z 各一半）通到路上的小徑（見 build_island.py 的 plaza_walk）；花圈在這裡留缺口 */
+/** 廣場往東南（+x、+z 各一半）通到路上的小徑（見 build_island.py 的 FOOT）；花圈在這裡留缺口 */
 const WALK_GAP = 2.0;
 function onWalk(dx: number, dz: number): boolean {
   const along = (dx + dz) * Math.SQRT1_2;

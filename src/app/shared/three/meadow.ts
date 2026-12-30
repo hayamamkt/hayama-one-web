@@ -69,11 +69,14 @@ const PHONE_SHARE = 1 / 3;
 export class Meadow {
   readonly mesh: Mesh;
   private readonly center = { value: new Vector2() };
+  private readonly geometry = blade();
+  private readonly count: number;
 
   constructor(mask: Texture, info: GrassMask, opts: MeadowOptions, breeze: Breeze, phone: boolean) {
     const count = Math.round(opts.count * (phone ? PHONE_SHARE : 1));
-    const geometry = blade();
-    geometry.instanceCount = count;
+    const geometry = this.geometry;
+    this.count = count;
+    this.thin(1);
     const seeds = new Float32Array(count * 4);
     for (let i = 0; i < seeds.length; i++) seeds[i] = Math.random();
     geometry.setAttribute('aSeed', new InstancedBufferAttribute(seeds, 4));
@@ -122,6 +125,11 @@ export class Meadow {
   /** 草皮的中心（世界座標的 x、z）：通常是鏡頭前面一點 */
   follow(x: number, z: number): void {
     this.center.value.set(x, z);
+  }
+
+  /** 只畫幾成的草葉（降畫質用，見 quality.ts）：位置是亂數，少畫後面的就是整片均勻變稀 */
+  thin(share: number): void {
+    this.geometry.instanceCount = Math.round(this.count * share);
   }
 
   dispose(): void {
