@@ -35,6 +35,7 @@ import { castsShadow, LAMP, Look } from '../../../shared/three/look';
 import { LightSwitch } from '../../../shared/three/light-switch';
 import { litOf, needsLamps, SkyCycle, SUN } from '../../../shared/three/sky-cycle';
 import { canvasAlive, discardCanvas, shrinkCanvas } from '../../../shared/three/canvas-care';
+import type { DiceStall } from '../../ride/three/dice-stall';
 import { Quality } from '../../../shared/three/quality';
 import { LampPool } from '../../../shared/three/lamp-pool';
 import { fitHeight, loadMob } from '../../../shared/three/mob-loader';
@@ -132,8 +133,6 @@ export interface IslandSceneHandlers {
 
 export interface IslandSceneOptions extends IslandSceneHandlers {
   reducedMotion: boolean;
-  /** 廣場骰子攤的牌子寫什麼，一行一句 */
-  stallSign: readonly string[];
   /** 島的模型下載了多少（0～1）；伺服器沒給檔案大小就不會呼叫 */
   onProgress?: (ratio: number) => void;
   /** 龍的聲音從這裡出去（網站音效的總音量） */
@@ -257,6 +256,8 @@ export class IslandScene {
   private slime: Slime | null = null;
   /** 西羅來的怪物：躲在大樹後面的小樹精、裝成石頭的石頭怪 */
   private treant: Treant | null = null;
+  private diceStall: DiceStall | null = null;
+  private stallSign: readonly string[] = [];
   private rock: RockMonster | null = null;
   /** 電玩館前面繞圈的街機小螃蟹 */
   private walker: Walker | null = null;
@@ -563,6 +564,13 @@ export class IslandScene {
     return new Promise((done) => {
       this.departure = { t: 0, route, done };
     });
+  }
+
+  /** 廣場骰子攤的牌子寫什麼，一行一句 */
+  setStallSign(words: readonly string[]): void {
+    this.stallSign = words;
+    this.diceStall?.write(words);
+    this.dirty = true;
   }
 
   /** 換天色：載好以後會演一段日落或日出，還沒載好（或減少動態效果）就直接換好 */
@@ -886,9 +894,12 @@ export class IslandScene {
   /** 碼頭的小舖、吊飾架和廣場的骰子攤：島先出來，這些晚一點到沒關係 */
   private async addPierDecor(): Promise<void> {
     try {
-      const { loadPierDecor } = await import('../../ride/three/pier-decor');
-      const plaza = this.fountain?.floor ?? null;
-      const decor = await loadPierDecor(plaza, this.opts.stallSign);
+      const [{ loadPierDecor }, { DiceStall }] = await Promise.all([
+        import('../../ride/three/pier-decor'),
+        import('../../ride/three/dice-stall'),
+      ]);
+      if (this.fountain) this.diceStall = new DiceStall(this.fountain.floor, this.stallSign);
+      const decor = await loadPierDecor(this.diceStall);
       for (const o of decor) await this.renderer.compileAsync(o, this.camera, this.scene);
       if (this.disposed) return;
       this.scene.add(...decor);

@@ -148,7 +148,6 @@ export class Ride3d {
       sail: island !== HOME_ISLAND,
       reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
       slimeRush: this.slimeRush(),
-      stallSign: i18n.t().ride.plaza.stall,
       onProgress: (r) => this.progress.emit(r),
       audio: () => (sfx.on() && sfx.awake() ? sfx.output() : null),
       onPhase: (p) => this.phase.emit(p),
@@ -180,6 +179,7 @@ export class Ride3d {
       scene.setOutfit(this.outfit());
       scene.setTall(this.tall());
       scene.setFollowable(this.followable());
+      scene.setStallSign(i18n.t().ride.plaza.stall);
       scene.setShowcase(this.showcase(), this.showcaseFocus());
     };
     /** 蓋一座新的，或接上留著的那座 */
@@ -266,6 +266,10 @@ export class Ride3d {
     effect(() => {
       const on = this.followable();
       this.scene?.setFollowable(on);
+    });
+    effect(() => {
+      const words = i18n.t().ride.plaza.stall;
+      this.scene?.setStallSign(words);
     });
     destroyRef.onDestroy(() => {
       this.gone = true;

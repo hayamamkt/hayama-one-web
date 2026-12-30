@@ -168,8 +168,6 @@ export interface RideSceneOptions {
   /** 開場搭小帆船從外海開進來（本島不用，直接從碼頭出發） */
   sail: boolean;
   reducedMotion: boolean;
-  /** 廣場骰子攤的牌子寫什麼，一行一句 */
-  stallSign?: readonly string[];
   /** 史萊姆大量發生中 */
   slimeRush?: boolean;
   onProgress?: (ratio: number) => void;
@@ -445,6 +443,8 @@ export class RideScene {
   private plates: readonly Plate[] = [];
   /** 廣場上走路要繞開的東西（骰子攤） */
   private plazaBlocks: readonly Bench[] = [];
+  private diceStall: DiceStall | null = null;
+  private stallSign: readonly string[] = [];
   /** 鏡頭正湊在小舖前面 */
   private atStall = false;
   /** 站在小舖的櫃檯前面 */
@@ -692,8 +692,8 @@ export class RideScene {
     this.collectLand(root);
     if (this.fountain) this.benches = findBenches(root, this.fountain.at);
     this.trails = data.trails ?? [];
-    if (this.fountain?.area && this.isHome && this.opts.stallSign) {
-      const stall = new DiceStall(this.fountain.floor, this.opts.stallSign);
+    if (this.fountain?.area && this.isHome) {
+      const stall = (this.diceStall = new DiceStall(this.fountain.floor, this.stallSign));
       this.scene.add(stall.root);
       this.plazaBlocks = [stall.block];
       this.collectBlockers(stall.root, undefined); // 鏡頭也別鑽進攤子
@@ -833,10 +833,10 @@ export class RideScene {
   pause(): void {
     this.renderer.setAnimationLoop(null);
     this.ignoreKeys();
-    const { island, model, sail, reducedMotion, stallSign, slimeRush } = this.opts;
+    const { island, model, sail, reducedMotion, slimeRush } = this.opts;
     // 頁面已經走了：在它回來之前，什麼都不通知
     this.opts = {
-      ...{ island, model, sail, reducedMotion, stallSign, slimeRush },
+      ...{ island, model, sail, reducedMotion, slimeRush },
       onPhase: () => {},
       onFork: () => {},
       onSpeed: () => {},
@@ -899,6 +899,12 @@ export class RideScene {
   private async settle(): Promise<void> {
     if (this.isHome) await this.openPier();
     if (!this.disposed) await this.meter.warm(this.camera, this.candidates());
+  }
+
+  /** 廣場骰子攤的牌子寫什麼，一行一句 */
+  setStallSign(words: readonly string[]): void {
+    this.stallSign = words;
+    this.diceStall?.write(words);
   }
 
   /** 換天色：開始畫以後會演一段日落或日出，還沒開始（或減少動態效果）就直接換好 */

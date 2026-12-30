@@ -41,13 +41,15 @@ export class DiceStall {
   readonly root = new Group();
   /** 走路時要繞開的範圍（跟長椅同一種寫法） */
   readonly block: Bench;
+  private readonly sign = new CanvasTexture(document.createElement('canvas'));
 
-  /** center 是廣場中心（鋪面的高度），words 是牌子上的字（一行一句） */
+  /** center 是廣場中心（鋪面的高度），words 是牌子上的字 */
   constructor(center: Vector3, words: readonly string[]) {
     this.root.name = 'thing_dice_stall';
     this.root.position.copy(center).add(OFF);
     this.root.rotation.y = FACING;
-    this.root.add(build(), sign(words));
+    this.write(words);
+    this.root.add(build(), board(this.sign));
     this.root.traverse((o) => (o.castShadow = o.receiveShadow = true));
     this.block = {
       x: this.root.position.x,
@@ -58,6 +60,24 @@ export class DiceStall {
       hw: HALF_D,
       seatY: 0,
     };
+  }
+
+  /** 牌子上寫什麼（一行一句）；換語言時重寫 */
+  write(words: readonly string[]): void {
+    const canvas = this.sign.image as HTMLCanvasElement;
+    [canvas.width, canvas.height] = PIXELS;
+    const c = canvas.getContext('2d')!;
+    c.fillStyle = '#FFF6E4';
+    c.fillRect(0, 0, ...PIXELS);
+    c.fillStyle = '#3A2A22';
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    const line = PIXELS[1] / (words.length + 0.6);
+    words.forEach((text, i) => {
+      c.font = `800 ${Math.min(62, line * 0.72)}px system-ui, sans-serif`;
+      c.fillText(text, PIXELS[0] / 2, line * (i + 0.8), PIXELS[0] - 40);
+    });
+    this.sign.needsUpdate = true;
   }
 }
 
@@ -128,21 +148,7 @@ function build(): Mesh {
   return mesh;
 }
 
-function sign(words: readonly string[]): Mesh {
-  const canvas = document.createElement('canvas');
-  [canvas.width, canvas.height] = PIXELS;
-  const c = canvas.getContext('2d')!;
-  c.fillStyle = '#FFF6E4';
-  c.fillRect(0, 0, ...PIXELS);
-  c.fillStyle = '#3A2A22';
-  c.textAlign = 'center';
-  c.textBaseline = 'middle';
-  const line = PIXELS[1] / (words.length + 0.6);
-  words.forEach((text, i) => {
-    c.font = `800 ${Math.min(62, line * 0.72)}px system-ui, sans-serif`;
-    c.fillText(text, PIXELS[0] / 2, line * (i + 0.8), PIXELS[0] - 40);
-  });
-  const map = new CanvasTexture(canvas);
+function board(map: CanvasTexture): Mesh {
   map.colorSpace = SRGBColorSpace;
   map.anisotropy = 8;
   const material = new MeshStandardMaterial({ map, roughness: 0.85 });

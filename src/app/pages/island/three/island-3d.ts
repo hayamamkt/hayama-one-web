@@ -102,6 +102,7 @@ export class Island3d {
       scene.setHour(this.hour());
       scene.setSelected(this.selected());
       scene.setCover(this.cover());
+      scene.setStallSign(i18n.t().ride.plaza.stall);
     };
     /** 蓋一座新的，或接上留著的那座 */
     const open = async () => {
@@ -121,7 +122,6 @@ export class Island3d {
       try {
         const scene = (this.scene = new IslandScene(canvas, {
           reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
-          stallSign: i18n.t().ride.plaza.stall,
           onProgress: (ratio) => this.progress.emit(ratio),
           audio: () => (sfx.on() && sfx.awake() ? sfx.output() : null),
           ...handlers,
@@ -177,6 +177,10 @@ export class Island3d {
     effect(() => {
       const px = this.cover();
       this.scene?.setCover(px);
+    });
+    effect(() => {
+      const words = i18n.t().ride.plaza.stall;
+      this.scene?.setStallSign(words);
     });
     effect(() => {
       if (!this.depart()) return;
