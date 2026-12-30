@@ -21,6 +21,17 @@ export interface Notice {
 
 export const NOTICES: readonly Notice[] = [
   {
+    id: 'charm-shop',
+    date: '2026-12-30',
+    text: {
+      'zh-tw':
+        '🐒 碼頭開了一間吊飾小舖，老闆是一隻叫摳摳的猴子。拿怪物的照片來，就能換一個吊飾，一共六種。騎完一圈還可以在旁邊的架子掛上你的秒數牌，路上也會遇到其他人騎過的身影，擦身時會跟你揮手。',
+      en: '🐒 A charm shop has opened at the pier, run by a monkey named Koko. Bring a photo of a monster and trade it for a charm; there are six to find. After a ride you can hang your time on the rack next door, and out on the road you may pass the ghosts of other riders. They wave.',
+      ja: '🐒 桟橋にチャームのお店ができました。店主はココという名前のサルです。怪物の写真を持っていくと、チャームと交換してくれます。全部で六種類。走り終わったら、となりのラックに自分のタイムを掛けられます。道では、ほかの人が走った影とすれちがうことも。手を振ってくれます。',
+    },
+    link: ['ride', 'home'],
+  },
+  {
     id: 'museum-trail',
     date: '2026-12-29',
     text: {

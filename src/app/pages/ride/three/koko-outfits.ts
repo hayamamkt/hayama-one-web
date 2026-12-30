@@ -8,15 +8,15 @@ export interface KokoOutfit {
 }
 
 /**
- * 從星期日排到星期六，跟 Date.getDay() 一樣。
- * 都要跟焦糖色的毛、紅色鈴鐺繩分得開，所以沒有橘色和紅色；也沒有藍色和藍綠色，配上圓鈴鐺會像別人家的貓。
+ * 彩虹七色，從星期日排到星期六，跟 Date.getDay() 一樣。
+ * 紅色偏莓果，才不會跟鈴鐺的紅繩糊在一起；橙色比牠的毛亮很多；藍色偏寶藍、滾邊用黃的，不要像別人家的貓。
  */
 export const KOKO_OUTFITS: readonly KokoOutfit[] = [
-  { main: '#d673ff', trim: '#ffffff' }, // 日：蘭花紫
-  { main: '#ff4f9a', trim: '#ffe9f2' }, // 一：桃紅
-  { main: '#ffd91f', trim: '#ff6fa5' }, // 二：檸檬黃
-  { main: '#35b84b', trim: '#fff2a8' }, // 三：草綠
-  { main: '#7a3fd0', trim: '#ffd34d' }, // 四：葡萄紫
-  { main: '#b4e02a', trim: '#2f8f4e' }, // 五：萊姆綠
-  { main: '#ffffff', trim: '#ff4f9a' }, // 六：亮白
+  { main: '#b348ff', trim: '#ffe066' }, // 日：紫
+  { main: '#f5123f', trim: '#fff1d6' }, // 一：紅
+  { main: '#ff8a00', trim: '#fff1d6' }, // 二：橙
+  { main: '#ffdf1a', trim: '#ff7a3d' }, // 三：黃
+  { main: '#22b84a', trim: '#fff2a8' }, // 四：綠
+  { main: '#2a62ff', trim: '#ffd34d' }, // 五：藍
+  { main: '#4c2be0', trim: '#ff9ad5' }, // 六：靛
 ];
