@@ -61,19 +61,19 @@ export const KOKO: Readonly<Record<KokoTopic, Lines>> = {
     'zh-tw': [
       '拍得真好！這張值一百萬。來，給你一個吊飾，不用找了。',
       '我看看喔……嗯……有點晃。算了，會晃才像真的。成交！',
-      '登登！（掏了很久）……等一下，它卡在口袋裡。',
+      '登登！（掏了很久）……等一下，它卡在錢袋裡。',
       '照片還你，吊飾也給你。這種生意到底是誰想出來的？喔，是我。',
     ],
     en: [
       'What a shot! This is worth a million. Here’s your charm. Keep the change.',
       'Let me see… hmm… a bit shaky. Well, real things shake. Deal!',
-      'Ta-da! (digs around for ages) …Hang on, it’s stuck in my pocket.',
+      'Ta-da! (digs around for ages) …Hang on, it’s stuck in my money bag.',
       'You keep the photo and the charm. Who came up with this business? Oh. Me.',
     ],
     ja: [
       'いい写真！百万円の価値がある。はい、チャーム。おつりはいらないよ。',
       'どれどれ……うーん……ちょっとブレてる。まあ、ブレてるほうが本物っぽい。交渉成立！',
-      'じゃじゃーん！（ずっとゴソゴソ）……待って、ポケットに引っかかってる。',
+      'じゃじゃーん！（ずっとゴソゴソ）……待って、お金の袋に引っかかってる。',
       '写真は返す、チャームもあげる。こんな商売、誰が考えたんだ？あ、私だ。',
     ],
   },
@@ -141,7 +141,7 @@ export const KOKO: Readonly<Record<KokoTopic, Lines>> = {
     ],
     ja: [
       '（空気を数えて）一枚、二枚、三枚……あれ、どこまで数えたっけ？',
-      '（財布の袋をひっくり返す）ここにもお金はない。糸くずだけ。',
+      '（お金の袋をひっくり返す）ここにもお金はない。糸くずだけ。',
       'まだいる？ならいいんだ。怖かったわけじゃないよ。',
     ],
   },

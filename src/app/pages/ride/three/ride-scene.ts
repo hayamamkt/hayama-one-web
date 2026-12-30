@@ -531,7 +531,7 @@ export class RideScene {
         return null;
       }),
       IslandSkin.load(),
-      this.opts.island === HOME_ISLAND ? SigirollTower.load() : null,
+      this.isHome ? SigirollTower.load() : null,
     ]);
     if (this.disposed) return skin?.dispose();
     this.skin = skin;
@@ -582,7 +582,8 @@ export class RideScene {
       data.grass,
       GRASS,
       this.breeze,
-      (x, z) => !!fx?.clears(x, z) || !!tower?.clears(x, z),
+      (x, z) =>
+        !!fx?.clears(x, z) || !!tower?.clears(x, z) || (this.isHome && KokoStall.clears(x, z)),
     );
     if (this.disposed) return;
     if (this.grassland) this.scene.add(...this.grassland.meshes);
@@ -686,7 +687,7 @@ export class RideScene {
     if (this.disposed) return;
     this.timer.connect(document);
     this.renderer.setAnimationLoop(this.tick);
-    if (this.opts.island === HOME_ISLAND) void this.openPier();
+    if (this.isHome) void this.openPier();
   }
 
   setNight(night: boolean): void {
@@ -813,6 +814,10 @@ export class RideScene {
     if (this.disposed) return;
     this.ghosts = ghosts;
     this.scene.add(...ghosts.objects);
+  }
+
+  private get isHome(): boolean {
+    return this.opts.island === HOME_ISLAND;
   }
 
   /** 碼頭的吊飾架和小舖：可以騎了才載，不拖慢進島；著色器編好才放進來 */

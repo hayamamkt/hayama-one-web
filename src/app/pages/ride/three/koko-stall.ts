@@ -21,10 +21,13 @@ import { charmMaterial, type CharmModel, CHARMS, loadCharm } from './charm-model
  * 真的換吊飾在小舖的面板裡（shop/charm-shop.ts），這裡只管島上看得到的樣子。
  */
 
-/** 下碼頭的右手邊、吊飾架再過去一點；正面（+z）轉向騎過來的人 */
-const AT = new Vector3(-33.4, 0.62, 38.6);
-const FACING = -0.75;
-const SIZE = 1.25;
+/** 下碼頭的左手邊，跟右邊的吊飾架隔著路相對；正面（+z）轉向騎過來的人 */
+const AT = new Vector3(-40.9, 0.98, 42.4);
+const FACING = 0.5;
+const SIZE = 1.2;
+/** 地板的半寬、半深（公尺），底下不長草 */
+const HALF_W = 1.7;
+const HALF_D = 1.2;
 
 /** 多近跳出來打招呼、多遠算離開了（下次再來會再跳一次） */
 const HELLO = 13;
@@ -92,6 +95,13 @@ export class KokoStall {
       ...CHARMS.map((spec) => loadCharm(spec).catch(() => null)),
     ]);
     return new KokoStall(shop, koko, charms);
+  }
+
+  /** 這裡是小舖的地板嗎（鋪草皮時跳過） */
+  static clears(x: number, z: number): boolean {
+    const [dx, dz] = [x - AT.x, z - AT.z];
+    const [c, s] = [Math.cos(FACING), Math.sin(FACING)];
+    return Math.abs(dx * c - dz * s) < HALF_W && Math.abs(dx * s + dz * c) < HALF_D;
   }
 
   setNight(night: boolean): void {

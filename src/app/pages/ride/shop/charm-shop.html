@@ -10,15 +10,15 @@
     <button
       type="button"
       class="keeper"
-      [class.away]="away()"
       [attr.aria-label]="c.talk"
       [title]="c.talk"
       (click)="talk()"
     >
-      <span class="face" aria-hidden="true">🐵</span>
-      @for (n of [beat()]; track n) {
-        <span class="ding" aria-hidden="true">🔔</span>
-      }
+      <span class="nod" [class.again]="beat() % 2" aria-hidden="true">
+        @for (f of faces; track f) {
+          <img [class.on]="f === face()" [src]="'/art/ride/koko/' + f + '.webp'" alt="" />
+        }
+      </span>
     </button>
     <button type="button" class="bubble" (click)="talk()">
       <b>{{ c.keeper }}</b>

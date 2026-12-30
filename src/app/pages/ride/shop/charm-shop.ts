@@ -32,6 +32,8 @@ import { Sfx } from '../../../shared/sfx/sfx';
 
 /** 放著不理牠多久會自言自語 */
 const IDLE = 22_000;
+/** 講一句話，嘴巴張多久 */
+const TALK = 1_400;
 
 /**
  * 碼頭的吊飾小舖：拿拍到怪物的照片跟摳摳換吊飾，照片不會收走，一種只能換一個。
@@ -64,8 +66,16 @@ export class CharmShop {
   protected readonly line = signal('');
   /** 轉過去背對著你 */
   protected readonly away = signal(false);
-  /** 每講一句加一，畫面用它重播鈴鐺晃一下 */
+  /** 每講一句加一，單數雙數換著播點頭 */
   protected readonly beat = signal(0);
+  /** 摳摳的大頭照（tools/koko/ 拍的）：平常、講話、換到吊飾、背對著你 */
+  protected readonly faces = ['smile', 'talk', 'happy', 'back'] as const;
+  private readonly talking = signal(false);
+  protected readonly face = computed((): (typeof this.faces)[number] => {
+    if (this.away()) return 'back';
+    if (this.fresh()) return 'happy';
+    return this.talking() ? 'talk' : 'smile';
+  });
   protected readonly truth = signal(this.memory.truth);
   /** 剛換到的吊飾 */
   protected readonly fresh = signal<{ id: string; name: string } | null>(null);
@@ -88,6 +98,7 @@ export class CharmShop {
       .sort((a, b) => b.photo.taken - a.photo.taken),
   );
   private idle: ReturnType<typeof setTimeout> | undefined;
+  private hush: ReturnType<typeof setTimeout> | undefined;
 
   constructor() {
     afterNextRender(async () => {
@@ -98,7 +109,10 @@ export class CharmShop {
       const topic = this.greet();
       this.topic(topic === 'enter' && !this.offers().length ? this.quietTopic() : topic);
     });
-    inject(DestroyRef).onDestroy(() => clearTimeout(this.idle));
+    inject(DestroyRef).onDestroy(() => {
+      clearTimeout(this.idle);
+      clearTimeout(this.hush);
+    });
   }
 
   /** 沒有照片可以換：第一次來還是先說歡迎 */
@@ -193,6 +207,9 @@ export class CharmShop {
     this.line.set(line);
     this.beat.update((n) => n + 1);
     this.sfx.play('bell');
+    this.talking.set(true);
+    clearTimeout(this.hush);
+    this.hush = setTimeout(() => this.talking.set(false), TALK);
     clearTimeout(this.idle);
     this.idle = setTimeout(() => !this.queue.length && this.topic('idle'), IDLE);
   }
