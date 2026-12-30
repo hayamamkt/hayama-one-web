@@ -110,7 +110,7 @@ import {
 export type Showcase = 'side' | 'bottom';
 
 /** 換裝時看哪裡：body 是整個人，feet 是蹲低看腳（挑襪子、鞋子） */
-export type ShowcaseFocus = 'body' | 'feet';
+export type ShowcaseFocus = 'body' | 'feet' | 'face';
 
 export type RidePhase = 'sailing' | 'landing' | 'riding' | 'photo' | 'docked';
 
@@ -1855,12 +1855,21 @@ export class RideScene {
   /**
    * 換裝：站在騎士的斜前方（車頭前 3.2、騎士右手邊 2.4）看著他。
    * 看的點往旁邊（或往下）挪一點，騎士就不會被換裝面板擋住。
-   * 挑襪子、鞋子時蹲低、靠近一半看著腳，不然腳剛好落在面板後面
+   * 挑襪子、鞋子時蹲低、靠近一半看著腳，不然腳剛好落在面板後面；挑眼睛、嘴巴時湊近看臉
    */
   private showcaseCamera(b: Vector3, fx: number, fz: number, pos: Vector3, look: Vector3): void {
     // 車身的 +x 在世界座標是 (fz, -fx)；騎士的右手邊是 -x
     // 高度照騎士的頭（小孩矮、大人高），鏡頭才不會對著小孩的頭頂或大人的肚子
     const eye = this.bike?.eye ?? 1.5;
+    if (this.showcaseFocus === 'face') {
+      pos.set(b.x + fx * 1.75 - fz * 0.75, b.y + eye + 0.1, b.z + fz * 1.75 + fx * 0.75);
+      look.set(b.x + fx * 0.05, b.y + eye + 0.02, b.z + fz * 0.05);
+      const forward = look.clone().sub(pos).normalize();
+      const left = new Vector3(0, 1, 0).cross(forward).normalize();
+      if (this.showcase === 'side') look.addScaledVector(left, 0.45);
+      else look.y -= 0.42;
+      return;
+    }
     // 挑鞋襪：蹲低、靠近一半，看著腳（踩在踏板和地上，大約離地 0.3）
     const feet = this.showcaseFocus === 'feet';
     const near = feet ? 0.55 : 1;

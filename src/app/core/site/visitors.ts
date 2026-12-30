@@ -277,18 +277,35 @@ export function readPlate(f: Fields): Plate | null {
   };
 }
 
-/** 穿搭寫成一串號碼：誰.每個部位第幾號.車架第幾色.有沒有籃子 */
+/** 最早那一版就有的部位：這幾個後面接車架、籃子，之後加的部位再接在籃子後面 */
+const FIRST_PARTS = 14;
+
+/**
+ * 穿搭寫成一串號碼：誰.前 14 個部位.車架第幾色.有沒有籃子.後來加的部位。
+ * 資料庫規則最多收 24 組、每組三位數（tools/firestore/firestore.rules），已經用滿 24 組，再加部位要先改規則、請葉山到後台重新發布
+ */
 export function encodeOutfit(o: Outfit): string {
+  const n = PARTS.map((p) => o.pick[p]);
   const frame = Math.max(0, FRAME_COLORS.indexOf(o.frame));
-  return [o.rider, ...PARTS.map((p) => o.pick[p]), frame, o.basket ? 1 : 0].join('.');
+  return [
+    o.rider,
+    ...n.slice(0, FIRST_PARTS),
+    frame,
+    o.basket ? 1 : 0,
+    ...n.slice(FIRST_PARTS),
+  ].join('.');
 }
 
+/** 讀回來；舊的比較短，缺的部位用那個人的預設值（parseOutfit 補） */
 export function decodeOutfit(s: string): Outfit | null {
   const [rider, ...rest] = s.split('.');
   const n = rest.map(Number);
-  if (n.length !== PARTS.length + 2 || n.some((v) => !Number.isInteger(v))) return null;
-  const pick = Object.fromEntries(PARTS.map((p, i) => [p, Math.min(n[i]!, ITEMS[p].length - 1)]));
-  return parseOutfit({ rider, pick, frame: FRAME_COLORS[n.at(-2)!], basket: n.at(-1) === 1 });
+  if (n.length < FIRST_PARTS + 2 || n.some((v) => !Number.isInteger(v))) return null;
+  const [frame, basket] = n.splice(FIRST_PARTS, 2);
+  const pick = Object.fromEntries(
+    PARTS.slice(0, n.length).map((p, i) => [p, Math.min(n[i]!, ITEMS[p].length - 1)]),
+  );
+  return parseOutfit({ rider, pick, frame: FRAME_COLORS[frame!], basket: basket === 1 });
 }
 
 function readAccount(): Account | null {

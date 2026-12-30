@@ -1,5 +1,5 @@
 import { Object3D, Vector3 } from 'three';
-import { reach } from './crab-ride';
+import { reach } from './limb';
 
 describe('手腳伸過去（兩節骨頭）', () => {
   const limb = () => {

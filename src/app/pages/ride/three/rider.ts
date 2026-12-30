@@ -1,24 +1,39 @@
 import {
   type AnimationAction,
   AnimationMixer,
+  CanvasTexture,
   type BufferAttribute,
   type InterleavedBufferAttribute,
   Color,
   LoopOnce,
   LoopRepeat,
+  Matrix4,
   Mesh,
   type MeshBasicMaterial,
   type Object3D,
   Quaternion,
+  type Skeleton,
+  SkinnedMesh,
   SRGBColorSpace,
-  type Texture,
-  TextureLoader,
   Vector2,
   Vector3,
 } from 'three';
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { ITEMS, type Part, RIDE, RULES, type RiderModel } from '../../../core/site/rider-kit';
+import {
+  type Build,
+  BUILDS,
+  HEIGHTS,
+  ITEMS,
+  type Part,
+  type Pattern,
+  RIDE,
+  RULES,
+  type RiderModel,
+} from '../../../core/site/rider-kit';
 import { type Outfit } from '../../../core/site/outfit';
+import { drawFace, FACE_H, FACE_W, faceOf } from '../looks/face';
+import { Cloth, layCloth } from './fabric';
+import { type Bones, reach } from './limb';
 
 /** 換裝時決定穿哪一件的部位（其他部位是顏色） */
 const WEARABLE = ['hair', 'top', 'bottom', 'socks', 'shoes', 'hat', 'glasses', 'wear'] as const;
@@ -56,6 +71,8 @@ const WAVE = {
   sway: 0.55,
   beat: 2.2,
 };
+/** 大腿多粗（頭頂高度的幾倍）：坐著時手要墊多高 */
+const THIGH = 0.12;
 /** 晚上：材質不吃光，自己把顏色乘暗一點、偏藍一點，才跟月光下的島搭得起來 */
 const NIGHT = new Color(0.4, 0.45, 0.66);
 const WHITE = new Color(1, 1, 1);
@@ -68,7 +85,8 @@ interface Dye {
 }
 
 /**
- * 騎腳踏車的人（模型、衣服、四張臉是「六夏箱庭」交接的，見 tools/ride-kit/README.md）。
+ * 騎腳踏車的人（模型、衣服是「六夏箱庭」交接的，見 tools/ride-kit/README.md）。
+ * 臉是畫出來的（looks/face.ts），花紋鋪在衣服上（fabric.ts）；身高是整個人縮放，體型是骨頭旁邊的肉變粗變細（shape）。
  * 模型裡所有衣服都穿在身上，換裝就是把沒穿的藏起來；顏色改材質 outfit_*。
  * 身上的小東西（背包、圍巾…）的顏色畫在頂點上，換色改頂點顏色（dye）。
  * 材質不吃光（unlit、平塗），晚上自己調暗（setNight）。
@@ -76,8 +94,8 @@ interface Dye {
  */
 export class Rider {
   readonly root: Object3D;
-  /** 頭頂大概多高（公尺，坐在車上）：拍照時的眼睛、換裝時鏡頭看哪裡 */
-  readonly eye: number;
+  /** 沒縮放時頭頂大概多高（公尺，坐在車上） */
+  private readonly eyeUp: number;
   private readonly pieces = new Map<string, Object3D>();
   /**
    * skin、hair、top… → 材質。同一個名字可能有好幾份：three 載模型時，
@@ -99,14 +117,20 @@ export class Rider {
    */
   private faceUv: { offset: Vector2; repeat: Vector2; rotation: number; center: Vector2 } | null =
     null;
-  private faceUrl = '';
+  /** 現在畫的是哪張臉（一樣就不重畫） */
+  private faceDrawn = '';
+  /** 上衣、下身的花布：第一次挑花紋時才做 */
+  private readonly cloths = new Map<string, Cloth>();
+  /** 骨架，和它本來的樣子（調體型時從這裡重新算） */
+  private readonly skeletons = new Map<Skeleton, Matrix4[]>();
+  private shaped: Build = BUILDS[1];
   /** 身上的小東西 → 它的頂點顏色（換色用） */
   private readonly dyes = new Map<string, Dye[]>();
   private night = false;
   /** 走路的程度：0 是站著、1 是在走 */
   private pace = 0;
-  /** 揮手之前手臂的姿勢 */
-  private armRest: [Object3D, Quaternion][] = [];
+  /** 程式另外擺過的骨頭（揮手、坐著時的腳），和動畫給的姿勢 */
+  private bent: [Object3D, Quaternion][] = [];
   /** 下一次眨眼還有幾秒；正在閉眼的話是負的 */
   private blink = 2;
 
@@ -140,13 +164,18 @@ export class Rider {
         m.polygonOffsetFactor = m.polygonOffsetUnits = -2;
       }
       if (o.morphTargetDictionary) this.morphs.push(o);
+      if (o instanceof SkinnedMesh)
+        this.skeletons.set(
+          o.skeleton,
+          o.skeleton.boneInverses.map((m) => m.clone()),
+        );
     });
     this.root.traverse((o) => {
       if (PIECE.test(o.name) && !this.pieces.has(o.name) && !this.pieces.has(o.parent?.name ?? ''))
         this.pieces.set(o.name, o);
     });
     for (const [name, piece] of this.pieces)
-      if (name.startsWith('Wear_')) this.readDye(name, piece);
+      if (/^(Wear|Face)_/.test(name)) this.readDye(name, piece);
     this.mixer = new AnimationMixer(this.root);
     const clip = (name: string) => {
       const c = gltf.animations.find((a) => a.name === name);
@@ -172,10 +201,15 @@ export class Rider {
     this.ride(0);
     const head = this.root.getObjectByName('Head');
     this.root.updateMatrixWorld(true);
-    this.eye = head ? head.getWorldPosition(new Vector3()).y + 0.08 : 1.4;
+    this.eyeUp = head ? head.getWorldPosition(new Vector3()).y + 0.08 : 1.4;
   }
 
-  /** 換裝：照 outfit.pick 顯示衣服、上色、調變形 */
+  /** 頭頂大概多高（公尺，坐在車上）：拍照時的眼睛、換裝時鏡頭看哪裡 */
+  get eye(): number {
+    return this.eyeUp * this.root.scale.y;
+  }
+
+  /** 換裝：照 outfit.pick 顯示衣服、上色、鋪花紋、畫臉、調變形和身形 */
   setOutfit(o: Outfit): void {
     const opt = (part: Part) => ITEMS[part][o.pick[part]] ?? ITEMS[part][0];
     const id = Object.fromEntries(WEARABLE.map((k) => [k, opt(k).value])) as Record<
@@ -187,34 +221,95 @@ export class Rider {
     for (const [name, obj] of this.pieces) obj.visible = on.has(name);
     this.paint('skin', opt('skin').value);
     this.paint('hair', opt('hair_color').value);
-    for (const k of ['top', 'bottom', 'shoes'] as const)
-      this.paint(k, opt(`${k}_color`).value || opt(k).color || 'ffffff');
+    const color = (k: 'top' | 'bottom' | 'shoes') =>
+      opt(`${k}_color`).value || opt(k).color || 'ffffff';
+    this.paint('shoes', color('shoes'));
+    for (const k of ['top', 'bottom'] as const)
+      this.print(k, id[k], opt(`${k}_pattern`).value as Pattern, color(k));
     this.paint('socks', opt('socks').color ?? 'ffffff');
     const wear = opt('wear');
     if (wear.value) this.dye(wear.value, wear.fixed ? '' : opt('wear_color').value);
+    const glasses = opt('glasses');
+    if (glasses.color) this.dye(glasses.value, opt('glasses_color').value, true);
     this.morph('under_hat', includes(RULES.coversHair, id.hat));
     this.morph('snug', id.hair === 'Hair_Buzz');
     this.morph('in_shoes', includes(RULES.closedShoes, id.shoes));
     this.morph('under_pants', includes(RULES.longPants, id.bottom));
+    this.drawFace(o);
+    this.root.scale.setScalar(HEIGHTS[o.pick.height] ?? 1);
+    this.shape(BUILDS[o.pick.build] ?? BUILDS[1]);
   }
 
-  /** 換臉（faces/*.png：上半張張眼、下半張閉眼） */
-  async setFace(url: string): Promise<void> {
-    if (!this.face || url === this.faceUrl) return;
-    this.faceUrl = url;
-    const t: Texture = await new TextureLoader().loadAsync(url);
-    if (url !== this.faceUrl) return t.dispose(); // 載入途中又換了別張
-    t.flipY = false;
-    t.colorSpace = SRGBColorSpace;
-    if (this.faceUv) {
-      t.offset.copy(this.faceUv.offset);
-      t.repeat.copy(this.faceUv.repeat);
-      t.rotation = this.faceUv.rotation;
-      t.center.copy(this.faceUv.center);
+  /** 畫臉：眼睛、嘴巴、跟著髮色的眉毛 */
+  private drawFace(o: Outfit): void {
+    const face = this.face;
+    if (!face) return;
+    const look = faceOf(o.pick);
+    const key = Object.values(look).join();
+    if (key === this.faceDrawn) return;
+    this.faceDrawn = key;
+    let t = face.map;
+    if (!(t instanceof CanvasTexture)) {
+      t?.dispose();
+      const canvas = document.createElement('canvas');
+      canvas.width = FACE_W;
+      canvas.height = FACE_H * 2;
+      t = new CanvasTexture(canvas);
+      t.flipY = false;
+      t.colorSpace = SRGBColorSpace;
+      if (this.faceUv) {
+        t.offset.copy(this.faceUv.offset);
+        t.repeat.copy(this.faceUv.repeat);
+        t.rotation = this.faceUv.rotation;
+        t.center.copy(this.faceUv.center);
+      }
+      face.map = t;
+      face.needsUpdate = true;
     }
-    this.face.map?.dispose();
-    this.face.map = t;
-    this.face.needsUpdate = true;
+    drawFace((t.image as HTMLCanvasElement).getContext('2d')!, look);
+    t.needsUpdate = true;
+  }
+
+  /** 上衣或下身的布：素色就直接上色；有花紋就把顏色畫進花布，材質留白 */
+  private print(zone: 'top' | 'bottom', piece: string, pattern: Pattern, color: string): void {
+    let cloth = this.cloths.get(zone);
+    if (pattern) {
+      if (!cloth) this.cloths.set(zone, (cloth = new Cloth()));
+      cloth.draw(pattern, color);
+      this.pieces.get(piece)?.traverse((o) => {
+        if (o instanceof SkinnedMesh && (o.material as MeshBasicMaterial).name === `outfit_${zone}`)
+          layCloth(o, piece, this.eyeUp);
+      });
+    }
+    const map = pattern ? cloth!.texture : null;
+    for (const m of this.paints.get(zone) ?? []) {
+      if (!!m.map !== !!map) m.needsUpdate = true;
+      m.map = map;
+    }
+    this.paint(zone, pattern ? 'ffffff' : color);
+  }
+
+  /**
+   * 體型：每根骨頭旁邊的肉往外撐或往內縮，骨頭長度、關節的位置不動，所以手還握著把手、腳還踩著踏板。
+   * 衣服跟身體用同一副骨架，會一起變。只改骨架的「反矩陣」一次，之後每一格不用多算
+   */
+  private shape(b: Build): void {
+    if (b === this.shaped) return;
+    this.shaped = b;
+    const wide = (bone: string): readonly [number, number] => {
+      if (bone === 'Chest') return b.chest;
+      if (bone === 'Spine') return b.belly;
+      if (bone === 'Hips') return b.hips;
+      if (/^(Shoulder|UpperArm|LowerArm)/.test(bone)) return [b.arm, b.arm];
+      if (/^(UpperLeg|LowerLeg)/.test(bone)) return [b.leg, b.leg];
+      return [1, 1];
+    };
+    const scale = new Matrix4();
+    for (const [skeleton, rest] of this.skeletons)
+      skeleton.bones.forEach((bone, i) => {
+        const [x, z] = wide(bone.name);
+        skeleton.boneInverses[i].copy(rest[i]).premultiply(scale.makeScale(x, 1, z));
+      });
   }
 
   setNight(night: boolean): void {
@@ -225,7 +320,7 @@ export class Rider {
 
   /** 騎車的姿勢。crank：曲柄轉到幾弧度；steer：把手（正＝往左）；stand：停車撐地 0～1 */
   ride(crank: number, steer = 0, stand = 0): void {
-    this.restArm();
+    this.restBent();
     const t = (((crank / (Math.PI * 2)) % 1) + 1) % 1;
     const turn = Math.max(-1, Math.min(1, steer / RIDE.steer));
     const w = {
@@ -244,6 +339,7 @@ export class Rider {
 
   /** 下車用走的：這一格走了 distance 公尺，0 就是站著 */
   stroll(dt: number, distance: number): void {
+    this.restBent();
     const { Idle, Walk } = this.act;
     this.pace += ((distance > 0 ? 1 : 0) - this.pace) * (1 - Math.exp(-dt * 12));
     Idle.time = (Idle.time + dt) % Idle.getClip().duration;
@@ -262,12 +358,44 @@ export class Rider {
 
   /** 坐長椅的姿勢：clip 播到 time 秒（SitIdle 會自己循環）。其他動作的權重歸零 */
   sit(clip: SitClip, time: number): void {
+    this.restBent();
     for (const name of [...RIDE_CLIPS, ...FOOT_CLIPS]) this.act[name].setEffectiveWeight(0);
     for (const name of SIT_CLIPS) this.act[name].setEffectiveWeight(name === clip ? 1 : 0);
     const a = this.act[clip];
     const length = a.getClip().duration;
     a.time = clip === 'SitIdle' ? time % length : Math.min(time, length);
     this.mixer.update(0);
+    // 手放在大腿上：腿比較粗的體型，手跟著墊高，才不會陷進腿裡
+    const t = a.time / length;
+    const down = clip === 'SitIdle' ? 1 : clip === 'SitDown' ? t : 1 - t;
+    const thick = Math.max(0, this.shaped.leg - 1) * THIGH * this.eye;
+    this.lift(['UpperArm', 'LowerArm', 'Hand'], thick * down);
+  }
+
+  /**
+   * 坐著時把腳抬高（公尺，負的是放低）：身高調過的人，椅子一樣高，
+   * 臀部對準椅面，腳就會踩進地裡或懸空，要彎一下膝蓋踩回地面。sit 之後叫
+   */
+  liftFeet(up: number): void {
+    this.lift(['UpperLeg', 'LowerLeg', 'Foot'], up);
+  }
+
+  /** 兩隻手（或兩隻腳）往上抬 up 公尺，手掌、腳掌的方向不變 */
+  private lift(names: readonly string[], up: number): void {
+    if (Math.abs(up) < 1e-3) return;
+    this.root.updateMatrixWorld(true);
+    for (const side of ['L', 'R']) {
+      const limb = names.flatMap((n) => this.root.getObjectByName(n + side) ?? []);
+      if (limb.length < 3) return;
+      this.bent.push(...limb.map((b): [Object3D, Quaternion] => [b, b.quaternion.clone()]));
+      const end = limb[2];
+      const flat = end.getWorldQuaternion(new Quaternion());
+      const goal = end.getWorldPosition(new Vector3());
+      goal.y += up;
+      reach(limb as unknown as Bones, goal);
+      const parent = end.parent!.getWorldQuaternion(new Quaternion()).invert();
+      end.quaternion.copy(parent.multiply(flat));
+    }
   }
 
   /** 坐下／起身的時候，原點要在「坐的地方」前面幾公尺（t 是動作播到幾成，0～1） */
@@ -286,11 +414,11 @@ export class Rider {
   wave(k: number, t: number): void {
     const arm = ['UpperArmR', 'LowerArmR'].flatMap((n) => this.root.getObjectByName(n) ?? []);
     if (arm.length < 2 || k <= 0) return;
-    this.restArm();
+    this.restBent();
     const sway = Math.sin(t * WAVE.beat * Math.PI * 2) * WAVE.sway;
     const to = [WAVE.upper, new Vector3(sway - 0.1, 1, 0.1).normalize()];
     const body = this.root.getWorldQuaternion(new Quaternion());
-    this.armRest = arm.map((bone) => [bone, bone.quaternion.clone()]);
+    this.bent = arm.map((bone) => [bone, bone.quaternion.clone()]);
     arm.forEach((bone, i) => {
       bone.updateWorldMatrix(true, false);
       const now = bone.getWorldQuaternion(new Quaternion());
@@ -303,9 +431,9 @@ export class Rider {
     });
   }
 
-  private restArm(): void {
-    for (const [bone, rest] of this.armRest) bone.quaternion.copy(rest);
-    this.armRest = [];
+  private restBent(): void {
+    for (const [bone, rest] of this.bent) bone.quaternion.copy(rest);
+    this.bent = [];
   }
 
   /** 每一格叫一次：偶爾眨個眼 */
@@ -354,15 +482,16 @@ export class Rider {
 
   /**
    * 小東西換色：每個頂點照它跟主色的明暗比例，塗成新顏色（陰影、比較亮的那幾面都留著）。
-   * hex 是空字串就換回原色
+   * hex 是空字串就換回原色；onlyMain 是只換主色那幾面（眼鏡換鏡框，太陽眼鏡的鏡片不動）
    */
-  private dye(name: string, hex: string): void {
+  private dye(name: string, hex: string, onlyMain = false): void {
     const target = hex ? new Color(`#${hex}`) : null;
     for (const { attr, orig, main } of this.dyes.get(name) ?? []) {
       const lumMain = luminance(main.r, main.g, main.b) || 1;
       for (let i = 0; i < attr.count; i++) {
         const [r, g, b] = orig.subarray(i * 3, i * 3 + 3);
-        if (!target) {
+        const other = Math.abs(r - main.r) + Math.abs(g - main.g) + Math.abs(b - main.b) > 0.01;
+        if (!target || (onlyMain && other)) {
           attr.setXYZ(i, r, g, b);
           continue;
         }

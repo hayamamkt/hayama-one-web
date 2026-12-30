@@ -154,6 +154,24 @@ h3 {
   color: var(--paper);
 }
 
+/* 眼睛、嘴巴：一排三個小圖，底色是騎士的膚色 */
+.pics {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.pics button {
+  display: grid;
+  place-items: center;
+  padding: 5px 0;
+  border: 2px solid rgb(var(--ink-rgb) / 0.15);
+  border-radius: 12px;
+}
+.pics button[aria-pressed='true'] {
+  outline: 3px solid var(--siroll-500);
+  outline-offset: 1px;
+}
+
 @media (max-width: 640px) {
   .wardrobe {
     left: 0;
