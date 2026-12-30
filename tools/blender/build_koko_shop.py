@@ -5,7 +5,7 @@
 輸出 public/models/koko_shop.glb。原點在地面正中央、正面朝 +z，寬約 2.6、高約 3。
 網站用得到的空節點：
 - KokoSpot：摳摳站的位置和大小
-- Hook0～Hook5：櫃檯上方的掛鉤，給六種吊飾的樣品；SignHook0～SignHook2：招牌上的三個吊飾（噗溜、龍、小螃蟹）
+- Hook0～Hook5：櫃檯上方的掛鉤，給六種吊飾的樣品
 - LampSpot：燈籠，晚上的光從這裡來（燈罩是 lamp_glow 材質）
 """
 import math
@@ -78,7 +78,7 @@ PHOTOS = ((-0.98, -0.04, 0.16), (-0.65, 0.02, 0.0), (-0.32, -0.04, -0.16))  # �
 
 def sign():
     """屋頂上的招牌：不寫字，用圖案說這攤在做什麼——各種怪物的照片，換同一隻怪物的吊飾。
-    右邊三個吊飾是真的模型，由網站掛在 SignHook0～2"""
+    照片和吊飾的畫面是 sign_art 貼上去的"""
     z, y, front = SIGN_Z, SIGN_Y, SIGN_Z + 0.07
     p = [box(0, z, y, 2.62, 0.09, 0.86, mat(WOOD_DARK), bevel=0.05), box(0, z + 0.035, y + 0.05, 2.5, 0.06, 0.76, mat(CREAM), bevel=0.04)]
     p += [tube([(s * 0.8, z - 0.01, y + 0.1, 0.03), (s * 0.8, z - 0.02, y - 0.28, 0.03)], mat(WOOD_DARK)) for s in (-1, 1)]
@@ -87,30 +87,37 @@ def sign():
         p.append(_pin(o, x, front + _lift(k), SIGN_MID + dy, lean))
     p += [box(0.01, front, SIGN_MID - 0.04, 0.1, 0.035, 0.08, mat(ARROW), bevel=0.01),
           mesh_obj([(0.04, front, SIGN_MID + 0.11), (0.04, front, SIGN_MID - 0.11), (0.18, front, SIGN_MID)], [(0, 1, 2)], mat(ARROW), solidify=0.035)]
-    for k in range(3):
-        empty(f"SignHook{k}", 0.39 + k * 0.335, front + 0.13, SIGN_MID + 0.24)
-        p.append(cyl(0.39 + k * 0.335, front + 0.06, SIGN_MID + 0.24 - 0.075, 0.012, 0.15, mat(GOLD_DARK), verts=10, rot=(math.pi / 2, 0, 0)))
     return p
 
 
-def photos():
-    """三張照片的畫面：assets/koko_photos.jpg 是島上怪物的真照片，左到右三格"""
-    img = bpy.data.images.load(str(ASSETS / "koko_photos.jpg"))
-    m = bpy.data.materials.new("koko_photos")
+CHARMS_LEFT, FACE = 0.21, (1.22, 0.35)  # 板面從這個 x 往右分成三直條畫吊飾；板面的半寬、半高
+
+
+def sign_art():
+    """招牌上畫的東西：assets/koko_sign.jpg 上面三格是照片、下面三直條是同三隻的吊飾（噗溜、龍、小螃蟹）"""
+    m = bpy.data.materials.new("koko_sign")
     m.use_nodes = True
     tex = m.node_tree.nodes.new("ShaderNodeTexImage")
-    tex.image = img
+    tex.image = bpy.data.images.load(str(ASSETS / "koko_sign.jpg"))
     bsdf = m.node_tree.nodes["Principled BSDF"]
-    bsdf.inputs["Roughness"].default_value = 0.7
+    bsdf.inputs["Roughness"].default_value = 0.85
     m.node_tree.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
-    parts = []
-    for k, (x, dy, lean) in enumerate(PHOTOS):
-        o = mesh_obj([(-0.17, 0, -0.14), (0.17, 0, -0.14), (0.17, 0, 0.2), (-0.17, 0, 0.2)], [(0, 1, 2, 3)], m)
+
+    def picture(w, y0, y1, u0, u1, v0, v1):
+        o = mesh_obj([(-w / 2, 0, y0), (w / 2, 0, y0), (w / 2, 0, y1), (-w / 2, 0, y1)], [(0, 1, 2, 3)], m)
         uv = o.data.uv_layers.new(name="UVMap")
-        for loop, (u, v) in zip(uv.data, ((k / 3, 0), ((k + 1) / 3, 0), ((k + 1) / 3, 1), (k / 3, 1))):
-            loop.uv = (u, v)
-        parts.append(_pin(o, x, SIGN_Z + 0.07 + _lift(k) + 0.0095, SIGN_MID + dy, lean))
-    return join(parts, "koko_photos")
+        for loop, at in zip(uv.data, ((u0, v0), (u1, v0), (u1, v1), (u0, v1))):
+            loop.uv = at
+        return o
+
+    parts = [_pin(picture(0.34, -0.14, 0.2, k / 3, (k + 1) / 3, 2 / 3, 1), x, SIGN_Z + 0.07 + _lift(k) + 0.0095, SIGN_MID + dy, lean)
+             for k, (x, dy, lean) in enumerate(PHOTOS)]
+    # 整面板子都用這張圖（左半邊只取左下角的底色），才不會看出吊飾那幾條的邊
+    (w, h), z = FACE, SIGN_Z + 0.068
+    parts.append(_pin(picture(CHARMS_LEFT + w, -h, h, 0.002, 0.004, 0.002, 0.004), (CHARMS_LEFT - w) / 2, z, SIGN_MID, 0))
+    strip = (w - CHARMS_LEFT) / 3
+    parts += [_pin(picture(strip, -h, h, k / 3, (k + 1) / 3, 0, 2 / 3), CHARMS_LEFT + strip * (k + 0.5), z, SIGN_MID, 0) for k in range(3)]
+    return join(parts, "koko_sign")
 
 
 def _lift(k):
@@ -174,9 +181,9 @@ def main():
     spot = empty("KokoSpot", 0, -0.08, 0.57)
     spot.scale = (1.15,) * 3  # 摳摳在店裡的大小
     shop = bpy.data.objects["bld_koko_shop"].data
-    while shop.uv_layers:  # 只有照片需要貼圖座標
+    while shop.uv_layers:  # 只有招牌的圖需要貼圖座標
         shop.uv_layers.remove(shop.uv_layers[0])
-    photos()
+    sign_art()
     bpy.ops.export_scene.gltf(filepath=str(OUT), export_format="GLB", export_extras=False, export_image_format="JPEG", export_animations=False)
     print("SHOP BUILT", sum(len(p.vertices) - 2 for p in bpy.data.objects["bld_koko_shop"].data.polygons), "三角形", OUT.stat().st_size, "bytes")
 
