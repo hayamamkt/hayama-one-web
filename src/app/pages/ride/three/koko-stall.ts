@@ -43,7 +43,7 @@ const TIDY_EVERY = 3;
 const SAMPLE = 0.56;
 const LAMP = 5;
 /** 掏吊飾（give 動作）：第幾秒放音效（最亮的一下在它開始後半秒）、掏出來、收掉；拿在手上多大 */
-const SOUND = 1;
+const SOUND = 0.95;
 const PULL = 1.5;
 const GIVE_END = 3.6;
 const IN_HAND = 0.44;
