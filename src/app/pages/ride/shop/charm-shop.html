@@ -89,6 +89,7 @@
       <div class="asks">
         <button type="button" class="pill" (click)="why()">{{ c.why }}</button>
         <button type="button" class="pill" (click)="frame()">{{ c.frame }}</button>
+        <button type="button" class="pill" (click)="askDice()">{{ c.dice }}</button>
         @if (gifted()) {
           <button type="button" class="pill" (click)="catchOut()">{{ b()!.ask[lang] }}</button>
           @if (caught()) {

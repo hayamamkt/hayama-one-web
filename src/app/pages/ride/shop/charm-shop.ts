@@ -17,6 +17,7 @@ import { type Charm, CharmCase, CHARMS } from '../../../core/site/charms';
 import {
   CHAT,
   kokoMemory,
+  ledger,
   nextSay,
   sayOf,
   type SealedA,
@@ -28,6 +29,7 @@ import {
 import { GRUDGES, type KokoTopic } from '../../../core/site/koko-lines';
 import { Photos } from '../../../core/site/photos';
 import type { RideIsland } from '../../../core/site/ride';
+import { loadState } from '../../../core/site/wish-store';
 import { CharmPic } from '../../../shared/charms/charm-pic';
 import { Sfx } from '../../../shared/sfx/sfx';
 import type { SampleState, StallSpots } from '../three/koko-stall';
@@ -186,6 +188,15 @@ export class CharmShop {
     this.say(first!);
     this.remember({ truth: true });
     this.truth.set(true);
+  }
+
+  /** 問骰子廣場那箱骰子的帳 */
+  protected askDice(): void {
+    this.fresh.set(null);
+    this.away.set(false);
+    const [first, ...rest] = ledger(loadState().dice, this.i18n.lang());
+    this.queue = rest;
+    this.say(first!);
   }
 
   protected async frame(): Promise<void> {

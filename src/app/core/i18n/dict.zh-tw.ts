@@ -775,6 +775,7 @@ export const zhTW = {
       talk: '跟摳摳講話',
       why: '你為什麼來開這家店？',
       frame: '櫃檯後面的舊照片',
+      dice: '廣場的骰子怎麼算？',
       choose: '點屋簷下寫著「換」的吊飾，拿照片跟牠換。',
       pick: '用哪張照片換「{name}」？',
       cancel: '再看看',

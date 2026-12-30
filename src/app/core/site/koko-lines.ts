@@ -231,3 +231,23 @@ export const GRUDGES: Readonly<Record<string, Readonly<Record<Lang, string>>>> =
     ja: 'ゲームセンターのあの店員、ごはんいらずで充電だけ。ずっと引き抜きたいと思ってる。',
   },
 };
+
+/** 骰子廣場的帳：owe 是丟過骰子的（{n} 是幾顆），none 是一顆都還沒丟 */
+export const LEDGER: Readonly<Record<'owe' | 'none', Lines>> = {
+  owe: {
+    'zh-tw': ['先欠著啦，等我學會怎麼收錢，你就完蛋了。', '你目前欠我 {n} 顆骰子，我都記得喔。'],
+    en: [
+      'Put it on your tab. Once I learn how to collect, you’re in trouble.',
+      'Dice on your tab so far: {n}. I remember every one.',
+    ],
+    ja: [
+      'ツケでいいよ。お金の受け取り方を覚えたら、そのときは覚悟してね。',
+      'いまのツケは、サイコロ {n} 個。ぜんぶ覚えてるからね。',
+    ],
+  },
+  none: {
+    'zh-tw': ['廣場那箱喔？二手骰子，只許過一次願，九成新。'],
+    en: ['The crate at the plaza? Second-hand dice. One wish each, barely used.'],
+    ja: ['広場の箱のこと？中古のサイコロだよ。願いごとは一回だけ、ほぼ新品。'],
+  },
+};
