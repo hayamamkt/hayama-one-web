@@ -6,12 +6,15 @@ import {
   Matrix4,
   Mesh,
   type Object3D,
+  SkinnedMesh,
+  type PerspectiveCamera,
   Vector3,
 } from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import type { XZ } from './geometry';
 import type { Look } from './look';
+import { eachTree, SkyFloor } from './sky-floor';
 import { DragonDay } from './sigiroll/dragon-day';
 import { DragonSound } from './sigiroll/dragon-sound';
 
@@ -47,8 +50,21 @@ const LOOP = { center: new Vector3(0, 0, -11), radius: 62, height: 34 };
 const FISHING = { offshore: 26, halfWidth: 55 };
 /** 抓魚的方向要避開窩那一邊（弧度）：窩在山上，俯衝時飛得很低，不要往山的方向俯衝 */
 const ISLET_AVOID = 0.7;
-/** 龍蹲著的大小（寬、高、深），給點選和海鷗閃避用 */
+/** 龍蹲著的大小（寬、高、深），給海鷗閃避用 */
 const PERCHED = [9, 9, 6] as const;
+export const PERCHED_BOX = 'sigiroll_perched';
+
+/** 有人跟著飛的時候，蹲在塔上休息幾秒就再出發 */
+const RIDER_REST = 3;
+/** 多久看一次龍有沒有被山或房子擋住（秒） */
+const PEEK_EVERY = 0.25;
+
+/** 龍在畫面上的哪裡：中心和半徑（px） */
+export interface DragonSpot {
+  x: number;
+  y: number;
+  r: number;
+}
 
 /** 拿得到就能出聲：網站音效的總音量（關掉音效、還沒點過畫面是 null） */
 export type AudioOut = () => { ctx: AudioContext; out: AudioNode } | null;
@@ -64,12 +80,23 @@ export class SigirollTower {
   private posed: boolean | null = null;
   private readonly terrain: Mesh[] = [];
   private heights: Map<string, { y: number; d: number }> | null = null;
+  private skyFloor: SkyFloor | null = null;
+  /** 龍蹲著多高（公尺）：換了模型，鏡頭的遠近跟著變 */
+  private height: number = PERCHED[1];
+  /** 有人跟著飛；在塔上等了多久、下一趟去哪 */
+  private rider = false;
+  private waited = 0;
+  private errand: 'loop' | 'hunt' = 'loop';
+  private animated = false;
+  private hidden = true;
+  private peekIn = 0;
 
   private constructor(
     private readonly root: Object3D,
     private readonly perch: Object3D,
     private readonly bed: Object3D,
     private readonly outline: readonly XZ[],
+    private readonly plants: Object3D,
   ) {}
 
   static load(): Promise<[GLTF, GLTF] | null> {
@@ -106,9 +133,9 @@ export class SigirollTower {
     root.getObjectByName('bld_sigiroll_dice')?.removeFromParent();
     tower.name = 'bld_sigiroll'; // 名字照舊：點選、拍照的景點、小地圖都認這個
     tower.position.copy(at);
-    // 看不見的盒子：點塔頂的龍等於點塔，海鷗也會繞過去
+    // 看不見的盒子：海鷗會繞過塔頂的龍
     const box = new Mesh(new BoxGeometry(...PERCHED));
-    box.name = 'sigiroll_perched';
+    box.name = PERCHED_BOX;
     box.visible = false;
     box.position.copy(perch.position).setY(perch.position.y + PERCHED[1] / 2);
     tower.add(box);
@@ -119,7 +146,7 @@ export class SigirollTower {
     rename(tower);
     rename(nest);
     clearPlants(plants);
-    const land = new SigirollTower(root, perch, bed, outline);
+    const land = new SigirollTower(root, perch, bed, outline, plants);
     // 地形網格（匯出後常被改名，材質名還叫 terrain）：龍飛過山要量地面高度
     root.traverse((o) => {
       const m = (o as Mesh).material as { name?: string } | undefined;
@@ -148,7 +175,11 @@ export class SigirollTower {
     rename(day.root);
     look.adopt(day.root);
     this.root.add(day.root);
+    day.pose(false);
+    this.height = standingHeight(day.root) || PERCHED[1];
+    day.pose(this.night);
     this.day = day;
+    void this.floor; // 高度圖先算好，第一次起飛才不會頓一下
     ready();
   }
 
@@ -159,6 +190,103 @@ export class SigirollTower {
 
   get dragon(): Object3D | null {
     return this.day?.root ?? null;
+  }
+
+  /** 龍的身體中間（世界座標） */
+  heart(out: Vector3): Vector3 {
+    return out.copy(this.day!.root.position).setY(this.day!.root.position.y + this.height * 0.5);
+  }
+
+  /** 龍面向哪邊、多高、是不是停在塔上（跟拍的鏡頭用） */
+  get pose(): { yaw: number; height: number; still: boolean } {
+    return {
+      yaw: this.day!.root.rotation.y,
+      height: this.height,
+      still: this.day!.doing !== 'fly',
+    };
+  }
+
+  /** 天上的鏡頭最低能飛多低（地面、樹、建築） */
+  get floor(): SkyFloor {
+    if (this.skyFloor) return this.skyFloor;
+    const roofs: Box3[] = [];
+    const tall: Box3[] = []; // 大樹底下看得到小樹精，算樹不算建築
+    this.root.updateWorldMatrix(false, true);
+    for (const o of this.root.children) {
+      if (!/^bld_(?!boat|bike)|^bigtree$/.test(o.name)) continue;
+      const box = new Box3();
+      o.traverse((m) => {
+        if (m instanceof Mesh && m.name !== PERCHED_BOX) box.expandByObject(m, true);
+      });
+      (o.name === 'bigtree' ? tall : roofs).push(box);
+    }
+    const trees = new Map<string, number>();
+    const plant = (box: Box3) => {
+      for (let x = box.min.x; x <= box.max.x + CELL / 2; x += CELL)
+        for (let z = box.min.z; z <= box.max.z + CELL / 2; z += CELL) {
+          const key = cellOf(x, z);
+          trees.set(key, Math.max(trees.get(key) ?? -Infinity, box.max.y));
+        }
+    };
+    eachTree(this.plants, plant);
+    tall.forEach(plant);
+    return (this.skyFloor = new SkyFloor(
+      (x, z) => this.groundAt(x, z),
+      (x, z) => trees.get(cellOf(x, z)) ?? -Infinity,
+      roofs,
+    ));
+  }
+
+  // ---- 點龍、跟著龍飛 ----
+
+  /** 現在可以跟著龍飛嗎：晚上睡覺不行；減少動態效果時龍不飛，也不行 */
+  get canFollow(): boolean {
+    return !!this.day && !this.night && this.animated && this.day.doing !== 'sleep';
+  }
+
+  get asleep(): boolean {
+    return this.day?.doing === 'sleep';
+  }
+
+  /** 睡著被點到：翻身、打呼 */
+  snore(): void {
+    this.day?.snore();
+  }
+
+  /**
+   * 有人要跟著飛：蹲在塔上的話馬上起飛（繞島或抓魚），之後休息一下就再出發。
+   * off 是下車了，龍照自己的步調過日子
+   */
+  follow(on: boolean): void {
+    this.rider = on;
+    this.waited = 0;
+    if (!on) return this.day?.ask(null);
+    this.errand = Math.random() < 0.5 ? 'loop' : 'hunt';
+    if (this.day?.doing === 'perch') this.depart();
+  }
+
+  /** 出發：繞島和抓魚輪流；吃過巨大魚就只繞島 */
+  private depart(): void {
+    if (!this.day) return;
+    this.day.ask(this.day.full ? 'loop' : this.errand, true);
+    this.errand = this.errand === 'loop' ? 'hunt' : 'loop';
+    this.waited = 0;
+  }
+
+  /** 龍在畫面上的哪裡；在畫面外、被山或房子擋住是 null。w、h 是畫面大小（px） */
+  spot(camera: PerspectiveCamera, w: number, h: number): DragonSpot | null {
+    if (!this.day) return null;
+    const at = this.heart(new Vector3());
+    if (this.peekIn <= 0) {
+      this.peekIn = PEEK_EVERY;
+      this.hidden = this.floor.hides(camera.position, at, this.height * 0.8);
+    }
+    if (this.hidden) return null;
+    const px = h / 2 / Math.tan((camera.fov * Math.PI) / 360); // 1 公尺外、1 公尺大是幾 px
+    const r = (this.height * 0.55 * px) / camera.position.distanceTo(at);
+    const p = at.project(camera);
+    if (p.z > 1 || Math.abs(p.x) > 0.97 || Math.abs(p.y) > 0.95) return null;
+    return { x: ((p.x + 1) / 2) * w, y: ((1 - p.y) / 2) * h, r };
   }
 
   /** 這個位置是窩嗎：草皮不長在這裡 */
@@ -183,7 +311,13 @@ export class SigirollTower {
         this.sound.unlock();
       }
     }
+    this.animated = animate;
+    this.peekIn -= dt;
     if (animate) {
+      if (this.rider && !this.night && this.day.doing === 'perch') {
+        this.waited += dt;
+        if (this.waited > RIDER_REST) this.depart();
+      }
       this.day.update(dt);
       return true;
     }
@@ -250,6 +384,27 @@ function heightGrid(terrain: readonly Mesh[]): Map<string, { y: number; d: numbe
     }
   }
   return grid;
+}
+
+/** 蹲著的龍多高：只量看得到的（手上的魚平常藏著，不算） */
+function standingHeight(dragon: Object3D): number {
+  dragon.updateMatrixWorld(true);
+  const box = new Box3();
+  const visit = (o: Object3D) => {
+    if (!o.visible) return;
+    if (o instanceof Mesh) {
+      o.geometry.computeBoundingBox();
+      if (o instanceof SkinnedMesh) o.computeBoundingBox();
+      box.union(
+        (o instanceof SkinnedMesh ? o.boundingBox! : o.geometry.boundingBox!)
+          .clone()
+          .applyMatrix4(o.matrixWorld),
+      );
+    }
+    o.children.forEach(visit);
+  };
+  visit(dragon);
+  return box.isEmpty() ? 0 : box.max.y - box.min.y;
 }
 
 /** 交接的發光材質叫 neon_8A63FF；這裡不要霓虹燈的閃爍，改用舊塔符號窗的名字（白天微亮、晚上亮） */

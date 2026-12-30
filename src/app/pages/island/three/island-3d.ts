@@ -9,11 +9,13 @@ import {
   inject,
   input,
   output,
+  viewChild,
 } from '@angular/core';
 import type { Hour } from '../../../core/site/daylight';
 import type { BuildingId } from '../../../core/site/island';
 import { islandMemory } from '../island-memory';
 import { I18n } from '../../../core/i18n/i18n';
+import { DragonTag } from '../../../shared/dragon/dragon-tag';
 import { Sfx } from '../../../shared/sfx/sfx';
 import { Anchors, IslandData, IslandScene, IslandSceneHandlers, View } from './island-scene';
 
@@ -32,7 +34,8 @@ let warm: { scene: IslandScene; canvas: HTMLCanvasElement; data: IslandData } | 
   changeDetection: ChangeDetectionStrategy.OnPush,
   // canvas 是程式建立、會跨頁面重複使用的，樣式不能靠元件封裝的屬性
   encapsulation: ViewEncapsulation.None,
-  template: '',
+  imports: [DragonTag],
+  template: `<app-dragon-tag (follow)="followDragon()" />`,
   styles: `
     app-island-3d {
       display: block;
@@ -64,9 +67,12 @@ export class Island3d {
   readonly ready = output<IslandData>();
   readonly failed = output<void>();
   readonly departed = output<void>();
+  /** 開始跟著龍飛、飛回來了 */
+  readonly aloft = output<boolean>();
 
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private scene: IslandScene | null = null;
+  private readonly tag = viewChild.required(DragonTag);
 
   constructor() {
     const destroyRef = inject(DestroyRef);
@@ -76,6 +82,8 @@ export class Island3d {
       onPick: (id) => this.pick.emit(id),
       onAnchors: (a) => this.anchors.emit(a),
       onView: (v) => this.view.emit(v),
+      onDragon: (spot) => this.tag().place(spot),
+      onAloft: (on) => this.aloft.emit(on),
     };
     const watchSize = (scene: IslandScene, canvas: HTMLCanvasElement) => {
       const observer = new ResizeObserver(() => scene.resize());
@@ -147,5 +155,14 @@ export class Island3d {
       else this.scene?.dispose();
       this.scene = null;
     });
+  }
+
+  /** 鏡頭跟著龍飛、下車 */
+  followDragon(): void {
+    this.scene?.followDragon();
+  }
+
+  leaveDragon(): void {
+    this.scene?.leaveDragon();
   }
 }

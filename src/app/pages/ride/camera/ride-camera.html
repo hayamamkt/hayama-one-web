@@ -2,7 +2,9 @@
 <div class="viewfinder" [class.tall]="tall()" aria-hidden="true"></div>
 <div class="camera" role="group" [attr.aria-label]="p.title">
   <div class="shots">
-    <button type="button" class="pill" (click)="forward.emit()">🚲 {{ p.forward }}</button>
+    <button type="button" class="pill" (click)="forward.emit()">
+      {{ aloft() ? '🐉 ' + i18n.t().dragon.putAway : '🚲 ' + p.forward }}
+    </button>
     <button
       type="button"
       class="shutter"
@@ -13,16 +15,18 @@
       <span aria-hidden="true"></span>
     </button>
     <div class="zoom">
-      <button
-        type="button"
-        class="flip"
-        [attr.aria-pressed]="selfie()"
-        [attr.aria-label]="selfie() ? p.ahead : p.selfie"
-        [title]="(selfie() ? p.ahead : p.selfie) + ' (E)'"
-        (click)="flip.emit()"
-      >
-        <span aria-hidden="true">{{ selfie() ? '👀' : '🤳' }}</span>
-      </button>
+      @if (!aloft()) {
+        <button
+          type="button"
+          class="flip"
+          [attr.aria-pressed]="selfie()"
+          [attr.aria-label]="selfie() ? p.ahead : p.selfie"
+          [title]="(selfie() ? p.ahead : p.selfie) + ' (E)'"
+          (click)="flip.emit()"
+        >
+          <span aria-hidden="true">{{ selfie() ? '👀' : '🤳' }}</span>
+        </button>
+      }
       <button
         type="button"
         class="turn"

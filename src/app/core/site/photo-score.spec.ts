@@ -126,6 +126,15 @@ describe('scorePhoto', () => {
     }
   });
 
+  it('跟著龍飛的時候拍：加分，往下拍不算拍地板；評語講龍、抓魚，或空拍', () => {
+    const dragon = (id: string) => shot([spot({ kind: 'thing', id })], { aloft: true });
+    expect(keys(shot([spot()], { aloft: true, pitch: -60 }))).toContain('aloft');
+    expect(keys(shot([spot()], { aloft: true, pitch: -60 }))).not.toContain('ground');
+    expect(scorePhoto(shot([spot()], { aloft: true })).comment).toBe('aloft');
+    expect(scorePhoto(dragon('sigiroll_dragon')).comment).toBe('dragonRide');
+    expect(scorePhoto(dragon('dragon_big')).comment).toBe('dragon_big');
+  });
+
   it('主角是大噗溜王：有自己的評語，也照樣算史萊姆（稀有印章）', () => {
     const king = spot({ kind: 'slime', id: 'slime_king' });
     const r = scorePhoto(shot([king], { rush: true }));

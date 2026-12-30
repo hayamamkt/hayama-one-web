@@ -25,6 +25,7 @@ import {
   rideProgress,
   SEA_OPEN,
 } from '../../core/site/ride';
+import { DragonBar } from '../../shared/dragon/dragon-bar';
 import { Icon } from '../../shared/icon';
 import { Journal } from '../../shared/journal/journal';
 import { Menu } from '../../shared/menu/menu';
@@ -70,11 +71,13 @@ const HEADLINES = 3;
     Journal,
     MusicButton,
     NowPlaying,
+    DragonBar,
     Icon,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './island.html',
   styleUrl: './island.css',
+  host: { '(document:keydown.escape)': 'leaveDragon()' },
 })
 export class IslandPage {
   protected readonly i18n = inject(I18n);
@@ -104,6 +107,10 @@ export class IslandPage {
 
   /** 出海中：小帆船正在開走，畫面上的東西先收起來 */
   protected readonly sailing = signal(false);
+  /** 跟著龍飛：畫面上只留「我要下車」，其他先收起來 */
+  protected readonly aloft = signal(false);
+  /** 用名字找，不用 Island3d 這個類別：寫了類別，3D 就會跟首頁包在一起，不會晚點才載 */
+  private readonly three = viewChild<Island3d>('three');
   private readonly router = inject(Router);
 
   /** 3D 島之前已經載好了：直接用 3D，@defer 也馬上載入，不用等瀏覽器閒下來 */
@@ -171,6 +178,10 @@ export class IslandPage {
     if (!SEA_OPEN || this.sailing() || this.night() || !this.sailable()) return;
     this.sailing.set(true);
     if (this.mode() !== '3d') void this.setOff();
+  }
+
+  protected leaveDragon(): void {
+    if (this.aloft()) this.three()?.leaveDragon();
   }
 
   protected async setOff(): Promise<void> {

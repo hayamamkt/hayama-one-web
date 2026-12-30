@@ -131,6 +131,12 @@ export const en: Dict = {
       },
     },
   },
+  dragon: {
+    follow: 'Fly with the dragon',
+    putAway: 'Put the camera away',
+    leave: 'Let me off',
+    flying: 'Flying with the dragon. Drag to look around it, press Esc to get off.',
+  },
   game: {
     status: { released: 'Released', developing: 'In development', jam: 'Jam build playable' },
     playHere: 'Start game',
@@ -470,6 +476,7 @@ export const en: Dict = {
       },
       cast: 'In the shot',
       notes: {
+        aloft: 'Shot from the sky',
         selfie: 'Selfie',
         twoShot: 'Group shot: someone joined you',
         subject: 'Got a subject',
@@ -593,6 +600,16 @@ export const en: Dict = {
           'Nest: "Shh. Home or not, please keep it down."',
           'Thick, soft straw, and leftover fish bones by the door.',
           'No blanket on this bed. The dragon brings its own wings.',
+        ],
+        dragonRide: [
+          'Dragon: “Hold tight. No meals on this flight. The fish is mine.”',
+          "You only get this angle if you've ridden along. The fare is holding on tight.",
+          "It's pretending not to notice the camera, but those wings just got a lot wider.",
+        ],
+        aloft: [
+          'An aerial shot. Other people use a drone. You used a dragon.',
+          'From up here the whole island would fit in your pocket.',
+          "Strong wind, shaky hands, and somehow the photo is sharp. The dragon says you're welcome.",
         ],
         dragon_small: [
           "Dragon: “Small fish don't count as a meal. This is just a snack while I wait.”",

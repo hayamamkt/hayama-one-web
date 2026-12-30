@@ -31,6 +31,8 @@ const NEXT_TO = 1.5;
 const MOVE_FAR = 60;
 const MOVE_EVERY = [60, 150];
 const MOVE_AWAY = 40;
+/** 被點到之後裝死多久（秒），再點就重新算 */
+const PLAY_DEAD = 9;
 
 export class RockMonster {
   private readonly clips: Clips;
@@ -38,6 +40,8 @@ export class RockMonster {
   private readonly home = new Vector3();
   private readonly goal = new Vector3();
   private moveIn = rand(MOVE_EVERY);
+  /** 還要裝死幾秒 */
+  private dead = 0;
   /** 描邊（黑色的輪廓線）：真的石頭沒有，裝石頭時收起來 */
   private readonly outlines: Object3D[] = [];
 
@@ -71,12 +75,21 @@ export class RockMonster {
     return this.state !== 'stone';
   }
 
+  /** 被點到：站著就馬上變回石頭（true）；已經是石頭就裝死到底（false） */
+  poke(): boolean {
+    this.dead = PLAY_DEAD;
+    if (this.state !== 'rise' && this.state !== 'walk') return false;
+    this.go('sink', 'to_stone', false);
+    return true;
+  }
+
   update(dt: number, viewer: Vector3): void {
     this.clips.update(dt);
+    this.dead -= dt;
     const far = this.root.position.distanceTo(viewer);
     switch (this.state) {
       case 'stone':
-        if (far > WAKE) this.go('rise', 'stand_up', false);
+        if (far > WAKE && this.dead <= 0) this.go('rise', 'stand_up', false);
         this.moveIn -= dt;
         if (this.moveIn <= 0 && far > MOVE_FAR) this.relocate(viewer);
         break;

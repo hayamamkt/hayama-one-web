@@ -32,6 +32,17 @@ export const NOTICES: readonly Notice[] = [
     link: ['ride', 'home'],
   },
   {
+    id: 'follow-the-dragon',
+    date: '2026-12-30',
+    text: {
+      'zh-tw':
+        '🐉 塔頂的龍願意讓人跟了！點牠一下，就能跟著繞島、去海上抓魚，騎車時跟著飛還可以在天上拍照。島上的怪物也會理人了，不過別一直戳噗溜，牠有靠山。',
+      en: '🐉 The dragon on the tower lets you tag along now! Tap it to circle the island and go fishing at sea; join from your bike and you can take photos up there, too. The monsters react when you poke them. Just don’t keep poking Puliu. It has backup.',
+      ja: '🐉 塔の上の竜についていけるようになりました！タップすると、島をひとまわりしたり、海へ魚をとりに行ったり。自転車から飛び立てば、空の上で写真も撮れます。怪物たちもつつくと反応します。ただしプリウのつつきすぎにはご用心。後ろ盾がいます。',
+    },
+    link: ['ride', 'home'],
+  },
+  {
     id: 'sunset-and-sunrise',
     date: '2026-12-30',
     text: {

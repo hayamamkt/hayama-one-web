@@ -332,6 +332,23 @@
   transition: opacity 0.5s ease-out;
 }
 
+/* 跟著龍飛：只留下天空、島和「我要下車」。用 visibility，藏起來的按鈕 Tab 才不會走到 */
+.island .pins,
+.island .card,
+.island .controls,
+.island .badge {
+  transition:
+    opacity 0.4s,
+    visibility 0.4s;
+}
+.island.flying .pins,
+.island.flying .card,
+.island.flying .controls,
+.island.flying .badge {
+  opacity: 0;
+  visibility: hidden;
+}
+
 /* 小帆船還不能出海：本島的兩種玩法完成了哪些 */
 .checklist {
   display: flex;

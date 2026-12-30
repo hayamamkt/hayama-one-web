@@ -27,7 +27,7 @@ export interface DragonDayOptions {
 
 export type DragonErrand = 'loop' | 'hunt' | 'small' | 'big' | 'huge' | 'win' | 'lose';
 
-/** 龍的一天（六夏專案交接的程式，只多了 pose；要改動作去那邊改） */
+/** 龍的一天（六夏專案交接的程式，這邊加了 pose、doing、snore；要改動作去那邊改） */
 export class DragonDay {
   constructor(gltf: { scene: Group; animations: AnimationClip[] }, options: DragonDayOptions);
   readonly root: Group;
@@ -36,6 +36,12 @@ export class DragonDay {
   update(dt: number): void;
   /** 不動的龍：白天蹲塔上，晚上睡窩裡 */
   pose(night: boolean): void;
-  /** 蹲在塔上時，馬上去做這件事 */
-  ask(what: DragonErrand): void;
+  /** 今天吃過巨大魚，睡一覺之前不去抓魚 */
+  readonly full: boolean;
+  /** 現在在做什麼：蹲塔上、睡覺、在塔上吃東西或嘆氣、在飛 */
+  readonly doing: 'perch' | 'sleep' | 'busy' | 'fly';
+  /** 蹲在塔上時，馬上去做這件事（null 是算了）；now 是抓魚前不演肚子餓，直接起飛 */
+  ask(what: DragonErrand | null, now?: boolean): void;
+  /** 睡著被點到：翻身、打呼，不會醒 */
+  snore(): void;
 }

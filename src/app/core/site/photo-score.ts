@@ -8,6 +8,7 @@
  * - 構圖：主角落在三分線的交點最加分，正中間也還可以
  * - 被樹、牆擋住扣分；抬頭拍天空、低頭拍地板扣分；對著太陽拍（逆光）扣分
  * - 史萊姆亂入、一次拍到好幾個景點加分；好幾種東西混在一起（混搭）加分；拍到寶箱怪大加分
+ * - 跟著龍飛的時候拍（aloft）：加分，不扣低頭拍地板；評語講龍或空拍
  * - 自拍：騎士自己（me）當主角，被照片切到、塞滿畫面都不扣；後面還有景點、東西一起入鏡是合照，再加分
  * - 沒有主角（或主角小到看不見）但拍到一片海、樹、花、雲、石頭、沙灘、路、樓梯、路燈、草地：當風景照，評語講風景
  *
@@ -145,6 +146,8 @@ export interface PhotoFacts {
   best?: string[];
   /** 史萊姆大量發生中 */
   rush?: boolean;
+  /** 跟著龍飛、在天上拍的 */
+  aloft?: boolean;
 }
 
 /**
@@ -190,6 +193,7 @@ export type NoteKey =
   | 'sneak'
   | 'glow'
   | 'beetle'
+  | 'aloft'
   | SpotTalk
   | View;
 
@@ -198,6 +202,8 @@ export type CommentKey =
   | 'mimic'
   | 'selfie'
   | 'selfieWith'
+  | 'dragonRide' // 跟著飛的時候拍龍
+  | 'aloft' // 跟著飛的時候拍別的：空拍
   | Thing
   | 'thing'
   | View
@@ -273,6 +279,8 @@ const NOTABLE = 0.4;
 const BACKDROP = new Set<View>(['sunset', 'sunrise', 'sea', 'clouds', 'road', 'grass', 'beach']);
 /** 風景照的分數（比好好拍景點低，但比什麼都沒拍到好） */
 const VIEW_POINTS = 30;
+/** 空拍加幾分：天上看什麼都小小的，主角大小很難拿分 */
+const ALOFT_POINTS = 15;
 /** 夕陽、日出一天只有一小時：當風景照拍分數高一點，當背景也加分 */
 const GOLDEN_POINTS = 60;
 const GOLDEN_BONUS = 12;
@@ -386,7 +394,7 @@ export function scorePhoto(facts: PhotoFacts): PhotoScore {
 
   // 角度、光線
   if (facts.pitch > 35) add('sky', -10);
-  else if (facts.pitch < -40) add('ground', -10);
+  else if (facts.pitch < -40 && !facts.aloft) add('ground', -10); // 在天上拍，往下看才看得到島
   // 夕陽、日出就是要對著太陽拍，不算逆光
   const golden = facts.scenery && goldenOf(facts.scenery);
   if (golden && main) add(golden, GOLDEN_BONUS);
@@ -398,6 +406,8 @@ export function scorePhoto(facts: PhotoFacts): PhotoScore {
   else if (slimes.length) add('cameo', 8);
   if (seen.filter((s) => s.kind === 'spot').length >= 2) add('crowd', 6);
   if (seen.some((s) => s.kind === 'mimic')) add('mimic', 25);
+  // 跟著龍飛的時候拍的
+  if (facts.aloft) add('aloft', ALOFT_POINTS);
   // 大量發生時拍到史萊姆：稀有印章
   if (facts.rush && slimes.length) add('rush', 10);
 
@@ -542,12 +552,16 @@ export const isBackdrop = (id: string): boolean => BACKDROP.has(id as View);
 
 /**
  * 照最值得講的事挑評語：
- * 寶箱怪 > 自拍（有合照講合照） > 風景照 > 沒拍到 > 太小 > 景點自己的話題（施工中、公布欄） > 主角是哪種東西（帆船、腳踏車、向日葵、碼頭） > 夕陽、日出 > 其他毛病 > 最佳拍照點 > 混搭 > 全貌 > 好幾棟一起 > 史萊姆亂入 > 照分數講好話
+ * 寶箱怪 > 自拍（有合照講合照） > 空拍（龍在抓魚就講抓魚，不然講跟飛或空拍） > 風景照 > 沒拍到 > 太小 > 景點自己的話題（施工中、公布欄） > 主角是哪種東西（帆船、腳踏車、向日葵、碼頭） > 夕陽、日出 > 其他毛病 > 最佳拍照點 > 混搭 > 全貌 > 好幾棟一起 > 史萊姆亂入 > 照分數講好話
  */
 function pickComment(notes: Note[], score: number, main: Subject | null): CommentKey {
   const has = (key: NoteKey) => notes.some((n) => n.key === key);
   if (has('mimic')) return 'mimic';
   if (main?.kind === 'me') return has('twoShot') ? 'selfieWith' : 'selfie';
+  if (has('aloft')) {
+    if (main?.id === 'sigiroll_dragon') return 'dragonRide';
+    return isThing(main?.id) && main.id.startsWith('dragon_') ? main.id : 'aloft';
+  }
   const view = notes.find((n) => isView(n.key));
   if (view && !main) return view.key as View;
   if (has('nothing')) return 'nothing';

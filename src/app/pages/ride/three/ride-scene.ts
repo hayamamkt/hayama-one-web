@@ -48,7 +48,12 @@ import { Sea } from '../../../shared/three/sea';
 import { Clouds } from '../../../shared/three/clouds';
 import { Breeze } from '../../../shared/three/breeze';
 import { DiceFountain } from '../../../shared/three/dice-fountain';
-import { type AudioOut, SigirollTower } from '../../../shared/three/sigiroll-tower';
+import {
+  type AudioOut,
+  type DragonSpot,
+  SigirollTower,
+} from '../../../shared/three/sigiroll-tower';
+import { type CameraPose, DragonFollow } from '../../../shared/three/dragon-follow';
 import { Grassland } from '../../../shared/three/grassland';
 import { IslandSkin } from '../../../shared/three/island-skin';
 import { growSunflowers } from '../../../shared/three/sunflower';
@@ -113,6 +118,9 @@ import {
  *
  * 坐街機小螃蟹（toggleCrab，只有逛島）：車子停在電玩館前面時可以下車坐上去，讓牠載著繞圈（crab-ride.ts）。
  * 這時還是 riding，只是腳踏車停在路邊、鏡頭跟著小螃蟹；坐著一樣可以自拍。
+ *
+ * 跟著龍飛（followDragon，只有逛島）：車子在原地等，鏡頭跟著龍（dragon-follow.ts）；下車（leaveDragon）就飛回車子後面。
+ * 這時也還是 riding。空中一樣可以進 photo，鏡頭留在龍旁邊跟著飛，只轉頭不自拍。
  *
  * 換裝（setShowcase）：車子煞停，鏡頭繞到騎士的斜前方，讓人看得到自己換了什麼；計時暫停。
  */
@@ -195,6 +203,12 @@ export interface RideSceneOptions {
   onRhythm?: (rhythm: Rhythm) => void;
   /** 騎回碼頭了：這一趟的路線（太短就沒有），留不留由騎的人決定 */
   onTrip?: (route: string | null) => void;
+  /** 龍在畫面上的哪裡（每一格）；現在不能跟著飛、看不到牠是 null */
+  onDragon?: (spot: DragonSpot | null) => void;
+  /** 龍就在附近，只是不在畫面裡 */
+  onOverhead?: (near: boolean) => void;
+  /** 開始跟著龍飛、回到車子旁邊了 */
+  onAloft?: (aloft: boolean) => void;
   /** 環境音：附近有多少海、多少樹（各 0～1），每零點幾秒送一次 */
   onSurroundings?: (around: { sea: number; leaves: number }) => void;
 }
@@ -342,7 +356,7 @@ export class RideScene {
   private readonly scene = new Scene();
   private readonly quality = new Quality();
   private frames = 0;
-  private readonly camera = new PerspectiveCamera(FOV, 1, 0.3, 900);
+  private readonly camera = new PerspectiveCamera(FOV, 1, 0.3, FAR);
   private readonly timer = new Timer();
   private readonly hemi = new HemisphereLight();
   private readonly sun = new DirectionalLight();
@@ -495,6 +509,12 @@ export class RideScene {
   /** 樹幹（鏡頭不能鑽進去）：位置、半徑、高度，照 8 m 一格分開放 */
   private trunks = new Map<string, { x: number; z: number; r: number; y: number; top: number }[]>();
   private readonly ray = new Raycaster();
+  /** 跟著龍飛的鏡頭；現在能不能跟（看完說明、在車上，騎車頁說的） */
+  private flight: DragonFollow | null = null;
+  private followable = false;
+  private overhead = false;
+  /** 騎車時按在畫面上的手指（滑鼠）：短短點一下龍是跟著牠飛，不是踩踏板 */
+  private press: { id: number; x: number; y: number; at: number; moved: number } | null = null;
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
@@ -524,12 +544,12 @@ export class RideScene {
     this.sun.shadow.mapSize.set(2048, 2048);
     this.sun.shadow.bias = -0.0006;
     Object.assign(this.sun.shadow.camera, {
-      left: -24,
-      right: 24,
-      top: 24,
-      bottom: -24,
+      left: -SUN_NEAR.half,
+      right: SUN_NEAR.half,
+      top: SUN_NEAR.half,
+      bottom: -SUN_NEAR.half,
       near: 5,
-      far: 90,
+      far: SUN_NEAR.far,
     });
     this.scene.add(this.hemi, this.sun, this.sun.target);
 
@@ -775,6 +795,7 @@ export class RideScene {
     this.rhythm = { foot: null, at: 0, gap: 0, combo: 0 };
     if (this.net) this.resetRun();
     if (mode !== 'tour' && this.phase === 'photo') this.leavePhoto();
+    if (mode !== 'tour') this.leaveDragon();
   }
 
   /**
@@ -806,6 +827,7 @@ export class RideScene {
 
   /** 按 📷：車子停住了才能拍。鏡頭換成騎士的眼睛，先看著車頭的方向 */
   enterPhoto(): void {
+    if (this.flight) return this.enterAerial();
     if (!this.canPhoto || !this.bike) return;
     this.setCanPhoto(false);
     this.view = { yaw: this.yaw, pitch: 0, fov: this.baseFov, turn: 0, tilt: 0 };
@@ -814,6 +836,109 @@ export class RideScene {
     this.selfie = false;
     this.bike.root.visible = false; // 騎士自己拿著相機，不會入鏡
     this.setPhase('photo');
+  }
+
+  /** 跟著龍飛的時候拍照：鏡頭留在龍後面，先對著牠 */
+  private enterAerial(): void {
+    if (!this.flight?.aboard || this.phase !== 'riding') return;
+    this.view = { yaw: 0, pitch: 0, fov: this.baseFov, turn: 0, tilt: 0 };
+    this.selfie = false;
+    this.setPhase('photo');
+  }
+
+  /** 騎車頁說現在可不可以跟著龍飛（看完說明、騎在車上） */
+  setFollowable(on: boolean): void {
+    this.followable = on;
+  }
+
+  private get canFollow(): boolean {
+    return (
+      this.followable &&
+      this.mode === 'tour' &&
+      this.phase === 'riding' &&
+      !this.flight &&
+      !this.showcase &&
+      !this.crabRide &&
+      !this.foot &&
+      !this.atCounter &&
+      !!this.tower?.canFollow
+    );
+  }
+
+  /** 點了龍（或牠旁邊的「跟著龍飛」）：車子停在原地，鏡頭飛過去跟著牠 */
+  followDragon(): void {
+    if (!this.canFollow || !this.bike) return;
+    this.setRideSelfie(false);
+    this.speed = 0;
+    this.braking = false;
+    this.pedaling = { key: false, pointer: false, button: false };
+    this.setCanPhoto(false);
+    this.setCrab(null);
+    this.setPlaza(null);
+    this.setShop(false);
+    this.bike.lend(); // 騎士跟著飛走了，車子自己立著等
+    this.flight = new DragonFollow(this.camera, this.tower!, this.baseFov);
+    this.selfieBlend = 0;
+    this.tower!.follow(true);
+    this.widen(true);
+    this.opts.onAloft?.(true);
+  }
+
+  /** 我要下車：飛回車子後面 */
+  leaveDragon(): void {
+    if (!this.flight || this.flight.leaving) return;
+    if (this.phase === 'photo') this.leavePhoto();
+    this.tower?.follow(false);
+    this.bike?.takeBack();
+    const position = new Vector3();
+    this.desiredCamera(position, this.camTarget);
+    this.keepCameraOut(position);
+    HOMING.position.copy(position);
+    HOMING.lookAt(this.camTarget);
+    const to: CameraPose = {
+      position,
+      quaternion: HOMING.quaternion.clone(),
+      fov: this.baseFov,
+    };
+    this.flight.leave(to);
+  }
+
+  /** 跟飛時的每一格鏡頭 */
+  private fly(dt: number): void {
+    const flight = this.flight!;
+    if (this.tower?.asleep) this.leaveDragon(); // 天黑了，龍回窩睡覺
+    const back = flight.update(dt);
+    this.showSpeed(flight.leaving ? 0 : flight.velocity);
+    if (this.phase === 'photo') {
+      flight.turnHead(this.view.yaw, this.view.pitch);
+      if (this.camera.fov !== this.view.fov) {
+        this.camera.fov = this.view.fov;
+        this.camera.updateProjectionMatrix();
+      }
+    }
+    if (!back) return;
+    this.flight = null;
+    this.widen(false);
+    this.placeBike(0);
+    this.opts.onAloft?.(false);
+  }
+
+  /** 從天上看得到整座島和很遠的海：影子的範圍從車子附近放大到全島，鏡頭也看遠一點 */
+  private widen(on: boolean): void {
+    const far = this.sea?.widen(on) ?? FAR;
+    this.camera.far = on ? far : FAR;
+    this.camera.updateProjectionMatrix();
+    const half = on ? SUN_WIDE.half : SUN_NEAR.half;
+    Object.assign(this.sun.shadow.camera, {
+      left: -half,
+      right: half,
+      top: half,
+      bottom: -half,
+      far: on ? SUN_WIDE.far : SUN_NEAR.far,
+    });
+    this.sun.shadow.camera.updateProjectionMatrix();
+    this.followSun();
+    this.renderer.shadowMap.needsUpdate = true;
   }
 
   /** 坐上小螃蟹；已經坐著就下來。車子要停在牠附近 */
@@ -1080,7 +1205,7 @@ export class RideScene {
    * 自拍的時候拖曳畫面、按方向鍵，鏡頭繞著騎士的頭轉，像拿著自拍棒挑背景
    */
   setSelfie(on: boolean): void {
-    if (this.phase !== 'photo' || on === this.selfie || !this.bike) return;
+    if (this.phase !== 'photo' || on === this.selfie || !this.bike || this.flight) return;
     this.selfie = on;
     this.selfieProbe = 0;
     this.bike.root.visible = on;
@@ -1095,6 +1220,7 @@ export class RideScene {
     this.selfie = false;
     this.view.turn = this.view.tilt = 0;
     this.touches.clear();
+    if (this.flight) return this.setPhase('riding'); // 還在天上，接著飛
     if (this.bike) this.bike.root.visible = true;
     // 跟拍鏡頭從眼睛看出去的地方接著轉回來，才不會猛然一跳
     const forward = new Vector3(0, 0, -1).applyQuaternion(this.camera.quaternion);
@@ -1361,8 +1487,10 @@ export class RideScene {
     }
     this.animateStars(t, dt, animate);
     this.followCamera(dt);
-    this.lamps?.follow(this.camera.position.x, this.camera.position.z);
-    if (this.grassland) {
+    const { x: lx, z: lz } = this.flight?.target ?? this.camera.position;
+    this.lamps?.follow(lx, lz);
+    if (this.flight) this.grassland?.follow(lx, lz);
+    else if (this.grassland) {
       const { x, z } = this.camera.position;
       const ahead = this.camera.getWorldDirection(this.ahead).setY(0).normalize();
       const reach = GRASS.meadow.tile * MEADOW_AHEAD;
@@ -1373,7 +1501,28 @@ export class RideScene {
       this.renderer.shadowMap.needsUpdate = true;
     this.lights.step();
     this.renderer.render(this.scene, this.camera);
+    this.emitDragon();
   };
+
+  /**
+   * 車子停下來的時候，龍旁邊掛「跟著龍飛」；邊騎邊掛會分心，直接點龍還是可以。
+   * 騎車的鏡頭往下看，塔頂常在畫面外面：龍就在附近、卻沒拍進來的話，按鈕改放底下
+   */
+  private emitDragon(): void {
+    const { clientWidth: w, clientHeight: h } = this.canvas;
+    const show = this.canPhoto && !this.rideSelfie && this.canFollow;
+    const spot = show ? this.tower!.spot(this.camera, w, h) : null;
+    this.opts.onDragon?.(spot);
+    const near = show && !spot && this.dragonNear();
+    if (near === this.overhead) return;
+    this.overhead = near;
+    this.opts.onOverhead?.(near);
+  }
+
+  private dragonNear(): boolean {
+    const [a, b] = [this.tower!.dragon!.position, this.bike!.root.position];
+    return Math.hypot(a.x - b.x, a.z - b.z) < OVERHEAD;
+  }
 
   /** 拍照的這一格用原本的解析度畫，降了畫質照片也不會糊；拍完再畫一次平常的，畫面才不會閃 */
   private snapSharp(): void {
@@ -1440,7 +1589,7 @@ export class RideScene {
   private ride(dt: number): void {
     const { net, place, bike } = this;
     if (!net || !place || !bike) return;
-    if (this.crabRide || this.foot || this.atCounter) return; // 騎士不在車上，或正在逛小舖
+    if (this.crabRide || this.foot || this.atCounter || this.flight) return; // 騎士不在車上，或正在逛小舖
 
     // 上下坡、踩踏板、阻力、煞車（挑戰模式的踩踏板在 stroke 裡一腳一腳推）
     const pedal = this.isPedaling();
@@ -1692,11 +1841,17 @@ export class RideScene {
     const facts: PhotoFacts = {
       ...measured,
       scenery: golden ? withSun(measured.scenery, golden, sun) : measured.scenery,
-      pitch: MathUtils.radToDeg(this.rideSelfie ? SELFIE_PITCH : this.view.pitch),
+      pitch: this.flight
+        ? MathUtils.radToDeg(Math.asin(forward.y))
+        : MathUtils.radToDeg(this.rideSelfie ? SELFIE_PITCH : this.view.pitch),
+      aloft: !!this.flight,
       sun,
       rush: this.slimes?.rush ?? false,
       best: this.spots
-        .filter((s) => s.best && Math.hypot(s.best[0] - eye.x, s.best[2] - eye.z) < BEST_R)
+        .filter(
+          (s) =>
+            !this.flight && s.best && Math.hypot(s.best[0] - eye.x, s.best[2] - eye.z) < BEST_R,
+        )
         .map((s) => s.id),
     };
     this.bugs?.snapped(eye);
@@ -1952,6 +2107,10 @@ export class RideScene {
 
   private followCamera(dt: number): void {
     if (!this.bike) return;
+    if (this.flight) {
+      this.fly(dt);
+      return this.followSun();
+    }
     if (this.phase === 'photo') {
       this.selfieBlend = 0;
       return this.eyeCamera(dt);
@@ -2060,6 +2219,11 @@ export class RideScene {
   /** 陰影跟著車走 */
   private followSun(): void {
     if (!this.bike) return;
+    if (this.flight) {
+      this.sun.target.position.copy(SUN_WIDE.center);
+      this.sun.position.copy(SUN_WIDE.center).addScaledVector(this.beam, SUN_WIDE.away);
+      return;
+    }
     const c =
       this.phase === 'sailing' && this.boat
         ? this.boat.position
@@ -2296,11 +2460,39 @@ export class RideScene {
       this.pinch = this.spread();
       return;
     }
-    if (e.button === 0 && this.mode === 'tour') this.pedaling.pointer = true;
+    if (e.button !== 0) return;
+    this.press = this.press
+      ? null // 第二根手指：不是點
+      : { id: e.pointerId, x: e.clientX, y: e.clientY, at: this.timer.getElapsed(), moved: 0 };
+    if (this.mode === 'tour' && !this.flight) this.pedaling.pointer = true;
   };
+
+  /** 記下手指拖了多遠；跟著龍飛的時候，拖曳是繞著龍看 */
+  private trace(e: PointerEvent): void {
+    const p = this.press;
+    if (p?.id !== e.pointerId) return;
+    const [dx, dy] = [e.clientX - p.x, e.clientY - p.y];
+    p.moved += Math.hypot(dx, dy);
+    [p.x, p.y] = [e.clientX, e.clientY];
+    if (this.flight && this.phase === 'riding') this.flight.drag(dx, dy);
+  }
+
+  /** 短短點一下，點在龍身上嗎 */
+  private tapDragon(e: PointerEvent): void {
+    const p = this.press;
+    this.press = null;
+    if (e.type !== 'pointerup' || p?.id !== e.pointerId || p.moved > CLICK_SLOP) return;
+    if (this.timer.getElapsed() - p.at > TAP_TIME || !this.canFollow) return;
+    const { left, top, width, height } = this.canvas.getBoundingClientRect();
+    const at = this.tower!.spot(this.camera, width, height);
+    if (!at) return;
+    const d = Math.hypot(at.x + left - e.clientX, at.y + top - e.clientY);
+    if (d < Math.max(at.r, TAP_REACH)) this.followDragon();
+  }
 
   /** 拍照時：一根手指（滑鼠）拖曳轉頭，兩根手指捏合縮放 */
   private readonly onPointerMove = (e: PointerEvent): void => {
+    this.trace(e);
     const last = this.touches.get(e.pointerId);
     if (!last || this.phase !== 'photo') return;
     const dx = e.clientX - last.x;
@@ -2323,6 +2515,7 @@ export class RideScene {
 
   private readonly onPointerUp = (e: PointerEvent): void => {
     this.pedaling.pointer = false;
+    this.tapDragon(e);
     const touch = this.touches.get(e.pointerId);
     this.touches.delete(e.pointerId);
     // 滑鼠左鍵點一下（沒拖著轉頭）就是按快門；手指點畫面不拍，手機有大大的快門鈕
@@ -2343,7 +2536,11 @@ export class RideScene {
   };
 
   private readonly onWheel = (e: WheelEvent): void => {
-    if (this.phase !== 'photo') return;
+    if (this.phase !== 'photo') {
+      if (!this.flight) return;
+      e.preventDefault();
+      return this.flight.zoom(-Math.sign(e.deltaY));
+    }
     e.preventDefault();
     this.zoom(-Math.sign(e.deltaY) * 3);
   };
@@ -2414,6 +2611,7 @@ export class RideScene {
       if (this.photoKey(e, down)) e.preventDefault();
       return;
     }
+    if (this.flight) return; // 車子在原地等，按鍵先不給它
     if (this.foot) {
       // 在廣場上走：上下前進後退、左右轉身（其他鍵交給頁面）
       const input = this.foot.input;
@@ -2530,6 +2728,18 @@ const SUN_FAR = 36.8;
 const HEADLIGHT = 18;
 /** 這種天色拍得到夕陽、日出 */
 const GOLDEN_VIEW: Partial<Record<Hour, GoldenView>> = { dusk: 'sunset', dawn: 'sunrise' };
+/** 鏡頭看得到多遠（公尺） */
+const FAR = 900;
+/** 影子的範圍（公尺）：騎車時車子附近一塊；跟著龍飛時整座島（中心、離太陽多遠） */
+const SUN_NEAR = { half: 24, far: 90 };
+const SUN_WIDE = { half: 105, far: 330, center: new Vector3(0, 5, -32), away: 5 };
+/** 算「飛回來時鏡頭要在哪」用的替身（相機看的方向是 -z，跟一般物件相反） */
+const HOMING = new PerspectiveCamera();
+/** 按下到放開多久以內、手指多大的誤差算點到龍 */
+const TAP_TIME = 0.35;
+const TAP_REACH = 26;
+/** 龍離車子水平多近（公尺），底下就出現「跟著龍飛」 */
+const OVERHEAD = 45;
 
 /**
  * 島上的東西：照物件的名字認（Blender 蓋島時取的名字；碼頭每座島都有，叫 dock）。

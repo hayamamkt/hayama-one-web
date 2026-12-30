@@ -21,6 +21,7 @@
         [outfit]="outfit()"
         [showcase]="showcase()"
         [showcaseFocus]="showcaseFocus()"
+        [followable]="briefed() && onBike()"
         (progress)="progress.set($event)"
         (phase)="onPhase($event)"
         (fork)="onFork($event)"
@@ -39,6 +40,8 @@
         (lap)="onLap($event)"
         (stars)="onStars($event)"
         (rhythm)="rhythm.set($event)"
+        (overhead)="overhead.set($event)"
+        (aloft)="onAloft($event)"
         (surroundings)="surroundings.set($event)"
         (ready)="onReady()"
         (failed)="state.set('failed')"
@@ -138,6 +141,7 @@
           [asking]="askLeave()"
           [tall]="tall()"
           [selfie]="selfie()"
+          [aloft]="aloft()"
           (turn)="turnCamera()"
           (flip)="toggleSelfie()"
           (shutter)="shutter()"
@@ -324,12 +328,20 @@
               (closed)="wishOpen.set(false)"
             />
           }
+          @if (aloft()) {
+            <app-dragon-bar [camera]="true" (photo)="enterPhoto()" (leave)="leaveDragon()" />
+          }
           <!-- 逛島：停下來拍照（📷）、邊騎邊自拍（🤳，自拍時多一個快門） -->
-          @if (mode() === 'tour') {
+          @if (mode() === 'tour' && !aloft()) {
             <div class="snaps" [class.selfie]="rideSelfie()">
               @if (canPhoto()) {
                 <button type="button" class="pill" (click)="enterPhoto()">
                   📷 {{ r.photo.open }} <kbd class="key">C</kbd>
+                </button>
+              }
+              @if (overhead()) {
+                <button type="button" class="pill" (click)="followDragon()">
+                  🐉 {{ i18n.t().dragon.follow }} <kbd class="key">R</kbd>
                 </button>
               }
               @if (nearShop() && home()) {

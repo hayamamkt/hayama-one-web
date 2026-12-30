@@ -299,6 +299,10 @@ const SWELL_GLSL = `
   }
 `;
 
+/** 外海平面多大（正方形邊長）；飛在天上時再放大幾倍 */
+const FLOOR_SIZE = 1200;
+const WIDE = 6;
+
 /**
  * 海：島附近一張細的網格，頂點跟著 Gerstner 浪起伏；更遠的地方交給海底那一大片、背景色和霧。
  * 海面的細波紋、天光、浪頭透光、淺水的光紋、碎浪和泡沫全在著色器裡算，不用任何貼圖。
@@ -564,7 +568,10 @@ export class Sea {
           diffuseColor.rgb = seaFloor(vWorld);`,
         );
     };
-    this.floor = new Mesh(new PlaneGeometry(1200, 1200).rotateX(-Math.PI / 2), floorMaterial);
+    this.floor = new Mesh(
+      new PlaneGeometry(FLOOR_SIZE, FLOOR_SIZE).rotateX(-Math.PI / 2),
+      floorMaterial,
+    );
     this.floor.position.y = -3;
   }
 
@@ -622,6 +629,13 @@ export class Sea {
     this.haze.value = haze;
     this.sky.value.copy(sky);
     this.sheen.value = sheen;
+  }
+
+  /** 飛在天上看得遠：外海平面拉大，邊緣才不會露在海平線前面。回傳鏡頭要看得到多遠 */
+  widen(on: boolean): number {
+    const k = on ? WIDE : 1;
+    this.floor.scale.set(k, 1, k);
+    return (FLOOR_SIZE / 2) * k * Math.SQRT2;
   }
 
   update(t: number): void {
