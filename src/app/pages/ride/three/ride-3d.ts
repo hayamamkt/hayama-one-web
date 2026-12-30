@@ -10,6 +10,7 @@ import {
   output,
   viewChild,
 } from '@angular/core';
+import type { Hour } from '../../../core/site/daylight';
 import type { Outfit } from '../../../core/site/outfit';
 import { loadState, sparkling, today } from '../../../core/site/wish-store';
 import { I18n } from '../../../core/i18n/i18n';
@@ -58,7 +59,7 @@ export class Ride3d {
   readonly island = input.required<RideIsland>();
   /** 玩法（null 是還沒選，腳踏車停著） */
   readonly mode = input<RideMode | null>(null);
-  readonly night = input(false);
+  readonly hour = input<Hour>('day');
   /** 史萊姆大量發生中（出發時決定，騎到一半不會變） */
   readonly slimeRush = input(false);
   /** 直的拍（照片 2:3） */
@@ -153,7 +154,7 @@ export class Ride3d {
           onSurroundings: (a) => this.surroundings.emit(a),
         }));
         scene.setMode(this.mode());
-        scene.setNight(this.night());
+        scene.setHour(this.hour());
         scene.setSparkle(sparkling(loadState(), today()));
         scene.setOutfit(this.outfit());
         scene.setTall(this.tall());
@@ -170,8 +171,8 @@ export class Ride3d {
       }
     });
     effect(() => {
-      const night = this.night();
-      this.scene?.setNight(night);
+      const hour = this.hour();
+      this.scene?.setHour(hour);
     });
     effect(() => {
       const outfit = this.outfit();

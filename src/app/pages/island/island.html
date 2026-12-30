@@ -11,7 +11,7 @@
         #three
         class="three"
         [class.on]="mode() === '3d'"
-        [night]="night()"
+        [hour]="light.hour()"
         [selected]="selectedId()"
         [cover]="cover()"
         [depart]="sailing()"
@@ -79,12 +79,15 @@
         <app-music-button round />
         <app-theme-button round />
         <div class="mood" role="group" [attr.aria-label]="t.island.mood">
-          <button type="button" [attr.aria-pressed]="!night()" (click)="night.set(false)">
-            {{ t.island.day }}
-          </button>
-          <button type="button" [attr.aria-pressed]="night()" (click)="night.set(true)">
-            {{ t.island.night }}
-          </button>
+          @for (h of hours(); track h) {
+            <button
+              type="button"
+              [attr.aria-pressed]="light.hour() === h"
+              (click)="light.choose(h)"
+            >
+              {{ t.island[h] }}
+            </button>
+          }
         </div>
         <app-lang-switch />
       </app-menu>

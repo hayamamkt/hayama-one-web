@@ -19,7 +19,7 @@ const PATIENCE = 2;
 const TIMES = 2.4;
 /** 從史萊姆前面多遠冒出來、走到多近停下來（史萊姆身高的倍數）、走多快（公尺／秒） */
 const FROM = 7;
-const STOP = 2.2;
+const STOP = 3.4;
 const SPEED = 1.7;
 /** 冒出來（縮回去）、瞪人幾秒；瞪的時候身體往前壓多少 */
 const POP = 0.7;

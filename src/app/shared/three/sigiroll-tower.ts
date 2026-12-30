@@ -210,6 +210,7 @@ export class SigirollTower {
   get floor(): SkyFloor {
     if (this.skyFloor) return this.skyFloor;
     const roofs: Box3[] = [];
+    const tall: Box3[] = []; // 大樹底下看得到小樹精，算樹不算建築
     this.root.updateWorldMatrix(false, true);
     for (const o of this.root.children) {
       if (!/^bld_(?!boat|bike)|^bigtree$/.test(o.name)) continue;
@@ -217,16 +218,18 @@ export class SigirollTower {
       o.traverse((m) => {
         if (m instanceof Mesh && m.name !== PERCHED_BOX) box.expandByObject(m, true);
       });
-      roofs.push(box);
+      (o.name === 'bigtree' ? tall : roofs).push(box);
     }
     const trees = new Map<string, number>();
-    eachTree(this.plants, (box) => {
+    const plant = (box: Box3) => {
       for (let x = box.min.x; x <= box.max.x + CELL / 2; x += CELL)
         for (let z = box.min.z; z <= box.max.z + CELL / 2; z += CELL) {
           const key = cellOf(x, z);
           trees.set(key, Math.max(trees.get(key) ?? -Infinity, box.max.y));
         }
-    });
+    };
+    eachTree(this.plants, plant);
+    tall.forEach(plant);
     return (this.skyFloor = new SkyFloor(
       (x, z) => this.groundAt(x, z),
       (x, z) => trees.get(cellOf(x, z)) ?? -Infinity,

@@ -11,6 +11,7 @@ import {
   output,
   viewChild,
 } from '@angular/core';
+import type { Hour } from '../../../core/site/daylight';
 import type { BuildingId } from '../../../core/site/island';
 import { islandMemory } from '../island-memory';
 import { I18n } from '../../../core/i18n/i18n';
@@ -49,7 +50,7 @@ let warm: { scene: IslandScene; canvas: HTMLCanvasElement; data: IslandData } | 
   `,
 })
 export class Island3d {
-  readonly night = input(false);
+  readonly hour = input<Hour>('day');
   readonly selected = input<BuildingId | null>(null);
   /** 出海：變成 true 時小帆船開走，開遠了送出 departed */
   readonly depart = input(false);
@@ -95,7 +96,7 @@ export class Island3d {
         const { scene, canvas, data } = warm;
         this.host.append(canvas);
         this.scene = scene;
-        scene.setNight(this.night());
+        scene.setHour(this.hour());
         scene.setSelected(this.selected());
         scene.setCover(this.cover());
         scene.resume(handlers);
@@ -115,7 +116,7 @@ export class Island3d {
           audio: () => (sfx.on() && sfx.awake() ? sfx.output() : null),
           ...handlers,
         }));
-        scene.setNight(this.night());
+        scene.setHour(this.hour());
         scene.setSelected(this.selected());
         scene.setCover(this.cover());
         const data = await scene.load();
@@ -132,8 +133,8 @@ export class Island3d {
 
     // 先讀 signal 再判斷 scene，effect 才會一直追蹤它們（scene 建好前也要追蹤）
     effect(() => {
-      const night = this.night();
-      this.scene?.setNight(night);
+      const hour = this.hour();
+      this.scene?.setHour(hour);
     });
     effect(() => {
       const id = this.selected();

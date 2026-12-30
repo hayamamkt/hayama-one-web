@@ -1,4 +1,5 @@
 import { PointLight, type Object3D } from 'three';
+import { turnedOn } from './sky-cycle';
 
 /** 路燈的燈光顏色、衰減 */
 const LAMP_COLOR = '#ffc76e';
@@ -11,14 +12,16 @@ const LAMP_DECAY = 2;
  * 亮度是 0 也照算。島放大後路燈有 31 根，一根一盞會把顯示卡拖垮；
  * 遠處的路燈本來就小到看不出地上的光暈，燈泡本身會亮（lamp_glow 材質）就夠了。
  *
- * 白天整組關掉（visible = false），連算都不用算。光的數量變了 Three.js 會重編一次材質，
- * 只有切換白天晚上時發生一次。
+ * 白天整組關掉（visible = false），連算都不用算。光的數量變了 Three.js 會重編全部材質，
+ * 所以什麼時候開關交給 LightSwitch。
  */
 export class LampPool {
   private readonly lights: PointLight[];
   /** 現在每盞光放在哪根路燈上（路燈的索引）；挪動時用來判斷要不要重畫 */
   private readonly at: number[];
   private on = false;
+  private intensity = 0;
+  private lit = 0;
 
   /**
    * @param lamps 所有路燈的位置（燈泡底下一點）
@@ -44,13 +47,21 @@ export class LampPool {
     return this.lights;
   }
 
-  /** 白天晚上：intensity 是 0 就整組關掉 */
-  setIntensity(intensity: number): void {
-    this.on = intensity > 0;
-    for (const light of this.lights) {
-      light.intensity = intensity;
-      light.visible = this.on;
-    }
+  /** 整組開關（見 LightSwitch） */
+  show(on: boolean): void {
+    this.on = on;
+    for (const light of this.lights) light.visible = on;
+  }
+
+  /** 燈全亮時多亮、現在亮到第幾成（一盞一盞輪流亮） */
+  setIntensity(intensity: number, lit: number): void {
+    this.intensity = intensity;
+    this.lit = lit;
+    this.lights.forEach((_, k) => this.dim(k));
+  }
+
+  private dim(k: number): void {
+    this.lights[k].intensity = this.intensity * turnedOn(Math.max(0, this.at[k]), this.lit);
   }
 
   /**
@@ -69,6 +80,7 @@ export class LampPool {
     nearest.forEach((i, k) => {
       this.at[k] = i;
       this.lights[k].position.set(...this.lamps[i]);
+      this.dim(k);
     });
     return true;
   }

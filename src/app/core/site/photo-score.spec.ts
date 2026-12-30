@@ -1,4 +1,12 @@
-import { type PhotoFacts, pickLine, scorePhoto, starsOf, type Subject } from './photo-score';
+import {
+  type PhotoFacts,
+  pickLine,
+  scorePhoto,
+  starsOf,
+  type Subject,
+  withSun,
+} from './photo-score';
+import { stampOf } from './stamp';
 
 /** 一個剛剛好的景點：大小適中、落在左上的三分點、沒被擋住 */
 const spot = (over: Partial<Subject> = {}): Subject => ({
@@ -357,5 +365,36 @@ describe('入鏡清單、混搭', () => {
   it('兩樣東西只有海、草地當背景：不算混搭', () => {
     const r = scorePhoto(shot([spot(), slime], { scenery: { sea: 0.5, grass: 0.5 } }));
     expect(r.notes.map((n) => n.key)).not.toContain('mix');
+  });
+});
+
+describe('夕陽、日出', () => {
+  const evening = { sky: 0.4, clouds: 0.05, sea: 0.4 };
+
+  it('朝著太陽拍才算；只拍天空和海是風景照，評語講夕陽，分數比一般風景高', () => {
+    expect(withSun(evening, 'sunset', 90).sunset).toBeUndefined();
+    const scenery = withSun(evening, 'sunset', 10);
+    const r = scorePhoto(shot([], { scenery, sun: 10 }));
+    expect(r.comment).toBe('sunset');
+    expect(r.cast[0].id).toBe('sunset');
+    expect(r.notes.map((n) => n.key)).not.toContain('backlit');
+    expect(r.score).toBeGreaterThan(scorePhoto(shot([], { scenery: evening })).score);
+    expect(stampOf(r.notes)).toBe('sunset');
+  });
+
+  it('建築後面是日出：主角還是建築，多加分，評語講日出', () => {
+    const scenery = withSun(evening, 'sunrise', 20);
+    const r = scorePhoto(shot([spot({ cut: 0.2 })], { scenery, sun: 20 }));
+    expect(r.main?.id).toBe('room');
+    expect(r.comment).toBe('sunrise');
+    expect(stampOf(r.notes)).toBe('sunrise');
+  });
+
+  it('東西當主角時照樣講那個東西；天空只露一點點不算', () => {
+    const boat = spot({ kind: 'thing', id: 'boat' });
+    const scenery = withSun(evening, 'sunset', 20);
+    expect(scorePhoto(shot([boat], { scenery, sun: 20 })).comment).toBe('boat');
+    const peek = withSun({ sky: 0.05 }, 'sunset', 20);
+    expect(stampOf(scorePhoto(shot([boat], { scenery: peek })).notes)).toBeNull();
   });
 });
