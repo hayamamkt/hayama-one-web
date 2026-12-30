@@ -58,7 +58,7 @@ import { type Bench, PlazaWalk, type Trail } from './plaza-walk';
 import type { Plate } from '../../../core/site/visitors';
 import { DiceStall } from './dice-stall';
 import { onShopFloor } from './koko-spot';
-import { KokoStall } from './koko-stall';
+import { KokoStall, type SampleState, type StallSpots } from './koko-stall';
 import { CharmRack } from './charm-rack';
 import { Mimic } from './mimic';
 import { paintSky, type SkyLook } from './sky';
@@ -170,6 +170,8 @@ export interface RideSceneOptions {
   onSeat?: (state: 'can' | 'on' | null) => void;
   /** 車子停在碼頭上，可以進吊飾小舖 */
   onShop?: (near: boolean) => void;
+  /** 站在小舖櫃檯前：吊飾和摳摳在畫面上的哪裡（鏡頭還在動是 null） */
+  onStall?: (spots: StallSpots | null) => void;
   /** 拍照時按了 Esc（stray 是 false）或沒用到的鍵（stray 是 true）：問騎的人要不要結束拍照 */
   onAskLeave?: (stray: boolean) => void;
   /** 拍照時按了滑鼠右鍵：相機轉直、轉橫 */
@@ -393,6 +395,9 @@ export class RideScene {
   private plazaBlocks: readonly Bench[] = [];
   /** 鏡頭正湊在小舖前面 */
   private atStall = false;
+  /** 站在小舖的櫃檯前面 */
+  private atCounter = false;
+  private stallAt = '';
   /** 寶箱怪跳出來了，等牠撲到洞口張嘴才真的拍（照片裡是牠撲過來的樣子） */
   private waitMimic = false;
   /** 一般騎車時的上下視角（直向畫面比較寬） */
@@ -854,6 +859,45 @@ export class RideScene {
     this.stall = stall;
     if (stall) this.things.push({ id: 'koko_shop', parts: stall.parts });
     if (rack) this.things.push({ id: 'charm_rack', parts: [rack.root] });
+  }
+
+  /** 鏡頭移到小舖的櫃檯前面，車子停著不動。小舖沒載到就回傳 false（改用不靠 3D 的畫面） */
+  enterShop(): boolean {
+    if (!this.stall || !this.bike) return false;
+    if (this.atCounter) return true;
+    this.atCounter = true;
+    this.setRideSelfie(false);
+    this.speed = 0;
+    this.pedaling = { key: false, pointer: false, button: false };
+    return true;
+  }
+
+  leaveShop(): void {
+    if (!this.atCounter) return;
+    this.atCounter = false;
+    this.skipGive();
+    this.stall?.serve(null);
+    if (this.bike) this.bike.root.visible = true;
+    this.showStall(null);
+  }
+
+  /** 屋簷下的吊飾哪些能換 */
+  serveCharms(states: Readonly<Record<string, SampleState>>): void {
+    if (this.atCounter) this.stall?.serve(states);
+  }
+
+  kokoSays(away: boolean): void {
+    if (this.atCounter) this.stall?.say(away);
+  }
+
+  /** 鏡頭停好了才說東西在哪裡，差不到一個像素就不用再說 */
+  private showStall(spots: StallSpots | null): void {
+    const key = spots
+      ? [...Object.values(spots.charms), spots.head].map((p) => p.map(Math.round)).join()
+      : '';
+    if (key === this.stallAt) return;
+    this.stallAt = key;
+    this.opts.onStall?.(spots);
   }
 
   /** 鏡頭湊到小舖前面，看摳摳掏出 id 那種吊飾；關掉動態效果就不演。skipGive 提早結束 */
@@ -1355,7 +1399,7 @@ export class RideScene {
   private ride(dt: number): void {
     const { net, place, bike } = this;
     if (!net || !place || !bike) return;
-    if (this.crabRide || this.foot) return; // 騎士不在車上
+    if (this.crabRide || this.foot || this.atCounter) return; // 騎士不在車上，或正在逛小舖
 
     // 上下坡、踩踏板、阻力、煞車（挑戰模式的踩踏板在 stroke 裡一腳一腳推）
     const pedal = this.isPedaling();
@@ -1837,12 +1881,15 @@ export class RideScene {
     }
     const pos = new Vector3();
     const look = new Vector3();
+    const close = this.atStall || this.atCounter;
     if (this.atStall && this.stall) this.stall.view(pos, look);
+    else if (this.atCounter && this.stall)
+      this.stall.front(pos, look, this.camera.aspect, this.baseFov);
     else {
       this.desiredCamera(pos, look);
       this.keepCameraOut(pos);
     }
-    const k = 1 - Math.exp(-dt * (this.phase === 'sailing' || this.atStall ? 6 : 3.2));
+    const k = 1 - Math.exp(-dt * (this.phase === 'sailing' || close ? 6 : 3.2));
     // 跟拍鏡頭照常跟著車子（沒在自拍時，從鏡頭現在的位置接著跟）
     if (this.selfieBlend === 0) this.followPos.copy(this.camera.position);
     this.followPos.lerp(pos, k);
@@ -1866,6 +1913,7 @@ export class RideScene {
     }
     this.zoomTo(this.baseFov, k);
     this.followSun();
+    if (this.atCounter && this.stall) this.lookAtCounter(pos);
   }
 
   /**
@@ -1904,6 +1952,25 @@ export class RideScene {
         room < this.selfieArm ? room : this.selfieArm + (room - this.selfieArm) * 0.35;
     }
     return this.selfieArm;
+  }
+
+  /** 站在櫃檯前：關掉動態效果就直接到位；停好了就告訴畫面東西在哪裡 */
+  private lookAtCounter(goal: Vector3): void {
+    if (this.opts.reducedMotion && !this.followPos.equals(goal)) {
+      this.followPos.copy(goal);
+      const look = new Vector3();
+      this.stall!.front(goal, look, this.camera.aspect, this.baseFov);
+      this.camTarget.copy(look);
+      this.camera.position.copy(goal);
+      this.camera.lookAt(look);
+    }
+    // 車子停在攤子旁邊時會擋到鏡頭，先不畫
+    this.bike!.root.visible = this.bike!.root.position.distanceTo(goal) > 4;
+    const settled = !this.atStall && this.camera.position.distanceTo(goal) < 0.04;
+    if (!settled) return this.showStall(null);
+    this.camera.updateMatrixWorld();
+    const { clientWidth: w, clientHeight: h } = this.canvas;
+    this.showStall(this.stall!.spots(this.camera, w, h));
   }
 
   /** 視角慢慢變到 fov */

@@ -17,6 +17,7 @@ import type { Plate } from '../../../core/site/visitors';
 import type { GhostTrip } from './ghost-riders';
 import type { PhotoFacts } from '../../../core/site/photo-score';
 import { HOME_ISLAND, type RideIsland, type RideMode, rideModel } from '../../../core/site/ride';
+import type { SampleState, StallSpots } from './koko-stall';
 import {
   type CrabState,
   type PlazaState,
@@ -81,6 +82,8 @@ export class Ride3d {
   readonly seat = output<'can' | 'on' | null>();
   /** 車子停在碼頭，可以進吊飾小舖 */
   readonly shop = output<boolean>();
+  /** 站在小舖櫃檯前：吊飾和摳摳在畫面上的哪裡 */
+  readonly stall = output<StallSpots | null>();
   /** 騎回碼頭：這一趟的路線 */
   readonly trip = output<string | null>();
   /** 拍照時想往前騎：問要不要結束拍照 */
@@ -129,6 +132,7 @@ export class Ride3d {
           onPlaza: (state) => this.plaza.emit(state),
           onSeat: (state) => this.seat.emit(state),
           onShop: (near) => this.shop.emit(near),
+          onStall: (spots) => this.stall.emit(spots),
           onTrip: (route) => this.trip.emit(route),
           onAskLeave: (stray) => this.askLeave.emit(stray),
           onTurn: () => this.turn.emit(),
@@ -183,6 +187,23 @@ export class Ride3d {
   /** 別的訪客騎過的身影 */
   setGhosts(trips: readonly GhostTrip[]): void {
     void this.scene?.setGhosts(trips);
+  }
+
+  /** 鏡頭移到小舖的櫃檯前面（小舖沒載到是 false）、回到車子後面 */
+  enterShop(): boolean {
+    return this.scene?.enterShop() ?? false;
+  }
+
+  leaveShop(): void {
+    this.scene?.leaveShop();
+  }
+
+  serveCharms(states: Readonly<Record<string, SampleState>>): void {
+    this.scene?.serveCharms(states);
+  }
+
+  kokoSays(away: boolean): void {
+    this.scene?.kokoSays(away);
   }
 
   /** 摳摳掏出這種吊飾（該出聲的時候叫 onSound），演完才結束 */

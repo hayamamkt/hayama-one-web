@@ -4,10 +4,12 @@ import {
   Group,
   LoopOnce,
   LoopRepeat,
+  type Material,
   Mesh,
   type MeshLambertMaterial,
   MeshStandardMaterial,
   type Object3D,
+  type PerspectiveCamera,
   PointLight,
   Vector3,
 } from 'three';
@@ -43,6 +45,26 @@ const IN_HAND = 0.44;
 /** 湊過去看牠掏：鏡頭放哪、看哪裡（小舖的座標） */
 const VIEW_FROM = new Vector3(0.1, 1.45, 2.55);
 const VIEW_AT = new Vector3(-0.14, 1.2, 0);
+/** 站在櫃檯前面看：看哪裡、左右和上下至少要看到多寬（半寬、半高）；直的畫面窄，剛好放得下六種吊飾 */
+const FRONT = { y: 1.42, z: 0.6, halfW: 1.5, halfH: 1.2 };
+const FRONT_TALL = { y: 1.42, z: 0.6, halfW: 1.3, halfH: 1.2 };
+/** 摳摳的頭頂、身體中間（對話泡泡、點牠的地方）；吊飾從掛鉤往下多少是中間 */
+const HEAD = new Vector3(0, 1.92, 0);
+const BODY = new Vector3(0, 1.15, 0);
+const HANG = 0.2;
+/** 還不能換的吊飾：只看得到影子 */
+const LOCKED = new MeshStandardMaterial({ color: '#4b403b', roughness: 1 });
+
+/** 屋簷下的吊飾：還沒拍到、可以換了、已經換過 */
+export type SampleState = 'locked' | 'ready' | 'got';
+/** 站在櫃檯前面時，東西在畫面上的哪裡（px） */
+export interface StallSpots {
+  charms: Readonly<Record<string, readonly [x: number, y: number]>>;
+  /** 相鄰吊飾隔多遠：點的範圍照這個大小 */
+  gap: number;
+  head: readonly [x: number, y: number];
+  body: readonly [x: number, y: number];
+}
 
 type Clip = 'idle' | 'talk' | 'tidy' | 'entrance' | 'give';
 
@@ -52,7 +74,10 @@ export class KokoStall {
   readonly parts: Object3D[];
   private readonly mixer: AnimationMixer;
   private readonly actions: ReadonlyMap<string, AnimationAction>;
-  private readonly samples: Object3D[] = [];
+  private readonly samples: { id: string; root: Group; own: Map<Mesh, Mesh['material']> }[] = [];
+  /** 有客人站在櫃檯前面時，每種吊飾的狀態；沒有客人是 null */
+  private guest: Readonly<Record<string, SampleState>> | null = null;
+  private away = false;
   private readonly lamp = new PointLight('#ffd08a', 0, 7, 1.6);
   private readonly shades: MeshStandardMaterial[] = [];
   private current: AnimationAction | null = null;
@@ -117,8 +142,14 @@ export class KokoStall {
     const d = bike.distanceTo(this.root.position);
     this.koko.visible = d < FAR;
     if (!this.koko.visible) return;
-    this.samples.forEach((s, i) => (s.rotation.z = Math.sin(t * 1.4 + i * 1.7) * 0.07));
-    if (!this.greeted && d < HELLO) {
+    this.samples.forEach(({ id, root }, i) => {
+      const ready = this.guest?.[id] === 'ready';
+      root.rotation.z = Math.sin(t * (ready ? 3.4 : 1.4) + i * 1.7) * (ready ? 0.16 : 0.07);
+    });
+    const turn = (this.away ? Math.PI : 0) - this.koko.rotation.y;
+    this.koko.rotation.y += turn * (1 - Math.exp(-dt * 7));
+    if (this.guest) this.greeted = true;
+    else if (!this.greeted && d < HELLO) {
       this.greeted = true;
       this.quiet = 0;
       this.play('entrance');
@@ -149,6 +180,49 @@ export class KokoStall {
     charm.visible = false;
     this.play('idle');
     done();
+  }
+
+  /** 有客人站到櫃檯前面（或換到新的吊飾）：照狀態把吊飾畫成影子或原本的顏色。null 是客人走了 */
+  serve(guest: Readonly<Record<string, SampleState>> | null): void {
+    this.guest = guest;
+    if (!guest) this.away = false;
+    for (const { id, own } of this.samples)
+      for (const [mesh, material] of own)
+        mesh.material = guest?.[id] === 'locked' ? (LOCKED as Material) : material;
+  }
+
+  /** 講一句話；away 是轉過去背對著客人 */
+  say(away: boolean): void {
+    this.away = away;
+    if (!this.giving && !away) this.play('talk');
+  }
+
+  /** 站在櫃檯前面的鏡頭：照畫面的長寬比退到剛好看得到全部 */
+  front(pos: Vector3, look: Vector3, aspect: number, fov: number): void {
+    const v = aspect < 1.2 ? FRONT_TALL : FRONT;
+    const tan = Math.tan((fov * Math.PI) / 360);
+    const back = Math.max(v.halfH / tan, v.halfW / (tan * aspect));
+    this.root.localToWorld(look.set(0, v.y, v.z));
+    this.root.localToWorld(pos.set(0, v.y + 0.12, v.z + back));
+  }
+
+  spots(camera: PerspectiveCamera, w: number, h: number): StallSpots {
+    const at = (p: Vector3): [number, number] => {
+      this.root.localToWorld(p).project(camera);
+      return [((p.x + 1) / 2) * w, ((1 - p.y) / 2) * h];
+    };
+    const charms = Object.fromEntries(
+      this.samples.map(({ id, root }) => {
+        const p = root.position.clone();
+        p.y -= HANG;
+        return [id, at(p)];
+      }),
+    );
+    const xs = Object.values(charms)
+      .map(([x]) => x)
+      .sort((a, b) => a - b);
+    const gap = Math.min(...xs.slice(1).map((x, i) => x - xs[i]!), 120);
+    return { charms, gap, head: at(HEAD.clone()), body: at(BODY.clone()) };
   }
 
   /** 看牠掏東西的鏡頭 */
@@ -208,7 +282,11 @@ export class KokoStall {
       sample.position.copy(hook.position);
       sample.scale.setScalar(SAMPLE);
       shop.add(sample);
-      this.samples.push(sample);
+      const own = new Map<Mesh, Mesh['material']>();
+      sample.traverse((o) => {
+        if (o instanceof Mesh) own.set(o, o.material);
+      });
+      this.samples.push({ id: charm.spec.id, root: sample, own });
     });
   }
 }

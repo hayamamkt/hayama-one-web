@@ -1,7 +1,12 @@
 @let t = i18n.t();
 @let r = t.ride;
 @let lang = i18n.lang();
-<main class="ride" [class.night]="night()" [class.dressing]="!!showcase()">
+<main
+  class="ride"
+  [class.night]="night()"
+  [class.dressing]="!!showcase()"
+  [class.shopping]="!!panel()"
+>
   @let current = island();
   @if (current && state() !== 'failed') {
     @defer (on idle) {
@@ -25,6 +30,7 @@
         (plaza)="onPlaza($event)"
         (seat)="onSeat($event)"
         (shop)="nearShop.set($event)"
+        (stall)="spots.set($event)"
         (trip)="onTrip($event)"
         (askLeave)="wantLeave($event)"
         (turn)="turnCamera()"
@@ -482,9 +488,11 @@
           [island]="current"
           [greet]="greet()"
           [stage]="stage"
+          [spots]="spots()"
+          [flat]="flatShop()"
           [canHang]="!!bestTime()"
           (plate)="openPlate()"
-          (closed)="panel() === 'shop' && panel.set(null)"
+          (closed)="panel() === 'shop' && closeShop()"
         />
       }
       @if (bestTime(); as seconds) {
@@ -498,7 +506,7 @@
       }
     } @error {
       @if (panel()) {
-        <app-stale-note (closed)="panel.set(null)" />
+        <app-stale-note (closed)="closeShop()" />
       }
     }
   }

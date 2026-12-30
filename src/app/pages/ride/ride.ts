@@ -72,6 +72,7 @@ import { type Ghost, type Plate, Visitors } from '../../core/site/visitors';
 import { LeaveGhost } from './ghost/leave-ghost';
 import { RidePlate } from './plate/ride-plate';
 import { StaleNote } from '../../shared/stale-note';
+import type { StallSpots } from './three/koko-stall';
 import { CharmShop, type CharmStage } from './shop/charm-shop';
 import { Wardrobe, type WardrobeTab } from './wardrobe/wardrobe';
 import { ThemeButton } from '../../shared/theme/theme-button';
@@ -196,6 +197,9 @@ export class RidePage {
   /** 車子停在碼頭、可以進吊飾小舖；小舖、秒數牌的面板開著（同時只會開一個） */
   protected readonly nearShop = signal(false);
   protected readonly panel = signal<'shop' | 'plate' | null>(null);
+  /** 小舖的吊飾和摳摳在畫面上的哪裡；flatShop 是模型沒載到，改用小圖 */
+  protected readonly spots = signal<StallSpots | null>(null);
+  protected readonly flatShop = signal(false);
   /** 摳摳見面第一句說什麼 */
   protected readonly greet = signal<KokoTopic>('enter');
   /** 剛騎完的這一趟（路線＋穿搭）：問騎的人要不要把身影留在島上 */
@@ -496,12 +500,21 @@ export class RidePage {
   }
 
   protected openShop(greet: KokoTopic = 'enter'): void {
+    this.flatShop.set(!this.ride()?.enterShop());
     this.greet.set(greet);
     this.panel.set('shop');
   }
 
+  /** 離開小舖，鏡頭回到車子後面 */
+  protected closeShop(): void {
+    this.panel.set(null);
+    this.ride()?.leaveShop();
+  }
+
   /** 小舖換吊飾時，讓島上的摳摳真的掏出來（演到一半點畫面就跳過） */
   protected readonly stage: CharmStage = {
+    serve: (states) => this.ride()?.serveCharms(states),
+    say: (away) => this.ride()?.kokoSays(away),
     give: (id, onSound) => this.ride()?.giveCharm(id, onSound) ?? Promise.resolve(),
     skip: () => this.ride()?.skipGive(),
   };
@@ -514,7 +527,7 @@ export class RidePage {
   /** 掛好牌子就回小舖，摳摳會講兩句（剛破紀錄講破紀錄的） */
   protected closePlate(hung: boolean): void {
     void this.showPlates();
-    if (!hung) return this.panel.set(null);
+    if (!hung) return this.closeShop();
     this.openShop(this.result()?.record ? 'record' : 'hang');
   }
 

@@ -13,6 +13,11 @@
   background: #132f4c;
 }
 
+/* 站在小舖前面：騎車的按鈕都收起來，只看攤子 */
+.shopping > :not(app-ride-3d, app-charm-shop, app-ride-plate, app-stale-note) {
+  visibility: hidden;
+}
+
 .three {
   position: absolute;
   inset: 0;

@@ -4,6 +4,7 @@ import {
   Component,
   computed,
   DestroyRef,
+  effect,
   type ElementRef,
   inject,
   input,
@@ -25,13 +26,18 @@ import {
   talkedOut,
 } from '../../../core/site/koko';
 import { GRUDGES, type KokoTopic } from '../../../core/site/koko-lines';
-import { type Photo, Photos } from '../../../core/site/photos';
+import { Photos } from '../../../core/site/photos';
 import type { RideIsland } from '../../../core/site/ride';
 import { CharmPic } from '../../../shared/charms/charm-pic';
 import { Sfx } from '../../../shared/sfx/sfx';
+import type { SampleState, StallSpots } from '../three/koko-stall';
 
-/** 面板後面的島：摳摳在那裡掏吊飾 */
+/** 後面的島：鏡頭停在攤子前面，摳摳和吊飾都是真的模型 */
 export interface CharmStage {
+  /** 屋簷下的吊飾哪些能換 */
+  serve(states: Readonly<Record<string, SampleState>>): void;
+  /** 摳摳講話；away 是轉過去背對著你 */
+  say(away: boolean): void;
   give(id: string, onSound: () => void): Promise<void>;
   skip(): void;
 }
@@ -42,8 +48,10 @@ const IDLE = 22_000;
 const TALK = 1_400;
 
 /**
- * 碼頭的吊飾小舖：拿拍到怪物的照片跟摳摳換吊飾，照片不會收走，一種只能換一個。
- * 上面是摳摳和牠講的話（點牠會一直聊），中間是可以換的照片，下面是這座島的吊飾。
+ * 碼頭的吊飾小舖：站在攤子前面，拿拍到怪物的照片跟摳摳換吊飾，照片不會收走，一種只能換一個。
+ * 摳摳和屋簷下的吊飾是島上的模型（three/koko-stall.ts），這裡只有對話泡泡、底下的一小排東西，
+ * 和疊在模型上面看不見的按鈕（位置由場景算，鍵盤和報讀也靠它們）。
+ * 模型沒載到（flat）就改用摳摳的大頭照和吊飾的小圖，一樣換得到。
  */
 @Component({
   selector: 'app-charm-shop',
@@ -63,6 +71,10 @@ export class CharmShop {
   /** 有成績可以掛牌子 */
   readonly canHang = input(false);
   readonly stage = input<CharmStage>();
+  /** 摳摳和吊飾在畫面上的哪裡；鏡頭還在動是 null */
+  readonly spots = input<StallSpots | null>(null);
+  /** 沒有 3D 的小舖可以看 */
+  readonly flat = input(false);
   /** 剛從秒數牌回來要說的話 */
   readonly greet = input<KokoTopic>('enter');
   readonly closed = output<void>();
@@ -100,18 +112,34 @@ export class CharmShop {
   protected readonly caught = signal(false);
 
   protected readonly charms = computed(() => CHARMS.filter((c) => c.island === this.island()));
-  /** 還能換吊飾的照片，新的在前面；一張照片拍到兩隻，換完一隻還會留著 */
+  /** 還能換吊飾的照片，新的在前面；一張照片拍到兩隻，兩種都能換 */
   protected readonly offers = computed(() =>
     [...this.photos.all().values()]
       .filter((p) => p.island === this.island())
-      .map((photo) => ({ photo, charm: this.box.tradable(photo)[0] }))
-      .filter((o): o is { photo: Photo; charm: Charm } => !!o.charm)
+      .flatMap((photo) => this.box.tradable(photo).map((charm) => ({ photo, charm })))
       .sort((a, b) => b.photo.taken - a.photo.taken),
   );
+  /** 每種吊飾：換過了、可以換、還沒拍到 */
+  protected readonly states = computed(() => {
+    const ready = new Set(this.offers().map((o) => o.charm.id));
+    return Object.fromEntries(
+      this.charms().map((c): [string, SampleState] => [
+        c.id,
+        this.box.has(c.id) ? 'got' : ready.has(c.id) ? 'ready' : 'locked',
+      ]),
+    );
+  });
+  /** 挑了哪一種：底下只排拍到牠的照片 */
+  protected readonly picked = signal<Charm | null>(null);
+  protected readonly choices = computed(() => {
+    const id = this.picked()?.id;
+    return this.offers().filter((o) => o.charm.id === id);
+  });
   private idle: ReturnType<typeof setTimeout> | undefined;
   private hush: ReturnType<typeof setTimeout> | undefined;
 
   constructor() {
+    effect(() => this.stage()?.serve(this.states()));
     afterNextRender(async () => {
       this.dialog().nativeElement.showModal();
       await this.photos.load();
@@ -177,6 +205,7 @@ export class CharmShop {
 
   protected async trade({ charm }: { charm: Charm }): Promise<void> {
     if (this.watching()) return;
+    this.picked.set(null);
     if (!this.box.collect(charm.id)) return this.topic('again');
     this.watching.set(true);
     await this.stage()?.give(charm.id, () => this.sfx.play('pull'));
@@ -191,18 +220,29 @@ export class CharmShop {
     this.fresh.set({ id: charm.id, name: charm.name[lang] });
   }
 
-  /** 點自己已經有的吊飾：同一種又來換 */
-  protected poke(id: string): void {
-    this.topic(this.box.has(id) ? 'again' : 'empty');
+  /** 點吊飾：可以換的就把照片排出來；換過的、還沒拍到的，摳摳唸兩句 */
+  protected pick(charm: Charm): void {
+    const state = this.states()[charm.id];
+    this.fresh.set(null);
+    this.picked.set(state === 'ready' ? charm : null);
+    if (state === 'ready') this.sfx.play('choose');
+    else this.topic(state === 'got' ? 'again' : 'empty');
+  }
+
+  /** Esc：正在挑照片就先放下，不然就離開 */
+  protected escape(e: Event): void {
+    if (!this.picked()) return;
+    e.preventDefault();
+    this.picked.set(null);
   }
 
   protected leave(): void {
     this.dialog().nativeElement.close();
   }
 
-  protected backdrop(e: MouseEvent): void {
-    if (this.watching()) return this.stage()?.skip();
-    if (e.target === this.dialog().nativeElement) this.leave();
+  /** 看牠掏到一半，點哪裡都是跳過 */
+  protected skip(): void {
+    if (this.watching()) this.stage()?.skip();
   }
 
   private receive(id: string, name: string): void {
@@ -223,6 +263,7 @@ export class CharmShop {
     this.line.set(line);
     this.beat.update((n) => n + 1);
     this.sfx.play('bell');
+    this.stage()?.say(this.away());
     this.talking.set(true);
     clearTimeout(this.hush);
     this.hush = setTimeout(() => this.talking.set(false), TALK);

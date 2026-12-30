@@ -1,45 +1,20 @@
+/* 整個畫面都是攤子：對話框是透明的，只有泡泡、吊飾上的小標籤和底下那一條看得到 */
 dialog {
-  width: min(560px, calc(100% - 20px));
-  max-height: calc(100% - 20px);
-  padding: 18px 20px 20px;
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  padding: 0;
   border: 0;
-  border-radius: 22px;
-  background: var(--paper);
+  background: none;
   color: var(--ink);
-  box-shadow: 0 20px 60px rgb(0 0 0 / 0.3);
-  overflow-y: auto;
+  overflow: hidden;
 }
 dialog::backdrop {
-  background: rgb(16 24 34 / 0.55);
-}
-/* 摳摳在後面的島上掏吊飾：面板透明，但還在（點一下就跳過） */
-.watching,
-.watching::backdrop {
-  opacity: 0;
-}
-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-h2 {
-  margin: 0;
-  font-size: 22px;
-  font-weight: 900;
-}
-h3 {
-  margin: 14px 0 8px;
-  font-size: 15px;
-  font-weight: 800;
-}
-.x {
-  width: 40px;
-  height: 40px;
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
-  color: var(--ink);
-  font-size: 24px;
+  background: none;
 }
 button {
   font: inherit;
@@ -50,256 +25,313 @@ ul {
   padding: 0;
   list-style: none;
 }
+/* 鏡頭還在路上、摳摳正在掏：都先收起來，只留離開 */
+.talk,
+.keeper,
+.charms,
+.tray {
+  transition: opacity 0.25s;
+}
+.moving :is(.talk, .keeper, .charms, .tray),
+.watching > * {
+  opacity: 0;
+  pointer-events: none;
+}
 
-/* 櫃檯：摳摳、牠講的話、後面牆上的舊照片。高度固定，講長講短畫面都不會跳 */
-.counter {
-  display: grid;
-  grid-template-columns: 84px 1fr 56px;
-  gap: 12px;
-  align-items: center;
-  margin-top: 6px;
-}
-.keeper {
-  position: relative;
-  width: 84px;
-  height: 84px;
-  padding: 0;
+.x {
+  position: absolute;
+  z-index: 2;
+  top: max(14px, env(safe-area-inset-top));
+  left: max(14px, env(safe-area-inset-left));
+  min-height: 44px;
+  padding: 0 18px;
   border: 0;
-  border-radius: 50%;
-  background: var(--siroll-100);
+  border-radius: 999px;
+  background: rgb(var(--paper-rgb) / 0.92);
+  color: var(--ink);
+  font-weight: 800;
 }
-.nod {
+
+/* 對話泡泡：尾巴指著摳摳的頭 */
+.talk {
+  --w: min(420px, 100vw - 24px);
   position: absolute;
-  inset: -6px -6px 0;
-  overflow: hidden;
-  border-radius: 0 0 42px 42px;
-  transform-origin: 50% 100%;
-  animation: nod 0.6s ease-out;
-}
-.nod img {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  visibility: hidden;
-}
-.nod .on {
-  visibility: visible;
-}
-/* 兩份一樣的動畫輪流用，換名字才會重播 */
-.nod.again {
-  animation-name: nod-again;
-}
-@keyframes nod {
-  25% {
-    rotate: 5deg;
-  }
-  55% {
-    rotate: -4deg;
-  }
-  80% {
-    rotate: 2deg;
-  }
-}
-@keyframes nod-again {
-  25% {
-    rotate: 5deg;
-  }
-  55% {
-    rotate: -4deg;
-  }
-  80% {
-    rotate: 2deg;
-  }
+  z-index: 1;
+  top: calc(var(--y) - 14px);
+  left: clamp(12px, calc(var(--x) - var(--w) / 2), calc(100vw - var(--w) - 12px));
+  display: flex;
+  justify-content: center;
+  width: var(--w);
+  translate: 0 -100%;
 }
 .bubble {
+  position: relative;
   display: grid;
-  align-content: center;
   gap: 2px;
-  min-height: 116px;
-  padding: 10px 14px;
+  max-width: 100%;
+  padding: 10px 18px 12px;
   border: 0;
-  border-radius: 16px;
-  background: rgb(var(--ink-rgb) / 0.07);
+  border-radius: 20px;
+  background: var(--paper);
   color: var(--ink);
+  box-shadow: 0 6px 24px rgb(16 24 34 / 0.28);
   text-align: left;
-  line-height: 1.55;
+  line-height: 1.5;
+}
+.bubble::after {
+  content: '';
+  position: absolute;
+  bottom: -9px;
+  left: 50%;
+  border: 10px solid transparent;
+  border-top-color: var(--paper);
+  border-bottom: 0;
+  translate: -50% 0;
 }
 .bubble b {
   color: var(--link);
   font-size: 13px;
 }
-.frame {
-  align-self: start;
+
+.keeper {
+  position: absolute;
+  top: var(--y);
+  left: var(--x);
+  width: calc(var(--gap) * 2.6);
+  height: calc(var(--gap) * 3.4);
   padding: 0;
   border: 0;
+  border-radius: 40%;
   background: none;
-  rotate: 5deg;
-}
-.frame svg {
-  display: block;
-  width: 56px;
-}
-.asks {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 10px;
-}
-.ask {
-  min-height: 40px;
-  padding: 0 14px;
-  border: 0;
-  border-radius: 999px;
-  background: var(--siroll-100);
-  color: var(--ink);
-  font-size: 14px;
-  font-weight: 700;
+  translate: -50% -50%;
 }
 
-.photos {
-  display: flex;
-  gap: 10px;
-  padding-bottom: 6px;
-  overflow-x: auto;
-}
-.photos li {
-  flex: 0 0 130px;
-}
-.photos button {
-  width: 100%;
-  padding: 6px;
-  border: 0;
-  border-radius: 10px;
-  background: rgb(var(--ink-rgb) / 0.07);
-  color: var(--ink);
-}
-.photos img {
-  display: block;
-  width: 100%;
-  aspect-ratio: 3 / 2;
-  object-fit: cover;
-  border-radius: 6px;
-}
-.for {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-height: 34px;
-  font-weight: 800;
-}
-.for app-charm-pic {
-  width: 30px;
-  padding: 2px;
-  border-radius: 6px;
-  /* 剪影是深色的，兩種主題都墊米色紙才看得到 */
-  background: #f3ead8;
-}
-.hint {
-  margin: 0;
-  color: rgb(var(--ink-rgb) / 0.7);
-  font-size: 14px;
-}
-
-.fresh {
-  display: grid;
-  justify-items: center;
-  gap: 4px;
-  margin-top: 10px;
-}
-.fresh app-charm-pic {
-  width: 130px;
-  transform-origin: 50% 0;
-  animation: hang 1.2s ease-out;
-}
-.fresh p {
-  margin: 0 0 4px;
-  font-size: 18px;
-  font-weight: 900;
-}
-@keyframes hang {
-  0% {
-    rotate: 24deg;
-    scale: 0.5;
-  }
-  30% {
-    rotate: -16deg;
-    scale: 1;
-  }
-  60% {
-    rotate: 8deg;
-  }
-}
-
-.charms {
-  display: grid;
-  grid-template-columns: repeat(6, 1fr);
-  gap: 6px;
-  margin: 16px 0;
+.charms li {
+  position: absolute;
+  top: var(--y);
+  left: var(--x);
+  width: var(--gap);
+  height: calc(var(--gap) * 1.5);
+  translate: -50% -42%;
 }
 .charms button {
+  position: relative;
   width: 100%;
-  padding: 6px 2px;
-  border: 0;
-  border-radius: 10px;
-  background: #f3ead8; /* 跟照片書的紙一樣，深淺色都不變 */
-  color: rgb(0 0 0 / 0.5);
+  height: 100%;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 14px;
+  background: none;
+}
+.charms button:hover,
+.charms .on {
+  border-color: #fff;
+  background: rgb(255 255 255 / 0.22);
+}
+.tag {
+  position: absolute;
+  bottom: -4px;
+  left: 50%;
+  min-width: 22px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: rgb(var(--paper-rgb) / 0.92);
+  color: var(--ink);
   font-size: 12px;
   font-weight: 800;
+  line-height: 22px;
+  white-space: nowrap;
+  translate: -50% 0;
 }
-.charms .got {
-  color: #2b2f36;
-}
-.charms app-charm-pic {
-  width: min(100%, 56px);
-  margin: 0 auto;
-}
-
-.pill {
-  min-height: 44px;
-  padding: 0 20px;
-  border: 0;
-  border-radius: 999px;
-  background: rgb(var(--ink-rgb) / 0.08);
-  color: var(--ink);
-  font-weight: 800;
-}
-.pill.primary {
-  display: block;
-  margin: 0 auto;
+.ready .tag {
   background: var(--siroll-500);
   color: #fff;
 }
 
+/* 底下一小條：提示、照片、換到的吊飾 */
+.tray {
+  position: absolute;
+  bottom: max(14px, env(safe-area-inset-bottom));
+  left: 50%;
+  box-sizing: border-box;
+  width: min(620px, 100vw - 24px);
+  padding: 12px 16px 14px;
+  border-radius: 20px;
+  background: rgb(var(--paper-rgb) / 0.94);
+  box-shadow: 0 6px 24px rgb(16 24 34 / 0.25);
+  translate: -50% 0;
+}
+.hint {
+  margin: 0 0 10px;
+  font-size: 14px;
+  line-height: 1.55;
+  text-align: center;
+}
+.asks {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+.pill {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 999px;
+  background: rgb(var(--ink-rgb) / 0.09);
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 800;
+}
+.pill.primary {
+  background: var(--siroll-500);
+  color: #fff;
+}
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 800;
+}
+.photos {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+}
+.photos li {
+  flex: none;
+}
+.photos button {
+  padding: 4px;
+  border: 0;
+  border-radius: 10px;
+  background: #fff;
+}
+.photos img {
+  display: block;
+  width: 126px;
+  aspect-ratio: 3 / 2;
+  object-fit: cover;
+  border-radius: 7px;
+}
+.fresh {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px 14px;
+}
+.fresh app-charm-pic {
+  width: 76px;
+}
+.fresh p {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 900;
+}
+:is(.x, .bubble, .keeper, .charms button, .pill, .photos button):focus-visible {
+  outline: 3px solid var(--siroll-500);
+  outline-offset: 2px;
+}
+
+/* 手機橫著拿：很矮，底下那條壓扁一點 */
+@media (max-height: 480px) {
+  .bubble {
+    padding: 6px 14px 8px;
+    font-size: 14px;
+  }
+  .tray {
+    padding: 8px 12px;
+  }
+  .hint {
+    display: none;
+  }
+  .choosing {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .row {
+    display: contents;
+  }
+  .row .pill {
+    order: 1;
+  }
+  .photos {
+    flex: 1;
+  }
+  .photos img {
+    width: 84px;
+  }
+  .fresh app-charm-pic {
+    width: 48px;
+  }
+}
+
+/* 沒有 3D 的小舖：摳摳的大頭照、泡泡和六張小圖由上往下排 */
+.flat {
+  background: var(--paper);
+  overflow-y: auto;
+}
+.flat[open] {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 16px;
+}
+.flat :is(.talk, .keeper, .charms li, .tray) {
+  position: relative;
+  inset: auto;
+  translate: none;
+}
+.flat .bubble,
+.flat .tray {
+  background: rgb(var(--ink-rgb) / 0.07);
+  box-shadow: none;
+}
+.flat .bubble::after {
+  display: none;
+}
+.flat .keeper {
+  order: -1;
+  width: 130px;
+  height: 130px;
+}
+.flat .keeper img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.flat .charms {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 72px));
+  gap: 8px;
+  width: min(520px, 100vw - 24px);
+}
+.flat .charms li {
+  width: auto;
+  height: 84px;
+}
+.flat .charms button {
+  background: #f3ead8;
+}
 @media (max-width: 480px) {
-  .counter {
-    grid-template-columns: 64px 1fr;
-  }
-  .keeper {
-    width: 64px;
-    height: 64px;
-  }
-  .face {
-    font-size: 42px;
-    line-height: 64px;
-  }
-  .frame {
-    position: absolute;
-    top: 18px;
-    right: 72px;
-  }
-  .frame svg {
-    width: 44px;
-  }
-  .charms {
-    grid-template-columns: repeat(3, 1fr);
+  .flat .charms {
+    grid-template-columns: repeat(3, 72px);
+    justify-content: center;
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .nod,
-  .fresh app-charm-pic {
-    animation: none;
+  .talk,
+  .keeper,
+  .charms,
+  .tray {
+    transition: none;
   }
 }
