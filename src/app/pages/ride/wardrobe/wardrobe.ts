@@ -156,6 +156,7 @@ export class Wardrobe {
     ITEMS.eyes.map((o) => eyesImage(o.value, this.iris() || o.color || '3c2a2a')),
   );
   protected readonly mouths = ITEMS.mouth.map((o) => mouthImage(o.value));
+  protected readonly glasses: Row = { part: 'glasses', color: 'glasses_color' };
   /** 眼睛的顏色；瞇瞇眼看不到眼珠，就不放 */
   protected readonly irisColors = computed(() => {
     const eyes = ITEMS.eyes[this.outfit().pick.eyes];

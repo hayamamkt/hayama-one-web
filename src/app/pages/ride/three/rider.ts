@@ -175,7 +175,7 @@ export class Rider {
         this.pieces.set(o.name, o);
     });
     for (const [name, piece] of this.pieces)
-      if (name.startsWith('Wear_')) this.readDye(name, piece);
+      if (/^(Wear|Face)_/.test(name)) this.readDye(name, piece);
     this.mixer = new AnimationMixer(this.root);
     const clip = (name: string) => {
       const c = gltf.animations.find((a) => a.name === name);
@@ -229,6 +229,8 @@ export class Rider {
     this.paint('socks', opt('socks').color ?? 'ffffff');
     const wear = opt('wear');
     if (wear.value) this.dye(wear.value, wear.fixed ? '' : opt('wear_color').value);
+    const glasses = opt('glasses');
+    if (glasses.color) this.dye(glasses.value, opt('glasses_color').value, true);
     this.morph('under_hat', includes(RULES.coversHair, id.hat));
     this.morph('snug', id.hair === 'Hair_Buzz');
     this.morph('in_shoes', includes(RULES.closedShoes, id.shoes));
@@ -480,15 +482,16 @@ export class Rider {
 
   /**
    * 小東西換色：每個頂點照它跟主色的明暗比例，塗成新顏色（陰影、比較亮的那幾面都留著）。
-   * hex 是空字串就換回原色
+   * hex 是空字串就換回原色；onlyMain 是只換主色那幾面（眼鏡換鏡框，太陽眼鏡的鏡片不動）
    */
-  private dye(name: string, hex: string): void {
+  private dye(name: string, hex: string, onlyMain = false): void {
     const target = hex ? new Color(`#${hex}`) : null;
     for (const { attr, orig, main } of this.dyes.get(name) ?? []) {
       const lumMain = luminance(main.r, main.g, main.b) || 1;
       for (let i = 0; i < attr.count; i++) {
         const [r, g, b] = orig.subarray(i * 3, i * 3 + 3);
-        if (!target) {
+        const other = Math.abs(r - main.r) + Math.abs(g - main.g) + Math.abs(b - main.b) > 0.01;
+        if (!target || (onlyMain && other)) {
           attr.setXYZ(i, r, g, b);
           continue;
         }

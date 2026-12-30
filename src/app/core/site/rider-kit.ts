@@ -30,6 +30,7 @@ export const PARTS = [
   'mouth',
   'height',
   'build',
+  'glasses_color',
 ] as const;
 export type Part = (typeof PARTS)[number];
 
@@ -97,11 +98,11 @@ export const ITEMS: Record<Part, readonly KitOption[]> = {
     { value: 'Hat_Helmet' },
   ],
   glasses: [
-    { value: '' },
-    { value: 'Face_Round' },
-    { value: 'Face_Square' },
-    { value: 'Face_Sun' },
-    { value: 'Face_Band' },
+    { value: '', fixed: true },
+    { value: 'Face_Round', color: '6a493b' },
+    { value: 'Face_Square', color: '3b3b45' },
+    { value: 'Face_Sun', color: '3b3b45' },
+    { value: 'Face_Band', fixed: true },
   ],
   top: [
     { value: 'Top_Dress', color: 'e0705c' },
@@ -260,6 +261,20 @@ export const ITEMS: Record<Part, readonly KitOption[]> = {
     { value: 'giant' },
   ],
   build: [{ value: 'slim' }, { value: 'normal' }, { value: 'sturdy' }, { value: 'round' }],
+  /** 鏡框的顏色；太陽眼鏡的鏡片照舊是黑的 */
+  glasses_color: [
+    { value: '' },
+    { value: '2f2d36' },
+    { value: '8a5a3c' },
+    { value: 'd2a24a' },
+    { value: 'b4bac4' },
+    { value: 'f4f1e8' },
+    { value: 'd2604e' },
+    { value: 'e58fa3' },
+    { value: '8f78c0' },
+    { value: '3d6fb0' },
+    { value: '4fa58c' },
+  ],
 };
 
 /** 身高：整個人放大縮小幾倍。車子也跟著換尺寸，坐墊、把手、踏板才都搆得到 */
@@ -318,6 +333,7 @@ export const LOOKS: Record<RiderId, RiderLook> = {
       mouth: 0,
       height: 2,
       build: 1,
+      glasses_color: 0,
     },
   },
   boy: {
@@ -344,6 +360,7 @@ export const LOOKS: Record<RiderId, RiderLook> = {
       mouth: 1,
       height: 2,
       build: 1,
+      glasses_color: 0,
     },
   },
   woman: {
@@ -370,6 +387,7 @@ export const LOOKS: Record<RiderId, RiderLook> = {
       mouth: 1,
       height: 2,
       build: 1,
+      glasses_color: 0,
     },
   },
   man: {
@@ -396,6 +414,7 @@ export const LOOKS: Record<RiderId, RiderLook> = {
       mouth: 0,
       height: 2,
       build: 1,
+      glasses_color: 0,
     },
   },
 };

@@ -105,6 +105,18 @@
           </div>
         </section>
         <ng-container [ngTemplateOutlet]="chips" [ngTemplateOutletContext]="{ part: 'glasses' }" />
+        @if (showsColor(glasses)) {
+          <section>
+            <h3>{{ w.parts.glasses_color }}</h3>
+            <app-swatches
+              [colors]="colors(glasses)"
+              [names]="w.items.glasses_color"
+              [label]="w.parts.glasses_color"
+              [value]="o.pick.glasses_color"
+              (pick)="set('glasses_color', $event)"
+            />
+          </section>
+        }
       }
       @case ('bike') {
         <section>

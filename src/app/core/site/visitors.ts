@@ -282,7 +282,7 @@ const FIRST_PARTS = 14;
 
 /**
  * 穿搭寫成一串號碼：誰.前 14 個部位.車架第幾色.有沒有籃子.後來加的部位。
- * 資料庫規則最多收 24 組、每組三位數（tools/firestore/firestore.rules），目前用了 23 組
+ * 資料庫規則最多收 24 組、每組三位數（tools/firestore/firestore.rules），已經用滿 24 組，再加部位要先改規則、請葉山到後台重新發布
  */
 export function encodeOutfit(o: Outfit): string {
   const n = PARTS.map((p) => o.pick[p]);
