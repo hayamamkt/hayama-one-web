@@ -114,7 +114,7 @@ def goods():
     slab.location = (0, 0, 0)
     p += [slab, box(bx - 0.03, bz - 0.17, 0.03, 0.46, 0.04, 0.68, mat(WOOD), tilt=0.16, rot=0.22, bevel=0.012)]
     # 摳摳墊腳的木箱、門口的盆栽
-    p += [box(0, -0.12, 0.1, 0.62, 0.5, 0.38, mat(WOOD_LIGHT), bevel=0.02)]
+    p += [box(0, -0.12, 0.1, 0.62, 0.5, 0.52, mat(WOOD_LIGHT), bevel=0.02)]
     p += pot(1.5, 0.45, 0.0, 0.17, 0.26) + leafy(1.5, 0.45, 0.26, 0.42)
     return p
 
@@ -142,7 +142,7 @@ def main():
     random.seed(7)
     bpy.ops.wm.read_factory_settings(use_empty=True)
     join(floor_and_walls() + counter() + roof() + sign() + goods() + hooks() + lantern(), "bld_koko_shop")
-    spot = empty("KokoSpot", 0, -0.08, 0.48)
+    spot = empty("KokoSpot", 0, -0.08, 0.62)
     spot.scale = (1.15,) * 3  # 摳摳在店裡的大小
     bpy.ops.export_scene.gltf(filepath=str(OUT), export_format="GLB", export_extras=False, export_texcoords=False, export_animations=False)
     print("SHOP BUILT", sum(len(p.vertices) - 2 for p in bpy.data.objects["bld_koko_shop"].data.polygons), "三角形", OUT.stat().st_size, "bytes")

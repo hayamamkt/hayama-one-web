@@ -5,7 +5,7 @@
 輸出 public/models/mobs/koko.glb，約定跟其他島民一樣（見 build_mobs.py）：
 - 原點在腳底、臉朝 +Z，身高約 1；名字以 Line 結尾的是描邊外殼
 - 眼睛 FaceNormal（平常）、FaceHappy（笑瞇）和嘴巴 MouthHalf、MouthOpen 由動畫自己切換
-- 動畫：idle、talk（講話，可以重複播）、entrance（從櫃檯底下跳出來）、give（從口袋掏出吊飾）
+- 動畫：idle、talk（講話，可以重複播）、entrance（從櫃檯底下跳出來）、give（從斜背的錢袋掏出吊飾）
 - 空節點 Charm 在右手上：give 播到 GIVE_SHOW 秒以後，網站把吊飾掛在這裡；Bell 是鈴鐺
 
 座標用 (x, y, z)：y 向上、z 向前，跟網站一樣。每個零件都以自己的關節為原點來捏。
@@ -23,7 +23,7 @@ from common import hex_rgba  # noqa: E402
 OUT = pathlib.Path(__file__).resolve().parents[2] / "public" / "models" / "mobs" / "koko.glb"
 
 FUR, FUR_DARK, SKIN, SKIN_DARK = "#B8703F", "#7A4326", "#FFD8AE", "#EDB085"
-APRON, POCKET, TRIM = "#2F8C86", "#3FA79C", "#FFF1D6"
+VEST, TRIM, STRAP, POUCH, POUCH_DARK = "#553526", "#D9A15A", "#8C5630", "#EFDDB2", "#C9AC78"
 GOLD, GOLD_DARK, CORD = "#F2B632", "#B97A1C", "#D8322E"
 BRASS, BRASS_WORN, RUST = "#AD8538", "#8A5F30", "#6E4530"  # 做舊的黃銅、磨損、鏽色
 INK, MOUTH, TONGUE, WHITE = "#1D1512", "#5A1F22", "#F0787A", "#FFFFFF"
@@ -229,16 +229,16 @@ def body_r(y):
 DEPTH = 0.92
 
 
-def wrap(y_top, y_bot, half, off, nu=20, nv=12, thick=0.01):
-    """包在身體前面的布：half(v) 是每個高度往兩邊包幾度，off(u, v) 是離身體多遠；有厚度"""
+def wrap(y_top, y_bot, half, off, nu=40, nv=12, thick=0.01):
+    """從背後包過來的布：half(v) 是每個高度往兩邊包幾度，off(v) 是離身體多遠；有厚度"""
     def sheet(extra):
         rows = []
         for v in np.linspace(0, 1, nv + 1):
             y = y_top + (y_bot - y_top) * v
             row = []
             for u in np.linspace(-1, 1, nu + 1):
-                a = math.radians(half(v)) * u
-                r = body_r(y) + off(u, v) + extra
+                a = math.pi + math.radians(half(v)) * u
+                r = body_r(y) + off(v) + extra
                 row.append((r * math.sin(a), y, r * DEPTH * math.cos(a)))
             rows.append(row)
         return rows
@@ -263,36 +263,48 @@ def build_body(root):
     torso = lathe([(0, -0.09)] + [(body_r(y), y) for y in ys] + [(0, 0.33)], 24, DEPTH)
     part("BodyMesh", [(torso, FUR)], body, [torso])
 
-    def bib(v):  # 胸前窄、腰以下寬，兩側圓圓地收
-        return 34 + 72 / (1 + math.exp(-(v - 0.42) * 22)) - 16 * max(0, v - 0.85) / 0.15
+    # 短背心：前面敞開，領口和下襬往兩邊圓圓地收
+    top, bottom = 0.285, 0.005
 
-    cloth = wrap(0.24, -0.075, bib, lambda u, v: 0.008 + 0.028 * max(0, v - 0.45), nv=16)
-    hem = [smooth_path([_on_body(a, -0.072, 0.036) + (0.007,) for a in np.linspace(-88, 88, 9)], 24)]
-    belt = tube([_on_body(a, 0.095, 0.004) + (0.011,) for a in np.linspace(95, 265, 8)], 8)
-    bow = [tube([(0, 0.095, -0.158, 0.012), (s * 0.05, 0.125, -0.18, 0.02), (s * 0.085, 0.1, -0.175, 0.016),
-                 (s * 0.045, 0.078, -0.172, 0.012), (0, 0.095, -0.162, 0.01)], 8) for s in (-1, 1)]
-    ends = [tube([(0, 0.09, -0.162, 0.01), (s * 0.03, 0.03, -0.186, 0.012), (s * 0.045, -0.02, -0.19, 0.014)], 8) for s in (-1, 1)]
-    straps = [tube([_on_body(s * 27, 0.225, 0.012) + (0.012,), _on_body(s * 50, 0.29, 0.012) + (0.012,),
-                    _on_body(s * 100, 0.31, 0.008) + (0.012,), _on_body(s * 180, 0.3, 0.008) + (0.012,)], 8) for s in (-1, 1)]
-    part("Apron", [(cloth, APRON), (tube(hem[0], 8, 24), TRIM)] + [(s, APRON) for s in (belt, *bow, *ends, *straps)],
-         body, [cloth, *bow, *ends])
+    def opening(v):  # 每個高度前面空出幾度
+        return 17 + 24 * max(0, 1 - v / 0.4) ** 1.5 + 20 * max(0, (v - 0.72) / 0.28) ** 2
 
-    # 大口袋：鼓鼓的，吊飾都從這裡掏出來
-    pocket = wrap(0.115, -0.045, lambda v: 46 - 12 * max(0, v - 0.6) / 0.4,
-                  lambda u, v: 0.022 + 0.03 * (1 - u**2) * (0.35 + 0.65 * math.sin(math.pi * min(1, 0.25 + v * 0.75))), thick=0.014)
-    lip = [_on_body(46 * u, 0.115, 0.032 + 0.03 * (1 - u * u) * 0.8) + (0.009,) for u in np.linspace(-1, 1, 7)]
-    coin_z = _on_body(0, 0.035, 0.07)[2]
-    coin = turn(lathe([(0, -0.006), (0.04, -0.006), (0.044, 0), (0.04, 0.006), (0, 0.006)], 24)[0], x=math.pi / 2), \
-        lathe([(0, -0.006), (0.04, -0.006), (0.044, 0), (0.04, 0.006), (0, 0.006)], 24)[1]
-    zero = ring((0, 0, 0), 0.015, 0.0045, 16)
-    zero = turn(zero[0] * (1, 1, 1.45), x=math.pi / 2), zero[1]
-    part("Pocket", [(pocket, POCKET), (tube(lip, 8, 18), TRIM),
-                    ((coin[0] + (0, 0.032, coin_z), coin[1]), GOLD), ((zero[0] + (0, 0.032, coin_z + 0.007), zero[1]), GOLD_DARK)],
-         body, [pocket])
-    # 鈴鐺的繩子：前面低、後面高，鬆鬆地掛在圍裙外面
+    def loose(v):
+        return 0.009 + 0.012 * v
+
+    cloth = wrap(top, bottom, lambda v: 180 - opening(v), loose)
+    edge = [_on_body(opening(v), top + (bottom - top) * v, loose(v) + 0.007) for v in np.linspace(0, 1, 9)]
+    hem = [_on_body(a, bottom, loose(1) + 0.007) for a in np.linspace(opening(1), 360 - opening(1), 17)[1:-1]]
+    border = [(*q, 0.0065) for q in edge + hem + [(-x, y, z) for x, y, z in reversed(edge)]]
+    buttons = [ball(_on_body(opening(v) + 9, top + (bottom - top) * v, loose(v) + 0.012), (0.011, 0.011, 0.008), 10) for v in (0.5, 0.72)]
+    part("Vest", [(cloth, VEST), (tube(border, 8, 96), TRIM)] + [(b, GOLD) for b in buttons], body, [cloth])
+    build_pouch(body)
+    # 鈴鐺的繩子：前面低、後面高，鬆鬆地掛在背心外面
     cord = [_on_body(a, 0.268 - 0.034 * math.cos(math.radians(a)), 0.034 + 0.044 * max(0, math.cos(math.radians(a))) ** 2) + (0.013,) for a in range(0, 361, 30)]
     part("Cord", [(tube(cord, 10, 36), CORD)], body)
     return body
+
+
+def build_pouch(body):
+    """斜背的小錢袋：背帶從左肩繞到右前腰，吊飾都從這裡掏出來"""
+    strap = [_on_body(a, y, off) + (0.0095,) for a, y, off in (
+        (-42, 0.045, 0.04), (-15, 0.115, 0.024), (15, 0.185, 0.022), (45, 0.255, 0.024), (80, 0.292, 0.03), (125, 0.275, 0.024),
+        (180, 0.18, 0.026), (235, 0.09, 0.03), (285, 0.045, 0.034), (318, 0.045, 0.04))]
+    x, y, z = _on_body(-42, -0.012, 0.05)
+    face = math.radians(-42)
+
+    def place(shape):
+        return turn(shape[0], y=face) + (x, y, z), shape[1]
+
+    sack = lathe([(0, -0.056), (0.03, -0.054), (0.052, -0.036), (0.059, -0.01), (0.052, 0.016), (0.034, 0.034), (0.026, 0.042),
+                  (0.034, 0.054), (0.04, 0.062), (0.032, 0.062), (0.02, 0.046), (0, 0.044)], 20, 0.82)
+    knot = ring((0, 0.041, 0), 0.029, 0.006, 18, squash=0.85)
+    disc = lathe([(0, -0.005), (0.026, -0.005), (0.028, 0), (0.026, 0.005), (0, 0.005)], 22)
+    disc = turn(disc[0], x=math.pi / 2) + (0, -0.012, 0.049), disc[1]
+    zero = ring((0, 0, 0), 0.009, 0.0032, 14)
+    zero = turn(zero[0] * (1, 1, 1.45), x=math.pi / 2) + (0, -0.012, 0.055), zero[1]
+    part("Pouch", [(tube(strap, 8, 60), STRAP), (place(sack), POUCH), (place(knot), POUCH_DARK), (place(disc), GOLD), (place(zero), GOLD_DARK)],
+         body, [place(sack)])
 
 
 def _on_body(deg, y, off):
@@ -574,14 +586,14 @@ def entrance(t):
 
 
 def give(t):
-    """從口袋掏吊飾：低頭掏半天，拿出來舉高"""
+    """從錢袋掏吊飾：低頭掏半天，拿出來舉高"""
     pose = rest(t)
     dig = hold(t, 0.1, 0.45, 1.2, 1.5)
     show = hold(t, 1.25, 1.6, 3.2, 3.7)
     rummage = math.sin(2 * math.pi * 3 * t) * hold(t, 0.45, 0.6, 1.1, 1.25)
-    blend(pose, "ArmR", dig, r=(31 + 4 * rummage, 13, 0), s=(1, 1.08, 1))
-    blend(pose, "ForeR", dig, r=(10, 16 + 10 * rummage, 0))
-    blend(pose, "Head", dig, r=(-15, 5 * rummage, -6))
+    blend(pose, "ArmR", dig, r=(36 + 4 * rummage, -9, 0), s=(1, 1.08, 1))
+    blend(pose, "ForeR", dig, r=(8, 4 + 8 * rummage, 0))
+    blend(pose, "Head", dig, r=(-15, 5 * rummage, -16))
     blend(pose, "Body", dig, r=(-3, 2.5 * rummage, 0))
     blend(pose, "ArmR", show, r=(50, -92, 0), s=(1, 1.15, 1))
     blend(pose, "ForeR", show, r=(10, -12, 0))
