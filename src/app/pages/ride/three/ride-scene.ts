@@ -53,7 +53,7 @@ import { type FishRiver, RiverFish } from '../../../shared/three/river-fish';
 import { RockMonster, rockSpots } from '../../../shared/three/rock-monster';
 import { CrabRide } from './crab-ride';
 import { type Bench, PlazaWalk, type Trail } from './plaza-walk';
-import { CHARMS } from './charm-models';
+import { samplePlates } from '../charm-trial/sample-plates';
 import { CharmRack } from './charm-rack';
 import { Mimic } from './mimic';
 import { paintSky, type SkyLook } from './sky';
@@ -665,7 +665,7 @@ export class RideScene {
     if (this.opts.charms) {
       this.charms = await CharmRack.load();
       if (this.disposed) return;
-      this.charms.show(CHARMS.length);
+      this.charms.setPlates(samplePlates(6));
       this.scene.add(this.charms.root);
     }
 

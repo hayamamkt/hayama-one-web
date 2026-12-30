@@ -11,6 +11,7 @@ import {
 import { Sfx } from '../../../shared/sfx/sfx';
 import { CHARMS } from '../three/charm-models';
 import { CHARM_SLOTS, type CharmRack } from '../three/charm-rack';
+import { samplePlates } from './sample-plates';
 
 /**
  * 吊飾架的試做面板（網址加 ?charms=1 才會出現）：假的「拿照片換吊飾」、近看、掛滿 36 個、量順不順。
@@ -94,24 +95,23 @@ export class CharmTrial {
   }
 
   protected show(n: number): void {
-    this.rack()()?.show(n);
+    this.rack()()?.setPlates(samplePlates(n));
     this.hung.set(n);
     if (this.looking >= n) this.leave();
   }
 
   /** 假裝拿一張照片換到一隻 */
   protected swap(): void {
-    const rack = this.rack()();
-    if (!rack?.hang()) return;
-    this.hung.set(rack.hung);
+    if (this.hung() >= CHARM_SLOTS) return;
+    this.show(this.hung() + 1);
     this.sfx.play('card');
   }
 
   /** 近看：每按一次換下一種，看完一輪從頭來 */
   protected next(): void {
     const rack = this.rack()();
-    if (!rack?.hung) return;
-    this.looking = (this.looking + 1) % Math.min(rack.hung, CHARMS.length);
+    if (!rack || !this.hung()) return;
+    this.looking = (this.looking + 1) % Math.min(this.hung(), CHARMS.length);
     this.close.set(rack.nameOf(this.looking));
     this.closeUp.emit(this.looking);
   }
