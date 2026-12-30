@@ -76,6 +76,17 @@ export const NOTICES: readonly Notice[] = [
     link: ['ride', 'home'],
   },
   {
+    id: 'walk-and-look',
+    date: '2026-12-30',
+    text: {
+      'zh-tw':
+        '🚶 下車走路更順了！走路和轉視角分開：電腦用 WASD 走、按住滑鼠拖曳轉視角，手機左邊搖桿走、滑動畫面轉視角。從骰子廣場散步到作品陳列館，不會再卡在路邊。',
+      en: '🚶 Walking around is smoother! Moving and looking are now separate: on a computer, walk with WASD and drag the mouse to look around; on a phone, use the left stick to walk and swipe to look. Stroll from the Dice Plaza up to the museum without snagging on the edge of the path.',
+      ja: '🚶 自転車を降りて歩くのがスムーズになりました！歩くのと見回すのは別々に。パソコンは WASD で歩いてマウスのドラッグで見回し、スマホは左のスティックで歩いて画面のスワイプで見回します。サイコロ広場から作品展示館まで、道の端に引っかからずに散歩できます。',
+    },
+    link: ['ride', 'home'],
+  },
+  {
     id: 'museum-trail',
     date: '2026-12-29',
     text: {

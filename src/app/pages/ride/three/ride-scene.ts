@@ -75,6 +75,8 @@ import { DiceStall } from './dice-stall';
 import { onShopFloor } from './koko-spot';
 import { KokoStall, type SampleState, type StallSpots } from './koko-stall';
 import { CharmRack } from './charm-rack';
+import { TriGrid } from './tri-grid';
+import { WalkCamera } from './walk-camera';
 import { Mimic } from './mimic';
 import { riderTint } from './rider';
 import { Sky } from './sky';
@@ -191,6 +193,8 @@ export interface RideSceneOptions {
   onShop?: (near: boolean) => void;
   /** 站在小舖櫃檯前：吊飾和摳摳在畫面上的哪裡（鏡頭還在動是 null） */
   onStall?: (spots: StallSpots | null) => void;
+  /** 走過路、也轉過視角了：操作提示可以收起來 */
+  onWalkLearned?: () => void;
   /** 拍照時按了 Esc（stray 是 false）或沒用到的鍵（stray 是 true）：問騎的人要不要結束拍照 */
   onAskLeave?: (stray: boolean) => void;
   /** 拍照時按了滑鼠右鍵：相機轉直、轉橫 */
@@ -278,6 +282,17 @@ const CAM_UP = 2.9;
 const CAM_RIGHT = 1.6;
 /** 上面這組跟拍距離是照多高的騎士調的（頭頂離地幾公尺） */
 const CAM_EYE = 1.5;
+/** 鏡頭離地面至少多高、離牆至少多遠（比近裁切面 0.3 再多一點） */
+const CAM_FLOOR = 0.45;
+const CAM_SKIN = 0.3;
+/** 下車走路的鏡頭：看著人身高的幾成（坐著時低一點）、離人多近就不畫人 */
+const WALK_LOOK = 0.8;
+const SIT_LOOK = 0.5;
+const WALK_HIDE = 0.9;
+/** 坐在長椅上：鏡頭繞到人的前面，偏一側多少（弧度）、往下看多少、多遠 */
+const SIT_VIEW = { side: 0.35, pitch: 0.15, dist: 3.9 };
+/** 走回車上時鏡頭離車子超過這麼遠，就直接跳過去，不要一路飛過去 */
+const CAM_JUMP = 14;
 /** 自拍：鏡頭離臉多遠（公尺，照大人的身高；小孩近一點）、從上面往下看一點（弧度） */
 const SELFIE_ARM = 1.9;
 const SELFIE_PITCH = -0.16;
@@ -500,7 +515,17 @@ export class RideScene {
   /** 會擋住自拍棒的東西：島（地形、房子、樹）和島上的植物 */
   private solids: Object3D[] = [];
   /** 鏡頭不能鑽進去的建築 */
-  private blockers: Object3D[] = [];
+  private readonly walls = new TriGrid();
+  /** 地形（鏡頭不能鑽到下面、走路要知道地面多高） */
+  private readonly terrain = new TriGrid();
+  /** 下車走路的鏡頭；現在是它在管嗎（許願時換別的鏡頭） */
+  private readonly walkCam = new WalkCamera();
+  private walkCamOn = false;
+  /** 剛下車，鏡頭還沒接手 */
+  private walkFresh = false;
+  /** 走路時按著的方向鍵；走過、轉過視角了沒（操作提示用） */
+  private readonly walkKeys = new Set<string>();
+  private readonly learned = { walk: false, look: false };
   /** 廣場的長椅（人不能穿過去，可以坐） */
   private benches: Bench[] = [];
   /** 下車以後可以走的步道（本島） */
@@ -631,12 +656,14 @@ export class RideScene {
     this.fountain?.setSparkle(this.sparkle);
     this.collectTrunks(plants.scene); // 廣場清掉的樹不算
     this.collectBlockers(root, this.fountain?.root); // 塔另外用圓柱算
+    this.collectLand(root);
     if (this.fountain) this.benches = findBenches(root, this.fountain.at);
     this.trails = data.trails ?? [];
     if (this.fountain?.area && this.isHome && this.opts.stallSign) {
       const stall = new DiceStall(this.fountain.floor, this.opts.stallSign);
       this.scene.add(stall.root);
       this.plazaBlocks = [stall.block];
+      this.collectBlockers(stall.root, undefined); // 鏡頭也別鑽進攤子
     }
     // 草皮要等廣場和走道的位置定了才鋪：廣場和走道上不長草
     const fx = this.fountain;
@@ -1114,8 +1141,18 @@ export class RideScene {
       this.benches,
       this.trails,
       this.plazaBlocks,
+      {
+        ground: (x, z) => this.terrain.heightAt(x, z),
+        blocked: (x, z, feet, r) =>
+          this.walls.near(x, z, feet + 0.35, feet + 1.5, r) || this.hitsTrunk(x, z, feet, r),
+      },
     );
     if (!this.foot) return;
+    this.walkFresh = true;
+    this.walkKeys.clear();
+    this.touches.clear();
+    this.pedaling.pointer = false;
+    this.canvas.style.cursor = 'grab';
     this.setCanPhoto(false);
     this.setPlaza('walking');
   }
@@ -1125,8 +1162,10 @@ export class RideScene {
     const foot = this.foot;
     if (!foot) return;
     if (foot.seatMoving) return;
-    if (foot.sitting) foot.standUp();
-    else foot.sit();
+    if (foot.sitting) return foot.standUp();
+    foot.sit();
+    if (foot.seatMoving)
+      this.walkCam.turnTo(foot.yaw + Math.PI + SIT_VIEW.side, SIT_VIEW.pitch, SIT_VIEW.dist);
   }
 
   private setSeat(state: 'can' | 'on' | null): void {
@@ -1135,22 +1174,43 @@ export class RideScene {
     this.opts.onSeat?.(state);
   }
 
-  /** 在廣場上走：前進後退、左右轉（鍵盤和畫面上的按鈕共用） */
-  walkInput(forward: number, turn: number): void {
-    if (this.foot) this.foot.input = { forward, turn };
+  /** 下車走路：x 往右、y 往前（畫面上的方向，長度最多 1）。鍵盤和畫面上的搖桿共用 */
+  walkInput(x: number, y: number): void {
+    if (!this.foot) return;
+    this.walkKeys.clear();
+    this.steerFoot(x, y);
+  }
+
+  private steerFoot(x: number, y: number): void {
+    if (!this.foot) return;
+    this.foot.input = { x, y };
+    if (x || y) this.learn('walk');
+  }
+
+  /** 走過路、轉過視角，兩樣都會了就把提示收起來 */
+  private learn(what: 'walk' | 'look'): void {
+    if (this.learned[what]) return;
+    this.learned[what] = true;
+    if (this.learned.walk && this.learned.look) this.opts.onWalkLearned?.();
   }
 
   /** 騎士在廣場上：鏡頭跟著人，走到池邊就可以許願 */
   private footTrip(dt: number): void {
     const foot = this.foot;
     if (!foot) return;
+    foot.view = this.walkCam.yaw;
     if (foot.update(dt)) {
       this.foot = null;
+      this.walkCamOn = false;
+      this.touches.clear();
+      this.canvas.style.cursor = '';
+      foot.focus.visible = true;
       this.pedaling = { key: false, pointer: false, button: false };
       this.stand = 1;
       this.placeBike(0);
       this.setSeat(null);
       this.setPlaza(null);
+      if (this.camera.position.distanceTo(this.bike!.root.position) > CAM_JUMP) this.snapCamera();
       return;
     }
     this.yaw = foot.yaw;
@@ -2052,11 +2112,6 @@ export class RideScene {
       b.z - fz * CAM_BACK * k + fx * CAM_RIGHT * k,
     );
     look.set(b.x + fx * 5, b.y + 1.1 * k, b.z + fz * 5);
-    // 坐在長椅上：人背對水池、面向外面，鏡頭繞到他前面偏一側，看得到臉和腳，也不會被塔擋住
-    if (this.foot && (this.foot.sitting || this.foot.seatMoving)) {
-      pos.set(b.x + fx * 3.6 + fz * 1.3 * k, b.y + 1.5 * k, b.z + fz * 3.6 - fx * 1.3 * k);
-      look.set(b.x, b.y + 0.85 * k, b.z);
-    }
     // 許願的時候抬頭看塔頂：骰子飛進洞、D20 狂轉、水柱沖天都在那裡
     if (this.foot && this.fountain?.busy) {
       const c = this.fountain.at;
@@ -2115,6 +2170,8 @@ export class RideScene {
       this.selfieBlend = 0;
       return this.eyeCamera(dt);
     }
+    if (this.foot && !this.fountain?.busy) return this.walkCamera(dt, this.foot);
+    this.walkCamOn = false;
     const pos = new Vector3();
     const look = new Vector3();
     const close = this.atStall || this.atCounter;
@@ -2147,9 +2204,56 @@ export class RideScene {
       this.camera.position.lerp(at, w);
       this.camera.quaternion.slerp(this.lookQuat, w);
     }
+    this.liftCamera();
     this.zoomTo(this.baseFov, k);
     this.followSun();
     if (this.atCounter && this.stall) this.lookAtCounter(pos);
+  }
+
+  /** 下車走路：鏡頭繞著人轉，方向由玩家拖曳（walk-camera.ts） */
+  private walkCamera(dt: number, foot: PlazaWalk): void {
+    const eye = this.bike!.eye;
+    const seated = foot.sitting || foot.seatMoving;
+    const focus = foot.position.clone();
+    focus.y += eye * (seated ? SIT_LOOK : WALK_LOOK);
+    if (!this.walkCamOn) {
+      this.walkCamOn = true;
+      // 剛下車：從車子後面的鏡頭接過來；許願演完：接回玩家原本的視角
+      if (this.walkFresh)
+        this.walkCam.start(this.camera, focus, foot.yaw, MathUtils.clamp(eye / CAM_EYE, 0.75, 1.1));
+      else this.walkCam.resume(this.camera, focus);
+      this.walkFresh = false;
+    }
+    this.walkCam.update(dt, focus, this.probe, this.camera);
+    this.liftCamera();
+    foot.focus.visible = this.walkCam.distance > WALK_HIDE;
+    this.camera.getWorldDirection(this.camTarget).multiplyScalar(5).add(this.camera.position);
+    this.selfieBlend = 0;
+    this.zoomTo(this.baseFov, 1 - Math.exp(-dt * 3.2));
+    this.followSun();
+  }
+
+  /** 從人身上往 to 看，鏡頭最遠放哪裡：前面沒東西擋，旁邊也不會貼著牆 */
+  private readonly probe = (from: Vector3, to: Vector3): number => {
+    const dir = to.clone().sub(from).normalize();
+    let far = this.cameraReach(from, to);
+    const at = new Vector3();
+    while (far > CAM_SKIN) {
+      at.copy(from).addScaledVector(dir, far);
+      if (
+        at.y >= this.terrain.heightAt(at.x, at.z) + CAM_FLOOR &&
+        !this.walls.near(at.x, at.z, at.y - CAM_SKIN, at.y + CAM_SKIN, CAM_SKIN)
+      )
+        break;
+      far -= 0.2;
+    }
+    return Math.max(CAM_SKIN, far);
+  };
+
+  /** 鏡頭不管怎麼來的（跟車時會慢慢追上去），都不能在地面下 */
+  private liftCamera(): void {
+    const p = this.camera.position;
+    p.y = Math.max(p.y, this.terrain.heightAt(p.x, p.z) + CAM_FLOOR);
   }
 
   /**
@@ -2326,13 +2430,8 @@ export class RideScene {
         }
       }
     }
-    if (this.blockers.length) {
-      this.ray.set(origin, dir);
-      this.ray.far = reach;
-      const hit = this.ray.intersectObjects(this.blockers, false).find((h) => h.object.visible);
-      if (hit) reach = Math.min(reach, hit.distance);
-      this.ray.far = Infinity;
-    }
+    reach = this.walls.ray(origin, dir, reach);
+    reach = this.terrain.ray(origin, dir, reach);
     // 留一點距離，鏡頭才不會貼在障礙物上
     return reach < dist ? Math.max(0, reach - 0.35) : dist;
   }
@@ -2350,8 +2449,27 @@ export class RideScene {
       box.setFromObject(o);
       const size = box.getSize(new Vector3());
       if (Math.max(size.x, size.z) > 30 || tris > 60000 || size.y < 0.3) return;
-      this.blockers.push(o);
+      this.walls.add(o);
     });
+  }
+
+  /** 地形的網格（匯出後常被改名，材質名還叫 terrain） */
+  private collectLand(root: Object3D): void {
+    root.traverse((o) => {
+      if (!(o instanceof Mesh)) return;
+      const material = o.material as { name?: string };
+      if (o.name === 'terrain' || material.name === 'terrain') this.terrain.add(o);
+    });
+  }
+
+  /** 人站在 (x, z) 會不會碰到樹幹 */
+  private hitsTrunk(x: number, z: number, feet: number, radius: number): boolean {
+    const [gx, gz] = [Math.floor(x / 8), Math.floor(z / 8)];
+    for (let i = gx - 1; i <= gx + 1; i++)
+      for (let j = gz - 1; j <= gz + 1; j++)
+        for (const t of this.trunks.get(`${i},${j}`) ?? [])
+          if (Math.hypot(x - t.x, z - t.z) < t.r + radius && feet < t.y + t.top) return true;
+    return false;
   }
 
   /** 樹幹的位置和粗細：從樹皮模型的底部量，樹葉不算 */
@@ -2460,6 +2578,13 @@ export class RideScene {
       this.pinch = this.spread();
       return;
     }
+    if (this.foot) {
+      // 下車走路：按住拖曳轉視角
+      this.touches.set(e.pointerId, { x: e.clientX, y: e.clientY, moved: 0 });
+      this.pinch = this.spread();
+      this.canvas.style.cursor = 'grabbing';
+      return;
+    }
     if (e.button !== 0) return;
     this.press = this.press
       ? null // 第二根手指：不是點
@@ -2490,11 +2615,11 @@ export class RideScene {
     if (d < Math.max(at.r, TAP_REACH)) this.followDragon();
   }
 
-  /** 拍照時：一根手指（滑鼠）拖曳轉頭，兩根手指捏合縮放 */
+  /** 拍照、下車走路時：一根手指（滑鼠）拖曳轉頭，兩根手指捏合縮放 */
   private readonly onPointerMove = (e: PointerEvent): void => {
     this.trace(e);
     const last = this.touches.get(e.pointerId);
-    if (!last || this.phase !== 'photo') return;
+    if (!last || (this.phase !== 'photo' && !this.foot)) return;
     const dx = e.clientX - last.x;
     const dy = e.clientY - last.y;
     last.x = e.clientX;
@@ -2502,8 +2627,15 @@ export class RideScene {
     last.moved += Math.hypot(dx, dy);
     if (this.touches.size >= 2) {
       const spread = this.spread();
-      if (this.pinch) this.zoom((spread - this.pinch) * 0.08);
+      const wider = this.pinch ? spread - this.pinch : 0;
+      if (this.foot) this.walkCam.zoom(wider * 0.03);
+      else this.zoom(wider * 0.08);
       this.pinch = spread;
+      return;
+    }
+    if (this.foot) {
+      this.walkCam.drag(dx, dy);
+      if (last.moved > CLICK_SLOP) this.learn('look');
       return;
     }
     // 拉近的時候轉慢一點，才對得準。
@@ -2522,6 +2654,7 @@ export class RideScene {
     const click = e.type === 'pointerup' && e.pointerType === 'mouse' && e.button === 0;
     if (touch && click && touch.moved < CLICK_SLOP && this.phase === 'photo') this.shutter();
     this.pinch = this.spread();
+    if (this.foot && !this.touches.size) this.canvas.style.cursor = 'grab';
   };
 
   /** 兩根手指之間多遠（不到兩根是 0） */
@@ -2530,18 +2663,19 @@ export class RideScene {
     return a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0;
   }
 
-  /** 拍照時右鍵是轉直轉橫，不要跳出瀏覽器的選單 */
+  /** 拍照時右鍵是轉直轉橫、走路時右鍵也能拖曳視角，不要跳出瀏覽器的選單 */
   private readonly onContextMenu = (e: MouseEvent): void => {
-    if (this.phase === 'photo') e.preventDefault();
+    if (this.phase === 'photo' || this.foot) e.preventDefault();
   };
 
   private readonly onWheel = (e: WheelEvent): void => {
-    if (this.phase !== 'photo') {
-      if (!this.flight) return;
+    if (this.flight && this.phase !== 'photo') {
       e.preventDefault();
       return this.flight.zoom(-Math.sign(e.deltaY));
     }
+    if (this.phase !== 'photo' && !this.foot) return;
     e.preventDefault();
+    if (this.foot) return this.walkCam.zoom(-Math.sign(e.deltaY));
     this.zoom(-Math.sign(e.deltaY) * 3);
   };
 
@@ -2613,31 +2747,13 @@ export class RideScene {
     }
     if (this.flight) return; // 車子在原地等，按鍵先不給它
     if (this.foot) {
-      // 在廣場上走：上下前進後退、左右轉身（其他鍵交給頁面）
-      const input = this.foot.input;
-      const set = (k: 'forward' | 'turn', v: number) => {
-        input[k] = down ? v : input[k] === v ? 0 : input[k];
-      };
-      switch (e.code) {
-        case 'ArrowUp':
-        case 'KeyW':
-          set('forward', 1);
-          break;
-        case 'ArrowDown':
-        case 'KeyS':
-          set('forward', -1);
-          break;
-        case 'ArrowLeft':
-        case 'KeyA':
-          set('turn', 1);
-          break;
-        case 'ArrowRight':
-        case 'KeyD':
-          set('turn', -1);
-          break;
-        default:
-          return;
-      }
+      // 下車走路：WASD、方向鍵照畫面的方向走（其他鍵交給頁面）
+      if (!(e.code in WALK_KEYS)) return;
+      if (down) this.walkKeys.add(e.code);
+      else this.walkKeys.delete(e.code);
+      const held = [...this.walkKeys].map((k) => WALK_KEYS[k]!);
+      const axis = (i: 0 | 1) => Math.sign(held.reduce((sum, d) => sum + d[i], 0));
+      this.steerFoot(axis(0), axis(1));
       if (!target?.closest('button, a')) e.preventDefault();
       return;
     }
@@ -2683,6 +2799,7 @@ export class RideScene {
     this.braking = false;
     this.view.turn = this.view.tilt = 0;
     this.touches.clear();
+    this.walkInput(0, 0);
   };
 }
 
@@ -2715,6 +2832,17 @@ function shoreDistance(outline: [number, number][], x: number, z: number): numbe
   }
   return best;
 }
+/** 下車走路的按鍵：[往右, 往前] */
+const WALK_KEYS: Record<string, readonly [number, number]> = {
+  ArrowUp: [0, 1],
+  KeyW: [0, 1],
+  ArrowDown: [0, -1],
+  KeyS: [0, -1],
+  ArrowLeft: [-1, 0],
+  KeyA: [-1, 0],
+  ArrowRight: [1, 0],
+  KeyD: [1, 0],
+};
 /** 滑鼠按下到放開拖了不到幾個像素，算「點一下」 */
 const CLICK_SLOP = 5;
 

@@ -93,6 +93,8 @@ export class Ride3d {
   readonly stall = output<StallSpots | null>();
   /** 騎回碼頭：這一趟的路線 */
   readonly trip = output<string | null>();
+  /** 走過路、也轉過視角了（操作提示可以收起來） */
+  readonly walkLearned = output<void>();
   /** 拍照時想往前騎：問要不要結束拍照 */
   readonly askLeave = output<boolean>();
   /** 拍照時按了滑鼠右鍵：相機轉直、轉橫 */
@@ -146,6 +148,7 @@ export class Ride3d {
           onShop: (near) => this.shop.emit(near),
           onStall: (spots) => this.stall.emit(spots),
           onTrip: (route) => this.trip.emit(route),
+          onWalkLearned: () => this.walkLearned.emit(),
           onAskLeave: (stray) => this.askLeave.emit(stray),
           onTurn: () => this.turn.emit(),
           onMimic: () => this.mimic.emit(),
@@ -305,8 +308,9 @@ export class Ride3d {
     this.scene?.toggleSeat();
   }
 
-  walkInput(forward: number, turn: number): void {
-    this.scene?.walkInput(forward, turn);
+  /** 下車走路：x 往右、y 往前（畫面上的方向） */
+  walkInput(x: number, y: number): void {
+    this.scene?.walkInput(x, y);
   }
 
   throwDice(roll: number, onReveal: () => void): void {

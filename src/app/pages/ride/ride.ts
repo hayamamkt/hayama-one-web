@@ -67,6 +67,7 @@ import type {
 } from './three/ride-scene';
 import { RideModes } from './modes/ride-modes';
 import { RideWish } from './wish/ride-wish';
+import { WalkStick } from './walk/walk-stick';
 import { RideRhythm } from './rhythm/ride-rhythm';
 import type { KokoTopic } from '../../core/site/koko-lines';
 import { type Ghost, type Plate, Visitors } from '../../core/site/visitors';
@@ -137,6 +138,7 @@ import { stampOf } from '../../core/site/stamp';
     StaleNote,
     LeaveGhost,
     DragonBar,
+    WalkStick,
     Icon,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -217,6 +219,8 @@ export class RidePage {
   protected readonly trip = signal<Ghost | null>(null);
   /** 這座島的最佳紀錄（秒）：有成績才能掛秒數牌 */
   protected readonly bestTime = signal<number | null>(null);
+  /** 下車走路怎麼操作的提示：走過、也轉過視角就不用再看了 */
+  protected readonly walkHint = signal(true);
   /** 拍照時轉過來自拍 */
   protected readonly selfie = signal(false);
   /** 邊騎邊自拍（逛島）：鏡頭在騎士前面回頭看，車子照樣走 */
@@ -585,9 +589,9 @@ export class RidePage {
     if (state === 'walking' || state === 'pool') this.rideSelfie.set(false);
   }
 
-  /** 畫面上的方向鈕：按住走、放開停 */
-  protected walk(forward: number, turn: number): void {
-    this.ride()?.walkInput(forward, turn);
+  /** 畫面上的搖桿：往哪推就往哪走（照鏡頭的方向），放開停 */
+  protected walk({ x, y }: { x: number; y: number }): void {
+    this.ride()?.walkInput(x, y);
   }
 
   protected openWish(): void {

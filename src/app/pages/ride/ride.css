@@ -587,8 +587,30 @@
     max-height: calc(100% - 290px);
   }
 }
-/* 下車走路的方向鈕：四顆排在畫面下面 */
-.pads.walk {
-  flex-wrap: wrap;
-  max-width: 340px;
+/* 下車走路：操作提示在按鈕上面；手機的搖桿在左下，按鈕靠右疊成一排 */
+.walk-hint {
+  position: absolute;
+  left: 50%;
+  bottom: 124px;
+  translate: -50% 0;
+  width: max-content;
+  max-width: calc(100% - 40px);
+  text-align: center;
+  pointer-events: none;
+  animation: pop 0.3s ease-out;
+}
+@media (pointer: coarse) {
+  .walk-hint {
+    bottom: 224px;
+  }
+  .snaps.walking {
+    bottom: max(24px, env(safe-area-inset-bottom));
+    flex-direction: column;
+    align-items: flex-end;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .walk-hint {
+    animation: none;
+  }
 }
