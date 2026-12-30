@@ -218,7 +218,7 @@ export const GRUDGES: Readonly<Record<string, Readonly<Record<Lang, string>>>> =
   treant: {
     'zh-tw': '牠每次都躲在樹後面偷看。看可以，看一次十塊。',
     en: 'It’s always peeking from behind a tree. Peek all you like. Ten coins a peek.',
-    ja: 'いつも木の陰からのぞいてる。見るのはいいけど、頭をかくマネはやめて。',
+    ja: 'いつも木の陰からのぞいてる。見るのはいいけど、一回十コインね。',
   },
   dragon: {
     'zh-tw': '你敢拍牠？牠抓魚從來不付錢，我也不敢跟牠要。',
