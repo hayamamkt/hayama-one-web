@@ -2,6 +2,12 @@ import type { Dict } from './dicts';
 
 export const ja: Dict = {
   site: {
+    /** 頁面開著時網站換了新版，要重新整理 */
+    stale: {
+      text: '島が新しくなったばかりで、この扉の鍵も変わりました。再読み込みすれば開きます。写真もチャームもそのまま残ります。',
+      reload: '再読み込み',
+      later: 'あとで',
+    },
     name: '葉山のゲーム島',
     description:
       'インディーゲーム開発者・葉山のゲーム島。Breakout Fever Forever、シギロール戦記、そして建設中のあれこれ。',

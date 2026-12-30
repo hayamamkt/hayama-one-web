@@ -11,6 +11,7 @@ import {
 import { I18n } from '../../core/i18n/i18n';
 import type { RideIsland } from '../../core/site/ride';
 import { Icon } from '../icon';
+import { StaleNote } from '../stale-note';
 import { JournalBook } from './journal-book';
 
 /**
@@ -22,7 +23,7 @@ import { JournalBook } from './journal-book';
  */
 @Component({
   selector: 'app-journal',
-  imports: [Icon, JournalBook],
+  imports: [Icon, JournalBook, StaleNote],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './journal.html',
   styleUrl: './journal.css',
@@ -36,7 +37,7 @@ export class Journal {
   /** 按過書本鈕了：@defer 從這一刻起一定要載本體 */
   protected readonly wanted = signal(false);
   /** 按了但本體還沒載好：載好就打開 */
-  private readonly pending = signal(false);
+  protected readonly pending = signal(false);
   private readonly book = viewChild<JournalBook>('book');
 
   constructor() {

@@ -2,6 +2,12 @@ import type { Dict } from './dicts';
 
 export const en: Dict = {
   site: {
+    /** 頁面開著時網站換了新版，要重新整理 */
+    stale: {
+      text: 'The island was just updated, and this door got a new lock. Refresh to open it. Your photos and charms are safe.',
+      reload: 'Refresh',
+      later: 'Later',
+    },
     name: 'Hayama Game Island',
     description:
       'The game island of indie developer Hayama: Breakout Fever Forever, Sigiroll Chronicles, and whatever is being built next.',

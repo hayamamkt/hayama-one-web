@@ -3,6 +3,12 @@
  */
 export const zhTW = {
   site: {
+    /** 頁面開著時網站換了新版，要重新整理 */
+    stale: {
+      text: '島剛剛換了新版，這扇門的鑰匙也跟著換了。重新整理一下就能打開，照片和吊飾都會留著。',
+      reload: '重新整理',
+      later: '等一下',
+    },
     name: '葉山的遊戲島',
     description:
       '獨立遊戲開發者葉山的遊戲島：Breakout Fever Forever、希戟羅戰記，還有其他正在蓋的東西。',
