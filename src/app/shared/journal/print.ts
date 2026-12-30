@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import type { Print } from '../../core/site/photos';
-import type { Stamp } from '../../core/site/slime-rush';
+import type { Stamp } from '../../core/site/stamp';
 import { StampMark } from './stamp';
 
 /**

@@ -34,6 +34,7 @@ import { type Outfit } from '../../../core/site/outfit';
 import { drawFace, FACE_H, FACE_W, faceOf } from '../looks/face';
 import { Cloth, layCloth } from './fabric';
 import { type Bones, reach } from './limb';
+import type { Blend, PerHour } from '../../../shared/three/sky-cycle';
 
 /** 換裝時決定穿哪一件的部位（其他部位是顏色） */
 const WEARABLE = ['hair', 'top', 'bottom', 'socks', 'shoes', 'hat', 'glasses', 'wear'] as const;
@@ -74,8 +75,13 @@ const WAVE = {
 /** 大腿多粗（頭頂高度的幾倍）：坐著時手要墊多高 */
 const THIGH = 0.12;
 /** 晚上：材質不吃光，自己把顏色乘暗一點、偏藍一點，才跟月光下的島搭得起來 */
-const NIGHT = new Color(0.4, 0.45, 0.66);
-const WHITE = new Color(1, 1, 1);
+const TINT: PerHour<Color> = {
+  day: new Color(1, 1, 1),
+  dusk: new Color(0.94, 0.72, 0.64),
+  night: new Color(0.4, 0.45, 0.66),
+  dawn: new Color(0.96, 0.86, 0.87),
+};
+export const riderTint = (m: Blend): Color => TINT[m.a].clone().lerp(TINT[m.b], m.k);
 
 /** 一件可以染色的小東西：頂點顏色的原本樣子、主色（出現最多次的那個顏色） */
 interface Dye {
@@ -89,7 +95,7 @@ interface Dye {
  * 臉是畫出來的（looks/face.ts），花紋鋪在衣服上（fabric.ts）；身高是整個人縮放，體型是骨頭旁邊的肉變粗變細（shape）。
  * 模型裡所有衣服都穿在身上，換裝就是把沒穿的藏起來；顏色改材質 outfit_*。
  * 身上的小東西（背包、圍巾…）的顏色畫在頂點上，換色改頂點顏色（dye）。
- * 材質不吃光（unlit、平塗），晚上自己調暗（setNight）。
+ * 材質不吃光（unlit、平塗），天色變了自己染一層（setTint）。
  * 人和車的原點一樣（兩輪中間的地面、朝 +z），直接放進車子裡就坐好了。
  */
 export class Rider {
@@ -126,7 +132,7 @@ export class Rider {
   private shaped: Build = BUILDS[1];
   /** 身上的小東西 → 它的頂點顏色（換色用） */
   private readonly dyes = new Map<string, Dye[]>();
-  private night = false;
+  private readonly tint = new Color(1, 1, 1);
   /** 走路的程度：0 是站著、1 是在走 */
   private pace = 0;
   /** 程式另外擺過的骨頭（揮手、坐著時的腳），和動畫給的姿勢 */
@@ -312,10 +318,11 @@ export class Rider {
       });
   }
 
-  setNight(night: boolean): void {
-    if (night === this.night) return;
-    this.night = night;
-    for (const [m, day] of this.base) m.color.copy(day).multiply(night ? NIGHT : WHITE);
+  /** 材質不吃光，天色變了自己染一層（白色是原本的樣子） */
+  setTint(tint: Color): void {
+    if (tint.equals(this.tint)) return;
+    this.tint.copy(tint);
+    for (const [m, day] of this.base) m.color.copy(day).multiply(tint);
   }
 
   /** 騎車的姿勢。crank：曲柄轉到幾弧度；steer：把手（正＝往左）；stand：停車撐地 0～1 */
@@ -450,7 +457,7 @@ export class Rider {
     for (const m of this.paints.get(zone) ?? []) {
       m.color.set(`#${hex}`);
       this.base.set(m, m.color.clone());
-      if (this.night) m.color.multiply(NIGHT);
+      m.color.multiply(this.tint);
     }
   }
 

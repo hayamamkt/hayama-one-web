@@ -23,6 +23,3 @@ export function isSlimeRush(param: string | null, now = new Date()): boolean {
   if (param === 'off') return false;
   return taipeiHour(now) === RUSH_HOUR;
 }
-
-/** 照片上蓋的印章：目前只有一種 */
-export type Stamp = 'slimeRush';

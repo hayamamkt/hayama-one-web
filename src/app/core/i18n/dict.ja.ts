@@ -41,6 +41,8 @@ export const ja: Dict = {
   island: {
     mood: '島の時間',
     day: '昼',
+    dusk: '夕日',
+    dawn: '日の出',
     night: '夜',
     music: '音楽：昼はジャズ、夜はシティポップ',
     allPlaces: '島のすべての場所',
@@ -302,7 +304,7 @@ export const ja: Dict = {
     speed: '時速',
     pedal: 'こぐ',
     brake: 'ブレーキ',
-    stamp: { rare: '激レア', slimeRush: 'スライム大量発生' },
+    stamp: { rare: '激レア', slimeRush: 'スライム大量発生', sunset: '夕日', sunrise: '日の出' },
     rush: 'スライム大量発生中！',
     guide: {
       title: '出発の前に',
@@ -424,6 +426,8 @@ export const ja: Dict = {
         thing: '見たことないもの',
       },
       views: {
+        sunset: '夕日',
+        sunrise: '日の出',
         stairs: '階段',
         lamps: '街灯',
         flowers: '花',
@@ -463,6 +467,8 @@ export const ja: Dict = {
         rush: 'レアスタンプ：スライム大量発生',
         mimic: 'ミミックを撮った！',
         whole: '全景が撮れた',
+        sunset: '夕日が撮れた！',
+        sunrise: '日の出が撮れた！',
         flowers: '風景写真：花',
         lamps: '風景写真：街灯',
         trees: '風景写真：木立',
@@ -715,6 +721,16 @@ export const ja: Dict = {
           '海を見てぼーっとする。わかります。',
           '海は青く、心は静か、点数はふつう。',
           '「海に行きたい」と添えたくなる一枚。',
+        ],
+        sunset: [
+          '太陽が退勤まぎわに、ライトを当ててくれました。',
+          '時間ぴったりに沈む太陽。あなたも時間ぴったり。',
+          '撮ったら振り返ってみて。街灯がひとつずつ灯っています。',
+        ],
+        sunrise: [
+          'この時間に起きているなんて、太陽も感心しています。',
+          '起きたばかりの太陽、寝ぐせのまま撮られました。',
+          'おはよう。今日いちばんの光、見ちゃいましたね。',
         ],
         clouds: [
           '今日の主役は雲。ずっとリハーサルしてたらしい。',

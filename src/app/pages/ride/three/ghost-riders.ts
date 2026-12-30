@@ -1,4 +1,12 @@
-import { type Camera, MathUtils, Mesh, type Material, type Object3D, Vector3 } from 'three';
+import {
+  type Camera,
+  type Color,
+  MathUtils,
+  Mesh,
+  type Material,
+  type Object3D,
+  Vector3,
+} from 'three';
 import { decodeRoute, routeAt, type RoutePoint } from '../../../core/site/route';
 import type { Outfit } from '../../../core/site/outfit';
 import { Look } from '../../../shared/three/look';
@@ -37,7 +45,7 @@ class GhostRider {
   private opacity = -1;
 
   constructor(
-    private readonly bike: Bike,
+    readonly bike: Bike,
     private readonly points: readonly RoutePoint[],
     private readonly edges: ReadonlyMap<string, Place['edge']>,
     start: number,
@@ -113,7 +121,7 @@ export class GhostRiders {
   static async load(
     trips: readonly GhostTrip[],
     net: RoadNet,
-    night: boolean,
+    tint: Color,
   ): Promise<GhostRiders | null> {
     const edges = new Map(net.edges.map((e) => [e.data.id, e]));
     const riders = await Promise.all(
@@ -122,13 +130,17 @@ export class GhostRiders {
         if (!points) return null;
         // 每個身影用自己的一份材質，調透明度才不會動到玩家的車
         const bike = await Bike.load(new Look(), outfit);
-        bike.setNight(night, false);
+        bike.setTint(tint);
         // 從路線的不同地方開始，才不會全部擠在碼頭
         return new GhostRider(bike, points, edges, (i + 0.5) / trips.length);
       }),
     );
     const ok = riders.filter((r) => r !== null);
     return ok.length ? new GhostRiders(ok) : null;
+  }
+
+  setTint(tint: Color): void {
+    for (const r of this.riders) r.bike.setTint(tint);
   }
 
   update(dt: number, clock: number, rider: Vector3, camera: Camera): void {

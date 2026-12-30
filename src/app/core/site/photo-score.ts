@@ -85,6 +85,8 @@ export interface Subject {
  * 排越前面的，一樣「夠多」時越優先講（近的、小的東西先講，大片的背景墊後）
  */
 export const VIEWS = [
+  'sunset',
+  'sunrise',
   'stairs',
   'lamps',
   'flowers',
@@ -97,6 +99,10 @@ export const VIEWS = [
   'grass',
 ] as const;
 export type View = (typeof VIEWS)[number];
+
+/** 夕陽、日出：天色對、又朝著太陽拍才有。面積是照片裡的天空和雲 */
+export type GoldenView = 'sunset' | 'sunrise';
+export const isGolden = (key: string): key is GoldenView => key === 'sunset' || key === 'sunrise';
 
 /** 風景的種類：上面那些，再加天空、建築（建築是景點，不當風景照講） */
 export type SceneryKind = View | 'sky' | 'buildings';
@@ -215,6 +221,8 @@ const CUT = 0.06;
  * 好幾種都夠時，講「超過門檻最多倍」的那種
  */
 const ENOUGH: Record<View, number> = {
+  sunset: 0.12,
+  sunrise: 0.12,
   stairs: 0.05,
   lamps: 0.015,
   flowers: 0.03,
@@ -229,9 +237,14 @@ const ENOUGH: Record<View, number> = {
 /** 風景要多少才列進入鏡清單（門檻的幾成） */
 const NOTABLE = 0.4;
 /** 大片的背景：列進入鏡清單，但不算「混搭」 */
-const BACKDROP = new Set<View>(['sea', 'clouds', 'road', 'grass', 'beach']);
+const BACKDROP = new Set<View>(['sunset', 'sunrise', 'sea', 'clouds', 'road', 'grass', 'beach']);
 /** 風景照的分數（比好好拍景點低，但比什麼都沒拍到好） */
 const VIEW_POINTS = 30;
+/** 夕陽、日出一天只有一小時：當風景照拍分數高一點，當背景也加分 */
+const GOLDEN_POINTS = 60;
+const GOLDEN_BONUS = 12;
+/** 鏡頭離太陽幾度以內算朝著它拍（再偏就只剩淡淡的天色） */
+const GOLDEN_NEAR = 50;
 /** 混搭：入鏡清單裡至少幾樣（背景不算），其中至少幾樣是東西（不是風景） */
 const MIX_ALL = 3;
 const MIX_SUBJECTS = 2;
@@ -290,7 +303,7 @@ export function scorePhoto(facts: PhotoFacts): PhotoScore {
   const add = (key: NoteKey, points: number) => notes.push({ key, points: Math.round(points) });
 
   if (!main) {
-    if (view) add(view, VIEW_POINTS);
+    if (view) add(view, isGolden(view) ? GOLDEN_POINTS : VIEW_POINTS);
     else add('nothing', 15);
   } else {
     const selfie = main.kind === 'me';
@@ -329,7 +342,10 @@ export function scorePhoto(facts: PhotoFacts): PhotoScore {
   // 角度、光線
   if (facts.pitch > 35) add('sky', -10);
   else if (facts.pitch < -40) add('ground', -10);
-  if (facts.sun < 30) add('backlit', -10);
+  // 夕陽、日出就是要對著太陽拍，不算逆光
+  const golden = facts.scenery && goldenOf(facts.scenery);
+  if (golden && main) add(golden, GOLDEN_BONUS);
+  if (facts.sun < 30 && !golden) add('backlit', -10);
 
   // 加分：史萊姆、好幾個景點、寶箱怪
   const slimes = seen.filter((s) => s.kind === 'slime');
@@ -438,6 +454,8 @@ function notable(s: Scenery): View[] {
 
 /** 這張風景照拍的是什麼：超過門檻最多倍的那種（一樣多時，VIEWS 排前面的先）；都不夠多就是 null */
 export function viewOf(s: Scenery): View | null {
+  const golden = goldenOf(s);
+  if (golden) return golden; // 夕陽、日出最難得，底下的海再大片也讓它
   let best: View | null = null;
   let most = 1;
   for (const v of VIEWS) {
@@ -450,6 +468,17 @@ export function viewOf(s: Scenery): View | null {
   return best;
 }
 
+/** 照片裡有沒有夕陽、日出 */
+function goldenOf(s: Scenery): GoldenView | null {
+  return (['sunset', 'sunrise'] as const).find((v) => (s[v] ?? 0) >= ENOUGH[v]) ?? null;
+}
+
+/** 傍晚、清晨拍的照片：鏡頭朝著太陽（差 sun 度），天空和雲就算夕陽、日出 */
+export function withSun(scenery: Scenery, view: GoldenView, sun: number): Scenery {
+  if (sun > GOLDEN_NEAR) return scenery;
+  return { ...scenery, [view]: (scenery.sky ?? 0) + (scenery.clouds ?? 0) };
+}
+
 /** 是不是風景照的評語 */
 export const isView = (key: string): key is View => (VIEWS as readonly string[]).includes(key);
 
@@ -458,20 +487,21 @@ export const isBackdrop = (id: string): boolean => BACKDROP.has(id as View);
 
 /**
  * 照最值得講的事挑評語：
- * 寶箱怪 > 自拍（有合照講合照） > 風景照 > 沒拍到 > 太小 > 景點自己的話題（施工中、公布欄） > 主角是哪種東西（帆船、腳踏車、向日葵、碼頭） > 其他毛病 > 最佳拍照點 > 混搭 > 全貌 > 好幾棟一起 > 史萊姆亂入 > 照分數講好話
+ * 寶箱怪 > 自拍（有合照講合照） > 風景照 > 沒拍到 > 太小 > 景點自己的話題（施工中、公布欄） > 主角是哪種東西（帆船、腳踏車、向日葵、碼頭） > 夕陽、日出 > 其他毛病 > 最佳拍照點 > 混搭 > 全貌 > 好幾棟一起 > 史萊姆亂入 > 照分數講好話
  */
 function pickComment(notes: Note[], score: number, main: Subject | null): CommentKey {
   const has = (key: NoteKey) => notes.some((n) => n.key === key);
   if (has('mimic')) return 'mimic';
   if (main?.kind === 'me') return has('twoShot') ? 'selfieWith' : 'selfie';
   const view = notes.find((n) => isView(n.key));
-  if (view) return view.key as View;
+  if (view && !main) return view.key as View;
   if (has('nothing')) return 'nothing';
   if (has('tiny')) return 'tiny';
   const talk = notes.find((n) => TALKS.has(n.key));
   if (talk) return talk.key as SpotTalk;
   if (isThing(main?.id)) return main.id;
   if (main?.kind === 'thing') return 'thing';
+  if (view) return view.key as View; // 建築後面是夕陽、日出
   if (has('blocked')) return 'blocked';
   if (has('cut')) return 'cut';
   if (has('backlit')) return 'backlit';

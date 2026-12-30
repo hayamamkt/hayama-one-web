@@ -21,6 +21,17 @@ export interface Notice {
 
 export const NOTICES: readonly Notice[] = [
   {
+    id: 'sunset-and-sunrise',
+    date: '2026-12-30',
+    text: {
+      'zh-tw':
+        '🌇 島上有夕陽和日出了！白天換到夜晚，太陽會慢慢落進海裡，路燈和窗戶一盞一盞亮起來。傍晚五點半、清晨五點半來的那一小時，天色會停著等你拍，照片還會蓋上特別的印章。',
+      en: '🌇 The island has sunsets and sunrises now! Switch from day to night and the sun sinks into the sea while lamps and windows light up one by one. Visit in the hour after 5:30, morning or evening, and the sky holds still for you. Photos of it get a special stamp.',
+      ja: '🌇 島に夕日と日の出がやってきました！昼から夜に切り替えると、太陽がゆっくり海に沈み、街灯と窓がひとつずつ灯ります。朝と夕方の5時半から1時間は、空がそのまま待っていてくれます。写真には特別なスタンプも。',
+    },
+    link: ['ride', 'home'],
+  },
+  {
     id: 'wardrobe-looks',
     date: '2026-12-30',
     text: {

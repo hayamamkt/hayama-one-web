@@ -1,4 +1,12 @@
-import { Group, Mesh, type MeshStandardMaterial, type Object3D, SpotLight, Vector3 } from 'three';
+import {
+  Color,
+  Group,
+  Mesh,
+  type MeshStandardMaterial,
+  type Object3D,
+  SpotLight,
+  Vector3,
+} from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import type { Look } from '../../../shared/three/look';
@@ -108,7 +116,7 @@ export class Bike {
   readonly root = new Group();
   /** 停車時往旁邊斜的那一層（繞著輪子著地的線轉） */
   private readonly tilt = new Group();
-  /** 車頭燈：晚上才亮 */
+  /** 車頭燈：天黑才亮。開關由場景管（headlight） */
   readonly lamp = new SpotLight('#fff1c9', 0, 26, 0.55, 0.6, 1.4);
   private readonly loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   private readonly riders = new Map<RiderModel, Promise<Rider>>();
@@ -117,7 +125,7 @@ export class Bike {
   private frame: Frame | null = null;
   /** 換裝的順序號碼：載入途中又換了，就只穿最後那一套 */
   private dressing = 0;
-  private night = false;
+  private tint = new Color(1, 1, 1);
   private wheel = 0;
   private crank = 0;
   private steer = 0;
@@ -130,7 +138,7 @@ export class Bike {
 
   private constructor(private readonly look: Look) {
     this.root.add(this.tilt);
-    this.lamp.visible = false; // 晚上才開（setNight）
+    this.lamp.visible = false;
     this.lamp.target.position.set(0, 0, 8);
     this.tilt.add(this.lamp, this.lamp.target);
   }
@@ -170,7 +178,7 @@ export class Bike {
       if (this.rider) this.tilt.remove(this.rider.root);
       this.rider = rider;
       this.tilt.add(rider.root);
-      rider.setNight(this.night);
+      rider.setTint(this.tint);
     }
     rider.setOutfit(o);
     frame.dress(o);
@@ -240,13 +248,10 @@ export class Bike {
     this.rider?.wave(k, t);
   }
 
-  /** beam 是 false 就不開車燈：場景裡的燈多一盞，全部材質都要重編 */
-  setNight(night: boolean, beam = true): void {
-    this.night = night;
-    if (!beam) return void this.rider?.setNight(night);
-    this.lamp.intensity = night ? 18 : 0;
-    this.lamp.visible = night; // 白天車燈不亮，連算都不用算
-    this.rider?.setNight(night);
+  /** 騎士不吃光，照天色染一層 */
+  setTint(tint: Color): void {
+    this.tint.copy(tint);
+    this.rider?.setTint(tint);
   }
 
   private pose(): void {
