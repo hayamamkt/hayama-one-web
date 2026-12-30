@@ -1,7 +1,7 @@
 import type { Lang } from '../i18n/langs';
 
 /**
- * 摳摳：碼頭吊飾小舖的老闆，很愛錢，卻開了一家全部免費的店。
+ * 摳摳：碼頭吊飾小舖的老闆，愛錢但不太表現出來，卻開了一家全部免費的店。
  * 台詞三種語言都在這裡。
  * 中文的「摳」是小氣，外文翻不過去，英文、日文就用牠愛錢當笑點。
  */
@@ -22,56 +22,56 @@ type Lines = Readonly<Record<Lang, readonly string[]>>;
 export const KOKO: Readonly<Record<KokoTopic, Lines>> = {
   enter: {
     'zh-tw': [
-      '歡迎光臨！今天全館……免費。唉，我講這兩個字胸口會痛。',
+      '歡迎光臨！今天全館……（深呼吸）……免費。',
       '隨便看，隨便摸，摸壞了照樣不用賠。我怎麼會訂這種規矩。',
       '你來得正好！剛剛店裡人好多。（店裡只有牠）',
-      '本店開幕到現在，營業額一直很穩定。零元，非常穩定。',
+      '本店開幕到現在，業績一直很穩定。別問多穩定。',
     ],
     en: [
-      'Welcome! Today everything is… free. Ugh, that word makes my chest hurt.',
+      'Welcome! Today everything is… (deep breath) …free.',
       'Look around, touch anything. Break it and you still don’t pay. Who made these rules?',
       'Perfect timing! It was so crowded a minute ago. (Koko is the only one here.)',
-      'Sales have been steady since opening day. Zero. Very steady.',
+      'Business has been steady since opening day. Don’t ask how steady.',
     ],
     ja: [
-      'いらっしゃい！本日は全品……無料。ああ、この二文字を言うと胸が痛くなる。',
+      'いらっしゃい！本日は全品……（深呼吸）……無料。',
       '見放題、触り放題。壊しても弁償なし。誰だ、こんな決まりを作ったのは。',
       'いいところに来たね！さっきまで満員だったんだよ。（店にはココしかいない）',
-      '開店以来、売り上げはずっと安定してる。ゼロ円。とても安定してる。',
+      '開店以来、業績はずっと安定してる。どのくらいかは聞かないで。',
     ],
   },
   empty: {
     'zh-tw': [
-      '沒照片？沒關係，看看不用錢。反正買也不用錢。',
-      '去外面拍一隻怪物回來，我這裡只收照片，不收現金。講完我自己都想哭。',
-      '你口袋裡是不是有零錢的聲音？沒事，我聽聽就好。',
+      '沒照片？沒關係，慢慢看，不急。（櫃檯擦了第三遍）',
+      '去外面拍一隻怪物回來，我這裡只收照片。對，只收照片。（看向遠方）',
+      '你走過來有叮叮噹噹的聲音。沒事，很好聽而已。',
     ],
     en: [
-      'No photo? That’s fine, looking is free. So is buying, sadly.',
-      'Go snap a monster and come back. I only take photos, no cash. I could cry just saying it.',
-      'Is that loose change I hear in your pocket? Never mind. I just like the sound.',
+      'No photo? That’s fine, take your time. No rush. (wipes the counter for the third time)',
+      'Go snap a monster and come back. I only take photos. Yes. Only photos. (gazes into the distance)',
+      'You jingle a little when you walk. It’s nothing. It’s just a lovely sound.',
     ],
     ja: [
-      '写真がない？いいよ、見るだけならタダ。まあ、買うのもタダだけど。',
-      '外でモンスターを一匹撮っておいで。うちは写真だけ、現金お断り。自分で言ってて泣けてくる。',
-      'ポケットから小銭の音がしなかった？いや、いいんだ。聞くだけで。',
+      '写真がない？いいよ、ゆっくり見ていって。急がないから。（カウンターを拭くのは三回目）',
+      '外でモンスターを一匹撮っておいで。うちは写真だけ。そう、写真だけ。（遠くを見つめる）',
+      '歩いてくるとき、チャリンチャリンって音がした。いや、いい音だなと思っただけ。',
     ],
   },
   trade: {
     'zh-tw': [
-      '拍得真好！這張值一百萬。來，給你一個吊飾，不用找了。',
+      '拍得真好！來，給你一個吊飾。不用找……我是說，不用客氣。',
       '我看看喔……嗯……有點晃。算了，會晃才像真的。成交！',
       '登登！（掏了很久）……等一下，它卡在錢袋裡。',
       '照片還你，吊飾也給你。這種生意到底是誰想出來的？喔，是我。',
     ],
     en: [
-      'What a shot! This is worth a million. Here’s your charm. Keep the change.',
+      'What a shot! Here’s your charm. Keep the ch… I mean, you’re welcome.',
       'Let me see… hmm… a bit shaky. Well, real things shake. Deal!',
       'Ta-da! (digs around for ages) …Hang on, it’s stuck in my money bag.',
       'You keep the photo and the charm. Who came up with this business? Oh. Me.',
     ],
     ja: [
-      'いい写真！百万円の価値がある。はい、チャーム。おつりはいらないよ。',
+      'いい写真！はい、チャーム。おつりは……じゃなくて、遠慮はいらないよ。',
       'どれどれ……うーん……ちょっとブレてる。まあ、ブレてるほうが本物っぽい。交渉成立！',
       'じゃじゃーん！（ずっとゴソゴソ）……待って、お金の袋に引っかかってる。',
       '写真は返す、チャームもあげる。こんな商売、誰が考えたんだ？あ、私だ。',
@@ -79,87 +79,87 @@ export const KOKO: Readonly<Record<KokoTopic, Lines>> = {
   },
   again: {
     'zh-tw': [
-      '這隻你有了啦！要湊一對去賣喔？帶我一個。',
+      '這隻你有了啦！你要第二隻做什麼？……沒有，我純好奇。',
       '一種只能換一個，這是店規。我唯一守得住的店規。',
       '換一隻來嘛，牠都拍到不好意思了。',
     ],
     en: [
-      'You already have that one! Planning to sell a pair? Count me in.',
+      'You already have that one! What would you do with a second? …No reason. Just curious.',
       'One of each per customer. House rule. The only one I’ve managed to keep.',
       'Bring me a different one. That poor thing is getting camera shy.',
     ],
     ja: [
-      'その子はもう持ってるでしょ！ペアにして売る気？私も混ぜて。',
+      'その子はもう持ってるでしょ！二つ目は何に使うの？……いや、ただの好奇心。',
       '一種類につき一つ。店の決まり。私が守れている唯一の決まり。',
       '別の子を連れてきてよ。あの子、撮られすぎて照れてるよ。',
     ],
   },
   hang: {
     'zh-tw': [
-      '掛好了！位置這麼好，照理說要收租金的。',
-      '三個字就好，多一個字要加錢。沒有啦，是牌子不夠寬。',
+      '掛好了！這個位置，很多人問過喔。（沒有人問過）',
+      '三個字就好，再多就……牌子不夠寬。對，是牌子的關係。',
       '掛歪了比較顯眼，相信專業。',
     ],
     en: [
-      'It’s up! A spot this good should really come with rent.',
-      'Three characters only. A fourth costs extra. Kidding, the plate’s too small.',
+      'It’s up! Lots of people have asked about this spot. (No one has asked.)',
+      'Three characters only. Any more and… the plate’s too small. Yes. It’s the plate.',
       'Crooked gets more attention. Trust a professional.',
     ],
     ja: [
-      'かかったよ！こんな一等地、本当なら家賃をもらうところだ。',
-      '三文字だけね。四文字目からは追加料金。うそうそ、札の幅が足りないだけ。',
+      'かかったよ！この場所、問い合わせが多いんだ。（誰にも聞かれていない）',
+      '三文字だけね。それ以上は……札の幅が足りない。そう、札のせい。',
       '曲がってるほうが目立つんだ。プロを信じて。',
     ],
   },
   record: {
     'zh-tw': [
-      '這麼快！你是在躲債嗎？',
-      '舊的秒數我幫你換掉了，回收不補錢喔。',
+      '這麼快！後面有誰在追你嗎？',
+      '舊的秒數我幫你換掉了，舊的我先收著。沒有要幹嘛。',
       '剛剛有一陣風過去，原來是你。我帽子都飛了。我沒有帽子？那飛走的是什麼？',
     ],
     en: [
-      'So fast! Are you running from a debt collector?',
-      'I swapped out your old time. No refunds on the used one.',
+      'So fast! Is someone chasing you?',
+      'I swapped out your old time. I’ll hold on to the old one. No particular reason.',
       'I felt a gust go by. So that was you. It blew my hat off. I don’t own a hat? Then what flew away?',
     ],
     ja: [
-      '速い！借金取りから逃げてるの？',
-      '古いタイムは取り替えておいたよ。下取り代は出ないからね。',
+      '速い！誰かに追われてるの？',
+      '古いタイムは取り替えておいたよ。古いほうは私が預かっておく。別に、何もしないよ。',
       'さっき風が通ったと思ったら、あなたか。帽子が飛んじゃったよ。帽子なんてかぶってない？じゃあ飛んでったのは何？',
     ],
   },
   idle: {
     'zh-tw': [
-      '（數空氣）一塊、兩塊、三塊……啊，數到哪了？',
-      '（翻錢袋）這裡也沒有錢。',
+      '（數空氣）一、二、三……啊，沒事，我在數海浪。',
+      '（看了一眼錢袋，又趕快繫好）',
       '你還在嗎？在就好，我沒有怕喔。',
     ],
     en: [
-      '(counting thin air) One coin, two coins, three… ah, where was I?',
-      '(turns the money bag inside out) No money in here either. Just lint.',
+      '(counting thin air) One, two, three… oh, it’s nothing. I’m counting waves.',
+      '(peeks into the money bag, then quickly ties it shut)',
       'Still there? Good. I wasn’t scared or anything.',
     ],
     ja: [
-      '（空気を数えて）一枚、二枚、三枚……あれ、どこまで数えたっけ？',
-      '（お金の袋をひっくり返す）ここにもお金はない。糸くずだけ。',
+      '（空気を数えて）一、二、三……あ、いや、波を数えてただけ。',
+      '（お金の袋をちらっとのぞいて、すぐに口を結ぶ）',
       'まだいる？ならいいんだ。怖かったわけじゃないよ。',
     ],
   },
   leave: {
     'zh-tw': [
-      '慢走！下次帶朋友來，人多我虧得比較快。',
+      '慢走！下次帶朋友來。人多……熱鬧嘛。',
       '要走了喔？我也差不多要忙了。（沒有客人）',
-      '記得再來！我會在這裡，因為我沒有錢去別的地方。',
+      '記得再來！我都在。船票的事，我們先不談。',
     ],
     en: [
-      'Take care! Bring friends next time. I lose money faster in a crowd.',
+      'Take care! Bring friends next time. A crowd is… lively.',
       'Leaving? I was about to get busy anyway. (There are no other customers.)',
-      'Come back soon! I’ll be here. I can’t afford to be anywhere else.',
+      'Come back soon! I’m always here. Let’s not talk about the boat fare.',
     ],
     ja: [
-      '気をつけて！次は友だちも連れてきて。大勢のほうが早く赤字になるから。',
+      '気をつけて！次は友だちも連れてきて。大勢のほうが……にぎやかだし。',
       'もう行くの？私もそろそろ忙しくなるところだったし。（お客さんはいない）',
-      'また来てね！ずっとここにいるよ。よそへ行くお金がないからね。',
+      'また来てね！いつでもいるよ。船の切符の話は、また今度。',
     ],
   },
   why: {
@@ -167,32 +167,32 @@ export const KOKO: Readonly<Record<KokoTopic, Lines>> = {
       '我是來考察的。考察了三年，還沒考察完。',
       '其實我是老闆的兒子。老闆？老闆也是我。',
       '我搭船要去賺大錢，睡過頭，坐到這裡。',
-      '你問這個要收費喔。……免費啦，煩耶。',
+      '你問這個要……沒有，不用，你問你問。',
     ],
     en: [
       'I’m here on market research. Three years in. Still researching.',
       'Actually, I’m the owner’s son. The owner? Also me.',
       'I was on a boat to go get rich. Overslept. Missed my stop.',
-      'That question costs extra. …Fine, it’s free. So annoying.',
+      'That question will be… no, nothing. Go ahead, ask away.',
     ],
     ja: [
       '市場調査に来たんだ。三年たつけど、まだ終わらない。',
       '実は私、店長の息子なんだ。店長？店長も私。',
       '大もうけしに船に乗ったら、寝過ごしてここに着いた。',
-      'その質問は有料だよ。……無料だよ、もう。',
+      'その質問は……いや、いらない。どうぞどうぞ、聞いて。',
     ],
   },
   complete: {
     'zh-tw': [
-      '全部集滿？！我宣布你是本店最大的客戶，消費總額：零元。',
+      '全部集滿？！我宣布你是本店最重要的客人。（默默闔上帳本）',
       '恭喜！本來想送你一個大獎，可是最大的獎你都拿走了。',
     ],
     en: [
-      'The whole set?! I hereby declare you my biggest customer. Total spent: zero.',
+      'The whole set?! I hereby declare you my most important customer. (quietly closes the ledger)',
       'Congratulations! I’d give you a grand prize, but you already took them all.',
     ],
     ja: [
-      '全部そろった？！あなたを当店最大のお得意さまに認定します。お買い上げ総額：ゼロ円。',
+      '全部そろった？！あなたを当店で一番大切なお客さまに認定します。（そっと帳簿を閉じる）',
       'おめでとう！大賞をあげたいけど、一番いいのは全部あなたが持っていった。',
     ],
   },
@@ -201,9 +201,9 @@ export const KOKO: Readonly<Record<KokoTopic, Lines>> = {
 /** 摳摳跟每隻怪物的恩怨：換到那隻的吊飾時講 */
 export const GRUDGES: Readonly<Record<string, Readonly<Record<Lang, string>>>> = {
   slime: {
-    'zh-tw': '牠上次來店裡，把地板弄得黏黏的，清潔費到現在還沒給。',
-    en: 'Last time it came in, the floor went all sticky. Still waiting on that cleaning fee.',
-    ja: 'この前うちに来たとき、床をベタベタにしていったんだ。掃除代、まだもらってない。',
+    'zh-tw': '牠上次來店裡，把地板弄得黏黏的。我沒有在計較，我只是記得日期。',
+    en: 'Last time it came in, the floor went all sticky. I’m not holding a grudge. I just remember the date.',
+    ja: 'この前うちに来たとき、床をベタベタにしていったんだ。気にしてないよ。日付を覚えてるだけ。',
   },
   mimic: {
     'zh-tw': '……這隻喔。吊飾拿去，拿去。我跟牠有一點財務糾紛。',
@@ -216,14 +216,14 @@ export const GRUDGES: Readonly<Record<string, Readonly<Record<Lang, string>>>> =
     ja: '午後ずっとこの子に座って、商売のグチを言ってたんだ。まさか全部聞いてたとは。',
   },
   treant: {
-    'zh-tw': '牠每次都躲在樹後面偷看。看可以，看一次十塊。',
-    en: 'It’s always peeking from behind a tree. Peek all you like. Ten coins a peek.',
-    ja: 'いつも木の陰からのぞいてる。見るのはいいけど、一回十コインね。',
+    'zh-tw': '牠每次都躲在樹後面偷看。想進來就進來嘛，又不會……算了，真的不會。',
+    en: 'It’s always peeking from behind a tree. It could just come in. It’s not like I’d… no. I really wouldn’t.',
+    ja: 'いつも木の陰からのぞいてる。入ってくればいいのに。別に取ったりは……うん、本当にしない。',
   },
   dragon: {
-    'zh-tw': '你敢拍牠？牠抓魚從來不付錢，我也不敢跟牠要。',
-    en: 'You dared to photograph that one? It never pays for its fish, and I’m not going to ask.',
-    ja: 'あの子を撮ったの？魚代を払ったことは一度もないけど、請求する勇気もない。',
+    'zh-tw': '你敢拍牠？牠每次拿了魚就走。我沒說什麼，我站得很遠。',
+    en: 'You dared to photograph that one? It just takes the fish and leaves. I never said a word. I was standing very far away.',
+    ja: 'あの子を撮ったの？いつも魚を取って、そのまま帰るんだ。私は何も言ってない。すごく遠くに立ってたから。',
   },
   crab: {
     'zh-tw': '電玩館那個店員，不用吃飯，插電就好。我一直想挖角牠。',
