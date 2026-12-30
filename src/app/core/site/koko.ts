@@ -1,4 +1,5 @@
 import type { Lang } from '../i18n/langs';
+import type { CharmSpec } from '../../pages/ride/three/charm-models';
 import { CHARMS } from './charms';
 import { GOT, KOKO, type KokoTopic } from './koko-lines';
 import { openSealed } from './sealed';
@@ -13,7 +14,7 @@ export interface KokoMemory {
 
 type Say = Readonly<Record<Lang, string>>;
 
-/** 另外放的兩份文字（見 sealed.ts） */
+/** 另外放的幾份（見 sealed.ts） */
 export interface SealedA {
   story: Say[];
   /** 聽過 story 之後再問 */
@@ -33,6 +34,7 @@ export interface SealedB {
 }
 const SALT = 'hayama-one/koko/v1';
 export const sealedA = (): Promise<SealedA> => openSealed('koko', SALT, 'a');
+export const sealedC = (): Promise<CharmSpec> => openSealed('koko', SALT, 'c');
 export const sealedB = (): Promise<SealedB> => openSealed('koko', SALT, 'b');
 
 /** 換到的吊飾，每一種有自己的話題 */

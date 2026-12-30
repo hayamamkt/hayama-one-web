@@ -79,6 +79,7 @@ import { CharmPic } from './charm-pic';
     button {
       box-sizing: border-box;
       display: grid;
+      grid-template-columns: minmax(0, 1fr);
       width: 100%;
       height: 100%;
       justify-items: center;

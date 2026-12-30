@@ -13,14 +13,14 @@ import {
   Vector3,
   WebGLRenderer,
 } from 'three';
-import { charmMaterial, CHARMS, loadCharm } from '../../src/app/pages/ride/three/charm-models';
+import { charmMaterial, CHARMS, loadCharm, specOf } from '../../src/app/pages/ride/three/charm-models';
 
 const SIZE = 256;
 /** 先畫大張再縮小，邊緣才平滑 */
 const SHARP = 3;
 
 async function shoot(id: string): Promise<string> {
-  const { solid, skin } = await loadCharm(CHARMS.find((c) => c.id === id)!);
+  const { solid, skin } = await loadCharm((await specOf(id))!);
   const scene = new Scene();
   scene.add(new Mesh(solid, charmMaterial()));
   if (skin) scene.add(new Mesh(skin.geometry, skin.material));

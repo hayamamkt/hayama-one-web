@@ -13,23 +13,18 @@ import {
   ACESFilmicToneMapping,
   Box3,
   DirectionalLight,
-  DoubleSide,
   Group,
   HemisphereLight,
   type Material,
   Mesh,
-  MeshBasicMaterial,
   PerspectiveCamera,
-  PlaneGeometry,
   Quaternion,
   Scene,
   SRGBColorSpace,
-  TextureLoader,
   Vector3,
   WebGLRenderer,
 } from 'three';
-import { sealedB } from '../../core/site/koko';
-import { charmMaterial, CHARMS, loadCharm } from '../../pages/ride/three/charm-models';
+import { charmMaterial, loadCharm, specOf } from '../../pages/ride/three/charm-models';
 
 const FOV = 18;
 const MAX_PIXEL_RATIO = 2;
@@ -39,9 +34,6 @@ const NUDGE = 0.25;
 /** 沒人碰的時候自己慢慢轉（弧度／秒）；放手後多快停下來 */
 const IDLE = 0.6;
 const FRICTION = 3.2;
-/** 只有圖的吊飾：同一張圖疊幾層、疊多厚，側面才看得到厚度 */
-const LAYERS = 14;
-const THICK = 0.05;
 
 const RIGHT = new Vector3(1, 0, 0);
 const UP = new Vector3(0, 1, 0);
@@ -207,29 +199,11 @@ export class CharmSpin {
   }
 }
 
-async function loadModel(id: string): Promise<Group> {
-  const group = new Group();
-  const spec = CHARMS.find((c) => c.id === id);
-  if (spec) {
-    const { solid, skin } = await loadCharm(spec);
-    group.add(new Mesh(solid, charmMaterial()));
-    if (skin) group.add(new Mesh(skin.geometry, skin.material));
-    return group;
-  }
-  // 沒有模型、只有一張圖的：疊成一片有厚度的牌子
-  const map = await new TextureLoader().loadAsync((await sealedB()).image);
-  map.colorSpace = SRGBColorSpace;
-  const plane = new PlaneGeometry(0.7, 0.7);
-  const paper = new MeshBasicMaterial({
-    map,
-    side: DoubleSide,
-    alphaTest: 0.5,
-    toneMapped: false,
-  });
-  for (let i = 0; i < LAYERS; i++) {
-    const layer = new Mesh(plane, paper);
-    layer.position.z = (i / (LAYERS - 1) - 0.5) * THICK;
-    group.add(layer);
-  }
+async function loadModel(id: string): Promise<Group | null> {
+  const spec = await specOf(id);
+  if (!spec) return null;
+  const { solid, skin } = await loadCharm(spec);
+  const group = new Group().add(new Mesh(solid, charmMaterial()));
+  if (skin) group.add(new Mesh(skin.geometry, skin.material));
   return group;
 }
