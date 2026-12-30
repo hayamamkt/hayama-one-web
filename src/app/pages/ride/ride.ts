@@ -71,6 +71,7 @@ import type { KokoTopic } from '../../core/site/koko-lines';
 import { type Ghost, type Plate, Visitors } from '../../core/site/visitors';
 import { LeaveGhost } from './ghost/leave-ghost';
 import { RidePlate } from './plate/ride-plate';
+import { StaleNote } from '../../shared/stale-note';
 import { CharmShop, type CharmStage } from './shop/charm-shop';
 import { Wardrobe, type WardrobeTab } from './wardrobe/wardrobe';
 import { ThemeButton } from '../../shared/theme/theme-button';
@@ -127,6 +128,7 @@ import { islandMemory } from '../island/island-memory';
     CharmShop,
     RackMeter,
     RidePlate,
+    StaleNote,
     LeaveGhost,
     Icon,
   ],

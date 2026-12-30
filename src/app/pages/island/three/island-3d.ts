@@ -12,6 +12,7 @@ import {
 } from '@angular/core';
 import type { BuildingId } from '../../../core/site/island';
 import { islandMemory } from '../island-memory';
+import { I18n } from '../../../core/i18n/i18n';
 import { Sfx } from '../../../shared/sfx/sfx';
 import { Anchors, IslandData, IslandScene, IslandSceneHandlers, View } from './island-scene';
 
@@ -69,6 +70,7 @@ export class Island3d {
   constructor() {
     const destroyRef = inject(DestroyRef);
     const sfx = inject(Sfx);
+    const i18n = inject(I18n);
     const handlers: IslandSceneHandlers = {
       onPick: (id) => this.pick.emit(id),
       onAnchors: (a) => this.anchors.emit(a),
@@ -100,6 +102,7 @@ export class Island3d {
       try {
         const scene = (this.scene = new IslandScene(canvas, {
           reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
+          stallSign: i18n.t().ride.plaza.stall,
           onProgress: (ratio) => this.progress.emit(ratio),
           audio: () => (sfx.on() && sfx.awake() ? sfx.output() : null),
           ...handlers,

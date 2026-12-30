@@ -54,6 +54,9 @@ export const THINGS = [
   'koi', // 河裡那隻金色的大錦鯉
   'dice_fountain',
   'mimic_cave',
+  'koko_shop',
+  'charm_rack', // 掛秒數牌的架子
+  'dice_stall', // 廣場上沒人顧的骰子攤
 ] as const;
 export type Thing = (typeof THINGS)[number];
 

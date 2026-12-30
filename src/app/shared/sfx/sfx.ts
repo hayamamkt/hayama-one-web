@@ -116,21 +116,15 @@ export class Sfx {
         this.slide(220, 70, t, 0.45, 0.35);
         for (let i = 0; i < 3; i++) this.burst(t + 0.18 + i * 0.13, 0.05, 600, 0.9);
         break;
-      case 'pull': {
-        // 摳摳掏出吊飾：咻地往上、啵一聲拔出來，三個音往上跳，
-        // 第 0.5 秒亮晶晶地落定（全長約 1.2 秒）
-        this.burst(t, 0.2, 500, 0.5, 4500);
-        this.slide(260, 1040, t + 0.02, 0.17, 0.4, 'sine');
-        [587.33, 880, 739.99].forEach((f, i) => {
-          this.tone(f, t + 0.2 + i * 0.1, 0.13, 'square', 0.12);
-          this.tone(f * 2, t + 0.2 + i * 0.1, 0.11, 'triangle', 0.2);
-        });
-        for (const f of [987.77, 1244.51, 1479.98]) this.tone(f, t + 0.5, 0.7, 'triangle', 0.26);
-        for (let i = 0; i < 6; i++) {
-          this.tone(1975.53 * semis(PENTATONIC[i]), t + 0.54 + i * 0.05, 0.25, 'sine', 0.1);
-        }
+      case 'pull':
+        // 摳摳掏出吊飾：袋子裡翻兩下，「ㄉㄨㄞ」一聲蹦出來（第 0.55 秒），最後「叮」（全長約 1.6 秒）
+        this.tone(150, t, 0.09, 'triangle', 0.5);
+        this.tone(190, t + 0.16, 0.09, 'triangle', 0.5);
+        this.slide(240, 980, t + 0.32, 0.24, 0.42, 'triangle');
+        this.boing(330, 520, t + 0.55, 0.62, 0.6);
+        this.tone(1760, t + 1.1, 0.5, 'sine', 0.3);
+        this.tone(1760 * 2.76, t + 1.1, 0.2, 'sine', 0.07);
         break;
-      }
     }
   }
 
@@ -172,7 +166,7 @@ export class Sfx {
     osc.stop(at + length + 0.02);
   }
 
-  /** 一個滑音（從 from 滑到 to）：鋸齒波像低吼，正弦波像「啵」 */
+  /** 一個滑音（從 from 滑到 to）：鋸齒波像低吼，三角波像「啾」 */
   private slide(
     from: number,
     to: number,
@@ -193,6 +187,31 @@ export class Sfx {
     osc.connect(gain).connect(this.master!);
     osc.start(at);
     osc.stop(at + length + 0.02);
+  }
+
+  /** 彈簧：音高一邊往上爬、一邊上下抖，越抖越慢越小 */
+  private boing(from: number, to: number, at: number, length: number, peak: number): void {
+    const ctx = this.ctx!;
+    const osc = ctx.createOscillator();
+    const wobble = ctx.createOscillator();
+    const depth = ctx.createGain();
+    const gain = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(from, at);
+    osc.frequency.exponentialRampToValueAtTime(to, at + length);
+    wobble.frequency.setValueAtTime(19, at);
+    wobble.frequency.linearRampToValueAtTime(11, at + length);
+    depth.gain.setValueAtTime(150, at);
+    depth.gain.linearRampToValueAtTime(20, at + length);
+    gain.gain.setValueAtTime(0.0001, at);
+    gain.gain.exponentialRampToValueAtTime(peak, at + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.0001, at + length);
+    wobble.connect(depth).connect(osc.frequency);
+    osc.connect(gain).connect(this.master!);
+    for (const o of [osc, wobble]) {
+      o.start(at);
+      o.stop(at + length + 0.02);
+    }
   }
 
   /** 一段濾過的雜音：快門、紙張。sweepTo 有給的話，濾波頻率會滑過去（咻） */

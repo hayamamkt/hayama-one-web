@@ -9,7 +9,7 @@
 
 1. 建置：`npm run content && npx ng build --configuration development`
 2. 拍照：`node tools/island-growth/shoot.mjs dist/hayama-one-web/browser /tmp/island.png`
-   （固定 1280×800、白天、中文，才能和前面的照片對照）
+   （固定 1280×800、白天、中文，才能和前面的照片對照；新東西在碼頭、會被左下角的卡片蓋住時，後面加 `--no-card`）
 3. 縮小存檔：`convert /tmp/island.png -resize 1000x -quality 74 public/works/island-growth/<編號>-<名字>.jpg`
    （編號接著最後一張往下排，例如 `20-xxx.jpg`）
 4. 在 `ISLAND_GROWTH` 最後面補一筆：日期（台北時間）、標題、一句說明，三種語言都寫

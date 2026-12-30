@@ -526,7 +526,7 @@ def build_tail(body):
 FPS = 30
 STEP = 2  # 每幾格打一個影格
 D = math.pi / 180
-GIVE_SHOW = 1.5  # give 播到這裡，吊飾已經在手上；音效 pull 早 0.5 秒放，最亮的一下剛好對上
+GIVE_SHOW = 1.5  # give 播到這裡，吊飾已經在手上；音效 pull 早 0.55 秒放，最亮的一下剛好對上
 
 
 def ease(t, a, b):

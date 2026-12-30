@@ -474,22 +474,31 @@
     }
   }
 
-  @if (current && panel() === 'shop') {
-    @defer (on immediate) {
-      <app-charm-shop
-        [island]="current"
-        [greet]="greet()"
-        [stage]="stage"
-        [canHang]="!!bestTime()"
-        (plate)="openPlate()"
-        (closed)="panel() === 'shop' && panel.set(null)"
-      />
-    }
-  }
-  @if (bestTime(); as seconds) {
-    @if (current && panel() === 'plate') {
-      @defer (on immediate) {
-        <app-ride-plate [island]="current" [seconds]="seconds" (closed)="closePlate($event.hung)" />
+  <!-- 小舖和秒數牌先下載好放著：等到要開才下載，網站中途換新版就抓不到了 -->
+  @if (current && home() && state() === 'ready') {
+    @defer (when panel(); prefetch on immediate) {
+      @if (panel() === 'shop') {
+        <app-charm-shop
+          [island]="current"
+          [greet]="greet()"
+          [stage]="stage"
+          [canHang]="!!bestTime()"
+          (plate)="openPlate()"
+          (closed)="panel() === 'shop' && panel.set(null)"
+        />
+      }
+      @if (bestTime(); as seconds) {
+        @if (panel() === 'plate') {
+          <app-ride-plate
+            [island]="current"
+            [seconds]="seconds"
+            (closed)="closePlate($event.hung)"
+          />
+        }
+      }
+    } @error {
+      @if (panel()) {
+        <app-stale-note (closed)="panel.set(null)" />
       }
     }
   }

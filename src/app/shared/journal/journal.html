@@ -5,4 +5,8 @@
 
 @defer (when wanted(); prefetch on idle) {
   <app-journal-book #book [island]="island()" />
+} @error {
+  @if (pending()) {
+    <app-stale-note (closed)="pending.set(false)" />
+  }
 }

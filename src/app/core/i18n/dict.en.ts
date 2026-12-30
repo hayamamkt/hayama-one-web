@@ -2,6 +2,12 @@ import type { Dict } from './dicts';
 
 export const en: Dict = {
   site: {
+    /** 頁面開著時網站換了新版，要重新整理 */
+    stale: {
+      text: 'The island was just updated, and this door got a new lock. Refresh to open it. Your photos and charms are safe.',
+      reload: 'Refresh',
+      later: 'Later',
+    },
     name: 'Hayama Game Island',
     description:
       'The game island of indie developer Hayama: Breakout Fever Forever, Sigiroll Chronicles, and whatever is being built next.',
@@ -429,6 +435,9 @@ export const en: Dict = {
         koi: 'Golden koi',
         dice_fountain: 'Dice Tower Fountain',
         mimic_cave: 'Toothy Cave',
+        koko_shop: 'Charm Shop',
+        charm_rack: 'Charm Rack',
+        dice_stall: 'Dice Stall',
         thing: 'Something new',
       },
       views: {
@@ -618,6 +627,21 @@ export const en: Dict = {
           "Cave: “Come on in. I'm just an ordinary cave. Nothing inside at all.”",
           'The mouth is a big grin, and gold coins lead right up to the door. Way too welcoming.',
           "Sparkly crystals inside, and a chest with its lid politely shut. Don't ask why it seems to breathe.",
+        ],
+        koko_shop: [
+          'Koko: “Make it a nice one. And get the sign in.”',
+          'The best salesman on the island. Still waiting for the first sale.',
+          "One tiny stall, hung with other people's adventures.",
+        ],
+        charm_rack: [
+          'One plate per rider. When the wind blows, all the times sway together.',
+          'Three letters and a time. That is a whole journey.',
+          'Look closely. One of these might be yours.',
+        ],
+        dice_stall: [
+          'The sign says the payment system is pending. It has been three years.',
+          'A whole crate of dice and nobody watching it. Bold.',
+          'The one that fell out landed on a 1.',
         ],
         thing: [
           'What is this? Looks important. Photograph first, ask later.',

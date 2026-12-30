@@ -57,6 +57,7 @@ import { CrabRide } from './crab-ride';
 import { type Bench, PlazaWalk, type Trail } from './plaza-walk';
 import type { Plate } from '../../../core/site/visitors';
 import { DiceStall } from './dice-stall';
+import { onShopFloor } from './koko-spot';
 import { KokoStall } from './koko-stall';
 import { CharmRack } from './charm-rack';
 import { Mimic } from './mimic';
@@ -582,8 +583,7 @@ export class RideScene {
     if (this.fountain) this.benches = findBenches(root, this.fountain.at);
     this.trails = data.trails ?? [];
     if (this.fountain?.area && this.isHome && this.opts.stallSign) {
-      const { center, surfaceY } = this.fountain.area;
-      const stall = new DiceStall(center.clone().setY(surfaceY), this.opts.stallSign);
+      const stall = new DiceStall(this.fountain.floor, this.opts.stallSign);
       this.scene.add(stall.root);
       this.plazaBlocks = [stall.block];
     }
@@ -595,8 +595,7 @@ export class RideScene {
       data.grass,
       GRASS,
       this.breeze,
-      (x, z) =>
-        !!fx?.clears(x, z) || !!tower?.clears(x, z) || (this.isHome && KokoStall.clears(x, z)),
+      (x, z) => !!fx?.clears(x, z) || !!tower?.clears(x, z) || (this.isHome && onShopFloor(x, z)),
     );
     if (this.disposed) return;
     if (this.grassland) this.scene.add(...this.grassland.meshes);
@@ -854,6 +853,7 @@ export class RideScene {
     this.rack = rack;
     this.stall = stall;
     if (stall) this.things.push({ id: 'koko_shop', parts: stall.parts });
+    if (rack) this.things.push({ id: 'charm_rack', parts: [rack.root] });
   }
 
   /** 鏡頭湊到小舖前面，看摳摳掏出 id 那種吊飾；關掉動態效果就不演。skipGive 提早結束 */

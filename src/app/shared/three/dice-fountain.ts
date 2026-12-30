@@ -227,6 +227,11 @@ export class DiceFountain {
     return fountain;
   }
 
+  /** 廣場鋪面的中心（世界座標） */
+  get floor(): Vector3 {
+    return this.at.clone().setY(this.at.y + 0.14);
+  }
+
   /** 這個位置（世界座標）在廣場或走道上嗎：草皮不長在這裡 */
   clears(x: number, z: number): boolean {
     const { x: cx, z: cz } = this.at;
@@ -488,7 +493,7 @@ export class DiceFountain {
     dir.normalize();
     const mouth = new Vector3(
       this.at.x + dir.x * (PLAZA_RADIUS - 0.2),
-      this.at.y + 0.14,
+      this.floor.y,
       this.at.z + dir.z * (PLAZA_RADIUS - 0.2),
     );
     this.area = {
@@ -498,11 +503,11 @@ export class DiceFountain {
       mouth,
       stop: stop.clone(),
       halfWidth: PATH_HALF,
-      surfaceY: this.at.y + 0.14,
+      surfaceY: this.floor.y,
     };
     const start = new Vector3(mouth.x - this.at.x, 0, mouth.z - this.at.z); // 本地座標
     const length = dist - (PLAZA_RADIUS - 0.2);
-    const rise = stop.y - (this.at.y + 0.14);
+    const rise = stop.y - this.floor.y;
     const tilt = Math.atan2(rise, length);
     const yaw = Math.atan2(dir.x, dir.z);
     const slab = (width: number, offset: number, color: string, lift: number) => {
