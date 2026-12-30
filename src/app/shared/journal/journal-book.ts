@@ -24,8 +24,9 @@ import {
   challengeValue,
   formatTime,
   HIDDEN_SPOTS,
+  HOME_ISLAND,
   isOpenIsland,
-  RIDE_ISLANDS,
+  OPEN_ISLANDS,
   RIDE_SPOTS,
   RIDE_STAMPS,
   type RideIsland,
@@ -41,6 +42,7 @@ import { PrintEditor } from './print-editor';
  * 照片書的本體：打開來的對話框。書本圓鈕在 journal.ts，第一次要用時才載入這裡（@defer）。
  *
  * 一座島一本（上面一排是書架，還沒去過的島是問號），一開始都是空白的。
+ * 沒開放的島整本收起來，只剩一座島時連書架也不用擺。
  * 打開一本：上面是這座島拍到過的景點（隱藏景點沒拍到之前連名字都不說），
  * 中間是一頁頁貼好的照片（一頁兩張，最多 20 頁；沒滿的話最後總有空位），下面是底片匣：拍了還沒貼的照片和分數，可以貼上或丟掉。
  * 上下兩塊固定，只有中間的書頁會捲。
@@ -63,7 +65,7 @@ export class JournalBook {
   /** 一打開就翻到哪座島（騎車頁就是正在騎的那座） */
   readonly island = input<RideIsland | null>(null);
 
-  protected readonly islands = RIDE_ISLANDS;
+  protected readonly islands = OPEN_ISLANDS;
   protected readonly stamps = RIDE_STAMPS;
   protected readonly formatTime = formatTime;
   protected readonly bookSize = BOOK_SIZE;
@@ -120,7 +122,8 @@ export class JournalBook {
       typeof navigator.canShare === 'function' &&
         navigator.canShare({ files: [new File([''], 'test.jpg', { type: 'image/jpeg' })] }),
     );
-    this.open.set(this.island() ?? 'home');
+    const island = this.island();
+    this.open.set(island && isOpenIsland(island) ? island : HOME_ISLAND);
     this.editing.set(null);
     this.dialog().nativeElement.showModal();
   }

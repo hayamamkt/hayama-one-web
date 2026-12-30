@@ -1,7 +1,7 @@
 import type { Stamp } from './stamp';
 import { computed, Injectable, signal } from '@angular/core';
 import type { CastMember, CommentKey, Note } from './photo-score';
-import { isRideIsland, RIDE_SPOTS, type RideIsland, type RideSpot } from './ride';
+import { isOpenIsland, isRideIsland, RIDE_SPOTS, type RideIsland, type RideSpot } from './ride';
 
 /**
  * 訪客的照片書：騎腳踏車拍的照片，存在訪客自己的瀏覽器（IndexedDB，照片放 localStorage 太大），
@@ -105,8 +105,10 @@ export class Photos {
   readonly visited = signal<ReadonlySet<RideIsland>>(new Set());
   /** 每座島拍到過哪些景點（照片丟掉也還算拍到過） */
   readonly found = signal<Partial<Record<RideIsland, RideSpot[]>>>({});
-  /** 貼在書裡的照片有幾張 */
-  readonly pasted = computed(() => [...this.all().values()].filter((p) => p.book).length);
+  /** 貼在書裡的照片有幾張（還沒開放的島先不算） */
+  readonly pasted = computed(
+    () => [...this.all().values()].filter((p) => p.book && isOpenIsland(p.island)).length,
+  );
 
   private db: Promise<IDBDatabase | null> | null = null;
   private loading: Promise<void> | null = null;

@@ -790,7 +790,6 @@ export const ja: Dict = {
       count: '{n} / {max} 個',
       unknown: 'まだ',
       hint: 'モンスターを撮ったら、桟橋のチャーム屋さんに写真を持っていこう。写真は手元に残ります。',
-      closed: 'この島はまだ準備中',
       tradable: 'チャームと交換できる',
       extra: '特別なもの',
       shop: 'チャーム屋さん',

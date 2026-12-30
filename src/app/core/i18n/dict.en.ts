@@ -807,7 +807,6 @@ export const en: Dict = {
       count: '{n} / {max}',
       unknown: 'Not yet',
       hint: 'Snap a monster, then take the photo to the charm shop on the pier. You keep the photo.',
-      closed: 'This island isn’t open yet',
       tradable: 'Good for a charm',
       extra: 'Something special',
       shop: 'Charm shop',

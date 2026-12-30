@@ -765,7 +765,6 @@ export const zhTW = {
       count: '{n} / {max} 個',
       unknown: '還沒換到',
       hint: '拍到怪物，把照片帶到碼頭的吊飾小舖就能換。照片會留著。',
-      closed: '這座島還沒開放',
       tradable: '可以換吊飾',
       extra: '特別的',
       shop: '吊飾小舖',

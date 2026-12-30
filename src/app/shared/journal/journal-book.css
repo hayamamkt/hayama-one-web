@@ -171,7 +171,6 @@ h3 small {
 .tabs {
   display: flex;
   gap: 6px;
-  margin-top: 14px;
   border-bottom: 2px solid rgb(var(--ink-rgb) / 0.12);
 }
 .tabs button {
@@ -192,6 +191,9 @@ h3 small {
 }
 .journal > app-charm-page {
   flex: 0 1 auto;
+  margin-top: 14px;
+}
+.shelf + .tabs {
   margin-top: 14px;
 }
 /* 拍到怪物、還沒換吊飾的照片 */

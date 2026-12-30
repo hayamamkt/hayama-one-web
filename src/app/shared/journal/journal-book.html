@@ -31,23 +31,25 @@
     </header>
     <p class="desc">{{ j.desc }}</p>
 
-    <nav class="shelf" [attr.aria-label]="j.title">
-      @for (island of islands; track island) {
-        @let seen = known(island);
-        <button
-          type="button"
-          class="cover"
-          [class.unknown]="!seen"
-          [style.--tint]="stamps[island].tint"
-          [attr.aria-pressed]="open() === island"
-          [disabled]="!seen"
-          (click)="pick(island)"
-        >
-          <span class="stamp" aria-hidden="true">{{ stamps[island].icon }}</span>
-          <span>{{ seen ? r.islands[island] : '？？？' }}</span>
-        </button>
-      }
-    </nav>
+    @if (islands.length > 1) {
+      <nav class="shelf" [attr.aria-label]="j.title">
+        @for (island of islands; track island) {
+          @let seen = known(island);
+          <button
+            type="button"
+            class="cover"
+            [class.unknown]="!seen"
+            [style.--tint]="stamps[island].tint"
+            [attr.aria-pressed]="open() === island"
+            [disabled]="!seen"
+            (click)="pick(island)"
+          >
+            <span class="stamp" aria-hidden="true">{{ stamps[island].icon }}</span>
+            <span>{{ seen ? r.islands[island] : '？？？' }}</span>
+          </button>
+        }
+      </nav>
+    }
 
     @let island = open();
     <div class="tabs" role="group" [attr.aria-label]="j.title">
