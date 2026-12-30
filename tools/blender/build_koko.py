@@ -4,8 +4,8 @@
 
 輸出 public/models/mobs/koko.glb，約定跟其他島民一樣（見 build_mobs.py）：
 - 原點在腳底、臉朝 +Z，身高約 1；名字以 Line 結尾的是描邊外殼
-- 眼睛 FaceNormal（平常）、FaceMoney（變銅錢）、FaceHappy（笑瞇）和嘴巴 MouthHalf、MouthOpen 由動畫自己切換
-- 動畫：idle、talk（講話，可以重複播）、scratch（想到錢就抓頭）、entrance（從櫃檯底下跳出來）、give（從口袋掏出吊飾）
+- 眼睛 FaceNormal（平常）、FaceHappy（笑瞇）和嘴巴 MouthHalf、MouthOpen 由動畫自己切換
+- 動畫：idle、talk（講話，可以重複播）、entrance（從櫃檯底下跳出來）、give（從口袋掏出吊飾）
 - 空節點 Charm 在右手上：give 播到 GIVE_SHOW 秒以後，網站把吊飾掛在這裡；Bell 是鈴鐺
 
 座標用 (x, y, z)：y 向上、z 向前，跟網站一樣。每個零件都以自己的關節為原點來捏。
@@ -336,7 +336,7 @@ def build_bell(body):
 
 # ---------------------------------------------------------------- 頭
 
-FACES = ("FaceNormal", "FaceMoney", "FaceHappy")
+FACES = ("FaceNormal", "FaceHappy")
 MOUTHS = ("MouthHalf", "MouthOpen")  # 都不顯示就是閉著嘴笑
 HEAD = (0.35, 0.245, 0.255)  # 又扁又寬
 POWER = 2.35
@@ -394,8 +394,8 @@ SMILE = [(0, -0.046), (0.028, -0.076), (0.06, -0.092), (0.095, -0.08), (0.12, -0
 
 
 def build_faces(head):
-    """眼睛三種（一次顯示一種）、嘴巴一道 ω 形的微笑；講話時下巴從中間往下開一個 U 形小嘴"""
-    normal, money, happy, half, wide = (joint(n, head) for n in (*FACES, *MOUTHS))
+    """眼睛兩種（一次顯示一種）、嘴巴一道 ω 形的微笑；講話時下巴從中間往下開一個 U 形小嘴"""
+    normal, happy, half, wide = (joint(n, head) for n in (*FACES, *MOUTHS))
     ex, ey = EYE
     # 左右分開畫，中間的尖角才不會被磨圓
     part("Smile", [(tube(on_face([(s * x, y) for x, y in SMILE], 0.0056, 0.002), 8, 24), INK) for s in (-1, 1)], head)
@@ -409,17 +409,6 @@ def build_faces(head):
         beads += [(ball((s * ex, ey, z), (0.023, 0.0235, 0.014), 18, turned={"y": s * 0.4}), INK),
                   (ball((s * ex - 0.006, ey + 0.008, z + 0.0125), (0.0054, 0.0054, 0.003), 10), WHITE)]
     part("Normal", beads, normal)
-
-    # 想到錢：眼睛變成兩枚銅錢
-    coins = []
-    for s in (-1, 1):
-        def place(sh, s=s):
-            return turn(sh[0], x=math.pi / 2, y=s * 0.4) + (s * ex, ey + 0.012, face_z(ex, ey) + 0.005), sh[1]
-
-        disc = lathe([(0, -0.01), (0.044, -0.01), (0.045, 0.004), (0, 0.007)], 24)
-        coins += [(place(disc), GOLD), (place(ring((0, 0.007, 0), 0.042, 0.007, 24)), GOLD_DARK),
-                  (place(ball((0, 0.007, 0), (0.0145, 0.004, 0.0145), 16, 8)), INK)]
-    part("Money", coins, money)
 
     # 開心：眼睛笑成兩道彎
     arc = ((-0.034, -0.014), (-0.02, 0.01), (0, 0.019), (0.02, 0.01), (0.034, -0.014))
@@ -561,22 +550,6 @@ def talk(t):
     return pose, "FaceNormal", on * chatter
 
 
-def scratch(t):
-    """想到錢就抓頭：手太短，頭要歪過去、身體踮起來才搆得到"""
-    pose = rest(t)
-    k = hold(t, 0.1, 0.6, 2.9, 3.4)
-    rub = math.sin(2 * math.pi * 3.2 * t) * hold(t, 0.55, 0.7, 2.75, 2.95)
-    blend(pose, "ArmR", k, r=(33, -143 + 5 * rub, 0), s=(1, 1.45, 1))
-    blend(pose, "ForeR", k, r=(8, -14 + 20 * rub, 0), s=(1, 1.15, 1))
-    blend(pose, "Head", k, r=(4, -13 + 1.6 * rub, 8))
-    blend(pose, "Body", k, r=(0, 5, 0), p=(0, 0.012, 0))
-    blend(pose, "ArmL", k, r=(14, 52, 0))
-    blend(pose, "LegL", k, r=(0, 10, 0), p=(0.012, 0.012, 0))
-    blend(pose, "EarR", k, r=(0, 10 * rub, 0))
-    blend(pose, "Bell", k, r=(0, 16 * math.sin(2 * math.pi * 3.2 * t - 0.8) * hold(t, 0.55, 0.7, 2.75, 3.2), 0))
-    return pose, "FaceMoney" if 0.45 < t < 3.05 else "FaceNormal", 0
-
-
 def entrance(t):
     """隆重登場：先冒出一撮毛偷看，再跳起來轉一圈，張開雙手"""
     pose = rest(t)
@@ -618,7 +591,7 @@ def give(t):
     return pose, "FaceHappy" if 1.4 < t < 3.45 else "FaceNormal", hold(t, 1.4, 1.6, 3.2, 3.5)
 
 
-CLIPS = {"idle": (idle, 4.0), "talk": (talk, 4.0), "scratch": (scratch, 4.0), "entrance": (entrance, 4.0), "give": (give, 4.0)}
+CLIPS = {"idle": (idle, 4.0), "talk": (talk, 4.0), "entrance": (entrance, 4.0), "give": (give, 4.0)}
 
 
 def animate():
