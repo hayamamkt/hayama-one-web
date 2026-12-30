@@ -24,8 +24,9 @@ OUT = pathlib.Path(__file__).resolve().parents[2] / "public" / "models" / "mobs"
 
 FUR, FUR_DARK, SKIN, SKIN_DARK = "#B8703F", "#7A4326", "#FFD8AE", "#EDB085"
 APRON, POCKET, TRIM = "#2F8C86", "#3FA79C", "#FFF1D6"
-GOLD, GOLD_DARK, PEWTER, CORD = "#F2B632", "#B97A1C", "#C3CAD6", "#8A5BE0"
-INK, MOUTH, TONGUE, WHITE, BLUSH = "#1D1512", "#5A1F22", "#F0787A", "#FFFFFF", "#F0957F"
+GOLD, GOLD_DARK, CORD = "#F2B632", "#B97A1C", "#D8322E"
+BRASS, BRASS_WORN, RUST = "#AD8538", "#8A5F30", "#6E4530"  # 做舊的黃銅、磨損、鏽色
+INK, MOUTH, TONGUE, WHITE = "#1D1512", "#5A1F22", "#F0787A", "#FFFFFF"
 LINE = "#1D1512"
 LINE_WIDTH = 0.007
 
@@ -289,7 +290,7 @@ def build_body(root):
                     ((coin[0] + (0, 0.032, coin_z), coin[1]), GOLD), ((zero[0] + (0, 0.032, coin_z + 0.007), zero[1]), GOLD_DARK)],
          body, [pocket])
     # 鈴鐺的繩子：前面低、後面高，鬆鬆地掛在圍裙外面
-    cord = [_on_body(a, 0.268 - 0.034 * math.cos(math.radians(a)), 0.034) + (0.013,) for a in range(0, 361, 30)]
+    cord = [_on_body(a, 0.268 - 0.034 * math.cos(math.radians(a)), 0.034 + 0.044 * max(0, math.cos(math.radians(a))) ** 2) + (0.013,) for a in range(0, 361, 30)]
     part("Cord", [(tube(cord, 10, 36), CORD)], body)
     return body
 
@@ -301,15 +302,36 @@ def _on_body(deg, y, off):
 
 
 def build_bell(body):
-    """脖子上的大鈴鐺：喇叭口的牧場鈴，錫灰色，底下看得到鐘舌"""
-    bell = joint("Bell", body, (0, 0.219, 0.166))
-    cup = lathe([(0.0, 0.0), (0.02, -0.001), (0.034, -0.012), (0.04, -0.035), (0.045, -0.06), (0.056, -0.078), (0.06, -0.085),
-                 (0.054, -0.086), (0.04, -0.06), (0.0, -0.05)][::-1], 20, 0.85)
-    loop = ring((0, 0, 0), 0.014, 0.005, 12)
-    loop = turn(loop[0], x=math.pi / 2) + (0, 0.008, 0), loop[1]
-    band = ring((0, -0.052, 0), 0.0435, 0.0035, 20, squash=0.87)
-    part("BellMesh", [(cup, PEWTER), (loop, PEWTER), (band, GOLD), (ball((0, -0.09, 0), (0.017, 0.017, 0.017), 10), GOLD_DARK)],
-         bell, [cup])
+    """脖子上的大鈴鐺：做舊的黃銅圓鈴，中間一圈凸邊，上半有星形鏤空，下半有圓頭的開口"""
+    bell = joint("Bell", body, (0, 0.221, 0.198))
+    size, mid = 0.058, -0.083  # 圓鈴的半徑、中心高度
+    ringlet = ring((0, 0, 0), 0.013, 0.0035, 16)
+    ringlet = turn(ringlet[0], x=math.pi / 2) + (0, 0.002, 0), ringlet[1]
+    neck = lathe([(0, -0.028), (0.016, -0.028), (0.013, -0.018), (0.009, -0.011), (0, -0.01)], 14)
+    globe = ball((0, mid, 0), (size,) * 3, 24)
+    rim = ring((0, mid, 0), size + 0.006, 0.006, 28)
+
+    def surface(x, y):
+        return math.sqrt(max(0.0, size**2 - x * x - (y - mid) ** 2))
+
+    def star(a):  # 五角星的外框，尖角朝上
+        k = (a - math.pi / 2) % (2 * math.pi / 5)
+        k = min(k, 2 * math.pi / 5 - k)
+        tip, dent = 0.0225, 0.0095
+        return tip * dent * math.sin(math.pi / 5) / (tip * math.sin(k) + dent * math.sin(math.pi / 5 - k))
+
+    def oval(w, h):
+        return lambda a: 1 / math.hypot(math.cos(a) / w, math.sin(a) / h)
+
+    shapes = [(ringlet, RUST), (neck, RUST), (globe, BRASS), (rim, RUST)]
+    shapes += [(patch(at, oval(*wh), surface, 0.0008, 4, 20), BRASS_WORN)
+               for at, wh in (((-0.027, mid + 0.017), (0.011, 0.007)), ((0.024, mid - 0.02), (0.013, 0.008)), ((-0.02, mid - 0.027), (0.009, 0.005)))]
+    shapes.append((patch((0, mid + 0.0285), star, surface, 0.0015, 6, 60), INK))
+    for k in range(4):  # 開口：上端圓圓的，一路裂到底
+        for at, wh in (((0, mid - 0.021), (0.0076, 0.0076)), ((0, mid - 0.037), (0.0034, 0.0185))):
+            v, f = patch(at, oval(*wh), surface, 0.0015, 4, 20)
+            shapes.append(((turn(v, y=k * math.pi / 2), f), INK))
+    part("BellMesh", shapes, bell, [globe, neck, rim])
 
 
 # ---------------------------------------------------------------- 頭
@@ -319,9 +341,9 @@ POWER = 2.35
 
 
 def face_z(x, y):
-    """臉的表面（頭的座標）：頭的曲面加上往前凸的嘴巴"""
+    """臉的表面（頭的座標）：頭的曲面加上微微鼓起來的嘴巴"""
     k = 1 - abs(x / HEAD[0]) ** POWER - abs(y / HEAD[1]) ** POWER
-    return HEAD[2] * max(k, 0.0) ** (1 / POWER) + 0.05 * math.exp(-((x / 0.125) ** 2) - ((y + 0.105) / 0.062) ** 2)
+    return HEAD[2] * max(k, 0.0) ** (1 / POWER) + 0.016 * math.exp(-((x / 0.14) ** 2) - ((y + 0.09) / 0.08) ** 2)
 
 
 def on_face(pts, r, lift=0.0):
@@ -349,10 +371,7 @@ def build_head(body):
     cheeks = [tube([(s * 0.27, y, 0.03, 0.03), (s * (0.325 + dx), y - 0.03, 0.035, 0.02), (s * (0.365 + dx), y - 0.03 + up, 0.035, 0.004)], 8)
               for s in (-1, 1) for y, dx, up in ((-0.12, 0.0, 0.0), (-0.165, -0.035, -0.012))]
     face = patch((0, -0.03), mask, face_z, 0.006, 14, 72)
-    nose = [ball((s * 0.017, -0.055, face_z(0.017, -0.055) + 0.003), (0.008, 0.006, 0.004), 8) for s in (-1, 1)]
-    blush = [patch((s * 0.185, -0.075), lambda a: 0.034 / math.hypot(math.cos(a), math.sin(a) / 0.62), face_z, 0.009, 4, 20) for s in (-1, 1)]
-    part("HeadMesh", [(skull, FUR), (face, SKIN)] + [(t, FUR) for t in tuft + cheeks]
-         + [(n, FUR_DARK) for n in nose] + [(b, BLUSH) for b in blush], head, [skull, *tuft, *cheeks])
+    part("HeadMesh", [(skull, FUR), (face, SKIN)] + [(t, FUR) for t in tuft + cheeks], head, [skull, *tuft, *cheeks])
     build_ears(head)
     build_faces(head)
 
@@ -367,62 +386,51 @@ def build_ears(head):
         part(name + "Mesh", [(place(cup), FUR), (place(inner), SKIN_DARK)], ear, [place(cup)])
 
 
+EYE = (0.135, 0.005)  # 眼睛離中線多遠、多高
+
+
 def build_faces(head):
     normal, money, happy = (joint(n, head) for n in ("FaceNormal", "FaceMoney", "FaceHappy"))
-    tooth_at = (0.05, -0.128)
+    ex, ey = EYE
+    # 嘴巴：兩道淺淺的彎，中間一個小尖角。左右分開畫，尖角才不會被磨圓
+    mouth = [(tube(on_face([(0, -0.042), (s * 0.022, -0.066), (s * 0.055, -0.081), (s * 0.09, -0.08), (s * 0.116, -0.068)], 0.0052, 0.002), 8, 20), INK)
+             for s in (-1, 1)]
 
-    def tooth(x, y, w=0.013):  # 一顆金牙，笑起來會露餡
-        return ball((x, y, face_z(x, y) + 0.004), (w, w * 1.15, 0.008), 12, 3.2)
-
-    def brows(*rows):
-        return [(tube(on_face(r, 0.0105, 0.006), 8), FUR_DARK) for r in rows]
-
-    # 平常：眼皮半垂、一邊眉毛挑起來，一臉在算錢
-    eyes = []
+    # 平常：小小的黑圓眼
+    beads = []
     for s in (-1, 1):
-        x, y = s * 0.112, 0.03
-        z = face_z(x, y)
-        lean = {"y": s * 0.32, "x": -0.06}
-        eyes += [(ball((x, y, z), (0.036, 0.047, 0.018), 18, turned=lean), INK),
-                 (ball((x - 0.011, y + 0.008, z + 0.017), (0.0105, 0.0125, 0.006), 10, turned=lean), WHITE),
-                 (ball((x + 0.012, y - 0.02, z + 0.0165), (0.0055, 0.006, 0.004), 8, turned=lean), WHITE)]
-        lid_v, lid_f = ball((0, 0, 0), (0.0405, 0.051, 0.0235), 18)
-        cut = 0.019
-        lid_v[:, 1] = np.maximum(lid_v[:, 1], cut)  # 只留上面一截當眼皮
-        eyes.append(((turn(lid_v, x=lean["x"], y=lean["y"], z=-s * 0.10) + (x, y, z - 0.001), lid_f), SKIN_DARK))
-    smirk = tube(on_face([(-0.075, -0.108), (-0.045, -0.128), (0.0, -0.134), (0.05, -0.124), (0.082, -0.096), (0.09, -0.086)], 0.0055, 0.003), 8, 24)
-    part("Normal", eyes + brows([(-0.155, 0.098), (-0.115, 0.107), (-0.07, 0.094)], [(0.07, 0.108), (0.118, 0.137), (0.16, 0.12)])
-         + [(smirk, INK), (tooth(tooth_at[0], tooth_at[1] - 0.008), GOLD)], normal)
+        z = face_z(ex, ey)
+        beads += [(ball((s * ex, ey, z), (0.0215, 0.0225, 0.014), 18, turned={"y": s * 0.36}), INK),
+                  (ball((s * ex - 0.006, ey + 0.008, z + 0.0125), (0.0052, 0.0052, 0.003), 10), WHITE)]
+    part("Normal", beads + mouth, normal)
 
-    # 想到錢：眼睛變成兩枚銅錢，嘴巴微張
+    # 想到錢：眼睛變成兩枚銅錢
     coins = []
     for s in (-1, 1):
-        x, y = s * 0.112, 0.03
-        place = lambda sh, x=x, y=y, s=s: (turn(sh[0], x=math.pi / 2 - 0.05, y=s * 0.32) + (x, y, face_z(x, y) + 0.006), sh[1])  # noqa: E731
-        rim = ring((0, 0.007, 0), 0.044, 0.007, 24)
-        disc = lathe([(0, -0.01), (0.046, -0.01), (0.047, 0.004), (0, 0.007)], 24)
-        hole = np.array([(p[0], p[1], p[2]) for p in ball((0, 0.007, 0), (0.0145, 0.004, 0.0145), 16, 8)[0]])
-        coins += [(place(disc), GOLD), (place(rim), GOLD_DARK), (place((hole, ball((0, 0, 0), (1, 1, 1), 16)[1])), INK)]
-    part("Money", coins + brows([(-0.16, 0.104), (-0.115, 0.13), (-0.07, 0.116)], [(0.07, 0.116), (0.115, 0.13), (0.16, 0.104)])
-         + open_mouth(0.05, 0.03) + [(tooth(0.02, -0.108, 0.011), GOLD)], money)
+        def place(sh, s=s):
+            return turn(sh[0], x=math.pi / 2, y=s * 0.36) + (s * ex, ey + 0.012, face_z(ex, ey) + 0.005), sh[1]
 
-    # 開心：眼睛笑成兩道彎，嘴巴張開
-    arcs = [(tube(on_face([(s * 0.112 - 0.04, 0.012), (s * 0.112 - 0.024, 0.041), (s * 0.112, 0.052), (s * 0.112 + 0.024, 0.041), (s * 0.112 + 0.04, 0.012)], 0.0085, 0.003), 8, 20), INK)
+        disc = lathe([(0, -0.01), (0.044, -0.01), (0.045, 0.004), (0, 0.007)], 24)
+        coins += [(place(disc), GOLD), (place(ring((0, 0.007, 0), 0.042, 0.007, 24)), GOLD_DARK),
+                  (place(ball((0, 0.007, 0), (0.0145, 0.004, 0.0145), 16, 8)), INK)]
+    part("Money", coins + mouth, money)
+
+    # 開心：眼睛笑成兩道彎，嘴巴張開，露出一顆金牙
+    arcs = [(tube(on_face([(s * ex + dx, ey + dy) for dx, dy in ((-0.034, -0.014), (-0.02, 0.01), (0, 0.019), (0.02, 0.01), (0.034, -0.014))], 0.0075, 0.003), 8, 20), INK)
             for s in (-1, 1)]
-    part("Happy", arcs + brows([(-0.155, 0.112), (-0.115, 0.128), (-0.075, 0.117)], [(0.075, 0.117), (0.115, 0.128), (0.155, 0.112)])
-         + open_mouth(0.082, 0.056) + [(tooth(0.035, -0.105, 0.013), GOLD)], happy)
+    tooth = ball((0.018, -0.083, face_z(0.018, -0.083) + 0.005), (0.0095, 0.011, 0.006), 12, 3.2)
+    part("Happy", arcs + mouth + open_mouth(-0.078, 0.046, 0.05) + [(tooth, GOLD)], happy)
 
 
-def open_mouth(w, h):
-    """張開的嘴：上緣平、下緣圓，裡面有舌頭"""
+def open_mouth(top, w, h):
+    """張開的嘴：上緣藏在微笑的線後面，下緣圓圓的，裡面有舌頭"""
     def shape(a):
         s, c = math.sin(a), math.cos(a)
-        return 1 / math.hypot(c / w, s / (h if s < 0 else h * 0.32))
+        return 1 / math.hypot(c / w, s / (h if s < 0 else 0.016))
 
-    top = -0.108
-    lip = tube(on_face([(math.cos(a) * shape(a), top + math.sin(a) * shape(a)) for a in np.linspace(0, 2 * math.pi, 17)], 0.0045, 0.002), 6, 48, caps=False)
-    tongue = patch((0, top - h * 0.6), lambda a: h * 0.36 / math.hypot(math.cos(a) / (0.62 * w / h * 1.5), math.sin(a)), face_z, 0.01, 4, 20)
-    return [(patch((0, top), shape, face_z, 0.0065, 5, 32), MOUTH), (lip, INK), (tongue, TONGUE)]
+    lip = tube(on_face([(math.cos(a) * shape(a), top + math.sin(a) * shape(a)) for a in np.linspace(-math.pi, 0, 13)], 0.0042, 0.002), 6, 36)
+    tongue = patch((0, top - h * 0.62), lambda a: 1 / math.hypot(math.cos(a) / (w * 0.52), math.sin(a) / (h * 0.26)), face_z, 0.012, 4, 20)
+    return [(patch((0, top), shape, face_z, 0.009, 6, 32), MOUTH), (lip, INK), (tongue, TONGUE)]
 
 
 # ---------------------------------------------------------------- 手、腳、尾巴
