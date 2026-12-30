@@ -3,6 +3,7 @@ import {
   Component,
   DestroyRef,
   ElementRef,
+  ViewEncapsulation,
   afterNextRender,
   effect,
   inject,
@@ -15,11 +16,14 @@ import type { Outfit } from '../../../core/site/outfit';
 import { loadState, sparkling, today } from '../../../core/site/wish-store';
 import { I18n } from '../../../core/i18n/i18n';
 import { DragonTag } from '../../../shared/dragon/dragon-tag';
+import { tryTwice, watchCanvas } from '../../../shared/three/canvas-care';
 import { Sfx } from '../../../shared/sfx/sfx';
 import type { Plate } from '../../../core/site/visitors';
 import type { GhostTrip } from './ghost-riders';
 import type { PhotoFacts } from '../../../core/site/photo-score';
 import { HOME_ISLAND, type RideIsland, type RideMode, rideModel } from '../../../core/site/ride';
+import { islandMemory } from '../../island/island-memory';
+import { rideMemory } from '../ride-memory';
 import type { SampleState, StallSpots } from './koko-stall';
 import {
   type CrabState,
@@ -29,25 +33,38 @@ import {
   type Rhythm,
   type RidePhase,
   RideScene,
+  type RideSceneOptions,
   type Showcase,
   type ShowcaseFocus,
 } from './ride-scene';
 
+/** 留著的本島場景和它的 canvas */
+let warm: { key: string; scene: RideScene; canvas: HTMLCanvasElement } | null = null;
+
+const dropWarm = (): void => {
+  warm?.scene.dispose();
+  warm?.canvas.remove();
+  warm = null;
+};
+
 /**
  * 騎腳踏車的 Angular 外殼：只在瀏覽器裡（@defer 之後）建立 canvas 和場景。
- * 跟首頁的島不一樣，離開這頁就整個拆掉（下次出海重新載入）。
+ * 離開這頁時本島的場景只暫停、連 canvas 一起留著（warm），回來直接接上；離島用完就拆掉。
+ * 場景跟首頁的島各有一份，手機記憶體不夠、畫布被收走時就丟掉重蓋。
  * 畫面上的按鈕透過這裡的方法操作場景。
  */
 @Component({
   selector: 'app-ride-3d',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [DragonTag],
-  template: '<canvas aria-hidden="true"></canvas><app-dragon-tag (follow)="followDragon()" />',
+  // canvas 是程式建立、會跨頁面重複使用的，樣式不能靠元件封裝的屬性
+  encapsulation: ViewEncapsulation.None,
+  template: '<app-dragon-tag (follow)="followDragon()" />',
   styles: `
-    :host {
+    app-ride-3d {
       display: block;
     }
-    canvas {
+    app-ride-3d canvas {
       display: block;
       width: 100%;
       height: 100%;
@@ -117,62 +134,111 @@ export class Ride3d {
 
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private scene: RideScene | null = null;
+  /** 這個元件已經拆掉了 */
+  private gone = false;
   private readonly tag = viewChild.required(DragonTag);
 
   constructor() {
     const destroyRef = inject(DestroyRef);
     const sfx = inject(Sfx);
     const i18n = inject(I18n);
-    afterNextRender(async () => {
-      const canvas = this.host.querySelector('canvas')!;
+    const options = (island: RideIsland): RideSceneOptions => ({
+      island,
+      model: rideModel(island),
+      sail: island !== HOME_ISLAND,
+      reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
+      slimeRush: this.slimeRush(),
+      stallSign: i18n.t().ride.plaza.stall,
+      onProgress: (r) => this.progress.emit(r),
+      audio: () => (sfx.on() && sfx.awake() ? sfx.output() : null),
+      onPhase: (p) => this.phase.emit(p),
+      onFork: (f) => this.fork.emit(f),
+      onSpeed: (kmh) => this.speed.emit(kmh),
+      onLap: (seconds, done) => this.lap.emit({ seconds, done }),
+      onStars: (got, total) => this.stars.emit({ got, total }),
+      onCanPhoto: (can) => this.canPhoto.emit(can),
+      onCrab: (state) => this.crab.emit(state),
+      onPlaza: (state) => this.plaza.emit(state),
+      onSeat: (state) => this.seat.emit(state),
+      onShop: (near) => this.shop.emit(near),
+      onStall: (spots) => this.stall.emit(spots),
+      onTrip: (route) => this.trip.emit(route),
+      onWalkLearned: () => this.walkLearned.emit(),
+      onAskLeave: (stray) => this.askLeave.emit(stray),
+      onTurn: () => this.turn.emit(),
+      onMimic: () => this.mimic.emit(),
+      onSnap: (photo, facts) => this.snap.emit({ photo, facts }),
+      onRhythm: (r) => this.rhythm.emit(r),
+      onDragon: (spot) => this.tag().place(spot),
+      onOverhead: (near) => this.overhead.emit(near),
+      onAloft: (on) => this.aloft.emit(on),
+      onSurroundings: (a) => this.surroundings.emit(a),
+    });
+    const dress = (scene: RideScene) => {
+      scene.setMode(this.mode());
+      scene.setSparkle(sparkling(loadState(), today()));
+      scene.setOutfit(this.outfit());
+      scene.setTall(this.tall());
+      scene.setFollowable(this.followable());
+      scene.setShowcase(this.showcase(), this.showcaseFocus());
+    };
+    /** 蓋一座新的，或接上留著的那座 */
+    const open = async (island: RideIsland, key: string) => {
+      if (this.gone) throw new Error('已經離開這頁');
+      if (warm && (warm.key !== key || !warm.scene.alive)) rideMemory.drop();
+      if (warm) {
+        const { scene, canvas } = warm;
+        this.host.prepend(canvas);
+        this.scene = scene;
+        dress(scene);
+        await scene.resume(options(island), this.hour());
+        return { scene, canvas };
+      }
+      const canvas = document.createElement('canvas');
+      canvas.setAttribute('aria-hidden', 'true');
+      this.host.prepend(canvas);
       try {
-        const island = this.island();
-        const scene = (this.scene = new RideScene(canvas, {
-          island,
-          model: rideModel(island),
-          sail: island !== HOME_ISLAND,
-          reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
-          slimeRush: this.slimeRush(),
-          stallSign: i18n.t().ride.plaza.stall,
-          onProgress: (r) => this.progress.emit(r),
-          audio: () => (sfx.on() && sfx.awake() ? sfx.output() : null),
-          onPhase: (p) => this.phase.emit(p),
-          onFork: (f) => this.fork.emit(f),
-          onSpeed: (kmh) => this.speed.emit(kmh),
-          onLap: (seconds, done) => this.lap.emit({ seconds, done }),
-          onStars: (got, total) => this.stars.emit({ got, total }),
-          onCanPhoto: (can) => this.canPhoto.emit(can),
-          onCrab: (state) => this.crab.emit(state),
-          onPlaza: (state) => this.plaza.emit(state),
-          onSeat: (state) => this.seat.emit(state),
-          onShop: (near) => this.shop.emit(near),
-          onStall: (spots) => this.stall.emit(spots),
-          onTrip: (route) => this.trip.emit(route),
-          onWalkLearned: () => this.walkLearned.emit(),
-          onAskLeave: (stray) => this.askLeave.emit(stray),
-          onTurn: () => this.turn.emit(),
-          onMimic: () => this.mimic.emit(),
-          onSnap: (photo, facts) => this.snap.emit({ photo, facts }),
-          onRhythm: (r) => this.rhythm.emit(r),
-          onDragon: (spot) => this.tag().place(spot),
-          onOverhead: (near) => this.overhead.emit(near),
-          onAloft: (on) => this.aloft.emit(on),
-          onSurroundings: (a) => this.surroundings.emit(a),
-        }));
-        scene.setMode(this.mode());
+        const scene = (this.scene = new RideScene(canvas, options(island)));
+        dress(scene);
         scene.setHour(this.hour());
-        scene.setSparkle(sparkling(loadState(), today()));
-        scene.setOutfit(this.outfit());
-        scene.setTall(this.tall());
-        scene.setFollowable(this.followable());
         await scene.load();
+        return { scene, canvas };
+      } catch (err) {
+        this.scene?.dispose();
+        this.scene = null;
+        canvas.remove();
+        throw err;
+      }
+    };
+    afterNextRender(async () => {
+      const island = this.island();
+      const key = rideMemory.key(island, this.slimeRush());
+      try {
+        const { scene, canvas } = await tryTwice(
+          () => open(island, key),
+          () => islandMemory.drop(),
+        );
         if (this.scene !== scene) return; // 載入途中已經離開這頁
+        if (scene.keepable) {
+          warm = { key, scene, canvas };
+          rideMemory.keep({ key, alive: () => scene.alive, drop: dropWarm });
+        }
         const observer = new ResizeObserver(() => scene.resize());
         observer.observe(canvas);
-        destroyRef.onDestroy(() => observer.disconnect());
+        const unwatch = watchCanvas(canvas, () => {
+          this.scene = null;
+          if (warm?.scene === scene) rideMemory.drop();
+          else scene.dispose();
+          this.failed.emit();
+        });
+        destroyRef.onDestroy(() => {
+          observer.disconnect();
+          unwatch();
+        });
         this.ready.emit();
       } catch (err) {
-        console.warn('出海騎車的 3D 場景建立失敗', err);
+        if (this.gone) return;
+        console.warn('騎車的 3D 場景建立失敗', err);
         this.failed.emit();
       }
     });
@@ -202,7 +268,9 @@ export class Ride3d {
       this.scene?.setFollowable(on);
     });
     destroyRef.onDestroy(() => {
-      this.scene?.dispose();
+      this.gone = true;
+      if (this.scene && this.scene === warm?.scene) this.scene.pause();
+      else this.scene?.dispose();
       this.scene = null;
     });
   }

@@ -54,6 +54,7 @@ import { type Outfit, outfitMemory } from '../../core/site/outfit';
 import { PhotoCard, type Shot } from './photo-card/photo-card';
 import { RideCamera } from './camera/ride-camera';
 import { RackMeter } from './meter/rack-meter';
+import { rideMemory } from './ride-memory';
 import { Ride3d } from './three/ride-3d';
 import type {
   CrabState,
@@ -173,6 +174,8 @@ export class RidePage {
   protected readonly tall = signal(false);
   /** 史萊姆大量發生中（進來的時候決定） */
   protected readonly slimeRush: boolean;
+  /** 場景上次離開時留著：直接接上，不用載入畫面 */
+  protected readonly warm: boolean;
   /** 量每秒幾格（網址 ?fps=1） */
   protected readonly metering: boolean;
   /** 這座島完成過哪幾種玩法（瀏覽器記得）、這次剛把本島逛完（小帆船可以出海了） */
@@ -299,6 +302,11 @@ export class RidePage {
     this.slimeRush = isSlimeRush(query.get(RUSH_PARAM));
     this.mode.set(this.challenge() ? 'challenge' : parseMode(query.get(MODE_PARAM)));
     this.metering = query.has('fps');
+    this.warm = rideMemory.has(rideMemory.key(this.island() ?? '', this.slimeRush));
+    if (this.warm) {
+      this.state.set('ready');
+      this.phase.set('riding');
+    }
     afterNextRender(() => {
       this.light.start();
       const island = this.island();

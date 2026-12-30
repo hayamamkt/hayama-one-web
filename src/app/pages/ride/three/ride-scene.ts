@@ -42,6 +42,7 @@ import type { Hour } from '../../../core/site/daylight';
 import { castsShadow, LAMP, Look } from '../../../shared/three/look';
 import { LightSwitch } from '../../../shared/three/light-switch';
 import { litOf, needsLamps, SkyCycle, SUN, sunDisc } from '../../../shared/three/sky-cycle';
+import { canvasAlive, discardCanvas, shrinkCanvas } from '../../../shared/three/canvas-care';
 import { Quality } from '../../../shared/three/quality';
 import { type Candidate, type Measured, PHOTO_H, PHOTO_W, PhotoMeter } from './photo-facts';
 import { tagIsland, tagPlants } from './scenery-tags';
@@ -432,6 +433,8 @@ export class RideScene {
   private shop = false;
   /** 別的訪客騎過的身影；這一趟的路線 */
   private ghosts: GhostRiders | null = null;
+  /** 現在島上的身影是哪一批（JSON） */
+  private ghostList = '';
   private recorder = new RouteRecorder();
   private plaza: PlazaState | null = null;
   /** 山洞裡的寶箱怪（只有本島有） */
@@ -551,7 +554,7 @@ export class RideScene {
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
-    private readonly opts: RideSceneOptions,
+    private opts: RideSceneOptions,
   ) {
     this.renderer = new WebGLRenderer({
       canvas,
@@ -590,6 +593,11 @@ export class RideScene {
     });
     this.scene.add(this.hemi, this.sun, this.sun.target);
 
+    this.listenToKeys();
+  }
+
+  private listenToKeys(): void {
+    const { canvas } = this;
     canvas.addEventListener('pointerdown', this.onPointerDown);
     canvas.addEventListener('wheel', this.onWheel, { passive: false });
     canvas.addEventListener('contextmenu', this.onContextMenu);
@@ -599,6 +607,19 @@ export class RideScene {
     window.addEventListener('keydown', this.onKey);
     window.addEventListener('keyup', this.onKey);
     window.addEventListener('blur', this.onBlur);
+  }
+
+  private ignoreKeys(): void {
+    const { canvas } = this;
+    canvas.removeEventListener('pointerdown', this.onPointerDown);
+    canvas.removeEventListener('wheel', this.onWheel);
+    canvas.removeEventListener('contextmenu', this.onContextMenu);
+    window.removeEventListener('pointermove', this.onPointerMove);
+    window.removeEventListener('pointerup', this.onPointerUp);
+    window.removeEventListener('pointercancel', this.onPointerUp);
+    window.removeEventListener('keydown', this.onKey);
+    window.removeEventListener('keyup', this.onKey);
+    window.removeEventListener('blur', this.onBlur);
   }
 
   async load(): Promise<void> {
@@ -798,6 +819,80 @@ export class RideScene {
     this.drawing = true;
     this.renderer.setAnimationLoop(this.tick);
     void this.settle();
+  }
+
+  /** 換頁離開：停下來但不拆掉，回來時接回去就好，不用重新載入。還沒載好的不能留 */
+  get keepable(): boolean {
+    return this.drawing && this.isHome;
+  }
+
+  get alive(): boolean {
+    return canvasAlive(this.renderer);
+  }
+
+  pause(): void {
+    this.renderer.setAnimationLoop(null);
+    this.ignoreKeys();
+    const { island, model, sail, reducedMotion, stallSign, slimeRush } = this.opts;
+    // 頁面已經走了：在它回來之前，什麼都不通知
+    this.opts = {
+      ...{ island, model, sail, reducedMotion, stallSign, slimeRush },
+      onPhase: () => {},
+      onFork: () => {},
+      onSpeed: () => {},
+    };
+    this.unwind();
+    shrinkCanvas(this.renderer, this.sun);
+  }
+
+  /** 回到騎車頁：換上新的一組通知對象，從碼頭重新出發。天色跟離開時不一樣就先準備好燈再開始 */
+  async resume(opts: RideSceneOptions, hour: Hour): Promise<void> {
+    this.opts = opts;
+    this.listenToKeys();
+    if (hour !== this.cycle.hour) {
+      this.drawing = false;
+      this.setHour(hour);
+      this.resize();
+      await this.renderer.compileAsync(this.scene, this.camera).catch(() => null);
+      if (this.disposed || this.opts !== opts) return; // 等的時候又走了
+    }
+    this.drawing = true;
+    this.quality.restart();
+    this.applyQuality();
+    this.resize();
+    this.startRiding();
+    this.tick(performance.now()); // 馬上畫一格，換頁的過場才不會先看到空的
+    this.renderer.setAnimationLoop(this.tick);
+  }
+
+  /** 騎到一半就換頁：人回到車上，車回到碼頭，正在做的事都收起來，跟剛載好的時候一樣 */
+  private unwind(): void {
+    if (this.flight) {
+      this.tower?.follow(false);
+      this.flight = null;
+      this.widen(false);
+    }
+    this.crabRide?.abort();
+    this.foot?.abort();
+    this.bike?.takeBack();
+    this.leaveShop();
+    this.crabRide = this.foot = null;
+    this.atStall = this.walkCamOn = this.walkFresh = false;
+    this.selfie = this.rideSelfie = this.snapping = this.waitMimic = false;
+    this.selfieBlend = this.lean = this.speed = 0;
+    this.stand = 1;
+    this.lastKmh = -1;
+    this.press = this.hop = this.fork = null;
+    this.crab = this.plaza = this.seat = this.showcase = null;
+    this.canPhoto = this.shop = this.overhead = this.followable = false;
+    this.learned.walk = this.learned.look = false;
+    this.canvas.style.cursor = '';
+    this.onBlur(); // 放開所有按鍵
+    this.walkKeys.clear();
+    if (this.bike) this.bike.root.visible = true;
+    this.phase = 'sailing';
+    this.setMode(null);
+    this.place = this.net!.start();
   }
 
   /** 已經看得到島了，剩下的在背後慢慢準備：碼頭的小舖，還有拍照的量尺 */
@@ -1033,15 +1128,27 @@ export class RideScene {
 
   /** 別的訪客騎過的身影：騎到一半才拿到也沒關係，著色器編好了才放進來，畫面不會頓 */
   async setGhosts(trips: readonly GhostTrip[]): Promise<void> {
-    if (!this.net || this.ghosts) return;
+    if (!this.net) return;
+    // 回來騎第二趟：同一批人就讓他們繼續騎，有新的才換
+    const list = JSON.stringify(trips);
+    if (list === this.ghostList) return;
+    this.ghostList = list;
     const ghosts = await GhostRiders.load(trips, this.net, riderTint(this.cycle.now));
-    if (!ghosts || this.disposed) return;
+    if (!ghosts || this.disposed || list !== this.ghostList) return;
     for (const o of ghosts.objects)
       await this.renderer.compileAsync(o, this.camera, this.scene).catch(() => null);
-    if (this.disposed) return;
+    if (this.disposed || list !== this.ghostList) return ghosts.dispose();
+    this.dismissGhosts();
     this.ghosts = ghosts;
     ghosts.setTint(riderTint(this.cycle.now)); // 載入途中天色變了
     this.scene.add(...ghosts.objects);
+  }
+
+  private dismissGhosts(): void {
+    if (!this.ghosts) return;
+    this.scene.remove(...this.ghosts.objects);
+    this.ghosts.dispose();
+    this.ghosts = null;
   }
 
   private get isHome(): boolean {
@@ -1412,15 +1519,7 @@ export class RideScene {
   dispose(): void {
     this.disposed = true;
     this.renderer.setAnimationLoop(null);
-    this.canvas.removeEventListener('pointerdown', this.onPointerDown);
-    this.canvas.removeEventListener('wheel', this.onWheel);
-    this.canvas.removeEventListener('contextmenu', this.onContextMenu);
-    window.removeEventListener('pointermove', this.onPointerMove);
-    window.removeEventListener('pointerup', this.onPointerUp);
-    window.removeEventListener('pointercancel', this.onPointerUp);
-    window.removeEventListener('keydown', this.onKey);
-    window.removeEventListener('keyup', this.onKey);
-    window.removeEventListener('blur', this.onBlur);
+    this.ignoreKeys();
     const materials = new Set<Material>();
     this.scene.traverse((obj) => {
       if (!(obj instanceof Mesh)) return;
@@ -1436,7 +1535,7 @@ export class RideScene {
     this.timer.dispose();
     this.sky.dispose();
     this.meter.dispose();
-    this.renderer.dispose();
+    discardCanvas(this.renderer);
   }
 
   // ---------------------------------------------------------------- 流程

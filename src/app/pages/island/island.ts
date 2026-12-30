@@ -37,21 +37,23 @@ import { Music } from '../../shared/music/music';
 import { MusicButton } from '../../shared/music/music-button';
 import { NowPlaying } from '../../shared/music/now-playing';
 import { LangSwitch } from '../../shared/lang-switch';
-import { IslandArt } from './island-art';
 import { IslandEnter } from './island-enter';
 import { IslandLoading } from './island-loading';
 import { islandMemory } from './island-memory';
 import { IslandMinimap } from './island-minimap';
+import { STILL_PINS } from './island-still';
 import { Island3d } from './three/island-3d';
 import type { Anchors, IslandData, View } from './three/island-scene';
 import { ThemeButton } from '../../shared/theme/theme-button';
 
 /** 公告欄卡片列幾篇 */
 const HEADLINES = 3;
+/** 3D 島載超過這麼久（毫秒），先放島的照片讓人逛，載好再換上 */
+const SLOW = 20_000;
 
 /**
  * 首頁：整個畫面只有「葉山的遊戲島」。點建築 → 左下角卡片介紹 → 走進去；點空地取消選取。
- * 3D 島載好之後，換頁再回來會直接接回原本的場景（見 island-memory.ts），不會先閃一下插畫。
+ * 3D 島載好之後，換頁再回來會直接接回原本的場景（見 island-memory.ts），不會再擋著載入畫面。
  * 給螢幕閱讀器與搜尋引擎的完整連結清單放在 .sr-only 的 nav 裡。
  */
 @Component({
@@ -62,7 +64,6 @@ const HEADLINES = 3;
     Menu,
     Notices,
     RouterLink,
-    IslandArt,
     Island3d,
     IslandMinimap,
     IslandEnter,
@@ -114,9 +115,15 @@ export class IslandPage {
   private readonly router = inject(Router);
 
   /** 3D 島之前已經載好了：直接用 3D，@defer 也馬上載入，不用等瀏覽器閒下來 */
-  protected readonly warm = !!islandMemory.data;
-  /** 3D 版準備好之後，標籤改用 3D 投影出來的位置（相對整個畫面）；在那之前跟著 SVG 插畫 */
-  protected readonly mode = signal<'svg' | '3d' | 'failed'>(this.warm ? '3d' : 'svg');
+  protected readonly warm = islandMemory.ready();
+  /** 3D 版準備好之後，標籤改用 3D 投影出來的位置（相對整個畫面）；在那之前跟著島的照片 */
+  protected readonly mode = signal<'loading' | '3d' | 'failed'>(this.warm ? '3d' : 'loading');
+  /** 等太久了（或畫布被手機收走，正在重蓋）：載入畫面收起來，先放照片 */
+  protected readonly slow = signal(false);
+  /** 放島的照片（island.css 的 .stage；圖用 tools/art/island-still.mjs 拍的） */
+  protected readonly still = computed(
+    () => this.mode() === 'failed' || (this.mode() === 'loading' && this.slow()),
+  );
   protected readonly anchors = signal<Anchors | null>(islandMemory.anchors);
   /** 島的模型下載進度（0～1）；不知道檔案大小時是 null，載入畫面就不顯示百分比 */
   protected readonly progress = signal<number | null>(null);
@@ -153,6 +160,8 @@ export class IslandPage {
     inject(DestroyRef).onDestroy(ambience.start(islandMix(this.night())));
     effect(() => ambience.set(islandMix(this.night())));
     afterNextRender(() => this.light.start());
+    const patience = setTimeout(() => this.slow.set(true), SLOW);
+    inject(DestroyRef).onDestroy(() => clearTimeout(patience));
     afterNextRender(() => this.homeDone.set(rideProgress.done(HOME_ISLAND)));
     // 卡片的高度會跟著內容變（換一棟建築、換語言），視窗大小也會變：都重新量
     const destroyRef = inject(DestroyRef);
@@ -188,11 +197,25 @@ export class IslandPage {
     await this.router.navigate(['/', this.i18n.lang(), 'ride']);
   }
 
-  protected pinPosition(b: Building): { x: number; y: number } {
+  /** 直向、橫向的照片不一樣，標籤的位置也不一樣：兩組都給，由 CSS 挑 */
+  protected readonly stillPins = STILL_PINS;
+
+  protected pinPosition(b: Building): { x: number; y: number } | null {
     const a = this.mode() === '3d' && this.anchors()?.[b.id];
-    if (!a) return b;
+    if (!a) return null;
     // 鏡頭轉到某些角度時，高的建築會超出畫面；標籤至少留在畫面裡
     return { x: clamp(a.x, 3, 97), y: clamp(a.y, 9, 100) };
+  }
+
+  /** 3D 沒載起來：再試一次 */
+  protected retry(): void {
+    this.slow.set(true); // 照片留著，載好直接換上
+    this.mode.set('loading');
+  }
+
+  protected onLost(): void {
+    this.slow.set(true);
+    this.mode.set('loading');
   }
 
   protected onReady(data: IslandData): void {

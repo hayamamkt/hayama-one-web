@@ -13,7 +13,7 @@ Angular 22，全站預渲染成靜態檔，部署在 Firebase Hosting。
 | `npm run sync-blog` | 從 blog.hayama.one 的 RSS 產生「有新文章」預告 |
 | `npm run translate` | 用 Claude 產生英文、日文翻譯草稿（需要 `ANTHROPIC_API_KEY`） |
 | `npm run island` / `npm run ride` | 重新產生首頁的島／出海騎車的島與腳踏車（需要 Blender，見下面） |
-| `npm run art` | 重新產生島嶼插畫（需要 Python 3） |
+| `npm run art` | 重新產生希戟羅地圖的插畫（需要 Python 3） |
 | `python3 tools/art/favicon.py` | 重新產生網站圖示 h y / m:o（需要 fonttools、Pillow 和 JetBrains Mono 字體） |
 
 ## 資料夾
@@ -21,7 +21,7 @@ Angular 22，全站預渲染成靜態檔，部署在 Firebase Hosting。
 ```
 content/news/<slug>/index.zh-tw.md   新聞原文（必備），index.en.md / index.ja.md 是翻譯
 scripts/                             內容管線：同步部落格、翻譯、建置 JSON / RSS / sitemap
-tools/art/                           低多邊形插畫產生器、網站圖示（favicon.py）
+tools/art/                           希戟羅地圖的插畫、島的照片（island-still.mjs）、網站圖示（favicon.py）
 src/app/core/                        語言、字典、SEO、內容讀取、網站資料
 src/app/pages/                       島嶼首頁、遊戲頁、新聞、出海騎車、404
 src/app/shared/                      頁面外框、語言切換、遊戲試玩框；three/ 是兩座島共用的 3D 工具
@@ -84,13 +84,13 @@ npm run island   # 需要 PATH 裡有 blender（4.x），以及 npm ci 裝好的
 - `src/app/pages/island/three/island-scene.ts`：純 Three.js。透視鏡頭、暖色日光與陰影、海、夜晚路燈；點建築後鏡頭把它移到畫面正中間
   - 海：四道不同方向的浪疊在一起、離岸越遠浪越大（法線跟著浪算，陽光會在浪上閃）；靠岸有一條條往沙灘推的白浪，岸邊白邊跟著潮水進退，外海零星閃著陽光
   - 海鷗 `mob_gull`：翅膀 `mob_gull_wing_l/r` 是子物件、原點在肩膀，拍幾下、滑翔一陣。網站上（`three/gulls.ts`）複製成三隻繞島飛，靠近房子或大樹會先爬升到屋頂以上；晚上飛回碼頭末端的木樁上收起翅膀休息
-- `island-3d.ts`：Angular 外殼，用 `@defer (on idle)` 延遲載入，只在瀏覽器執行。載好的場景換頁時只暫停不拆掉，回首頁直接接回去（狀態記在 `island-memory.ts`），不會先閃一下插畫
+- `island-3d.ts`：Angular 外殼，用 `@defer (on idle)` 延遲載入，只在瀏覽器執行。載好的場景換頁時只暫停不拆掉，回首頁直接接回去（狀態記在 `island-memory.ts`）。騎車頁的本島也一樣（`ride-memory.ts`；`RideScene` 的 `pause()`、`resume()`），回來從碼頭重新出發。所以 `RideScene` 加了新的「正在做什麼」的狀態，要記得在 `unwind()` 收起來。手機把畫布收走時的處理在 `shared/three/canvas-care.ts`
 - 右上角的按鈕（手帳、音樂、日夜、語言；騎車頁是換裝、手帳、音效、音樂）包在 `shared/menu/menu.ts` 裡：寬螢幕攤開一排，640px 以下收成一顆 ☰。選單只在再按 ☰、點外面、按 Esc 時收起（手帳的 `<dialog>` 在選單裡，收起來會連手帳一起不見）；要順手收的按鈕由頁面呼叫 `close()`，像換裝
 - `island-minimap.ts`：右上角按鈕下面的小地圖，畫出島形與鏡頭正看著的方向，點圓點等於點建築
 - 換頁過場（`src/app/core/page-transition.ts`，樣式在 `styles.css`）：用 View Transitions API，新頁面從剛剛點的地方畫圓展開；只換語言、或 `prefers-reduced-motion` 時跳過
-- 預渲染與 3D 載入前顯示 SVG 插畫（`tools/art/`）；不支援 WebGL 或模型載入失敗時一直使用 SVG
+- 3D 島載不起來（試兩次）、載超過 20 秒、或沒有 JavaScript 時，放島的照片：`public/art/island/<天色>-<wide|tall>.webp`，用到才下載。島的樣子改了要重拍：`tools/art/island-still.mjs`（用法寫在開頭），標籤位置 `island-still.ts` 會一起產生
 - `prefers-reduced-motion` 時關閉海浪、島民動畫、霓虹閃爍與鏡頭飛行
-- 改建築位置：`build_island.py` 的 `SPOTS`（佔地大小在 `FOOTPRINTS`），以及 SVG 版的 `src/app/core/site/island.ts`、`tools/art/hub.py`
+- 改建築位置：`build_island.py` 的 `SPOTS`（佔地大小在 `FOOTPRINTS`），再重拍島的照片（見上面）
   - 田、稻草人在 `GARDENS`，一樣會檢查，樹和路燈也會避開
   - 建模時會檢查每棟建築是否完整坐在同一層地上、離河、山腳和沙灘至少 1.2；太靠邊會直接報錯
 

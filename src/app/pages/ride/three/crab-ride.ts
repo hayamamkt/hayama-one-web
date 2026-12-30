@@ -152,6 +152,14 @@ export class CrabRide {
     this.walker.hold();
   }
 
+  /** 不演了（換頁）：騎士馬上回到車上，小螃蟹接著繞圈 */
+  abort(): void {
+    this.standUp();
+    this.rider.ride(0, 0, 1);
+    this.walker.release();
+    this.bike.takeBack();
+  }
+
   /** 小螃蟹更新過之後叫；騎士回到腳踏車上了就回傳 true */
   update(dt: number): boolean {
     switch (this.step) {

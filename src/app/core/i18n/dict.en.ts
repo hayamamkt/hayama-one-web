@@ -49,6 +49,12 @@ export const en: Dict = {
     prev: 'Previous place',
     next: 'Next place',
     loading: 'The slime is hauling the island over…',
+    /** 3D 島載太久、載不起來的時候，先放島的照片 */
+    still: {
+      slow: 'The 3D island is still on its way. Here’s a photo for now.',
+      failed: 'The 3D island didn’t load. Here’s a photo for now.',
+      retry: 'Try again',
+    },
     welcome: {
       status: 'Welcome aboard',
       desc: 'Tap a building to see what is inside, or use the arrows to tour them one by one. Tap empty ground to deselect.',

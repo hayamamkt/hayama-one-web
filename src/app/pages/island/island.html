@@ -1,9 +1,8 @@
 @let t = i18n.t();
 @let lang = i18n.lang();
 <main class="island" [class.night]="night()" [class.sailing]="sailing()" [class.flying]="aloft()">
-  <div class="stage" [class.hidden]="mode() === '3d'">
-    <app-island-art class="art" aria-hidden="true" />
-  </div>
+  <!-- 島的照片：3D 載不起來、或載太久的時候先放這張 -->
+  <div class="stage" [class.on]="still()" [attr.data-sky]="light.hour()" aria-hidden="true"></div>
 
   @if (mode() !== 'failed') {
     @defer (on idle; when warm) {
@@ -23,6 +22,7 @@
         (view)="view.set($event)"
         (ready)="onReady($event)"
         (failed)="mode.set('failed')"
+        (lost)="onLost()"
       />
     }
   }
@@ -33,8 +33,10 @@
       <button
         type="button"
         class="pin"
-        [style.left.%]="pos.x"
-        [style.top.%]="pos.y"
+        [style.--x.%]="pos?.x ?? stillPins.wide[b.id].x"
+        [style.--y.%]="pos?.y ?? stillPins.wide[b.id].y"
+        [style.--tall-x.%]="pos?.x ?? stillPins.tall[b.id].x"
+        [style.--tall-y.%]="pos?.y ?? stillPins.tall[b.id].y"
         [attr.aria-pressed]="selectedId() === b.id"
         [attr.aria-controls]="'building-card'"
         (click)="select(b.id)"
@@ -51,8 +53,10 @@
           [building]="b"
           [night]="night()"
           [sailable]="sailable()"
-          [style.--x.%]="pos.x"
-          [style.--y.%]="pos.y"
+          [style.--x.%]="pos?.x ?? stillPins.wide[b.id].x"
+          [style.--y.%]="pos?.y ?? stillPins.wide[b.id].y"
+          [style.--tall-x.%]="pos?.x ?? stillPins.tall[b.id].x"
+          [style.--tall-y.%]="pos?.y ?? stillPins.tall[b.id].y"
           (sail)="sail()"
           (need)="select('bike')"
         />
@@ -62,6 +66,15 @@
 
   @if (aloft()) {
     <app-dragon-bar (leave)="leaveDragon()" />
+  }
+
+  @if (still()) {
+    <p class="still-note" role="status">
+      {{ mode() === 'failed' ? t.island.still.failed : t.island.still.slow }}
+      @if (mode() === 'failed') {
+        <button type="button" (click)="retry()">{{ t.island.still.retry }}</button>
+      }
+    </p>
   }
 
   <header class="badge">
@@ -191,5 +204,5 @@
   </nav>
 
   <!-- 3D 島載好之前先擋著；回到首頁時島已經在了（mode 一開始就是 3d），就不會出現 -->
-  <app-island-loading [class.done]="mode() !== 'svg'" [progress]="progress()" />
+  <app-island-loading [class.done]="mode() !== 'loading' || slow()" [progress]="progress()" />
 </main>

@@ -139,6 +139,16 @@ export class GhostRiders {
     return ok.length ? new GhostRiders(ok) : null;
   }
 
+  /** 不要了：還掉模型和材質（每個身影都是自己的一份） */
+  dispose(): void {
+    for (const { root } of this.riders)
+      root.traverse((o) => {
+        if (!(o instanceof Mesh)) return;
+        o.geometry.dispose();
+        for (const m of Array.isArray(o.material) ? o.material : [o.material]) m.dispose();
+      });
+  }
+
   setTint(tint: Color): void {
     for (const r of this.riders) r.bike.setTint(tint);
   }

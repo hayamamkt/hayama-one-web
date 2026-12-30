@@ -174,6 +174,15 @@ export class PlazaWalk {
     this.back = [spot];
   }
 
+  /** 馬上回到車上（走到車旁邊了，或要換頁） */
+  abort(): void {
+    this.body.visible = true;
+    this.rider.ride(0, 0, 1);
+    this.body.position.copy(this.bike.root.position);
+    this.body.quaternion.copy(this.bike.root.quaternion);
+    this.bike.takeBack();
+  }
+
   /** 每一格叫一次；回到腳踏車上了就回傳 true */
   update(dt: number): boolean {
     if (this.back) return this.walkBack(dt);
@@ -442,11 +451,7 @@ export class PlazaWalk {
     this.rider.stroll(dt, step);
     if (left - step < 0.05) route.shift();
     if (route.length > 0) return false;
-    // 到腳踏車旁邊了：跨上去
-    this.rider.ride(0, 0, 1);
-    this.body.position.copy(this.bike.root.position);
-    this.body.quaternion.copy(this.bike.root.quaternion);
-    this.bike.takeBack();
+    this.abort(); // 到腳踏車旁邊了：跨上去
     return true;
   }
 }

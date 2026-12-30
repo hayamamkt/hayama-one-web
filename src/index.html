@@ -29,6 +29,22 @@
       rel="stylesheet"
       href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=DotGothic16&family=Noto+Sans+JP:wght@400;700;900&family=Noto+Sans+TC:wght@400;700;900&display=swap"
     />
+    <noscript>
+      <!-- 沒有 JavaScript 就沒有 3D 島：直接放島的照片，不用等載入畫面 -->
+      <style>
+        .island .stage {
+          background-image: url('/art/island/day-wide.webp') !important;
+        }
+        @media (max-aspect-ratio: 1 / 1) {
+          .island .stage {
+            background-image: url('/art/island/day-tall.webp') !important;
+          }
+        }
+        app-island-loading {
+          display: none !important;
+        }
+      </style>
+    </noscript>
   </head>
   <body>
     <app-root></app-root>

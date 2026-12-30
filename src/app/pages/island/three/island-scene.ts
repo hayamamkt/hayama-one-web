@@ -34,6 +34,7 @@ import type { Hour } from '../../../core/site/daylight';
 import { castsShadow, LAMP, Look } from '../../../shared/three/look';
 import { LightSwitch } from '../../../shared/three/light-switch';
 import { litOf, needsLamps, SkyCycle, SUN } from '../../../shared/three/sky-cycle';
+import { canvasAlive, discardCanvas, shrinkCanvas } from '../../../shared/three/canvas-care';
 import { Quality } from '../../../shared/three/quality';
 import { LampPool } from '../../../shared/three/lamp-pool';
 import { fitHeight, loadMob } from '../../../shared/three/mob-loader';
@@ -309,7 +310,7 @@ export class IslandScene {
     private readonly canvas: HTMLCanvasElement,
     private opts: IslandSceneOptions,
   ) {
-    // WebGL 建不起來會在這裡丟例外，外殼接到就改用插畫版
+    // WebGL 建不起來會在這裡丟例外，外殼接到會再試一次，不行就放照片
     this.renderer = new WebGLRenderer({
       canvas,
       antialias: true,
@@ -366,7 +367,7 @@ export class IslandScene {
     this.scene.add(this.emotes.root, this.heaven.mesh);
   }
 
-  /** 載入模型與資料。完成前什麼都不畫，外殼會繼續顯示插畫版 */
+  /** 載入模型與資料。完成前什麼都不畫，外殼會擋著載入畫面 */
   async load(): Promise<IslandData> {
     const dataPromise = fetch(`${MODEL_URL}.json`).then((r) => {
       if (!r.ok) throw new Error(`island.json ${r.status}`);
@@ -525,6 +526,11 @@ export class IslandScene {
   pause(): void {
     this.land();
     this.renderer.setAnimationLoop(null);
+    shrinkCanvas(this.renderer, this.sun);
+  }
+
+  get alive(): boolean {
+    return canvasAlive(this.renderer);
   }
 
   /** 回到首頁：換上新的一組通知對象，重新開始畫，並馬上送出標籤位置 */
@@ -537,7 +543,9 @@ export class IslandScene {
     this.renderer.shadowMap.needsUpdate = true; // 小帆船放回碼頭了
     this.resize();
     this.emitView();
-    if (this.data) this.renderer.setAnimationLoop(this.tick);
+    if (!this.data) return;
+    this.tick(performance.now()); // 馬上畫一格，換頁的過場才不會先看到空的
+    this.renderer.setAnimationLoop(this.tick);
   }
 
   /**
@@ -670,7 +678,7 @@ export class IslandScene {
     this.grassland?.dispose();
     this.skin?.dispose();
     this.timer.dispose();
-    this.renderer.dispose();
+    discardCanvas(this.renderer);
   }
 
   /**

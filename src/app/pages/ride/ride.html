@@ -9,7 +9,7 @@
 >
   @let current = island();
   @if (current && state() !== 'failed') {
-    @defer (on idle) {
+    @defer (on idle; when warm) {
       <app-ride-3d
         class="three"
         [class.on]="state() === 'ready'"

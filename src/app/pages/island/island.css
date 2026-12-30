@@ -1,10 +1,5 @@
 .island {
   --sea: #2f8db0;
-  --sea-band: #3596b8;
-  --grass: #84bf76;
-  --grass-2: #91c983;
-  --window: #bfe3f2;
-  --shade: 0;
   position: relative;
   height: 100dvh;
   min-height: 480px;
@@ -14,33 +9,34 @@
 }
 .island.night {
   --sea: #17304d;
-  --sea-band: #1e3b5c;
-  --grass: #4e7a55;
-  --grass-2: #577f5c;
-  --window: #ffe27a;
-  --shade: 0.28;
 }
 
-/* 插畫維持 2:1，置中；寬螢幕時塞滿高度，窄螢幕時塞滿寬度。標籤層跟著同樣的框 */
+/* 島的照片（3D 載不起來、載太久的時候）：置中、蓋滿整個畫面，直向和橫向各一張。標籤層跟著同樣的框 */
 .stage,
 .pins {
+  --ratio: 1.6;
   position: absolute;
   left: 50%;
   top: 50%;
-  width: min(100%, 200dvh);
-  aspect-ratio: 1440 / 720;
+  width: max(100%, 100dvh * var(--ratio));
+  aspect-ratio: var(--ratio);
   translate: -50% -50%;
 }
-.art {
-  position: absolute;
-  inset: 0;
-}
+/* 要用的時候才有圖：平常的訪客不會多下載。沒有 JavaScript 時由 index.html 的 noscript 打開 */
 .stage {
-  transition: opacity 0.6s;
+  background: var(--still, none) center / cover;
 }
-.stage.hidden {
-  opacity: 0;
-  pointer-events: none;
+.stage.on {
+  --still: url('/art/island/day-wide.webp');
+}
+.stage.on[data-sky='dusk'] {
+  --still: url('/art/island/dusk-wide.webp');
+}
+.stage.on[data-sky='night'] {
+  --still: url('/art/island/night-wide.webp');
+}
+.stage.on[data-sky='dawn'] {
+  --still: url('/art/island/dawn-wide.webp');
 }
 
 /* 3D 版鋪滿整個畫面，準備好再淡入 */
@@ -72,6 +68,8 @@
 
 .pin {
   position: absolute;
+  left: var(--x);
+  top: var(--y);
   translate: -50% -100%;
   padding: 6px 12px;
   border: 2px solid var(--ink);
@@ -129,6 +127,38 @@
   font-size: 12px;
   letter-spacing: 0.2em;
   color: var(--link);
+}
+
+/* 放照片時的說明：3D 還在路上，或沒載起來、可以再試一次 */
+.still-note {
+  position: absolute;
+  left: 50%;
+  top: 104px;
+  translate: -50% 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: max-content;
+  max-width: calc(100% - 24px);
+  margin: 0;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: rgb(var(--paper-rgb) / 0.94);
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 700;
+  box-shadow: 0 6px 20px rgb(16 35 58 / 0.2);
+}
+.still-note button {
+  flex: none;
+  min-height: 32px;
+  padding: 0 12px;
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink);
+  font-weight: 800;
 }
 
 /* 右上角：一排按鈕，下面依序是正在播的歌、小地圖 */
@@ -264,9 +294,24 @@
 /* 手機直向：島放在上半部，卡片固定在下方 */
 @media (max-aspect-ratio: 1 / 1) {
   .stage,
-  .pins:not(.free) {
-    top: 40%;
-    width: 210%;
+  .pins {
+    --ratio: 0.5;
+  }
+  .stage.on {
+    --still: url('/art/island/day-tall.webp');
+  }
+  .stage.on[data-sky='dusk'] {
+    --still: url('/art/island/dusk-tall.webp');
+  }
+  .stage.on[data-sky='night'] {
+    --still: url('/art/island/night-tall.webp');
+  }
+  .stage.on[data-sky='dawn'] {
+    --still: url('/art/island/dawn-tall.webp');
+  }
+  .pin {
+    left: var(--tall-x);
+    top: var(--tall-y);
   }
   /* 沒選到的建築收成圓點（文字留給螢幕閱讀器），選到的才展開名稱 */
   .pin {
@@ -344,7 +389,8 @@
 .island.flying .pins,
 .island.flying .card,
 .island.flying .controls,
-.island.flying .badge {
+.island.flying .badge,
+.island.flying .still-note {
   opacity: 0;
   visibility: hidden;
 }
