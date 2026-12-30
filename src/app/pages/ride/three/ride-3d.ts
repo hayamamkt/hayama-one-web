@@ -76,6 +76,8 @@ export class Ride3d {
   readonly crab = output<CrabState | null>();
   readonly plaza = output<PlazaState | null>();
   readonly seat = output<'can' | 'on' | null>();
+  /** 走過路、也轉過視角了（操作提示可以收起來） */
+  readonly walkLearned = output<void>();
   /** 拍照時想往前騎：問要不要結束拍照 */
   readonly askLeave = output<boolean>();
   /** 拍照時按了滑鼠右鍵：相機轉直、轉橫 */
@@ -119,6 +121,7 @@ export class Ride3d {
           onCrab: (state) => this.crab.emit(state),
           onPlaza: (state) => this.plaza.emit(state),
           onSeat: (state) => this.seat.emit(state),
+          onWalkLearned: () => this.walkLearned.emit(),
           onAskLeave: (stray) => this.askLeave.emit(stray),
           onTurn: () => this.turn.emit(),
           onMimic: () => this.mimic.emit(),
@@ -225,8 +228,9 @@ export class Ride3d {
     this.scene?.toggleSeat();
   }
 
-  walkInput(forward: number, turn: number): void {
-    this.scene?.walkInput(forward, turn);
+  /** 下車走路：x 往右、y 往前（畫面上的方向） */
+  walkInput(x: number, y: number): void {
+    this.scene?.walkInput(x, y);
   }
 
   throwDice(roll: number, onReveal: () => void): void {
