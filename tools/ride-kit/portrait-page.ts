@@ -20,7 +20,6 @@ async function shoot(id: RiderId): Promise<string> {
   const look = LOOKS[id];
   const rider = new Rider(await loader.loadAsync(`${KIT}/rider_${look.model}.glb`), look.model);
   rider.setOutfit(lookOf(id));
-  await rider.setFace(`${KIT}/faces/${look.face}.png`);
   const scene = new Scene();
   scene.add(rider.root);
   rider.root.updateMatrixWorld(true);

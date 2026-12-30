@@ -21,6 +21,17 @@ export interface Notice {
 
 export const NOTICES: readonly Notice[] = [
   {
+    id: 'wardrobe-looks',
+    date: '2026-12-30',
+    text: {
+      'zh-tw':
+        '👕 騎士的衣櫃大了一圈：上衣和褲裙有格子、點點、小花等花紋，眼睛和嘴巴可以自由搭配，身高和體型也能調。眉毛終於會跟著髮色變了。',
+      en: '👕 The rider’s wardrobe got bigger: checks, dots, flowers and more for tops and bottoms, eyes and mouths to mix and match, plus height and build. The eyebrows finally match the hair, too.',
+      ja: '👕 ライダーのクローゼットが広くなりました。トップスとボトムスにチェックや水玉、小花などの柄、目と口は自由に組み合わせ、身長と体型も選べます。まゆ毛もやっと髪の色に合うようになりました。',
+    },
+    link: ['ride', 'home'],
+  },
+  {
     id: 'charm-shop',
     date: '2026-12-30',
     text: {

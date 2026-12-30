@@ -6,7 +6,7 @@
  * 名稱在字典的 ride.wardrobe.items（照這裡的順序一一對應，outfit.spec.ts 會檢查）。
  */
 
-/** 換裝面板上可以挑的部位（也是面板的順序） */
+/** 換裝面板上可以挑的部位 */
 export const PARTS = [
   'skin',
   'hair',
@@ -22,6 +22,14 @@ export const PARTS = [
   'shoes_color',
   'wear',
   'wear_color',
+  // 以下是 2026-12-30 加的。存檔、訪客資料庫都照這個順序記，新的部位只能接在最後面
+  'top_pattern',
+  'bottom_pattern',
+  'eyes',
+  'eye_color',
+  'mouth',
+  'height',
+  'build',
 ] as const;
 export type Part = (typeof PARTS)[number];
 
@@ -33,6 +41,21 @@ export interface KitOption {
   /** 顏色是固定的，不能換色（換裝面板就不放色票） */
   readonly fixed?: boolean;
 }
+
+/** 衣服的花紋；第一個是素色 */
+export const PATTERNS = [
+  '',
+  'stripe',
+  'pinstripe',
+  'gingham',
+  'tartan',
+  'dots',
+  'argyle',
+  'flowers',
+  'stars',
+  'hearts',
+] as const;
+export type Pattern = (typeof PATTERNS)[number];
 
 export const ITEMS: Record<Part, readonly KitOption[]> = {
   skin: [
@@ -193,7 +216,69 @@ export const ITEMS: Record<Part, readonly KitOption[]> = {
     { value: '45424f' },
     { value: 'f0ece0' },
   ],
+  /** 花紋：圖樣畫在 pages/ride/looks/pattern.ts，布的底色照樣用上面挑的顏色 */
+  top_pattern: PATTERNS.map((value) => ({ value })),
+  bottom_pattern: PATTERNS.map((value) => ({ value })),
+  /** 眼睛、嘴巴：畫在 pages/ride/looks/face.ts。瞇瞇眼看不到眼珠，沒有顏色可挑（fixed） */
+  eyes: [
+    { value: 'bright', color: '4f9a88' },
+    { value: 'bean', color: '3c2a2a' },
+    { value: 'lashes', color: 'c88a34' },
+    { value: 'dot', color: '3c2a2a' },
+    { value: 'sleepy', color: '6a7fa8' },
+    { value: 'cat', color: '9a8a3a' },
+    { value: 'star', color: '8a6cb8' },
+    { value: 'happy', fixed: true },
+    { value: 'line', fixed: true },
+  ],
+  eye_color: [
+    { value: '' },
+    { value: '3c2a2a' },
+    { value: 'c88a34' },
+    { value: '4f9a88' },
+    { value: '4f86c0' },
+    { value: '8a6cb8' },
+    { value: 'c2607a' },
+    { value: '7d8a94' },
+  ],
+  mouth: [
+    { value: 'smile' },
+    { value: 'grin' },
+    { value: 'open' },
+    { value: 'cat' },
+    { value: 'oh' },
+    { value: 'flat' },
+    { value: 'tongue' },
+    { value: 'smirk' },
+    { value: 'fang' },
+  ],
+  height: [
+    { value: 'tiny' },
+    { value: 'short' },
+    { value: 'normal' },
+    { value: 'tall' },
+    { value: 'giant' },
+  ],
+  build: [{ value: 'slim' }, { value: 'normal' }, { value: 'sturdy' }, { value: 'round' }],
 };
+
+/** 身高：整個人放大縮小幾倍。車子也跟著換尺寸，坐墊、把手、踏板才都搆得到 */
+export const HEIGHTS: readonly number[] = [0.88, 0.94, 1, 1.06, 1.12];
+
+/** 體型：每一段身體變粗幾倍（左右、前後），長度不變；頭、手、腳不變 */
+export interface Build {
+  readonly chest: readonly [number, number];
+  readonly belly: readonly [number, number];
+  readonly hips: readonly [number, number];
+  readonly arm: number;
+  readonly leg: number;
+}
+export const BUILDS: readonly Build[] = [
+  { chest: [0.9, 0.9], belly: [0.85, 0.87], hips: [0.9, 0.9], arm: 0.84, leg: 0.86 },
+  { chest: [1, 1], belly: [1, 1], hips: [1, 1], arm: 1, leg: 1 },
+  { chest: [1.18, 1.14], belly: [1.08, 1.06], hips: [1.05, 1.05], arm: 1.26, leg: 1.14 },
+  { chest: [1.16, 1.2], belly: [1.3, 1.42], hips: [1.22, 1.26], arm: 1.2, leg: 1.2 },
+];
 
 /** 四個人：女孩、男孩騎小台，大姊姊、大哥哥騎大台 */
 export const RIDERS = ['girl', 'boy', 'woman', 'man'] as const;
@@ -204,8 +289,6 @@ export type RiderModel = 'kid' | 'woman' | 'man';
 
 export interface RiderLook {
   readonly model: RiderModel;
-  /** 臉的貼圖：/models/ride/kit/faces/<face>.png */
-  readonly face: RiderId;
   /** 預設的穿搭：每個部位選第幾個 */
   readonly pick: Readonly<Record<Part, number>>;
 }
@@ -213,7 +296,6 @@ export interface RiderLook {
 export const LOOKS: Record<RiderId, RiderLook> = {
   girl: {
     model: 'kid',
-    face: 'girl',
     pick: {
       skin: 0,
       hair: 0,
@@ -229,11 +311,17 @@ export const LOOKS: Record<RiderId, RiderLook> = {
       shoes_color: 0,
       wear: 0,
       wear_color: 0,
+      top_pattern: 0,
+      bottom_pattern: 0,
+      eyes: 0,
+      eye_color: 0,
+      mouth: 0,
+      height: 2,
+      build: 1,
     },
   },
   boy: {
     model: 'kid',
-    face: 'boy',
     pick: {
       skin: 0,
       hair: 2,
@@ -249,11 +337,17 @@ export const LOOKS: Record<RiderId, RiderLook> = {
       shoes_color: 0,
       wear: 0,
       wear_color: 0,
+      top_pattern: 0,
+      bottom_pattern: 0,
+      eyes: 1,
+      eye_color: 0,
+      mouth: 1,
+      height: 2,
+      build: 1,
     },
   },
   woman: {
     model: 'woman',
-    face: 'woman',
     pick: {
       skin: 0,
       hair: 1,
@@ -269,11 +363,17 @@ export const LOOKS: Record<RiderId, RiderLook> = {
       shoes_color: 0,
       wear: 0,
       wear_color: 0,
+      top_pattern: 0,
+      bottom_pattern: 0,
+      eyes: 2,
+      eye_color: 0,
+      mouth: 1,
+      height: 2,
+      build: 1,
     },
   },
   man: {
     model: 'man',
-    face: 'man',
     pick: {
       skin: 0,
       hair: 2,
@@ -289,6 +389,13 @@ export const LOOKS: Record<RiderId, RiderLook> = {
       shoes_color: 0,
       wear: 0,
       wear_color: 0,
+      top_pattern: 0,
+      bottom_pattern: 0,
+      eyes: 3,
+      eye_color: 0,
+      mouth: 0,
+      height: 2,
+      build: 1,
     },
   },
 };

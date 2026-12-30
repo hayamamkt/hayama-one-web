@@ -1,5 +1,6 @@
 import { CHARMS, charmsIn, CharmCase } from './charms';
-import { FRAME_COLORS, lookOf } from './outfit';
+import { FRAME_COLORS, lookOf, type Outfit } from './outfit';
+import { ITEMS, LOOKS, PARTS } from './rider-kit';
 import { decodeOutfit, encodeOutfit, readPlate } from './visitors';
 
 describe('拿照片換吊飾', () => {
@@ -43,6 +44,25 @@ describe('訪客資料', () => {
     expect(s).toMatch(/^[a-z]+(\.[0-9]{1,3}){10,24}$/);
     expect(decodeOutfit(s)).toEqual(o);
     expect(decodeOutfit('man.1.2')).toBeNull();
+  });
+
+  it('每個部位都挑最後一號，資料庫還是收得下，讀回來也一樣', () => {
+    const last = Object.fromEntries(PARTS.map((p) => [p, ITEMS[p].length - 1]));
+    const o = { ...lookOf('woman'), pick: last as Outfit['pick'], frame: FRAME_COLORS.at(-1)! };
+    const s = encodeOutfit(o);
+    expect(s.length).toBeLessThanOrEqual(80);
+    expect(s).toMatch(/^[a-z]+(\.[0-9]{1,3}){10,24}$/);
+    expect(decodeOutfit(s)).toEqual(o);
+  });
+
+  it('加花紋、五官、身高體型之前存的穿搭照樣讀得到，缺的用那個人的預設', () => {
+    const o = decodeOutfit('man.2.4.1.8.1.11.3.2.1.4.5.6.1.2.3.0');
+    expect(o).toMatchObject({ rider: 'man', frame: FRAME_COLORS[3], basket: false });
+    expect(o!.pick).toEqual({
+      ...LOOKS.man.pick,
+      ...{ skin: 2, hair: 4, hair_color: 1, hat: 8, glasses: 1, top: 11, top_color: 3 },
+      ...{ bottom: 2, bottom_color: 1, socks: 4, shoes: 5, shoes_color: 6, wear: 1, wear_color: 2 },
+    });
   });
 
   it('怪怪的牌子不掛', () => {

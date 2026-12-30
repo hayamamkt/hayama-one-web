@@ -7,6 +7,7 @@ import {
   bikeFor,
   BIKES,
   type BikeModel,
+  HEIGHTS,
   LOOKS,
   RIDE,
   type RiderModel,
@@ -20,6 +21,8 @@ const STEER_AXIS = new Vector3(...RIDE.steerAxis).normalize();
 /** 一台車（小台或大台）：模型和會動的零件 */
 class Frame {
   readonly root: Object3D;
+  /** 照騎士的身高放大縮小幾倍；下面的數字都是沒縮放時的，要用就乘上它 */
+  size = 1;
   readonly wheelRadius: number;
   readonly metresPerTurn: number;
   /** 前後輪距（公尺）：轉彎時把手要轉多少 */
@@ -81,6 +84,8 @@ class Frame {
   dress(o: Outfit): void {
     for (const m of new Set(this.paint)) m.color.set(o.frame);
     for (const b of this.basket) b.visible = o.basket;
+    this.size = HEIGHTS[o.pick.height] ?? 1;
+    this.root.scale.setScalar(this.size);
   }
 
   pose(wheel: number, crank: number, steer: number): void {
@@ -147,7 +152,7 @@ export class Bike {
     return this.rider?.eye ?? 1.4;
   }
 
-  /** 換裝：換了人就換模型（小孩騎小台、大人騎大台），再換衣服、臉、車子的顏色和籃子 */
+  /** 換裝：換了人就換模型（小孩騎小台、大人騎大台），再換衣服、臉、身形、車子的尺寸、顏色和籃子 */
   async setOutfit(o: Outfit): Promise<void> {
     const ticket = ++this.dressing;
     const look = LOOKS[o.rider];
@@ -160,7 +165,6 @@ export class Bike {
       if (this.frame) this.tilt.remove(this.frame.root);
       this.frame = frame;
       this.tilt.add(frame.root);
-      this.lamp.position.copy(frame.lampAt);
     }
     if (rider !== this.rider) {
       if (this.rider) this.tilt.remove(this.rider.root);
@@ -169,8 +173,8 @@ export class Bike {
       rider.setNight(this.night);
     }
     rider.setOutfit(o);
-    void rider.setFace(`${KIT}/faces/${look.face}.png`);
     frame.dress(o);
+    this.lamp.position.copy(frame.lampAt).multiplyScalar(frame.size);
     this.pose();
   }
 
@@ -198,8 +202,9 @@ export class Bike {
   /** 往前騎了 distance：輪子跟著轉；有踩踏板時曲柄也轉，滑行時曲柄停著（飛輪） */
   roll(distance: number, pedaling: boolean): void {
     if (!this.frame) return;
-    this.wheel += distance / this.frame.wheelRadius;
-    if (pedaling) this.crank += (distance / this.frame.metresPerTurn) * Math.PI * 2;
+    this.wheel += distance / (this.frame.wheelRadius * this.frame.size);
+    if (pedaling)
+      this.crank += (distance / (this.frame.metresPerTurn * this.frame.size)) * Math.PI * 2;
     this.pose();
   }
 
@@ -220,7 +225,8 @@ export class Bike {
     const frame = this.frame;
     if (!frame) return;
     const want =
-      clamp(Math.atan(frame.wheelbase * this.turn), -RIDE.steer, RIDE.steer) * (1 - this.stand);
+      clamp(Math.atan(frame.wheelbase * frame.size * this.turn), -RIDE.steer, RIDE.steer) *
+      (1 - this.stand);
     const next = this.steer + (want - this.steer) * (1 - Math.exp(-dt * 6));
     if (Math.abs(next - this.steer) > 1e-4) {
       this.steer = next;

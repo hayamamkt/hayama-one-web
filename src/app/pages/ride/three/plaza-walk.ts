@@ -273,13 +273,18 @@ export class PlazaWalk {
     return false;
   }
 
-  /** 人放在「坐的地方」前面 ahead 公尺 */
+  /** 人放在「坐的地方」前面 ahead 公尺。越坐下，臀部越對準椅面，腳一直踩在地上 */
   private putSeated(ahead: number): void {
+    const k = this.body.scale.y;
+    const down = 1 - ahead / (SIT[this.rider.model].slide * k);
+    /** 身高調過的人，臀部對準椅面時原點會比地面高或低這麼多 */
+    const off = SIT_HIP * (1 - k) * down;
     this.body.position.set(
       this.sitSpot.x + this.sitFace.x * ahead,
-      this.sitSpot.y,
+      this.sitSpot.y - SIT_HIP * (1 - k) + off,
       this.sitSpot.z + this.sitFace.z * ahead,
     );
+    if (this.rider.model !== 'kid') this.rider.liftFeet(-off); // 小孩坐著腳本來就懸空
   }
 
   /** 腳下的高度：廣場是鋪面，步道照地面，走道一路緩緩接到路邊 */
