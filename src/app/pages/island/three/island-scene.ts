@@ -146,6 +146,8 @@ const GRASS = {
   meadow: { count: 60000, tile: 60, height: 0.3, width: 0.07 },
 };
 const FOV = 30;
+/** 鏡頭看得到多遠（公尺） */
+const FAR = 1800;
 /** 太陽、月亮離島中心多遠（原本那座小島的尺寸，用的時候乘上 reach） */
 const SUN_FAR = 36.8;
 
@@ -212,7 +214,7 @@ export class IslandScene {
   private readonly renderer: WebGLRenderer;
   private readonly scene = new Scene();
   private readonly quality = new Quality();
-  private readonly camera = new PerspectiveCamera(FOV, 1, 1, 1800);
+  private readonly camera = new PerspectiveCamera(FOV, 1, 1, FAR);
   private readonly controls: OrbitControls;
   private readonly timer = new Timer();
   private readonly raycaster = new Raycaster();
@@ -773,6 +775,8 @@ export class IslandScene {
       this.camera.aspect < 1 ? FLY_FOV_TALL : FLY_FOV,
     );
     this.tower.follow(true);
+    this.camera.far = this.sea?.widen(true) ?? FAR;
+    this.camera.updateProjectionMatrix();
     this.opts.onAloft(true);
   }
 
@@ -802,6 +806,8 @@ export class IslandScene {
     const { position, quaternion, fov } = this.before!;
     this.follow = null;
     this.aloft = 0;
+    this.sea?.widen(false);
+    this.camera.far = FAR;
     this.paintDistance();
     this.camera.position.copy(position);
     this.camera.quaternion.copy(quaternion);

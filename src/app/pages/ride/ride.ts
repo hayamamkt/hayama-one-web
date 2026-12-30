@@ -194,6 +194,8 @@ export class RidePage {
   );
   /** 正在跟著龍飛 */
   protected readonly aloft = signal(false);
+  /** 龍就在附近、但不在畫面裡 */
+  protected readonly overhead = signal(false);
   /** 骰子廣場：車停在定點（near）、下車在廣場上走（walking）、走到池邊（pool，可以許願）；離很遠是 null */
   protected readonly plaza = signal<PlazaState | null>(null);
   /** 長椅：can 可以坐、on 坐著 */
@@ -420,6 +422,7 @@ export class RidePage {
     if (this.briefing())
       return code === 'Enter' && !this.showcase() ? () => this.briefed.set(true) : () => {};
     if (this.wishOpen()) return code === 'Escape' ? () => this.wishOpen.set(false) : () => {};
+    if (code === 'KeyR' && this.overhead()) return () => this.followDragon();
     if (code === 'KeyF' && this.plaza()) return () => this.togglePlaza();
     if (code === 'KeyG' && this.nearShop()) return () => this.openShop();
     if (code === 'KeyT' && this.seat()) return () => this.toggleSeat();
@@ -489,6 +492,10 @@ export class RidePage {
     if (!on) return;
     this.sfx.play('choose');
     this.rideSelfie.set(false);
+  }
+
+  protected followDragon(): void {
+    this.ride()?.followDragon();
   }
 
   protected leaveDragon(): void {

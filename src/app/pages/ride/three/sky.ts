@@ -109,6 +109,7 @@ export class Sky {
         void main() {
           vDir = position;
           gl_Position = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0);
+          gl_Position.z = 0.0; // 球很小，不要被鏡頭的近平面切掉
         }`,
       // 顏色直接在螢幕的色彩空間裡調，跟用小畫家拉漸層一樣，不過色調映射
       fragmentShader: `

@@ -204,6 +204,8 @@ export interface RideSceneOptions {
   onTrip?: (route: string | null) => void;
   /** 龍在畫面上的哪裡（每一格）；現在不能跟著飛、看不到牠是 null */
   onDragon?: (spot: DragonSpot | null) => void;
+  /** 龍就在附近，只是不在畫面裡 */
+  onOverhead?: (near: boolean) => void;
   /** 開始跟著龍飛、回到車子旁邊了 */
   onAloft?: (aloft: boolean) => void;
   /** 環境音：附近有多少海、多少樹（各 0～1），每零點幾秒送一次 */
@@ -353,7 +355,7 @@ export class RideScene {
   private readonly scene = new Scene();
   private readonly quality = new Quality();
   private frames = 0;
-  private readonly camera = new PerspectiveCamera(FOV, 1, 0.3, 900);
+  private readonly camera = new PerspectiveCamera(FOV, 1, 0.3, FAR);
   private readonly timer = new Timer();
   private readonly hemi = new HemisphereLight();
   private readonly sun = new DirectionalLight();
@@ -508,6 +510,7 @@ export class RideScene {
   /** 跟著龍飛的鏡頭；現在能不能跟（看完說明、在車上，騎車頁說的） */
   private flight: DragonFollow | null = null;
   private followable = false;
+  private overhead = false;
   /** 騎車時按在畫面上的手指（滑鼠）：短短點一下龍是跟著牠飛，不是踩踏板 */
   private press: { id: number; x: number; y: number; at: number; moved: number } | null = null;
 
@@ -873,7 +876,7 @@ export class RideScene {
     this.flight = new DragonFollow(this.camera, this.tower!, this.baseFov);
     this.selfieBlend = 0;
     this.tower!.follow(true);
-    this.wideSun(true);
+    this.widen(true);
     this.opts.onAloft?.(true);
   }
 
@@ -911,13 +914,16 @@ export class RideScene {
     }
     if (!back) return;
     this.flight = null;
-    this.wideSun(false);
+    this.widen(false);
     this.placeBike(0);
     this.opts.onAloft?.(false);
   }
 
-  /** 從天上看得到整座島：影子的範圍從車子附近放大到全島 */
-  private wideSun(on: boolean): void {
+  /** 從天上看得到整座島和很遠的海：影子的範圍從車子附近放大到全島，鏡頭也看遠一點 */
+  private widen(on: boolean): void {
+    const far = this.sea?.widen(on) ?? FAR;
+    this.camera.far = on ? far : FAR;
+    this.camera.updateProjectionMatrix();
     const half = on ? SUN_WIDE.half : SUN_NEAR.half;
     Object.assign(this.sun.shadow.camera, {
       left: -half,
@@ -1491,11 +1497,24 @@ export class RideScene {
     this.emitDragon();
   };
 
-  /** 車子停下來的時候，龍旁邊掛「跟著龍飛」；邊騎邊掛會分心，直接點龍還是可以 */
+  /**
+   * 車子停下來的時候，龍旁邊掛「跟著龍飛」；邊騎邊掛會分心，直接點龍還是可以。
+   * 騎車的鏡頭往下看，塔頂常在畫面外面：龍就在附近、卻沒拍進來的話，按鈕改放底下
+   */
   private emitDragon(): void {
     const { clientWidth: w, clientHeight: h } = this.canvas;
     const show = this.canPhoto && !this.rideSelfie && this.canFollow;
-    this.opts.onDragon?.(show ? this.tower!.spot(this.camera, w, h) : null);
+    const spot = show ? this.tower!.spot(this.camera, w, h) : null;
+    this.opts.onDragon?.(spot);
+    const near = show && !spot && this.dragonNear();
+    if (near === this.overhead) return;
+    this.overhead = near;
+    this.opts.onOverhead?.(near);
+  }
+
+  private dragonNear(): boolean {
+    const [a, b] = [this.tower!.dragon!.position, this.bike!.root.position];
+    return Math.hypot(a.x - b.x, a.z - b.z) < OVERHEAD;
   }
 
   /** 拍照的這一格用原本的解析度畫，降了畫質照片也不會糊；拍完再畫一次平常的，畫面才不會閃 */
@@ -2683,6 +2702,8 @@ const SUN_FAR = 36.8;
 const HEADLIGHT = 18;
 /** 這種天色拍得到夕陽、日出 */
 const GOLDEN_VIEW: Partial<Record<Hour, GoldenView>> = { dusk: 'sunset', dawn: 'sunrise' };
+/** 鏡頭看得到多遠（公尺） */
+const FAR = 900;
 /** 影子的範圍（公尺）：騎車時車子附近一塊；跟著龍飛時整座島（中心、離太陽多遠） */
 const SUN_NEAR = { half: 24, far: 90 };
 const SUN_WIDE = { half: 105, far: 330, center: new Vector3(0, 5, -32), away: 5 };
@@ -2691,6 +2712,8 @@ const HOMING = new PerspectiveCamera();
 /** 按下到放開多久以內、手指多大的誤差算點到龍 */
 const TAP_TIME = 0.35;
 const TAP_REACH = 26;
+/** 龍離車子水平多近（公尺），底下就出現「跟著龍飛」 */
+const OVERHEAD = 45;
 
 /**
  * 島上的東西：照物件的名字認（Blender 蓋島時取的名字；碼頭每座島都有，叫 dock）。

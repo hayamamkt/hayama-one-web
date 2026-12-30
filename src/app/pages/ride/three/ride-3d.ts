@@ -103,6 +103,8 @@ export class Ride3d {
   readonly rhythm = output<Rhythm>();
   /** 按快門拍到的照片 */
   readonly snap = output<{ photo: HTMLCanvasElement; facts: PhotoFacts }>();
+  /** 龍就在附近，只是不在畫面裡（在畫面裡的時候，按鈕掛在牠身上） */
+  readonly overhead = output<boolean>();
   /** 開始跟著龍飛、回到車子旁邊了 */
   readonly aloft = output<boolean>();
   /** 附近有多少海、多少樹（環境音用） */
@@ -150,6 +152,7 @@ export class Ride3d {
           onSnap: (photo, facts) => this.snap.emit({ photo, facts }),
           onRhythm: (r) => this.rhythm.emit(r),
           onDragon: (spot) => this.tag().place(spot),
+          onOverhead: (near) => this.overhead.emit(near),
           onAloft: (on) => this.aloft.emit(on),
           onSurroundings: (a) => this.surroundings.emit(a),
         }));

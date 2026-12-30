@@ -40,6 +40,7 @@
         (lap)="onLap($event)"
         (stars)="onStars($event)"
         (rhythm)="rhythm.set($event)"
+        (overhead)="overhead.set($event)"
         (aloft)="onAloft($event)"
         (surroundings)="surroundings.set($event)"
         (ready)="onReady()"
@@ -336,6 +337,11 @@
               @if (canPhoto()) {
                 <button type="button" class="pill" (click)="enterPhoto()">
                   📷 {{ r.photo.open }} <kbd class="key">C</kbd>
+                </button>
+              }
+              @if (overhead()) {
+                <button type="button" class="pill" (click)="followDragon()">
+                  🐉 {{ i18n.t().dragon.follow }} <kbd class="key">R</kbd>
                 </button>
               }
               @if (nearShop() && home()) {
