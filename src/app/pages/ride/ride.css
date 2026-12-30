@@ -380,10 +380,15 @@
   bottom: max(64px, env(safe-area-inset-bottom));
   translate: -50% 0;
   display: flex;
+  flex-wrap: wrap; /* 四顆都出來時，放不下就換一排，字不要折 */
+  justify-content: center;
   align-items: center;
   gap: 12px;
+  width: max-content;
+  max-width: calc(100vw - 40px);
 }
 .snaps > * {
+  white-space: nowrap;
   animation: pop 0.3s ease-out;
 }
 .snaps .pill[aria-pressed='true'] {
@@ -425,6 +430,7 @@
     left: auto;
     right: 20px;
     bottom: 132px;
+    justify-content: flex-end;
     translate: none;
   }
 }
