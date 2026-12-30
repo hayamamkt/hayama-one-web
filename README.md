@@ -99,6 +99,10 @@ npm run island   # 需要 PATH 裡有 blender（4.x），以及 npm ci 裝好的
 首頁和騎車頁會量每秒真的畫幾格，太慢就自動降畫質（解析度、草、陰影），規則和每一級的內容在 `src/app/shared/three/quality.ts`。
 網址加 `?quality=0`（原本的畫面）～`3`（最低）可以固定在某一級，改完畫面用它看舊手機會看到的樣子。
 
+天色有四種：白天、夕陽、夜晚、日出（`core/site/daylight.ts` 管時鐘，`shared/three/sky-cycle.ts` 管怎麼變）。訪客的時鐘在清晨 5:30～6:30、傍晚 17:30～18:30 時，天色會停在日出、夕陽。
+網址加 `?sky=dusk`（`day`、`dusk`、`night`、`dawn`）可以不管幾點直接看那個天色，首頁和騎車頁都有用。
+燈的開關一律交給 `shared/three/light-switch.ts`：看得到的燈多一盞，全部材質都要重編，直接打開畫面會凍住。
+
 ## 出海騎車
 
 先在本島騎：首頁葉山的部屋旁邊停著一台腳踏車，點它的「騎腳踏車」到 `/<lang>/ride/home/`，騎的就是首頁這座島（`build_island.py` 順便寫出路網 `public/models/ride/home.json`）。

@@ -1365,6 +1365,7 @@ export class RideScene {
     if (this.snapping) return this.snapSharp();
     if (this.frames++ % this.quality.level.shadowGap === 0)
       this.renderer.shadowMap.needsUpdate = true;
+    this.lights.step();
     this.renderer.render(this.scene, this.camera);
   };
 
