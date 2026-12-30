@@ -3,12 +3,13 @@ import { I18n } from '../../core/i18n/i18n';
 import { CHARMS, CharmCase } from '../../core/site/charms';
 import { isExtra } from '../../core/site/koko';
 import { HOME_ISLAND, type RideIsland } from '../../core/site/ride';
+import { CharmHolder } from './charm-holder';
 import { CharmPic } from './charm-pic';
 
-/** 照片書的吊飾分頁：這座島的吊飾一格一格，沒換到的是剪影 */
+/** 照片書的吊飾分頁：這座島的吊飾一格一格，沒換到的是剪影；換到的可以拿起來轉著看 */
 @Component({
   selector: 'app-charm-page',
-  imports: [CharmPic],
+  imports: [CharmHolder, CharmPic],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @let c = i18n.t().ride.charms;
@@ -20,18 +21,34 @@ import { CharmPic } from './charm-pic';
     <ul>
       @for (charm of charms(); track charm.id) {
         @let has = box.has(charm.id);
-        <li [class.got]="has">
-          <app-charm-pic [charm]="charm.id" [shadow]="!has" />
-          <span>{{ has ? charm.name[lang] : '？？？' }}</span>
+        <li>
+          <button
+            #tile
+            type="button"
+            [disabled]="!has"
+            [title]="has ? c.hold : ''"
+            (click)="holder.hold({ id: charm.id, name: charm.name[lang] }, tile)"
+          >
+            <app-charm-pic [charm]="charm.id" [shadow]="!has" />
+            <span>{{ has ? charm.name[lang] : '？？？' }}</span>
+          </button>
         </li>
       }
       @for (id of extras(); track id) {
-        <li class="got">
-          <app-charm-pic [charm]="id" />
-          <span>{{ c.extra }}</span>
+        <li>
+          <button
+            #tile
+            type="button"
+            [title]="c.hold"
+            (click)="holder.hold({ id, name: c.extra }, tile)"
+          >
+            <app-charm-pic [charm]="id" />
+            <span>{{ c.extra }}</span>
+          </button>
         </li>
       }
     </ul>
+    <app-charm-holder #holder />
   `,
   styles: `
     :host {
@@ -57,8 +74,11 @@ import { CharmPic } from './charm-pic';
       list-style: none;
     }
     /* 跟照片那幾頁一樣的相簿紙：深淺色都一樣 */
-    li {
+    button {
+      box-sizing: border-box;
       display: grid;
+      width: 100%;
+      height: 100%;
       justify-items: center;
       gap: 4px;
       padding: 12px 10px 10px;
@@ -66,16 +86,22 @@ import { CharmPic } from './charm-pic';
       border-radius: 10px;
       background: #f3ead8;
       color: rgb(0 0 0 / 0.45);
+      font: inherit;
       font-size: 14px;
       font-weight: 800;
       text-align: center;
     }
-    li.got {
+    button:enabled {
       border: 2px solid var(--siroll-500);
       color: #2b2f36;
+      cursor: pointer;
+    }
+    button:enabled:hover app-charm-pic {
+      transform: translateY(-4px) rotate(-4deg);
     }
     app-charm-pic {
       width: min(100%, 110px);
+      transition: transform 0.15s;
     }
   `,
 })
