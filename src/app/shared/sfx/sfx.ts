@@ -2,7 +2,7 @@ import { Injectable, signal } from '@angular/core';
 
 /** 會發出的聲音 */
 export type Sound =
-  'star' | 'allStars' | 'record' | 'shutter' | 'choose' | 'bell' | 'card' | 'chomp';
+  'star' | 'allStars' | 'record' | 'shutter' | 'choose' | 'bell' | 'card' | 'chomp' | 'pull';
 
 const KEY = 'hayama.sfx';
 const VOLUME = 0.35;
@@ -116,6 +116,21 @@ export class Sfx {
         this.slide(220, 70, t, 0.45, 0.35);
         for (let i = 0; i < 3; i++) this.burst(t + 0.18 + i * 0.13, 0.05, 600, 0.9);
         break;
+      case 'pull': {
+        // 摳摳掏出吊飾：咻地往上、啵一聲拔出來，三個音往上跳，
+        // 第 0.5 秒亮晶晶地落定（全長約 1.2 秒）
+        this.burst(t, 0.2, 500, 0.5, 4500);
+        this.slide(260, 1040, t + 0.02, 0.17, 0.4, 'sine');
+        [587.33, 880, 739.99].forEach((f, i) => {
+          this.tone(f, t + 0.2 + i * 0.1, 0.13, 'square', 0.12);
+          this.tone(f * 2, t + 0.2 + i * 0.1, 0.11, 'triangle', 0.2);
+        });
+        for (const f of [987.77, 1244.51, 1479.98]) this.tone(f, t + 0.5, 0.7, 'triangle', 0.26);
+        for (let i = 0; i < 6; i++) {
+          this.tone(1975.53 * semis(PENTATONIC[i]), t + 0.54 + i * 0.05, 0.25, 'sine', 0.1);
+        }
+        break;
+      }
     }
   }
 
@@ -157,12 +172,19 @@ export class Sfx {
     osc.stop(at + length + 0.02);
   }
 
-  /** 一個滑音（鋸齒波，從 from 滑到 to）：低吼 */
-  private slide(from: number, to: number, at: number, length: number, peak: number): void {
+  /** 一個滑音（從 from 滑到 to）：鋸齒波像低吼，正弦波像「啵」 */
+  private slide(
+    from: number,
+    to: number,
+    at: number,
+    length: number,
+    peak: number,
+    type: OscillatorType = 'sawtooth',
+  ): void {
     const ctx = this.ctx!;
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
-    osc.type = 'sawtooth';
+    osc.type = type;
     osc.frequency.setValueAtTime(from, at);
     osc.frequency.exponentialRampToValueAtTime(to, at + length);
     gain.gain.setValueAtTime(0.0001, at);
