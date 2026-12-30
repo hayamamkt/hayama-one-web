@@ -1270,28 +1270,110 @@ def build_plaza():
     return set_origin(o, px0, pz0, y)  # 原點放在廣場中心：網站的噴水池擺在這個物件的位置
 
 
+def mesh_height(x, z):
+    """地形網格在這裡實際多高（一格 0.6 公尺，格子裡是平的三角形；兩種對角線取高的）：
+    步道旁的陡坡照 isl.height 插草，草會被三角形蓋住，禿一塊深綠色"""
+    u, v = (x + TERRAIN_HALF[0]) / TERRAIN_STEP, (z - TERRAIN_CZ + TERRAIN_HALF[1]) / TERRAIN_STEP
+    i, j = math.floor(u), math.floor(v)
+    a, b = u - i, v - j
+    h00, h10, h01, h11 = (isl.height((i + di) * TERRAIN_STEP - TERRAIN_HALF[0], (j + dj) * TERRAIN_STEP + TERRAIN_CZ - TERRAIN_HALF[1])
+                          for di, dj in ((0, 0), (1, 0), (0, 1), (1, 1)))
+    one = h00 + a * (h10 - h00) + b * (h11 - h10) if a > b else h00 + b * (h01 - h00) + a * (h11 - h01)
+    two = h00 + a * (h10 - h00) + b * (h01 - h00) if a + b < 1 else h11 + (1 - a) * (h01 - h11) + (1 - b) * (h10 - h11)
+    return max(one, two)
+
+
+def _walk_curb(side):
+    """石板走道一邊的鑲邊（俯視的折線）：從廣場直直過來，快到路口時往外彎，接上馬路的白線，中間才不會露出一塊土"""
+    at = lambda along, off: (PLAZA[0] + _ux * along - _uz * off, PLAZA[1] + _uz * along + _ux * off)
+    out = lambda along, off: isl.nearest_road(*at(along, off), 2)[0]
+    off = side * (PLAZA_WALK_HW - 0.1)
+    far = PLAZA_R - 0.5
+    while out(far, off) > -0.18:  # 直直走會在哪裡碰到白線
+        far += 0.02
+    turn = next(a for a in (far - 0.02 * k for k in range(400)) if out(a, off) > 0.75)
+    gx, gz, gr = isl.line_gaps[0]
+    line = [(x, z) for x, z in _white_line(side) if math.hypot(x - gx, z - gz) >= gr]
+    end = min(line, key=lambda q: math.hypot(q[0] - gx, q[1] - gz))  # 白線斷開的地方
+    p0, p1 = at(turn, off), at(far, off)
+    straight = [at(PLAZA_R - 0.5 + (turn - PLAZA_R + 0.5) * k / 40, off) for k in range(40)]
+    bend = [tuple((1 - t) ** 2 * a + 2 * t * (1 - t) * b + t * t * c for a, b, c in zip(p0, p1, end)) for t in (k / 16 for k in range(17))]
+    return straight + bend
+
+
+def _white_line(side):
+    """廣場那條馬路靠走道這邊的白線（俯視的點），只要走道 side 那一側的"""
+    pts = isl.road["plaza"]
+    out = []
+    for (ax, _, az), (x, _, z), (bx, _, bz) in zip(pts, pts[1:], pts[2:]):
+        L = math.hypot(bx - ax, bz - az) or 1.0
+        nx, nz = -(bz - az) / L, (bx - ax) / L
+        if nx * _ux + nz * _uz > 0:  # 朝廣場那一側
+            nx, nz = -nx, -nz
+        q = (x + nx * (ROAD_W["trail"] / 2 - 0.18), z + nz * (ROAD_W["trail"] / 2 - 0.18))
+        if side * (-(q[0] - PLAZA[0]) * _uz + (q[1] - PLAZA[1]) * _ux) > 0:
+            out.append(q)
+    return out
+
+
 def build_plaza_walk():
     """廣場的石板走道：從路邊貼著地面一路鋪到廣場的鋪面底下，兩邊鑲一條跟廣場一樣的陶土色邊。
     石板貼圖由網站鋪（island-skin.ts 的 paveRoads），跟騎車的路同一種"""
-    out = lambda x, z: isl.nearest_road(x, z)[0]  # 離路面邊緣多遠（在路上是負的）
-    centre = [q for q in TRAILS[-1][0] if math.hypot(q[0] - PLAZA[0], q[2] - PLAZA[1]) > PLAZA_R - 0.5]  # 剛好塞進廣場的邊
+    line = TRAILS[-1][0]
+    along = lambda x, z: (x - PLAZA[0]) * _ux + (z - PLAZA[1]) * _uz
+    across = lambda x, z: -(x - PLAZA[0]) * _uz + (z - PLAZA[1]) * _ux
 
-    def paving(x, y, z):
+    def centre_y(a):
+        """走道中心線在離廣場中心 a 公尺的地方多高"""
+        pts = sorted((along(x, z), y) for x, y, z in line)
+        for (a0, y0), (a1, y1) in zip(pts, pts[1:]):
+            if a <= a1:
+                return y0 + (y1 - y0) * max(0.0, (a - a0) / ((a1 - a0) or 1.0))
+        return pts[-1][1]
+
+    def paving(x, z):
         """石板的高度：路口照路面（路自己有坡，走道的兩個角高度不一樣），離開路邊 1 公尺就完全照走道的坡"""
-        near = 1.0 - smoothstep(out(x, z) / 1.0)
-        return (y + PLAZA_WALK_LIFT) * (1.0 - near) + (isl.height(x, z) + ROAD_LIFT) * near
+        near = 1.0 - smoothstep(isl.nearest_road(x, z, 2)[0] / 1.0)
+        return (centre_y(along(x, z)) + PLAZA_WALK_LIFT) * (1.0 - near) + (isl.height(x, z) + ROAD_LIFT) * near
 
-    # 從路的正中央鋪起，兩個角才不會缺一塊（跟路的貼圖一樣，看不出接縫）；橫的切 6 格，才貼得住路口的坡
-    n = 6
-    offs = [PLAZA_WALK_HW * (2 * k / n - 1) for k in range(n + 1)]
-    rows = [[(x - _uz * o, y, z + _ux * o) for o in offs] for x, y, z in centre]
-    verts = [(x, z, paving(x, y, z)) for row in rows for x, y, z in row]
+    curbs = [_walk_curb(side) for side in (-1, 1)]
+
+    def reach(curb, a):
+        """鑲邊在離廣場中心 a 公尺的地方往旁邊偏多少；過了鑲邊的盡頭（在馬路上）就照走道的寬"""
+        pts = [(along(x, z), across(x, z)) for x, z in curb]
+        for (a0, o0), (a1, o1) in zip(pts, pts[1:]):
+            if a0 <= a <= a1:
+                return o0 + (o1 - o0) * (a - a0) / ((a1 - a0) or 1.0)
+        return math.copysign(PLAZA_WALK_HW - 0.1, pts[0][1])
+
+    # 從路的正中央鋪起，跟路的貼圖一樣，看不出接縫；切得夠細，才貼得住路口的坡
+    n, far = 6, along(PLAZA_STOP[0], PLAZA_STOP[1])
+    start = PLAZA_R - 0.5  # 剛好塞進廣場的邊
+    rows = []
+    steps = round((far - start) / 0.1)
+    for i in range(steps + 1):
+        a = start + (far - start) * i / steps
+        left, right = (reach(c, a) for c in curbs)
+        offs = [left + (right - left) * k / n for k in range(n + 1)]
+        rows.append([(PLAZA[0] + _ux * a - _uz * o, PLAZA[1] + _uz * a + _ux * o) for o in offs])
+    # 高的那一邊到路口會突然往下折：沿著走道來回磨平，但不能低於底下的土
+    ys = [[paving(x, z) for x, z in row] for row in rows]
+    bed = [[mesh_height(x, z) + 0.03 if isl.nearest_road(x, z, 2)[0] > 0.0 else -math.inf for x, z in row] for row in rows]
+    for _ in range(60):
+        for k in range(n + 1):
+            col = [y[k] for y in ys]
+            for i in range(1, steps):
+                if isl.nearest_road(*rows[i][k], 2)[0] > -0.1:
+                    ys[i][k] = max((col[i - 1] + col[i] * 2 + col[i + 1]) / 4, bed[i][k])
+    verts = [(x, z, y) for row, high in zip(rows, ys) for (x, z), y in zip(row, high)]
     faces = [(i * (n + 1) + k, i * (n + 1) + k + 1, (i + 1) * (n + 1) + k + 1, (i + 1) * (n + 1) + k)
              for i in range(len(rows) - 1) for k in range(n)]
     p = [face_up(mesh_obj(verts, faces, mat("#C28E68", rough=1.0), angle=60))]
-    for off in (-PLAZA_WALK_HW + 0.1, PLAZA_WALK_HW - 0.1):
-        edge = [(x - _uz * off, y, z + _ux * off) for x, y, z in centre]
-        p.append(ribbon([(x, paving(x, y, z), z) for x, y, z in edge if out(x, z) > 0.0], 0.13, 0.015, mat("#CC9068", rough=0.9)))
+    for curb, k in zip(curbs, (0, n)):  # 鑲邊壓在石板的兩側，最後一小段貼著馬路接上白線
+        end = along(*curb[-1])
+        edge = [(row[k][0], high[k], row[k][1]) for row, high in zip(rows, ys) if along(*row[k]) < end]
+        edge.append((curb[-1][0], isl.height(*curb[-1]) + ROAD_LIFT, curb[-1][1]))
+        p.append(ribbon(edge, 0.13, 0.015, mat("#CC9068", rough=0.9)))
     return join(p, "plaza_walk")
 
 
@@ -2462,19 +2544,6 @@ def grass_amount(x, z):
     a *= smoothstep((sand_dist(x, z) - FOOT_W - 0.1) / 0.6) * smoothstep((trail_near(x, z)[0] - 0.05) / 0.5)
     a *= smoothstep((isl.nearest_road(x, z, 2)[0] - 0.15) / 0.6)
     return a
-
-
-def mesh_height(x, z):
-    """地形網格在這裡實際多高（一格 0.6 公尺，格子裡是平的三角形；兩種對角線取高的）：
-    步道旁的陡坡照 isl.height 插草，草會被三角形蓋住，禿一塊深綠色"""
-    u, v = (x + TERRAIN_HALF[0]) / TERRAIN_STEP, (z - TERRAIN_CZ + TERRAIN_HALF[1]) / TERRAIN_STEP
-    i, j = math.floor(u), math.floor(v)
-    a, b = u - i, v - j
-    h00, h10, h01, h11 = (isl.height((i + di) * TERRAIN_STEP - TERRAIN_HALF[0], (j + dj) * TERRAIN_STEP + TERRAIN_CZ - TERRAIN_HALF[1])
-                          for di, dj in ((0, 0), (1, 0), (0, 1), (1, 1)))
-    one = h00 + a * (h10 - h00) + b * (h11 - h10) if a > b else h00 + b * (h01 - h00) + a * (h11 - h01)
-    two = h00 + a * (h10 - h00) + b * (h01 - h00) if a + b < 1 else h11 + (1 - a) * (h01 - h11) + (1 - b) * (h10 - h11)
-    return max(one, two)
 
 
 def build_grass_mask():

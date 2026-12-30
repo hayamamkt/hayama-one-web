@@ -25,9 +25,12 @@ const VERGE_FROM = 1.6;
 const VERGE_EASE = 1.5;
 /** 草地跟步道的高度最多差多少（再多就是坡或岩壁，不能踩） */
 const VERGE_STEP = 0.55;
-/** 停車處旁邊可以走的半徑、站在腳踏車旁邊多遠 */
+/** 停車處和腳踏車旁邊可以走的半徑，那裡的地面跟路最多差多高、站在腳踏車旁邊多遠 */
 const START_R = 2.6;
+const START_STEP = 1;
 const BIKE_BESIDE = 0.45;
+/** 車子離停車的定點多近可以下車 */
+export const PLAZA_NEAR = 4;
 /** 離池邊多近算「在池邊」，可以許願 */
 export const POOL_REACH = 6.6;
 
@@ -54,10 +57,11 @@ const SIT_REACH = 0.9;
 
 /** 島上的東西：地面多高、這個高度的人站在這裡會不會碰到牆或樹 */
 export interface Surroundings {
-  ground(x: number, z: number): number;
+  /** 大約 near 那麼高的地方，看得到的地面（泥土、石板、台階）多高；沒有就是 -Infinity */
+  ground(x: number, z: number, near: number): number;
   blocked(x: number, z: number, feet: number, radius: number): boolean;
 }
-const NOWHERE: Surroundings = { ground: () => -Infinity, blocked: () => false };
+const NOWHERE: Surroundings = { ground: (_x, _z, near) => near, blocked: () => false };
 
 /** 離步道中心線最近的地方：超出步道邊緣多少（在步道上是負的）、步道在那裡多高、步道寬的一半 */
 export function nearTrail(
@@ -212,7 +216,16 @@ export class PlazaWalk {
       const slid = go(turn, far) ?? go(-turn, far);
       if (slid) return slid;
     }
-    return null;
+    // 站在不能站的地方，四周也都不能站：往停車的定點走，總會走得出來
+    return loose ? this.escape(step) : null;
+  }
+
+  private escape(step: number): { yaw: number; step: number } {
+    const p = this.body.position;
+    const { stop } = this.area;
+    const yaw = Math.atan2(stop.x - p.x, stop.z - p.z);
+    this.place(p.x + Math.sin(yaw) * step, p.z + Math.cos(yaw) * step);
+    return { yaw, step };
   }
 
   // ---------------------------------------------------------------- 範圍
@@ -229,10 +242,29 @@ export class PlazaWalk {
   private onTrail(x: number, z: number): number | null {
     const near = nearTrail(this.trails, x, z);
     if (!near) return null;
-    if (near.over <= 0) return near.y;
+    if (near.over <= 0) return this.floor(x, z, near.y);
     if (near.over > this.verge(x, z, near.half)) return null;
-    const ground = this.land.ground(x, z);
-    return Math.abs(ground - near.y) < VERGE_STEP ? Math.max(ground, near.y - near.over) : null;
+    const ground = this.land.ground(x, z, near.y);
+    return Math.abs(ground - near.y) < VERGE_STEP ? ground : null;
+  }
+
+  /** 看得到的地面多高：石板會跟著路口斜一邊，中心線的高度不準。量不到就用 near */
+  private floor(x: number, z: number, near: number): number {
+    const y = this.land.ground(x, z, near);
+    return y === -Infinity ? near : y;
+  }
+
+  /**
+   * 車子不一定剛好停在定點上，離幾公尺也能下車：人在車子旁邊站得住，才走得到定點去。
+   * 回傳腳下多高，離定點和車子都太遠是 null
+   */
+  private byBike(x: number, z: number): number | null {
+    const from = [this.area.stop, this.bike.root.position].find(
+      (p) => Math.hypot(x - p.x, z - p.z) < START_R,
+    );
+    if (!from) return null;
+    const ground = this.land.ground(x, z, from.y);
+    return Math.abs(ground - from.y) < START_STEP ? ground : null;
   }
 
   /** loose：人已經卡在不能站的地方（例如起身後貼著池邊）時放寬，才走得出來 */
@@ -245,8 +277,8 @@ export class PlazaWalk {
     if (this.benches.some(hit) || this.blocks.some(hit)) return false;
     if (d <= radius - 0.3) return true;
     if (Math.hypot(x - stop.x, z - stop.z) < START_R) return true;
-    const trail = this.onTrail(x, z);
-    if (trail !== null) return loose || !this.land.blocked(x, z, trail, BODY);
+    const here = this.onTrail(x, z) ?? this.byBike(x, z);
+    if (here !== null) return loose || !this.land.blocked(x, z, here, BODY);
     // 走道：口子到停車處這條線段兩側
     const dx = stop.x - mouth.x;
     const dz = stop.z - mouth.z;
@@ -363,16 +395,18 @@ export class PlazaWalk {
   /** 腳下的高度：廣場是鋪面，步道照地面，走道一路緩緩接到路邊 */
   private groundAt(x: number, z: number): number {
     const { center, radius, mouth, stop, surfaceY } = this.area;
-    if (Math.hypot(x - center.x, z - center.z) <= radius - 0.2) return surfaceY;
+    if (Math.hypot(x - center.x, z - center.z) <= radius) return surfaceY;
     const trail = this.onTrail(x, z);
     if (trail !== null) return trail;
+    const beside = this.byBike(x, z);
+    if (beside !== null) return beside;
     const dx = stop.x - mouth.x;
     const dz = stop.z - mouth.z;
     const k = Math.max(
       0,
       Math.min(1, ((x - mouth.x) * dx + (z - mouth.z) * dz) / (dx * dx + dz * dz || 1)),
     );
-    return surfaceY + (stop.y - surfaceY) * k;
+    return this.floor(x, z, surfaceY + (stop.y - surfaceY) * k);
   }
 
   private place(x: number, z: number): void {
