@@ -375,6 +375,7 @@ class Island:
         self.deg = {nid: sum(1 for e in self.edges if nid in (e[1], e[2])) for nid in self.nodes}
         self.blocked = []  # 種樹時要避開的圓 (x, z, 半徑)：房子、地標
         self.spots = []    # 打卡點（明信片），見 spot()
+        self.line_gaps = []  # 邊線留開口的地方 (x, z, 半徑)，見 edge_lines()
 
     def _around(self, x, z, base=None, r=5.0):
         """路口的高度：取附近一圈的平均，路口剛好落在小土丘上時才不會突然一個陡坡"""
@@ -549,7 +550,7 @@ class Island:
         return out
 
     def edge_lines(self, pts, inset, y0, material, width=0.05, t0=None, t1=None):
-        """路邊兩條線：從路中間往兩邊 inset；路口附近斷開，才不會畫過別條路"""
+        """路邊兩條線：從路中間往兩邊 inset；路口附近、line_gaps（(x, z, 半徑)，走道接上來的地方）斷開，才不會畫過別條路"""
         lines = []
         n = len(pts)
         for s in (-1, 1):
@@ -562,12 +563,13 @@ class Island:
                 if i == n - 1 and t1:
                     ax, az, bx, bz = 0.0, 0.0, t1[0], t1[1]
                 L = math.hypot(bx - ax, bz - az) or 1
-                if self.near_junction(x, z):
+                ex, ez = x - s * (bz - az) / L * inset, z + s * (bx - ax) / L * inset
+                if self.near_junction(x, z) or any(math.hypot(ex - gx, ez - gz) < r for gx, gz, r in self.line_gaps):
                     if len(run) > 1:
                         lines.append(ribbon(run, width, y0 + PAINT_LIFT, material))
                     run = []
                     continue
-                run.append((x - s * (bz - az) / L * inset, y, z + s * (bx - ax) / L * inset))
+                run.append((ex, y, ez))
             if len(run) > 1:
                 lines.append(ribbon(run, width, y0 + PAINT_LIFT, material))
         return lines
