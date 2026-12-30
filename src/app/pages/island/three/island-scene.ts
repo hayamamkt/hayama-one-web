@@ -273,16 +273,10 @@ export class IslandScene {
     this.renderer.shadowMap.type = PCFShadowMap;
     this.renderer.shadowMap.autoUpdate = false; // 由 tick 決定什麼時候重畫陰影
 
-    this.lights = new LightSwitch(
-      this.renderer,
-      this.scene,
-      this.camera,
-      (on) => {
-        this.lamps?.show(on);
-        if (this.neonLight) this.neonLight.visible = on;
-      },
-      () => (this.dirty = true),
-    );
+    this.lights = new LightSwitch(this.renderer, this.scene, this.camera, (on) => {
+      this.lamps?.show(on);
+      if (this.neonLight) this.neonLight.visible = on;
+    });
 
     this.sun.position.copy(SUN).multiplyScalar(SUN_FAR);
     this.sun.castShadow = true;
@@ -669,7 +663,7 @@ export class IslandScene {
     if (this.tower?.update(dt, animate, this.camera, audio, DRAGON_NEAR)) this.dirty = true;
     if (this.slime?.update(t, dt, animate)) this.dirty = true;
     if (this.gulls?.update(t, dt, animate)) this.dirty = true;
-    if (!(animate || moved || this.dirty)) return;
+    if (!(animate || moved || this.dirty || this.lights.busy)) return;
 
     // 鏡頭在動（拖曳、飛過去、出海）照螢幕更新率畫；沒在動只有小動畫，畫慢一點就好
     const busy = moved || !!this.flight || !!this.departure;
@@ -681,6 +675,7 @@ export class IslandScene {
       !!this.departure ||
       !animate;
     if (shadow) this.renderer.shadowMap.needsUpdate = true;
+    this.lights.step();
     this.renderer.render(this.scene, this.camera);
     this.dirty = false;
     this.emitView();

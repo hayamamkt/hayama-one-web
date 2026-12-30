@@ -25,6 +25,9 @@ export const SEA_ISLANDS = RIDE_ISLANDS.filter(
 /** 這座島現在去得了嗎：本島隨時都能騎，離島要等小帆船營業 */
 export const isOpenIsland = (island: RideIsland): boolean => SEA_OPEN || island === HOME_ISLAND;
 
+/** 現在去得了的島：照片書只擺這幾本，沒開放的先收起來（照片還留在瀏覽器裡） */
+export const OPEN_ISLANDS = RIDE_ISLANDS.filter(isOpenIsland);
+
 /** 每座島的模型放在哪（不含副檔名；另外還有 .plants.glb） */
 export const rideModel = (island: RideIsland): string =>
   island === HOME_ISLAND ? '/models/island' : `/models/ride/${island}`;
@@ -34,17 +37,7 @@ export const rideModel = (island: RideIsland): string =>
  * 名稱在字典的 ride.spots；兩邊的 id 要一樣（road.spec.ts 會檢查）
  */
 export const RIDE_SPOTS = {
-  home: [
-    'room',
-    'plaza',
-    'hangar',
-    'arcade',
-    'tower',
-    'lot',
-    'board',
-    'scarecrow',
-    'works',
-  ],
+  home: ['room', 'plaza', 'hangar', 'arcade', 'tower', 'lot', 'board', 'scarecrow', 'works'],
   fuji: ['torii', 'pagoda', 'lake_torii', 'station'],
   cape: ['lighthouse', 'cliff', 'village'],
   sunflower: ['windmill', 'field', 'barn'],
