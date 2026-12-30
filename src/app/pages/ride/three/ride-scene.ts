@@ -61,6 +61,7 @@ import { fitHeight, loadMob } from '../../../shared/three/mob-loader';
 import { HOME_ISLAND, isQuietKey, type RideMode } from '../../../core/site/ride';
 import { RouteRecorder } from '../../../core/site/route';
 import { Bike } from './bike';
+import { Bugs } from './bugs/bugs';
 import { GhostRiders, type GhostTrip } from './ghost-riders';
 import { findSpawns, RideSlimes } from './ride-slimes';
 import { Goblin } from '../../../shared/three/goblin';
@@ -399,6 +400,7 @@ export class RideScene {
   private goblin: Goblin | null = null;
   private walker: Walker | null = null;
   private fish: RiverFish | null = null;
+  private bugs: Bugs | null = null;
   /** 廣場中央的噴水骰塔（只有本島有） */
   private fountain: DiceFountain | null = null;
   /** 希戟羅之塔和住在上面的龍（本島才有） */
@@ -682,6 +684,8 @@ export class RideScene {
       this.fish = new RiverFish(data.fish, this.opts.reducedMotion);
       this.scene.add(...this.fish.roots);
     }
+    this.bugs = new Bugs(this.net, root, plants.scene, data);
+    this.scene.add(this.bugs.root);
     void Walker.load(data.walker, this.night).then((walker) => {
       if (!walker || this.disposed) return;
       walker.setNight(this.night, true); // 載入途中換過日夜
@@ -1362,6 +1366,7 @@ export class RideScene {
     materials.forEach((m) => m.dispose());
     this.grassland?.dispose();
     this.skin?.dispose();
+    this.bugs?.dispose();
     this.timer.dispose();
     this.sky.dispose();
     this.renderer.dispose();
@@ -1487,6 +1492,7 @@ export class RideScene {
     if (animate) this.walker?.update(dt);
     if (animate) this.goblin?.update(dt);
     if (animate) this.fish?.update(dt);
+    this.watchBugs(dt, !animate);
     this.crabTrip(dt);
     this.footTrip(dt);
     if (this.bike && animate) this.ghosts?.update(dt, t, this.bike.root.position, this.camera);
@@ -1870,7 +1876,25 @@ export class RideScene {
         )
         .map((s) => s.id),
     };
+    this.bugs?.snapped(eye);
     this.opts.onSnap?.(photo, facts);
+  }
+
+  /** 蟲看的是騎士：騎太快會嚇跑牠們；下車走路、坐小螃蟹都算安靜 */
+  private watchBugs(dt: number, still: boolean): void {
+    if (!this.bugs || !this.bike) return;
+    const riding = this.phase === 'riding' && !this.foot && !this.crabRide;
+    this.bugs.update(
+      dt,
+      {
+        at: (this.foot?.focus ?? this.crabRide?.focus ?? this.bike.root).position,
+        speed: riding ? this.speed : 0,
+        eye: this.camera.position,
+        shooting: this.phase === 'photo',
+      },
+      this.night,
+      still,
+    );
   }
 
   /** 直的拍或橫的拍 */
@@ -1972,6 +1996,7 @@ export class RideScene {
       ...mimic,
       ...monsters,
       ...fish,
+      ...(this.bugs?.candidates() ?? []),
       ...(this.slimes?.candidates() ?? []),
       ...me,
     ];

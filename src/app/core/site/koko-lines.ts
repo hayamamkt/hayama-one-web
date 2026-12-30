@@ -15,7 +15,8 @@ export type KokoTopic =
   | 'idle' // 放著不理牠
   | 'leave' // 離開
   | 'why' // 為什麼開店
-  | 'complete'; // 集滿一座島
+  | 'complete' // 集滿一座島
+  | 'bug'; // 帶了蟲的照片來（不能換吊飾）
 
 type Lines = Readonly<Record<Lang, readonly string[]>>;
 
@@ -194,6 +195,23 @@ export const KOKO: Readonly<Record<KokoTopic, Lines>> = {
     ja: [
       '全部そろった？！あなたを当店で一番大切なお客さまに認定します。（そっと帳簿を閉じる）',
       'おめでとう！大賞をあげたいけど、一番いいのは全部あなたが持っていった。',
+    ],
+  },
+  bug: {
+    'zh-tw': [
+      '這個……你自己留著就好。',
+      '四隻腳以內都歡迎，六隻以上的先在外面等。',
+      '照片拿遠一點，再遠一點。好，很漂亮，收起來。',
+    ],
+    en: [
+      'That one… you can keep it. Really.',
+      'Four legs or fewer, come on in. Six or more can wait outside.',
+      'Hold the photo a bit farther away. Farther. Good, lovely, now put it away.',
+    ],
+    ja: [
+      'これは……自分で持っていて。本当に。',
+      '足が四本までなら歓迎。六本以上は、外で待ってもらって。',
+      '写真、もう少し離して。もっと。うん、きれいだね、しまって。',
     ],
   },
 };

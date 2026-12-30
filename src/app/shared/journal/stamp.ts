@@ -27,8 +27,8 @@ import type { Stamp } from '../../core/site/stamp';
       border-radius: 50%;
       color: #c8323a;
       rotate: -14deg;
-      opacity: 0.85;
-      mix-blend-mode: multiply;
+      background: rgb(255 250 244 / 0.82); /* 晚上拍的照片黑漆漆，墊一層紙色才看得到紅色 */
+      opacity: 0.92;
       line-height: 1.15;
       text-align: center;
       pointer-events: none;

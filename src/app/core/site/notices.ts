@@ -32,6 +32,17 @@ export const NOTICES: readonly Notice[] = [
     link: ['ride', 'home'],
   },
   {
+    id: 'bugs',
+    date: '2026-12-30',
+    text: {
+      'zh-tw':
+        '🦋 島上有蟲了！白天找蝴蝶、蜜蜂和蜻蜓，晚上等螢火蟲一起亮。騎太快會把牠們嚇跑，放慢一點、停下來再拍。聽說晚上路燈旁的樹幹上，偶爾還趴著一隻很少見的。',
+      en: '🦋 The island has bugs now! Look for butterflies, bees and dragonflies by day, and wait for the fireflies to light up together at night. Ride too fast and they scatter, so slow down, stop, then shoot. Word is that something rare sometimes clings to a tree trunk near the street lamps after dark.',
+      ja: '🦋 島に虫がやってきました！昼はチョウとミツバチとトンボ、夜はいっせいに光るホタルを探してみてください。飛ばすと逃げてしまうので、ゆっくり近づいて、止まってから撮りましょう。夜の街灯のそばの木の幹に、めずらしい一匹がいるといううわさも。',
+    },
+    link: ['ride', 'home'],
+  },
+  {
     id: 'follow-the-dragon',
     date: '2026-12-30',
     text: {
