@@ -74,10 +74,12 @@ export interface RideData {
   /** 拍照評語要用的風景：樹 [x, y, z, 樹冠半徑]、花 [x, y, z, 這一格幾朵] */
   scenery?: {
     trees: [number, number, number, number][];
-    flowers: [number, number, number, number][];
+    flowers?: [number, number, number, number][];
   };
-  /** 草地遮罩圖（<模型>.grass.png）蓋住的範圍（本島）：鋪會隨風擺的草皮 */
+  /** 草地遮罩圖（<模型>.grass.png）蓋住的範圍：鋪會隨風擺的草皮 */
   grass?: GrassMask;
+  /** 吊飾小舖的分店蓋在哪、面向哪裡（離島；本島的在 koko-spot.ts） */
+  shop?: { at: [number, number, number]; facing: number };
   /** 街機小螃蟹繞圈的地方（本島，電玩館前面） */
   walker?: WalkerPath;
   /** 下車以後可以走的步道（本島：廣場到作品陳列館、繞陳列館一圈） */

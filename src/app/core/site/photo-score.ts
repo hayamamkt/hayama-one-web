@@ -56,6 +56,7 @@ export const THINGS = [
   'dice_fountain',
   'mimic_cave',
   'koko_shop',
+  'koko_branch', // 離島的分店
   'charm_rack', // 掛秒數牌的架子
   'dice_stall', // 廣場上沒人顧的骰子攤
   'butterfly',

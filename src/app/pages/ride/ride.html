@@ -224,15 +224,13 @@
               <!-- 小帆船要等白天才出海 -->
               <a class="pill" [routerLink]="['/', lang, 'ride']">{{ r.docked.sail }} ⛵</a>
             }
-            @if (home()) {
-              <button type="button" class="pill" (click)="openShop()">
-                {{ r.charms.shop }} 🎐
-              </button>
-            }
+            <button type="button" class="pill" (click)="openShop()">{{ r.charms.shop }} 🎐</button>
             @if (res) {
-              <button type="button" class="pill" (click)="openPlate()">
-                {{ r.plate.title }} ⏱
-              </button>
+              @if (home()) {
+                <button type="button" class="pill" (click)="openPlate()">
+                  {{ r.plate.title }} ⏱
+                </button>
+              }
               <button type="button" class="pill" (click)="sendChallenge(res.seconds)">
                 {{ r.timer.challenge }} 🏁
               </button>
@@ -345,7 +343,7 @@
                   🐉 {{ i18n.t().dragon.follow }} <kbd class="key">R</kbd>
                 </button>
               }
-              @if (nearShop() && home()) {
+              @if (nearShop()) {
                 <button type="button" class="pill" (click)="openShop()">
                   🎐 {{ r.charms.shop }} <kbd class="key">G</kbd>
                 </button>
@@ -458,7 +456,7 @@
   }
 
   <!-- 小舖和秒數牌先下載好放著：等到要開才下載，網站中途換新版就抓不到了 -->
-  @if (current && home() && state() === 'ready') {
+  @if (current && state() === 'ready') {
     @defer (when panel(); prefetch on immediate) {
       @if (panel() === 'shop') {
         <app-charm-shop
@@ -467,7 +465,7 @@
           [stage]="stage"
           [spots]="spots()"
           [flat]="flatShop()"
-          [canHang]="!!bestTime()"
+          [canHang]="home() && !!bestTime()"
           (plate)="openPlate()"
           (closed)="panel() === 'shop' && closeShop()"
         />

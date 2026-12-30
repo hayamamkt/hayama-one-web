@@ -1,5 +1,6 @@
 import type { NewsSummary } from '../content/news';
 import type { Lang } from '../i18n/langs';
+import { SEA_OPEN } from './ride';
 
 /**
  * 公告：島上的告示牌，一兩句話講最近的事（長文放最新消息 content/news/）。
@@ -19,7 +20,21 @@ export interface Notice {
   readonly link?: readonly string[];
 }
 
+/** 小帆船營業（SEA_OPEN）那天一起貼出來；日期到時候改成那一天 */
+const SEA_NOTICE: Notice = {
+  id: 'sea-islands',
+  date: '2026-12-30',
+  text: {
+    'zh-tw':
+      '⛵ 小帆船營業了！富士山島、燈塔岬、向日葵島都換上跟本島一樣的樹和草皮。每座島的碼頭都有一間吊飾分店，店長說他們跟摳摳不熟。',
+    en: '⛵ The little sailboat is open for business! Mt. Fuji Island, Lighthouse Cape and Sunflower Island now have the same trees and grass as the home island. Every pier has a charm shop branch, too. The shopkeepers say they hardly know Koko.',
+    ja: '⛵ 小さなヨットが営業を始めました！富士山の島、灯台の岬、ひまわりの島にも、本島と同じ木と草がそろいました。どの桟橋にもチャーム屋さんの支店があります。店長たちは、ココのことはよく知らないそうです。',
+  },
+  link: ['ride'],
+};
+
 export const NOTICES: readonly Notice[] = [
+  ...(SEA_OPEN ? [SEA_NOTICE] : []),
   {
     id: 'bugs',
     date: '2026-12-30',

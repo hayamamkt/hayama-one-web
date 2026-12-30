@@ -13,10 +13,11 @@ import math, random
 from mathutils import Vector, noise
 from common import hex_rgba
 import bpy
-from kit import blob, box, cyl, join, mat, pine_tree, round_tree, set_origin, sphere
+from kit import blob, box, cyl, join, mat, set_origin, sphere
 from harbor import build_boat, build_dock
-from ride_kit import (COLORS, GRASS_FROM, LEVEL_GRASS, Island, Spacing, clear_scene, dock_for, export, flower_templates, grow,
-                      house, inland, mix, polar_coast, rock_templates, scatter, shore, smoothstep, template, tree_templates)
+from ride_green import Greenery, grass_mask, shop_spot
+from ride_kit import (COLORS, GRASS_FROM, LEVEL_GRASS, Island, clear_scene, dock_for, export, grow, house, inland, mix,
+                      polar_coast, rock_templates, shore, smoothstep, template)
 
 S = 3.6   # 第一版的島太小（一圈不到一分鐘），整座島的水平尺寸放大這麼多倍（一圈三分多鐘）；高度另外調
 
@@ -189,6 +190,7 @@ def build():
     isl = Island(natural, coast_dist, DOCK, NODES, EDGES)
     isl.check()
     h = isl.height
+    shop = shop_spot(isl)
     isl.build_terrain(terrain_color(isl), ISLAND_R[0] * 1.12, ISLAND_R[1] * 1.2, step=1.4)
     isl.build_roads(trail="#C7B48C")
     _, dock_lamp = build_dock(*DOCK)
@@ -212,7 +214,7 @@ def build():
                        random.uniform(2.0, 2.8), random.uniform(1.7, 2.1), random.uniform(1.4, 1.8),
                        random.uniform(-0.3, 0.3)))
     village = []
-    isl.blocked = [(*LIGHTHOUSE, 5.0), (*keeper, 2.6), (*boat, 2.0)]
+    isl.blocked += [(*LIGHTHOUSE, 5.0), (*keeper, 2.6), (*boat, 2.0)]
     for hx, hz, w, d, hh, rot in houses:
         r = math.hypot(w, d) / 2
         if not isl.free(hx, hz, r, shore_gap=4.0):
@@ -222,6 +224,7 @@ def build():
         isl.blocked.append((hx, hz, r + 0.8))
     village += house(*keeper, h(*keeper), 2.6, 2.0, 1.7, 0.5, "#F7F4EE", "#D9473A")
     join(village, "village")
+    bare = [(x, z, r - 0.9) for x, z, r in isl.blocked]  # 屋子底下不長草
 
     # 打卡點（明信片）：燈塔；斷崖步道；漁村裡的路
     isl.spot("lighthouse", (LIGHTHOUSE[0], ly + 6.0, LIGHTHOUSE[1]), LIGHTHOUSE, back=12.0, up=2.6, aim=0.5,
@@ -232,12 +235,7 @@ def build():
     lane = P(-6.0, 19.0)  # 漁村西半邊
     isl.spot("village", (lane[0], h(*lane) + 2.0, lane[1]), P(9.0, 20.5), aim=0.4)
 
-    room = Spacing()
-    plants = []
-
-    def put(tpl, x, z, s, r, yaw=None):
-        room.add(x, z, r)
-        plants.append((tpl, x, z, h(x, z), s, random.uniform(0, 2 * math.pi) if yaw is None else yaw))
+    green = Greenery(isl)
 
     # 台地上的羊：一群一群
     sheep = [sheep_template()]
@@ -245,8 +243,9 @@ def build():
         cx, cz = random.uniform(-150, 150), random.uniform(-60, -5)
         for _ in range(random.randint(3, 7)):
             x, z = cx + random.uniform(-7, 7), cz + random.uniform(-6, 6)
-            if isl.free(x, z, 0.6, shore_gap=8.0) and room.ok(x, z, 0.8):
-                put(sheep[0], x, z, random.uniform(0.9, 1.1), 0.8)
+            if isl.free(x, z, 0.6, shore_gap=8.0) and green.room.ok(x, z, 0.8):
+                green.room.add(x, z, 0.8)
+                green.put(sheep[0], x, z, random.uniform(0.9, 1.1))
 
     # 南岸沙灘的陽傘：漁村的兩邊
     umbrellas = []
@@ -267,38 +266,32 @@ def build():
                            scale=(1.0, 1.0, random.uniform(2.0, 3.6))))
     join(stacks, "sea_stacks")
 
-    # 樹：南岸的圓樹林、兩端被海風吹歪的松樹；北邊的台地留給草原和羊
-    rounds = tree_templates(5, lambda: round_tree(0, 0, 0, 1.0, ["#7CC07A", "#6DB46E", "#8CCB7F", "#5FA866"]))
-    pines = tree_templates(4, lambda: pine_tree(0, 0, 0, 1.0))
+    # 樹：南岸的闊葉林、兩端的松樹；北邊的台地留給草原和羊；沙灘邊幾叢棕櫚
     count = 0
     for _ in range(32000):
-        if count >= 1700:
+        if count >= 1100:
             break
         x, z = random.uniform(-ISLAND_R[0], ISLAND_R[0]), random.uniform(-ISLAND_R[1], ISLAND_R[1])
-        if not isl.free(x, z, 0.9) or not room.ok(x, z, 1.1):
-            continue
         grove = 0.5 + 0.5 * noise.noise(Vector((x * 0.025, z * 0.025, 4.0)))  # 樹林一塊一塊的
         if z > 2 * S and random.random() < grove * 0.9:
-            put(random.choice(rounds), x, z, random.uniform(0.85, 1.25), 1.1)
-            count += 1
+            kind = "blossom" if random.random() < 0.06 else random.choice(("leafy", "leafy", "birch"))
+            count += green.tree(kind, x, z, random.uniform(0.8, 1.3), gap=1.5)
         elif z < 2 * S and abs(x) > 30 * S and random.random() < 0.3:
-            put(random.choice(pines), x, z, random.uniform(0.8, 1.2), 1.1)
-            count += 1
+            count += green.tree("pine", x, z, random.uniform(0.75, 1.2), gap=1.4)
+    south = lambda a: math.radians(12) < a < math.radians(168)  # 北岸是斷崖
+    green.palms(coast_r, DOCK, 90, south)
 
-    # 南岸沙灘上的石頭、台地上的小花：藍、白、黃
+    # 南岸沙灘上的石頭、路邊的灌木和花
     rocks = rock_templates(["#B9B4AA", "#A39E95"])
     for _ in range(120):
         a = random.uniform(math.radians(15), math.radians(165))
         r = coast_r(a) + random.uniform(-2.5, 0.4)
         x, z = r * math.cos(a), r * math.sin(a)
         if abs(x - DOCK[0]) > 4:
-            plants.append((random.choice(rocks), x, z, h(x, z), random.uniform(0.3, 0.7), random.uniform(0, 6.3)))
-    flowers = flower_templates(["#8FB8F2", "#FFFFFF", "#FFE27A", "#B9A8FF"], height=0.28, r=0.07)
-    for _ in range(2500):
-        x, z = random.uniform(-ISLAND_R[0], ISLAND_R[0]), random.uniform(-ISLAND_R[1], ISLAND_R[1])
-        if isl.free(x, z, 0.05):
-            plants.append((random.choice(flowers), x, z, h(x, z), random.uniform(0.9, 1.3), random.uniform(0, 6.3)))
-    scatter(plants, "plant")
+            green.put(random.choice(rocks), x, z, random.uniform(0.3, 0.7))
+    green.meadow(260, 420)
+    green.done()
 
     export("cape")
-    isl.write_json("cape", OUTLINE, boat, [dock_lamp, (bx, by, bz)])
+    isl.write_json("cape", OUTLINE, boat, [dock_lamp, (bx, by, bz)], shop=shop, scenery={"trees": green.trees},
+                   grass=grass_mask(isl, "cape", bare, sandy=lambda x, z: cliffness(x, z) < 0.3, top=16.0))

@@ -13,7 +13,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { I18n } from '../../../core/i18n/i18n';
-import { type Charm, CharmCase, CHARMS } from '../../../core/site/charms';
+import { type Charm, CharmCase, charmsOf } from '../../../core/site/charms';
 import {
   CHAT,
   kokoMemory,
@@ -29,7 +29,8 @@ import {
 import { GRUDGES, type KokoTopic } from '../../../core/site/koko-lines';
 import { isBug } from '../../../core/site/photo-score';
 import { Photos } from '../../../core/site/photos';
-import type { RideIsland } from '../../../core/site/ride';
+import { BRANCH, branchOf } from '../../../core/site/koko-branch';
+import { isOpenIsland, type RideIsland } from '../../../core/site/ride';
 import { loadState } from '../../../core/site/wish-store';
 import { CharmPic } from '../../../shared/charms/charm-pic';
 import { Sfx } from '../../../shared/sfx/sfx';
@@ -43,6 +44,8 @@ export interface CharmStage {
   say(away: boolean): void;
   give(id: string, onSound: () => void): Promise<void>;
   skip(): void;
+  /** 分店店長的變裝掉下來 */
+  slip(): void;
 }
 
 /** 放著不理牠多久會自言自語 */
@@ -54,6 +57,7 @@ const TALK = 1_400;
  * 碼頭的吊飾小舖：站在攤子前面，拿拍到怪物的照片跟摳摳換吊飾，照片不會收走，一種只能換一個。
  * 摳摳和屋簷下的吊飾是島上的模型（three/koko-stall.ts），這裡只有對話泡泡、底下的一小排東西，
  * 和疊在模型上面看不見的按鈕（位置由場景算，鍵盤和報讀也靠它們）。
+ * 離島的分店（koko-branch.ts）店長變了裝，不承認自己是摳摳：換吊飾一樣，聊天的內容不一樣。
  * 模型沒載到（flat）就改用摳摳的大頭照和吊飾的小圖，一樣換得到。
  */
 @Component({
@@ -82,6 +86,15 @@ export class CharmShop {
   readonly greet = input<KokoTopic>('enter');
   readonly closed = output<void>();
   readonly plate = output<void>();
+
+  /** 離島的分店；本店是 null */
+  protected readonly branch = computed(() => branchOf(this.island()));
+  protected readonly asks = BRANCH;
+  /** 店長的話和否認的藉口各講到第幾句 */
+  private chatted = 0;
+  private denied = 0;
+  /** 在分店聽過哪幾句，離開就忘 */
+  private heardHere: readonly string[] = [];
 
   private memory = kokoMemory.get();
   /** 摳摳正在講的話 */
@@ -114,12 +127,13 @@ export class CharmShop {
   });
   protected readonly caught = signal(false);
 
-  protected readonly charms = computed(() => CHARMS.filter((c) => c.island === this.island()));
+  protected readonly charms = computed(() => charmsOf(this.island()));
   /** 還能換吊飾的照片，新的在前面；一張照片拍到兩隻，兩種都能換 */
   protected readonly offers = computed(() =>
     [...this.photos.all().values()]
-      .filter((p) => p.island === this.island())
+      .filter((p) => isOpenIsland(p.island))
       .flatMap((photo) => this.box.tradable(photo).map((charm) => ({ photo, charm })))
+      .filter(({ charm }) => this.charms().includes(charm))
       .sort((a, b) => b.photo.taken - a.photo.taken),
   );
   /** 每種吊飾：換過了、可以換、還沒拍到 */
@@ -146,6 +160,7 @@ export class CharmShop {
     afterNextRender(async () => {
       this.dialog().nativeElement.showModal();
       await this.photos.load();
+      if (this.branch()) return this.chat();
       if (talkedOut(this.memory.heard) || this.box.owned().length > this.charms().length)
         await this.openB();
       const topic = this.greet();
@@ -178,6 +193,7 @@ export class CharmShop {
     this.fresh.set(null);
     const next = this.queue.shift();
     if (next) return this.say(next);
+    if (this.branch()) return this.chat();
     if (!talkedOut(this.memory.heard)) return this.topic(...CHAT);
     await this.openB();
     const b = this.b();
@@ -187,6 +203,27 @@ export class CharmShop {
     this.away.set(!!step.away);
     this.say(step.say[this.i18n.lang()]);
     if (step.gift) this.receive(b.id, b.name[this.i18n.lang()]);
+  }
+
+  /** 分店的店長聊天：一句接一句，輪完從頭 */
+  private chat(): void {
+    const lines = this.branch()!.enter[this.i18n.lang()];
+    this.say(lines[this.chatted++ % lines.length]!);
+  }
+
+  /** 「你是摳摳吧？」：藉口一句比一句薄弱，最後一句變裝掉下來 */
+  protected accuse(): void {
+    this.fresh.set(null);
+    const lines = this.branch()!.deny[this.i18n.lang()];
+    const at = this.denied++ % lines.length;
+    this.say(lines[at]!);
+    if (at === lines.length - 1) this.stage()?.slip();
+  }
+
+  /** 問了只回一句的 */
+  protected answer(line: 'early' | 'why'): void {
+    this.fresh.set(null);
+    this.say(BRANCH[line][this.i18n.lang()]);
   }
 
   protected async why(): Promise<void> {
@@ -235,6 +272,7 @@ export class CharmShop {
     const lang = this.i18n.lang();
     this.topic('trade');
     this.queue = [GRUDGES[charm.id]?.[lang] ?? ''].filter(Boolean);
+    if (this.branch()) this.queue.push(BRANCH.cover[lang]);
     if (this.box.complete()) {
       const { key } = nextSay(['complete'], this.memory.heard);
       this.queue.push(sayOf(key, lang));
@@ -274,8 +312,11 @@ export class CharmShop {
   }
 
   private topic(...topics: KokoTopic[]): void {
-    const { key } = nextSay(topics, this.memory.heard);
-    if (!this.memory.heard.includes(key)) this.remember({ heard: [...this.memory.heard, key] });
+    // 在分店聽到的不算數：本店的摳摳不承認那是牠
+    const heard = this.branch() ? this.heardHere : this.memory.heard;
+    const { key } = nextSay(topics, heard);
+    if (this.branch()) this.heardHere = [...heard, key];
+    else if (!heard.includes(key)) this.remember({ heard: [...heard, key] });
     this.away.set(false);
     this.queue = [];
     this.say(sayOf(key, this.i18n.lang()));

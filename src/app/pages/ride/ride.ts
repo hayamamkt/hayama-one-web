@@ -559,6 +559,7 @@ export class RidePage {
     say: (away) => this.ride()?.kokoSays(away),
     give: (id, onSound) => this.ride()?.giveCharm(id, onSound) ?? Promise.resolve(),
     skip: () => this.ride()?.skipGive(),
+    slip: () => this.ride()?.kokoSlips(),
   };
 
   protected openPlate(): void {

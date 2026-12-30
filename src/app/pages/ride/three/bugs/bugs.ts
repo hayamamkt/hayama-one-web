@@ -28,7 +28,12 @@ export class Bugs {
   ) {
     const { models } = this;
     this.bees = new Bees(
-      findHomes(sunflowerHeads(island), net, { road: [0, 6.5], gap: 9, around: 4.5, max: 12 }),
+      findHomes(sunflowerHeads(island, plants), net, {
+        road: [0, 6.5],
+        gap: 9,
+        around: 4.5,
+        max: 12,
+      }),
       models,
     );
     this.swarms.push(
@@ -69,9 +74,9 @@ export class Bugs {
   }
 }
 
-/** 每一朵向日葵的花盤 */
-function sunflowerHeads(island: Object3D): Vector3[] {
-  const heads: Vector3[] = [];
+/** 每一朵向日葵的花盤：本島一朵一個物件，向日葵島的花田跟其他植物一起（一樣的材質名字） */
+function sunflowerHeads(island: Object3D, plants: Object3D): Vector3[] {
+  const heads = plantTops(plants, /^sunflower_petal$/);
   island.updateWorldMatrix(false, true);
   island.traverse((o) => {
     if (/^sunflower_f?\d+_head$/.test(o.name)) heads.push(o.getWorldPosition(new Vector3()));

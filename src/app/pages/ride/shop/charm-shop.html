@@ -17,7 +17,7 @@
 
   <div class="talk" [style.--x.px]="at?.head?.[0]" [style.--y.px]="at?.head?.[1]">
     <button type="button" class="bubble" (click)="talk()">
-      <b>{{ c.keeper }}</b>
+      <b>{{ branch()?.name?.[lang] ?? c.keeper }}</b>
       <span aria-live="polite">{{ line() }}</span>
     </button>
   </div>
@@ -29,8 +29,8 @@
     [style.--x.px]="at?.body?.[0]"
     [style.--y.px]="at?.body?.[1]"
     [style.--gap.px]="at?.gap"
-    [attr.aria-label]="c.talk"
-    [title]="c.talk"
+    [attr.aria-label]="branch() ? asks.talk[lang] : c.talk"
+    [title]="branch() ? asks.talk[lang] : c.talk"
     (click)="talk()"
   >
     @if (flat()) {
@@ -87,19 +87,31 @@
     } @else {
       <p class="hint">{{ offers().length ? c.choose : c.nothing + ' ' + c.hint }}</p>
       <div class="asks">
-        <button type="button" class="pill" (click)="why()">{{ c.why }}</button>
-        <button type="button" class="pill" (click)="frame()">{{ c.frame }}</button>
-        <button type="button" class="pill" (click)="askDice()">{{ c.dice }}</button>
-        @if (gifted()) {
-          <button type="button" class="pill" (click)="catchOut()">{{ b()!.ask[lang] }}</button>
-          @if (caught()) {
-            <button type="button" class="pill" (click)="catchOut(true)">
-              {{ b()!.askOnes[lang] }}
+        @if (branch()) {
+          <button type="button" class="pill" (click)="accuse()">{{ asks.askWho[lang] }}</button>
+          <button type="button" class="pill" (click)="answer('early')">
+            {{ asks.askEarly[lang] }}
+          </button>
+          <button type="button" class="pill" (click)="answer('why')">
+            {{ asks.askWhy[lang] }}
+          </button>
+        } @else {
+          <button type="button" class="pill" (click)="why()">{{ c.why }}</button>
+          <button type="button" class="pill" (click)="frame()">{{ c.frame }}</button>
+          <button type="button" class="pill" (click)="askDice()">{{ c.dice }}</button>
+          @if (gifted()) {
+            <button type="button" class="pill" (click)="catchOut()">{{ b()!.ask[lang] }}</button>
+            @if (caught()) {
+              <button type="button" class="pill" (click)="catchOut(true)">
+                {{ b()!.askOnes[lang] }}
+              </button>
+            }
+          }
+          @if (canHang()) {
+            <button type="button" class="pill primary" (click)="plate.emit()">
+              ⏱ {{ c.plate }}
             </button>
           }
-        }
-        @if (canHang()) {
-          <button type="button" class="pill primary" (click)="plate.emit()">⏱ {{ c.plate }}</button>
         }
       </div>
     }

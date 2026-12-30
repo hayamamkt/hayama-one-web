@@ -134,13 +134,14 @@ blender -b --factory-startup --python tools/blender/build_ride.py -- cape   # �
 
 - `tools/blender/build_ride.py`：入口，依參數建某幾座島
   - `ride_kit.py`：每座島共用的工具（海岸線、路網、地形網格、路面、湖、小房子、匯出）。路的高度沿路平滑、坡度限制在 `MAX_GRADE`，地形再削平或填到路面高度
-  - `ride_fuji.py`、`ride_cape.py`、`ride_sunflower.py`：每座島的地形、路網、地標、植物，產出 `<島>.glb`、`<島>.plants.glb` 和 `<島>.json`。島的大小用每支開頭的 `K`／`S` 調（只放大水平尺寸），改了記得重算一圈要多久
+  - `ride_fuji.py`、`ride_cape.py`、`ride_sunflower.py`：每座島的地形、路網、地標、植物，產出 `<島>.glb`、`<島>.plants.glb`、`<島>.grass.png` 和 `<島>.json`。島的大小用每支開頭的 `K`／`S` 調（只放大水平尺寸），改了記得重算一圈要多久
   - 樹、花、石頭、羊、向日葵這種一模一樣的東西，用 `template()` 做一個樣板、`scatter()` 撒成共用同一份網格的分身（物件名 `inst_*`），另外匯出成 `<島>.plants.glb`，gltfpack 用 `-mi` 轉成 GPU instancing（網站讀成 `InstancedMesh`）。其餘物件要保留名字（`-kn`），但 `-kn` 會讓 `-mi` 失效，所以才分兩個檔
   - 路網 `<島>.json`：`nodes` 是路口（`dock` 是起點也是終點，碼頭一律在島的南邊），`edges` 是兩個路口之間的路，沿路每 0.5 一點 `[x, y, z]`
   - 名字是 `spin_<軸>_…` 的物件（風車葉片、燈塔的燈）網站會讓它繞自己原點的那個軸一直轉
   - 名字是 `thing_<名字>` 的物件（同一種好幾個就 `thing_<名字>_<編號>`），拍照時會被認出來當主角（`ride-scene.ts` 的 `findThings`）。字典還沒有它的評語就用通用的那組；要給它專屬的，把名字加進 `photo-score.ts` 的 `THINGS`，字典的 `ride.score.subjects`、`ride.score.comments` 各補一個名字、三句評語
   - 可以拍的蟲在 `src/app/pages/ride/three/bugs/`：每一種只養一群，待在離騎士最近的「家」（從現成的花、向日葵、河、橋、樹挑，`bug-homes.ts`），島改版後會自己重新找。騎多快會嚇到牠寫在各自的 `nerves`；蟲很小，評分另外用 `photo-score.ts` 的 `BUG_SIZE`、`BUG_POWER`
   - 打卡點（明信片）用 `Island.spot()` 加：給地標要入鏡的點和路上大概的位置，算出打卡點、鏡頭位置、看的方向，寫進 `<島>.json` 的 `spots`；預設會讓視線上不種樹（要在種樹之前呼叫），遠遠拍的可以給比較小的 `fov`
+  - `ride_green.py`、`usn_seeds.py`：離島的樹、花、灌木直接從本島的 `island.plants.glb` 借（不需要素材包），離路遠的換省面版；草皮只鋪路兩邊 17 公尺，切成一塊塊（json 的 `grass.tile`）。摳摳分店的位置也在這裡算（json 的 `shop`）
   - 新增一座島：寫一支 `ride_<島>.py`（照著現有的三支）、加進 `build_ride.py` 的 `BUILDS`；網站這邊把名稱加進 `src/app/core/site/ride.ts` 的 `RIDE_ISLANDS`、字典的 `ride.islands`（新的路名加進 `ride.roads` 和 `road.ts` 的 `RoadName`）、`scripts/lib/site.mjs` 的 `STATIC_PAGES`，還有 `road.spec.ts` 的島清單；打卡點的 id 加進 `RIDE_SPOTS`、名稱加進字典的 `ride.spots`、郵票加進 `RIDE_STAMPS`
 - `src/app/pages/ride/three/road.ts`：路網的邏輯（在路上的哪裡、到路口能往哪去、左右怎麼排），有單元測試，用每座島真的路網資料測（碼頭只有一條路、沒有死路、至少一個岔路、坡度）
 - 路牌手指一碰到就選（`pointerdown`）：一根手指按住踩踏板時再點別的地方，手機瀏覽器會當成多點觸控手勢、不送 click
@@ -173,7 +174,7 @@ blender -b --factory-startup --python tools/blender/build_ride.py -- cape   # �
 - 資料庫規則和測試在 `tools/firestore/`；改規則要到 Firebase 後台重新發布，合併不會自動套用
 - `route.ts`（路線怎麼記）、`initials.ts`（3 個字元、擋不雅的組合，清單要跟規則一致）、`charms.ts`（有哪些吊飾；加新的就多寫一筆，圖放 `public/art/ride/charms/`）
 - 畫面：`pages/ride/shop/`（吊飾小舖）、`plate/`（秒數牌）、`ghost/`（要不要留下身影）、`three/ghost-riders.ts`（半透明的騎士，靠近會揮手）
-- 碼頭：右邊是吊飾架（`three/charm-rack.ts`，牌子的字在 `charm-signs.ts`、吊飾在 `charm-models.ts`），左邊是小舖和摳摳（`three/koko-stall.ts`）。都是騎車頁載好之後才放進來。進小舖時鏡頭移到櫃檯前（`enterShop`），場景把吊飾和摳摳在畫面上的位置交給 `charm-shop`，疊上看不見的按鈕；兌換時鏡頭再湊近，摳摳掏出換到的那一種。模型沒載到就用小圖（`flat`）。衣服照訪客那邊的星期幾換（`three/koko-outfits.ts`）
+- 碼頭：右邊是吊飾架（`three/charm-rack.ts`，牌子的字在 `charm-signs.ts`、吊飾在 `charm-models.ts`），左邊是小舖和摳摳（`three/koko-stall.ts`）。都是騎車頁載好之後才放進來。進小舖時鏡頭移到櫃檯前（`enterShop`），場景把吊飾和摳摳在畫面上的位置交給 `charm-shop`，疊上看不見的按鈕；兌換時鏡頭再湊近，摳摳掏出換到的那一種。模型沒載到就用小圖（`flat`）。衣服照訪客那邊的星期幾換（`three/koko-outfits.ts`）。離島的分店是同一個攤子，店長的名字和台詞在 `core/site/koko-branch.ts`、變裝在 `three/koko-disguise.ts`；離島沒有吊飾架
 - 圖：吊飾小圖 `node tools/charms/portraits.mjs`、摳摳大頭照 `node tools/koko/portraits.mjs`，模型或顏色改了就重拍
 - 量順不順：騎車頁網址加 `?fps=1`，可以切空架子、掛滿、真的資料
 

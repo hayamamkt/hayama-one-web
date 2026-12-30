@@ -37,6 +37,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { LampPool } from '../../../shared/three/lamp-pool';
 import type { Hour } from '../../../core/site/daylight';
+import { branchOf } from '../../../core/site/koko-branch';
 import { castsShadow, LAMP, Look } from '../../../shared/three/look';
 import { LightSwitch } from '../../../shared/three/light-switch';
 import { litOf, needsLamps, SkyCycle, SUN, sunDisc } from '../../../shared/three/sky-cycle';
@@ -55,10 +56,11 @@ import {
 } from '../../../shared/three/sigiroll-tower';
 import { type CameraPose, DragonFollow } from '../../../shared/three/dragon-follow';
 import { Grassland } from '../../../shared/three/grassland';
+import { tileInstances } from '../../../shared/three/instance-tiles';
 import { IslandSkin } from '../../../shared/three/island-skin';
 import { growSunflowers } from '../../../shared/three/sunflower';
 import { fitHeight, loadMob } from '../../../shared/three/mob-loader';
-import { HOME_ISLAND, isQuietKey, type RideMode } from '../../../core/site/ride';
+import { HOME_ISLAND, isQuietKey, type RideIsland, type RideMode } from '../../../core/site/ride';
 import { RouteRecorder } from '../../../core/site/route';
 import { Bike } from './bike';
 import { Bugs } from './bugs/bugs';
@@ -72,7 +74,7 @@ import { CrabRide } from './crab-ride';
 import { type Bench, PlazaWalk, type Trail } from './plaza-walk';
 import type { Plate } from '../../../core/site/visitors';
 import { DiceStall } from './dice-stall';
-import { onShopFloor } from './koko-spot';
+import { HOME_SHOP, onShopFloor, type ShopSpot } from './koko-spot';
 import { KokoStall, type SampleState, type StallSpots } from './koko-stall';
 import { CharmRack } from './charm-rack';
 import { TriGrid } from './tri-grid';
@@ -159,7 +161,7 @@ export interface Fork {
 
 export interface RideSceneOptions {
   /** 哪座島（路網在 /models/ride/<island>.json） */
-  island: string;
+  island: RideIsland;
   /** 模型放在哪（不含副檔名：<model>.glb、<model>.plants.glb） */
   model: string;
   /** 開場搭小帆船從外海開進來（本島不用，直接從碼頭出發） */
@@ -324,6 +326,10 @@ const TOWER_BLOCK_H = 6.4;
 const PLAZA_NEAR = 4;
 /** 吊飾小舖開在這條路上（碼頭）：車子停在這條路就能進去 */
 const SHOP_ROAD = 'harbor';
+/** 離島的碼頭那條路很長，要離攤子這麼近（公尺）才進得去 */
+const BRANCH_NEAR = 13;
+/** 離島的樹切成多大一塊（公尺，見 tileInstances） */
+const PLANT_TILE = 110;
 /** 坐著時的鏡頭：在牠繞的空地上（沒有樹擋著），離圓心多遠、落後牠多少弧度、比牠高多少、看牠的哪裡 */
 const CRAB_CAM = { r: 4, behind: 1.9, up: 2.8, look: 1.3 };
 /** 車子比這個慢就算停住，可以拍照；比 FOOT_DOWN 慢、又沒在踩，騎士就一腳踩地撐著 */
@@ -433,6 +439,8 @@ export class RideScene {
   /** 碼頭邊的吊飾架和吊飾小舖（只有本島有）；牌子可能比架子先到 */
   private rack: CharmRack | null = null;
   private stall: KokoStall | null = null;
+  /** 小舖蓋在哪；沒有小舖的島是 null */
+  private shopSpot: ShopSpot | null = null;
   private plates: readonly Plate[] = [];
   /** 廣場上走路要繞開的東西（骰子攤） */
   private plazaBlocks: readonly Bench[] = [];
@@ -621,6 +629,12 @@ export class RideScene {
     this.skin = skin;
 
     const root = gltf.scene;
+    if (!this.isHome) tileInstances(plants.scene, PLANT_TILE);
+    this.shopSpot = this.isHome
+      ? HOME_SHOP
+      : data.shop
+        ? { at: new Vector3(...data.shop.at), facing: data.shop.facing }
+        : null;
     this.tower = SigirollTower.install(towers, root, plants.scene, data.outline);
     this.tower?.setNight(this.night);
     growSunflowers(root);
@@ -668,12 +682,13 @@ export class RideScene {
     // 草皮要等廣場和走道的位置定了才鋪：廣場和走道上不長草
     const fx = this.fountain;
     const tower = this.tower;
+    const shop = this.shopSpot;
     this.grassland = await Grassland.load(
       `${url}.grass.png`,
       data.grass,
       GRASS,
       this.breeze,
-      (x, z) => !!fx?.clears(x, z) || !!tower?.clears(x, z) || (this.isHome && onShopFloor(x, z)),
+      (x, z) => !!fx?.clears(x, z) || !!tower?.clears(x, z) || (!!shop && onShopFloor(shop, x, z)),
     );
     if (this.disposed) return;
     if (this.grassland) this.scene.add(...this.grassland.meshes);
@@ -744,7 +759,10 @@ export class RideScene {
       7.5 * lampScale,
     );
     this.scene.add(...this.lamps.objects, this.sky.mesh);
-    if (this.isHome) this.scene.add(this.lantern);
+    if (this.shopSpot) {
+      this.lantern.position.copy(this.shopSpot.at);
+      this.scene.add(this.lantern);
+    }
     // 會動的海面蓋住整座島再多一圈（約 1 一格）
     const reach = Math.max(...data.outline.map(([x, z]) => Math.max(Math.abs(x), Math.abs(z))));
     const size = Math.max(170, Math.ceil(2 * (reach + 20)));
@@ -783,7 +801,7 @@ export class RideScene {
     this.timer.connect(document);
     this.drawing = true;
     this.renderer.setAnimationLoop(this.tick);
-    if (this.isHome) void this.openPier();
+    void this.openPier();
   }
 
   /** 換天色：開始畫以後會演一段日落或日出，還沒開始（或減少動態效果）就直接換好 */
@@ -1028,13 +1046,16 @@ export class RideScene {
     return this.opts.island === HOME_ISLAND;
   }
 
-  /** 碼頭的吊飾架和小舖：可以騎了才載，不拖慢進島；著色器編好才放進來 */
+  /** 碼頭的小舖和吊飾架（只有本島有架子）：可以騎了才載，不拖慢進島；著色器編好才放進來 */
   private async openPier(): Promise<void> {
     const [rack, stall] = await Promise.all([
-      CharmRack.load().catch((err: unknown) => (console.warn('吊飾架沒來', err), null)),
-      KokoStall.load(this.lantern).catch(
-        (err: unknown) => (console.warn('吊飾小舖沒開', err), null),
-      ),
+      this.isHome
+        ? CharmRack.load().catch((err: unknown) => (console.warn('吊飾架沒來', err), null))
+        : null,
+      this.shopSpot &&
+        KokoStall.load(this.lantern, this.shopSpot, branchOf(this.opts.island)?.look ?? null).catch(
+          (err: unknown) => (console.warn('吊飾小舖沒開', err), null),
+        ),
     ]);
     if (this.disposed) return;
     rack?.setPlates(this.plates);
@@ -1048,7 +1069,8 @@ export class RideScene {
     }
     this.rack = rack;
     this.stall = stall;
-    if (stall) this.things.push({ id: 'koko_shop', parts: stall.parts });
+    if (stall)
+      this.things.push({ id: this.isHome ? 'koko_shop' : 'koko_branch', parts: stall.parts });
     if (rack) this.things.push({ id: 'charm_rack', parts: [rack.root] });
   }
 
@@ -1079,6 +1101,11 @@ export class RideScene {
 
   kokoSays(away: boolean): void {
     if (this.atCounter) this.stall?.say(away);
+  }
+
+  /** 分店店長被認出來，變裝掉下來 */
+  kokoSlips(): void {
+    if (this.atCounter && !this.opts.reducedMotion) this.stall?.slip();
   }
 
   /** 鏡頭停好了才說東西在哪裡，差不到一個像素就不用再說 */
@@ -1118,6 +1145,13 @@ export class RideScene {
     if (state === this.plaza) return;
     this.plaza = state;
     this.opts.onPlaza?.(state);
+  }
+
+  /** 車子停在小舖這裡嗎：本島整段碼頭的路都算，離島要在攤子附近 */
+  private nearShop(road: string): boolean {
+    if (this.isHome) return road === SHOP_ROAD;
+    const at = this.shopSpot?.at;
+    return !!at && this.bike!.root.position.distanceTo(at) < BRANCH_NEAR;
   }
 
   /** 車子停在廣場的定點附近嗎 */
@@ -1676,7 +1710,7 @@ export class RideScene {
     this.setCrab(this.nearCrab() ? 'near' : null);
     this.setPlaza(this.nearPlaza() ? 'near' : null);
     const { edge, s, dir } = this.place!;
-    this.setShop(this.canPhoto && edge.data.name === SHOP_ROAD);
+    this.setShop(this.canPhoto && this.nearShop(edge.data.name));
     this.recorder.add(dt, edge.data.id, s / edge.length, dir, this.speed > STILL);
     this.showSpeed(this.speed);
     if (this.mode === 'challenge') {

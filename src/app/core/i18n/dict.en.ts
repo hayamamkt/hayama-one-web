@@ -450,6 +450,7 @@ export const en: Dict = {
         dice_fountain: 'Dice Tower Fountain',
         mimic_cave: 'Toothy Cave',
         koko_shop: 'Charm Shop',
+        koko_branch: 'Charm Shop Branch',
         charm_rack: 'Charm Rack',
         dice_stall: 'Dice Stall',
         butterfly: 'Butterfly',
@@ -665,6 +666,11 @@ export const en: Dict = {
           "Cave: “Come on in. I'm just an ordinary cave. Nothing inside at all.”",
           'The mouth is a big grin, and gold coins lead right up to the door. Way too welcoming.',
           "Sparkly crystals inside, and a chest with its lid politely shut. Don't ask why it seems to breathe.",
+        ],
+        koko_branch: [
+          'Shopkeeper: “Photos are fine. Just don’t compare them with the other island.”',
+          'Same sign, same bell. The shopkeeper calls it a coincidence.',
+          'A tiny branch, almost exactly like the one back home.',
         ],
         koko_shop: [
           'Koko: “Make it a nice one. And get the sign in.”',

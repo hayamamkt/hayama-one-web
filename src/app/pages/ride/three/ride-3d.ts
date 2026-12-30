@@ -238,6 +238,10 @@ export class Ride3d {
     this.scene?.kokoSays(away);
   }
 
+  kokoSlips(): void {
+    this.scene?.kokoSlips();
+  }
+
   /** 摳摳掏出這種吊飾（該出聲的時候叫 onSound），演完才結束 */
   giveCharm(id: string, onSound: () => void): Promise<void> {
     return this.scene?.giveCharm(id, onSound) ?? Promise.resolve();

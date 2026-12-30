@@ -4,6 +4,7 @@ import {
   InstancedBufferGeometry,
   Mesh,
   MeshLambertMaterial,
+  Sphere,
   Vector3,
 } from 'three';
 import { BREEZE_GLSL, type Breeze } from './breeze';
@@ -47,8 +48,10 @@ const STEP = 2;
  * 每層殼是同一份網格的分身（instancing），一次畫完，頂層跟著風擺
  */
 export class Turf {
-  readonly mesh: Mesh;
-  private readonly geometry: InstancedBufferGeometry;
+  /** 一整塊，或是切開的好幾塊（GrassMask.tile） */
+  readonly meshes: Mesh[];
+  private readonly geometries: InstancedBufferGeometry[];
+  private readonly material: MeshLambertMaterial;
   private readonly shells: number;
   private readonly layers = { value: 1 };
 
@@ -60,7 +63,8 @@ export class Turf {
     phone: boolean,
   ) {
     this.shells = phone ? Math.min(PHONE_SHELLS, opts.shells) : opts.shells;
-    this.geometry = grid(pixels, info);
+    const whole = grid(pixels, info);
+    this.geometries = info.tile ? cut(whole, info.tile) : [whole];
     this.limit(Infinity);
     const material = new MeshLambertMaterial({ color: 0xffffff });
     const uniforms = {
@@ -82,22 +86,26 @@ export class Turf {
           '#include <color_fragment>\nturfColor(diffuseColor);',
         );
     };
-    this.mesh = new Mesh(this.geometry, material);
-    this.mesh.name = 'turf';
-    this.mesh.receiveShadow = true;
-    this.mesh.userData['decor'] = true; // 拍照評分的 ID 圖不畫它（photo-facts）
+    this.material = material;
+    this.meshes = this.geometries.map((geometry) => {
+      const mesh = new Mesh(geometry, material);
+      mesh.name = 'turf';
+      mesh.receiveShadow = true;
+      mesh.userData['decor'] = true; // 拍照評分的 ID 圖不畫它（photo-facts）
+      return mesh;
+    });
   }
 
   /** 最多疊幾層（降畫質用，見 quality.ts）；厚度不變，只是切得比較粗 */
   limit(shells: number): void {
     const n = Math.min(this.shells, shells);
-    this.geometry.instanceCount = n;
+    for (const g of this.geometries) g.instanceCount = n;
     this.layers.value = n;
   }
 
   dispose(): void {
-    this.mesh.geometry.dispose();
-    (this.mesh.material as MeshLambertMaterial).dispose();
+    for (const g of this.geometries) g.dispose();
+    this.material.dispose();
   }
 }
 
@@ -139,6 +147,30 @@ function grid(pixels: ImageData, info: GrassMask): InstancedBufferGeometry {
   geometry.setIndex(faces);
   geometry.computeVertexNormals();
   return geometry;
+}
+
+/** 照 size 公尺一格把草皮切開：頂點共用（交界的光影才接得起來），只有三角形分給各塊 */
+function cut(whole: InstancedBufferGeometry, size: number): InstancedBufferGeometry[] {
+  const pos = whole.attributes['position']!;
+  const index = whole.index!.array;
+  const tiles = new Map<string, number[]>();
+  for (let i = 0; i < index.length; i += 3) {
+    const [a, b, c] = [index[i]!, index[i + 1]!, index[i + 2]!];
+    const key = `${Math.floor(pos.getX(a) / size)},${Math.floor(pos.getZ(a) / size)}`;
+    const faces = tiles.get(key);
+    if (faces) faces.push(a, b, c);
+    else tiles.set(key, [a, b, c]);
+  }
+  const at = new Vector3();
+  return [...tiles.values()].map((faces) => {
+    const tile = new InstancedBufferGeometry();
+    tile.attributes = whole.attributes;
+    tile.setIndex(faces);
+    const points = faces.map((i) => at.clone().fromBufferAttribute(pos, i));
+    tile.boundingSphere = new Sphere().setFromPoints(points);
+    tile.boundingSphere.radius += 1; // 草比地面高、還會擺
+    return tile;
+  });
 }
 
 const TURF_VERTEX = /* glsl */ `

@@ -53,7 +53,7 @@ import {
 } from '../../../shared/three/sigiroll-tower';
 import { type CameraPose, DragonFollow, poseOf } from '../../../shared/three/dragon-follow';
 import { Emotes } from '../../../shared/three/emotes';
-import { onShopFloor } from '../../ride/three/koko-spot';
+import { HOME_SHOP, onShopFloor } from '../../ride/three/koko-spot';
 import { Sky } from '../../ride/three/sky';
 import { ANGER, KingVisit, Pokes } from './king-visit';
 import { Slime } from './slime';
@@ -430,7 +430,7 @@ export class IslandScene {
       data.grass,
       GRASS,
       this.breeze,
-      (x, z) => !!fx?.clears(x, z) || !!tower?.clears(x, z) || onShopFloor(x, z),
+      (x, z) => !!fx?.clears(x, z) || !!tower?.clears(x, z) || onShopFloor(HOME_SHOP, x, z),
     );
     if (this.disposed) return data;
     if (this.grassland) this.scene.add(...this.grassland.meshes);
