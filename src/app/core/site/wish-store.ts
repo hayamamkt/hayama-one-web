@@ -13,6 +13,8 @@ export interface WishState {
   sparkleDay: string | null;
   /** 願望 → 抽到過的籤（第幾段，0～5） */
   book: Record<string, number[]>;
+  /** 一共丟過幾顆骰子（摳摳的帳本） */
+  dice: number;
 }
 
 const KEY = 'hayama.wish.v1';
@@ -23,6 +25,7 @@ export const emptyState = (): WishState => ({
   roll: null,
   sparkleDay: null,
   book: {},
+  dice: 0,
 });
 
 /** 今天的日期（訪客本地時間） */
@@ -61,7 +64,14 @@ export function loadState(storage: Pick<Storage, 'getItem'> | null = browserStor
     const raw = storage?.getItem(KEY);
     if (!raw) return emptyState();
     const s = JSON.parse(raw) as Partial<WishState>;
-    return { ...emptyState(), ...s, book: s.book && typeof s.book === 'object' ? s.book : {} };
+    const state = {
+      ...emptyState(),
+      ...s,
+      book: s.book && typeof s.book === 'object' ? s.book : {},
+    };
+    // 以前沒有記帳：至少丟過籤簿裡那麼多次
+    if (!Number.isInteger(s.dice)) state.dice = collected(state);
+    return state;
   } catch {
     return emptyState();
   }
@@ -99,6 +109,7 @@ export function recordWish(state: WishState, day: string, wishId: string, roll: 
     wishId,
     roll,
     sparkleDay: roll === 20 ? day : state.sparkleDay,
+    dice: state.dice + 1,
     book: {
       ...state.book,
       [wishId]: had.includes(band) ? had : [...had, band].sort((a, b) => a - b),

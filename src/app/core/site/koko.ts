@@ -1,6 +1,6 @@
 import type { Lang } from '../i18n/langs';
 import { CHARMS } from './charms';
-import { KOKO, type KokoTopic } from './koko-lines';
+import { KOKO, type KokoTopic, LEDGER } from './koko-lines';
 import { openSealed } from './sealed';
 
 /** 摳摳記得什麼：講過哪幾句（topic.第幾句）、講到哪裡了。存在訪客自己的瀏覽器 */
@@ -76,6 +76,10 @@ export function sayOf(key: string, lang: Lang): string {
   const [topic, i] = key.split('.');
   return KOKO[topic as KokoTopic]?.[lang][Number(i)] ?? '';
 }
+
+/** 問廣場的骰子怎麼算：丟過就報帳，沒丟過就推銷 */
+export const ledger = (dice: number, lang: Lang): string[] =>
+  dice > 0 ? LEDGER.owe[lang].map((s) => s.replace('{n}', String(dice))) : [...LEDGER.none[lang]];
 
 /** 閒聊的話全部聽過了嗎 */
 export const talkedOut = (heard: readonly string[]): boolean => !nextSay(CHAT, heard).fresh;

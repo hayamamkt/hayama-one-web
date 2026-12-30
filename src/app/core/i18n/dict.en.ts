@@ -799,6 +799,7 @@ export const en: Dict = {
       talk: 'Talk to Koko',
       why: 'Why did you open this shop?',
       frame: 'Old photo behind the counter',
+      dice: 'What do I owe for the dice?',
       choose: 'Tap a charm marked “Trade” and pay with a photo.',
       pick: 'Which photo for {name}?',
       cancel: 'Not yet',
