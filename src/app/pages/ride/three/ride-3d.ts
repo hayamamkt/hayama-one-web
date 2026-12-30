@@ -12,6 +12,7 @@ import {
 import type { Outfit } from '../../../core/site/outfit';
 import { loadState, sparkling, today } from '../../../core/site/wish-store';
 import { Sfx } from '../../../shared/sfx/sfx';
+import type { Plate } from '../../../core/site/visitors';
 import type { GhostTrip } from './ghost-riders';
 import type { PhotoFacts } from '../../../core/site/photo-score';
 import { HOME_ISLAND, type RideIsland, type RideMode, rideModel } from '../../../core/site/ride';
@@ -179,6 +180,11 @@ export class Ride3d {
   /** 別的訪客騎過的身影 */
   setGhosts(trips: readonly GhostTrip[]): void {
     void this.scene?.setGhosts(trips);
+  }
+
+  /** 吊飾架上的牌子，第一塊是自己的 */
+  setPlates(plates: readonly Plate[]): void {
+    this.scene?.setPlates(plates);
   }
 
   setPedal(on: boolean): void {

@@ -55,6 +55,9 @@ import { type FishRiver, RiverFish } from '../../../shared/three/river-fish';
 import { RockMonster, rockSpots } from '../../../shared/three/rock-monster';
 import { CrabRide } from './crab-ride';
 import { type Bench, PlazaWalk, type Trail } from './plaza-walk';
+import type { Plate } from '../../../core/site/visitors';
+import { KokoStall } from './koko-stall';
+import { CharmRack } from './charm-rack';
 import { Mimic } from './mimic';
 import { paintSky, type SkyLook } from './sky';
 import {
@@ -378,6 +381,10 @@ export class RideScene {
   private plaza: PlazaState | null = null;
   /** 山洞裡的寶箱怪（只有本島有） */
   private mimic: Mimic | null = null;
+  /** 碼頭邊的吊飾架和吊飾小舖（只有本島有）；牌子可能比架子先到 */
+  private rack: CharmRack | null = null;
+  private stall: KokoStall | null = null;
+  private plates: readonly Plate[] = [];
   /** 寶箱怪跳出來了，等牠撲到洞口張嘴才真的拍（照片裡是牠撲過來的樣子） */
   private waitMimic = false;
   /** 一般騎車時的上下視角（直向畫面比較寬） */
@@ -679,11 +686,13 @@ export class RideScene {
     if (this.disposed) return;
     this.timer.connect(document);
     this.renderer.setAnimationLoop(this.tick);
+    if (this.opts.island === HOME_ISLAND) void this.openPier();
   }
 
   setNight(night: boolean): void {
     this.night = night;
     this.walker?.setNight(night, this.opts.reducedMotion);
+    this.stall?.setNight(night);
     this.fountain?.setNight(night);
     this.tower?.setNight(night);
     this.applyMood();
@@ -804,6 +813,32 @@ export class RideScene {
     if (this.disposed) return;
     this.ghosts = ghosts;
     this.scene.add(...ghosts.objects);
+  }
+
+  /** 碼頭的吊飾架和小舖：可以騎了才載，不拖慢進島；著色器編好才放進來 */
+  private async openPier(): Promise<void> {
+    const [rack, stall] = await Promise.all([
+      CharmRack.load().catch((err: unknown) => (console.warn('吊飾架沒來', err), null)),
+      KokoStall.load().catch((err: unknown) => (console.warn('吊飾小舖沒開', err), null)),
+    ]);
+    if (this.disposed) return;
+    rack?.setPlates(this.plates);
+    stall?.setNight(this.night);
+    for (const o of [rack?.root, stall?.root]) {
+      if (!o) continue;
+      await this.renderer.compileAsync(o, this.camera, this.scene).catch(() => null);
+      if (this.disposed) return;
+      this.scene.add(o);
+      this.collectBlockers(o, stall?.parts[1]); // 摳摳會動，不拿來擋鏡頭
+    }
+    this.rack = rack;
+    this.stall = stall;
+    if (stall) this.things.push({ id: 'koko_shop', parts: stall.parts });
+  }
+
+  setPlates(plates: readonly Plate[]): void {
+    this.plates = plates;
+    this.rack?.setPlates(plates);
   }
 
   private setShop(near: boolean): void {
@@ -1190,6 +1225,10 @@ export class RideScene {
     if (this.bike && animate) this.ghosts?.update(dt, t, this.bike.root.position, this.camera);
     if (this.bike && animate) this.rock?.update(dt, this.bike.root.position);
     this.mimic?.update(t, dt, eye);
+    if (this.bike && animate) {
+      this.rack?.update(t, dt, this.bike.root.position);
+      this.stall?.update(t, dt, this.bike.root.position);
+    }
     // 照寶箱怪自己的動畫時間算（畫面卡的時候牆上的時鐘會跑在牠前面）
     if (this.waitMimic && (this.mimic?.since ?? Infinity) >= MIMIC_SNAP) {
       this.waitMimic = false;

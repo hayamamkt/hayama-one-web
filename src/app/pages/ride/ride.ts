@@ -52,6 +52,7 @@ import { SfxButton } from '../../shared/sfx/sfx-button';
 import { type Outfit, outfitMemory } from '../../core/site/outfit';
 import { PhotoCard, type Shot } from './photo-card/photo-card';
 import { RideCamera } from './camera/ride-camera';
+import { RackMeter } from './meter/rack-meter';
 import { Ride3d } from './three/ride-3d';
 import type {
   CrabState,
@@ -67,7 +68,7 @@ import { RideModes } from './modes/ride-modes';
 import { RideWish } from './wish/ride-wish';
 import { RideRhythm } from './rhythm/ride-rhythm';
 import type { KokoTopic } from '../../core/site/koko-lines';
-import { type Ghost, Visitors } from '../../core/site/visitors';
+import { type Ghost, type Plate, Visitors } from '../../core/site/visitors';
 import { LeaveGhost } from './ghost/leave-ghost';
 import { RidePlate } from './plate/ride-plate';
 import { CharmShop } from './shop/charm-shop';
@@ -124,6 +125,7 @@ import { islandMemory } from '../island/island-memory';
     Wardrobe,
     RideWish,
     CharmShop,
+    RackMeter,
     RidePlate,
     LeaveGhost,
     Icon,
@@ -159,6 +161,8 @@ export class RidePage {
   protected readonly tall = signal(false);
   /** 史萊姆大量發生中（進來的時候決定） */
   protected readonly slimeRush: boolean;
+  /** 量每秒幾格（網址 ?fps=1） */
+  protected readonly metering: boolean;
   /** 這座島完成過哪幾種玩法（瀏覽器記得）、這次剛把本島逛完（小帆船可以出海了） */
   protected readonly done = signal<RideMode[]>([]);
   protected readonly unlocked = signal(false);
@@ -271,6 +275,7 @@ export class RidePage {
     const query = inject(ActivatedRoute).snapshot.queryParamMap;
     this.slimeRush = isSlimeRush(query.get(RUSH_PARAM));
     this.mode.set(this.challenge() ? 'challenge' : parseMode(query.get(MODE_PARAM)));
+    this.metering = query.has('fps');
     afterNextRender(() => {
       const island = this.island();
       if (island) {
@@ -474,8 +479,14 @@ export class RidePage {
     this.state.set('ready');
     const island = this.island();
     if (!island) return;
+    if (this.home()) void this.showPlates();
     const ghosts = await this.visitors.ghosts(island);
     if (ghosts.length) this.ride()?.setGhosts(ghosts);
+  }
+
+  /** 吊飾架掛上牌子：自己的在最前面（換過牌子再叫一次）。given 是量效能用的假牌子 */
+  protected async showPlates(given: readonly Plate[] | null = null): Promise<void> {
+    this.ride()?.setPlates(given ?? (await this.visitors.rack(HOME_ISLAND)));
   }
 
   protected onTrip(route: string | null): void {
@@ -494,6 +505,7 @@ export class RidePage {
 
   /** 掛好牌子就回小舖，摳摳會講兩句（剛破紀錄講破紀錄的） */
   protected closePlate(hung: boolean): void {
+    void this.showPlates();
     if (!hung) return this.panel.set(null);
     this.openShop(this.result()?.record ? 'record' : 'hang');
   }
