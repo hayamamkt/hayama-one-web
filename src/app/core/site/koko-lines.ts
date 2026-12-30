@@ -3,7 +3,7 @@ import type { Lang } from '../i18n/langs';
 /**
  * 摳摳：碼頭吊飾小舖的老闆，很愛錢，卻開了一家全部免費的店。
  * 台詞三種語言都在這裡。
- * 中文的「摳」是小氣也是抓癢，外文翻不過去，英文、日文改用抓癢當笑點。
+ * 中文的「摳」是小氣，外文翻不過去，英文、日文就用牠愛錢當笑點。
  */
 export type KokoTopic =
   | 'enter' // 進門
@@ -28,13 +28,13 @@ export const KOKO: Readonly<Record<KokoTopic, Lines>> = {
       '本店開幕到現在，營業額一直很穩定。零元，非常穩定。',
     ],
     en: [
-      'Welcome! Today everything is… free. Ugh, that word makes my chest itch.',
+      'Welcome! Today everything is… free. Ugh, that word makes my chest hurt.',
       'Look around, touch anything. Break it and you still don’t pay. Who made these rules?',
       'Perfect timing! It was so crowded a minute ago. (Koko is the only one here.)',
       'Sales have been steady since opening day. Zero. Very steady.',
     ],
     ja: [
-      'いらっしゃい！本日は全品……無料。ああ、この二文字を言うと胸がかゆくなる。',
+      'いらっしゃい！本日は全品……無料。ああ、この二文字を言うと胸が痛くなる。',
       '見放題、触り放題。壊しても弁償なし。誰だ、こんな決まりを作ったのは。',
       'いいところに来たね！さっきまで満員だったんだよ。（店にはココしかいない）',
       '開店以来、売り上げはずっと安定してる。ゼロ円。とても安定してる。',
@@ -131,17 +131,17 @@ export const KOKO: Readonly<Record<KokoTopic, Lines>> = {
   idle: {
     'zh-tw': [
       '（數空氣）一塊、兩塊、三塊……啊，數到哪了？',
-      '（抓頭）這裡也沒有錢。',
+      '（翻錢袋）這裡也沒有錢。',
       '你還在嗎？在就好，我沒有怕喔。',
     ],
     en: [
       '(counting thin air) One coin, two coins, three… ah, where was I?',
-      '(scratches head) No money in here either. Just an itch.',
+      '(turns the money bag inside out) No money in here either. Just lint.',
       'Still there? Good. I wasn’t scared or anything.',
     ],
     ja: [
       '（空気を数えて）一枚、二枚、三枚……あれ、どこまで数えたっけ？',
-      '（頭をポリポリ）ここにもお金はない。かゆいだけ。',
+      '（財布の袋をひっくり返す）ここにもお金はない。糸くずだけ。',
       'まだいる？ならいいんだ。怖かったわけじゃないよ。',
     ],
   },
@@ -216,8 +216,8 @@ export const GRUDGES: Readonly<Record<string, Readonly<Record<Lang, string>>>> =
     ja: '午後ずっとこの子に座って、商売のグチを言ってたんだ。まさか全部聞いてたとは。',
   },
   treant: {
-    'zh-tw': '牠每次都躲在樹後面偷看。看可以，不要學我抓頭。',
-    en: 'It’s always peeking from behind a tree. Peek all you like, just stop copying my scratching.',
+    'zh-tw': '牠每次都躲在樹後面偷看。看可以，看一次十塊。',
+    en: 'It’s always peeking from behind a tree. Peek all you like. Ten coins a peek.',
     ja: 'いつも木の陰からのぞいてる。見るのはいいけど、頭をかくマネはやめて。',
   },
   dragon: {
