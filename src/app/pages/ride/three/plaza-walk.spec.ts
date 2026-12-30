@@ -5,7 +5,7 @@ import { trailAt } from './plaza-walk';
 import type { RideData } from './road';
 
 const { trails = [] } = home as unknown as RideData;
-const [toMuseum, ring] = trails;
+const [toMuseum, ring, toRoad] = trails;
 const PLAZA = island.plaza;
 
 describe('下車走的步道（本島）', () => {
@@ -13,6 +13,15 @@ describe('下車走的步道（本島）', () => {
     const door = toMuseum!.pts[0]!;
     const end = toMuseum!.pts.at(-1)!;
     expect(Math.abs(door[0] - island.buildings.works.x)).toBeLessThan(1);
+    expect(Math.hypot(end[0] - PLAZA.x, end[2] - PLAZA.z)).toBeLessThan(PLAZA_RADIUS - 0.3);
+  });
+
+  it('石板走道從騎車的路邊接到廣場裡面', () => {
+    const road = (home as unknown as RideData).edges.find((e) => e.name === 'plaza')!;
+    const stop = toRoad!.pts[0]!;
+    const end = toRoad!.pts.at(-1)!;
+    const off = Math.min(...road.pts.map((p) => Math.hypot(p[0] - stop[0], p[2] - stop[2])));
+    expect(off).toBeLessThan(0.1);
     expect(Math.hypot(end[0] - PLAZA.x, end[2] - PLAZA.z)).toBeLessThan(PLAZA_RADIUS - 0.3);
   });
 
