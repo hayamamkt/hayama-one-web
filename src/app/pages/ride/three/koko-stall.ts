@@ -4,7 +4,6 @@ import {
   Group,
   LoopOnce,
   LoopRepeat,
-  type Material,
   Mesh,
   type MeshLambertMaterial,
   MeshStandardMaterial,
@@ -17,6 +16,8 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { loadMob } from '../../../shared/three/mob-loader';
 import { SHOP_AT, SHOP_FACING, SHOP_SIZE } from './koko-spot';
 import { KOKO_OUTFITS } from './koko-outfits';
+import { secretCard } from './secret-card';
+import type { SampleState } from '../../../core/site/charms';
 import { charmMaterial, type CharmModel, CHARMS, loadCharm } from './charm-models';
 
 /**
@@ -52,11 +53,6 @@ const FRONT_TALL = { y: 1.42, z: 0.6, halfW: 1.3, halfH: 1.2 };
 const HEAD = new Vector3(0, 1.92, 0);
 const BODY = new Vector3(0, 1.15, 0);
 const HANG = 0.2;
-/** 還不能換的吊飾：只看得到影子 */
-const LOCKED = new MeshStandardMaterial({ color: '#4b403b', roughness: 1 });
-
-/** 屋簷下的吊飾：還沒拍到、可以換了、已經換過 */
-export type SampleState = 'locked' | 'ready' | 'got';
 /** 站在櫃檯前面時，東西在畫面上的哪裡（px） */
 export interface StallSpots {
   charms: Readonly<Record<string, readonly [x: number, y: number]>>;
@@ -74,9 +70,11 @@ export class KokoStall {
   readonly parts: Object3D[];
   private readonly mixer: AnimationMixer;
   private readonly actions: ReadonlyMap<string, AnimationAction>;
-  private readonly samples: { id: string; root: Group; own: Map<Mesh, Mesh['material']> }[] = [];
-  /** 有客人站在櫃檯前面時，每種吊飾的狀態；沒有客人是 null */
-  private guest: Readonly<Record<string, SampleState>> | null = null;
+  /** 屋簷下的六種：還沒拍到的只掛 card，看不到 charm */
+  private readonly samples: { id: string; root: Group; charm: Object3D; card: Object3D }[] = [];
+  private states: Readonly<Record<string, SampleState>> = {};
+  /** 有客人站在櫃檯前面 */
+  private guest = false;
   private away = false;
   private readonly shades: MeshStandardMaterial[] = [];
   private current: AnimationAction | null = null;
@@ -152,7 +150,7 @@ export class KokoStall {
     this.koko.visible = d < FAR;
     if (!this.koko.visible) return;
     this.samples.forEach(({ id, root }, i) => {
-      const ready = this.guest?.[id] === 'ready';
+      const ready = this.guest && this.states[id] === 'ready';
       root.rotation.z = Math.sin(t * (ready ? 3.4 : 1.4) + i * 1.7) * (ready ? 0.16 : 0.07);
     });
     const turn = (this.away ? Math.PI : 0) - this.koko.rotation.y;
@@ -191,13 +189,19 @@ export class KokoStall {
     done();
   }
 
-  /** 有客人站到櫃檯前面（或換到新的吊飾）：照狀態把吊飾畫成影子或原本的顏色。null 是客人走了 */
-  serve(guest: Readonly<Record<string, SampleState>> | null): void {
+  /** 有客人站到櫃檯前面、客人走了 */
+  serve(guest: boolean): void {
     this.guest = guest;
     if (!guest) this.away = false;
-    for (const { id, own } of this.samples)
-      for (const [mesh, material] of own)
-        mesh.material = guest?.[id] === 'locked' ? (LOCKED as Material) : material;
+  }
+
+  /** 每種吊飾的狀態；不知道的當作還沒拍到 */
+  show(states: Readonly<Record<string, SampleState>>): void {
+    this.states = states;
+    for (const { id, charm, card } of this.samples) {
+      charm.visible = (states[id] ?? 'locked') !== 'locked';
+      card.visible = !charm.visible;
+    }
   }
 
   /** 講一句話；away 是轉過去背對著客人 */
@@ -277,6 +281,7 @@ export class KokoStall {
 
   private hangSamples(shop: Object3D, charms: readonly (CharmModel | null)[]): void {
     const material = charmMaterial();
+    const secret = secretCard();
     charms.forEach((charm, i) => {
       const hook = shop.getObjectByName(`Hook${i}`);
       if (!charm) return;
@@ -288,15 +293,14 @@ export class KokoStall {
       this.root.add(held);
       this.held.set(charm.spec.id, held);
       if (!hook) return;
-      sample.position.copy(hook.position);
-      sample.scale.setScalar(SAMPLE);
-      shop.add(sample);
-      const own = new Map<Mesh, Mesh['material']>();
-      sample.traverse((o) => {
-        if (o instanceof Mesh) own.set(o, o.material);
-      });
-      this.samples.push({ id: charm.spec.id, root: sample, own });
+      const card = secret.clone();
+      const root = new Group().add(sample, card);
+      root.position.copy(hook.position);
+      root.scale.setScalar(SAMPLE);
+      shop.add(root);
+      this.samples.push({ id: charm.spec.id, root, charm: sample, card });
     });
+    this.show(this.states);
   }
 }
 
