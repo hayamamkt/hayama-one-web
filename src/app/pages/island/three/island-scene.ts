@@ -54,6 +54,7 @@ import {
   SigirollTower,
 } from '../../../shared/three/sigiroll-tower';
 import { type CameraPose, DragonFollow, poseOf } from '../../../shared/three/dragon-follow';
+import { CrabSign } from '../../../shared/three/crab-sign';
 import { Emotes } from '../../../shared/three/emotes';
 import { onShopFloor } from '../../ride/three/koko-spot';
 import { Sky } from '../../ride/three/sky';
@@ -261,6 +262,9 @@ export class IslandScene {
   private rock: RockMonster | null = null;
   /** 電玩館前面繞圈的街機小螃蟹 */
   private walker: Walker | null = null;
+  /** 牠頭上的牌子，和被點到時寫的字 */
+  private crabSign: CrabSign | null = null;
+  private crabCoin = '';
   private fish: RiverFish | null = null;
   private gulls: Gulls | null = null;
   /** 廣場中央的噴水骰塔 */
@@ -573,6 +577,12 @@ export class IslandScene {
     this.dirty = true;
   }
 
+  /** 小螃蟹的牌子被點到時寫什麼（請投幣） */
+  setCrabCoin(text: string): void {
+    this.crabCoin = text;
+    this.crabSign?.setCoin(text);
+  }
+
   /** 換天色：載好以後會演一段日落或日出，還沒載好（或減少動態效果）就直接換好 */
   setHour(hour: Hour): void {
     const instant = !this.data || this.opts.reducedMotion;
@@ -750,6 +760,7 @@ export class IslandScene {
     this.grassland?.follow(x, z);
     if (this.kingHere?.update(dt, this.camera.position, animate)) this.dirty = true;
     if (this.emotes.update(dt, this.camera, animate)) this.dirty = true;
+    if (this.crabSign?.update(dt, this.camera, this.night, false, animate)) this.dirty = true;
     if (this.slime?.update(t, dt, animate)) this.dirty = true;
     if (this.gulls?.update(t, dt, animate)) this.dirty = true;
     if (!(animate || moved || this.dirty || this.lights.busy)) return;
@@ -916,7 +927,9 @@ export class IslandScene {
       if (!walker || this.disposed) return;
       walker.setNight(this.night, true); // 載入途中換過日夜
       this.walker = walker;
-      this.scene.add(...walker.objects);
+      this.crabSign = new CrabSign(walker.root, this.crabCoin);
+      this.scene.add(...walker.objects, this.crabSign.root);
+      this.dirty = true;
     });
   }
 
@@ -1168,11 +1181,10 @@ export class IslandScene {
     if (walker)
       list.push({
         root: walker.root,
-        height: 2.4,
+        height: 3.4, // 連頭上的牌子
         poke: () => {
-          const awake = walker.poke();
-          if (!awake || this.opts.reducedMotion)
-            this.emotes.show(awake ? 'gasp' : 'snore', walker.root, 2.4);
+          this.crabSign?.insertCoin();
+          if (!walker.poke()) this.emotes.show('snore', walker.root, 4.2);
         },
       });
     if (tower?.dragon)

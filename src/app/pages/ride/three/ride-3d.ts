@@ -180,6 +180,7 @@ export class Ride3d {
       scene.setTall(this.tall());
       scene.setFollowable(this.followable());
       scene.setStallSign(i18n.t().ride.plaza.stall);
+      scene.setCrabCoin(i18n.t().ride.crab.coin);
       scene.setShowcase(this.showcase(), this.showcaseFocus());
     };
     /** 蓋一座新的，或接上留著的那座 */
@@ -270,6 +271,10 @@ export class Ride3d {
     effect(() => {
       const words = i18n.t().ride.plaza.stall;
       this.scene?.setStallSign(words);
+    });
+    effect(() => {
+      const coin = i18n.t().ride.crab.coin;
+      this.scene?.setCrabCoin(coin);
     });
     destroyRef.onDestroy(() => {
       this.gone = true;

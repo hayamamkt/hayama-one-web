@@ -71,6 +71,7 @@ import { Treant } from '../../../shared/three/treant';
 import { Walker } from '../../../shared/three/walker';
 import { type FishRiver, RiverFish } from '../../../shared/three/river-fish';
 import { RockMonster, rockSpots } from '../../../shared/three/rock-monster';
+import { CrabSign } from '../../../shared/three/crab-sign';
 import { CrabRide } from './crab-ride';
 import { type Bench, PLAZA_NEAR, PlazaWalk, type Trail } from './plaza-walk';
 import type { Plate } from '../../../core/site/visitors';
@@ -330,6 +331,8 @@ const TOWER_BLOCK_H = 6.4;
 const SHOP_ROAD = 'harbor';
 /** 坐著時的鏡頭：在牠繞的空地上（沒有樹擋著），離圓心多遠、落後牠多少弧度、比牠高多少、看牠的哪裡 */
 const CRAB_CAM = { r: 4, behind: 1.9, up: 2.8, look: 1.3 };
+/** 點得到小螃蟹：中心離地多高、半徑、最遠多遠（公尺，連頭上的牌子） */
+const CRAB_TAP = { up: 1.8, r: 1.9, far: 25 };
 /** 車子比這個慢就算停住，可以拍照；比 FOOT_DOWN 慢、又沒在踩，騎士就一腳踩地撐著 */
 const STILL = 0.05;
 const FOOT_DOWN = 0.3;
@@ -445,6 +448,9 @@ export class RideScene {
   private plazaBlocks: readonly Bench[] = [];
   private diceStall: DiceStall | null = null;
   private stallSign: readonly string[] = [];
+  /** 小螃蟹頭上的牌子，和被點到時寫的字 */
+  private crabSign: CrabSign | null = null;
+  private crabCoin = '';
   /** 鏡頭正湊在小舖前面 */
   private atStall = false;
   /** 站在小舖的櫃檯前面 */
@@ -748,7 +754,8 @@ export class RideScene {
       walker.setNight(this.night, true); // 載入途中換過日夜
       this.walker = walker;
       this.walkerAt = data.walker!.at;
-      this.scene.add(...walker.objects);
+      this.crabSign = new CrabSign(walker.root, this.crabCoin);
+      this.scene.add(...walker.objects, this.crabSign.root);
     });
     // 石頭怪蹲在海邊的石頭旁邊；島上沒有那種石頭就蹲在路邊
     const rocks = rockSpots(plants.scene);
@@ -873,6 +880,7 @@ export class RideScene {
       this.widen(false);
     }
     this.crabRide?.abort();
+    this.crabSign?.reset();
     this.foot?.abort();
     this.bike?.takeBack();
     this.leaveShop();
@@ -905,6 +913,12 @@ export class RideScene {
   setStallSign(words: readonly string[]): void {
     this.stallSign = words;
     this.diceStall?.write(words);
+  }
+
+  /** 小螃蟹的牌子被點到時寫什麼（請投幣） */
+  setCrabCoin(text: string): void {
+    this.crabCoin = text;
+    this.crabSign?.setCoin(text);
   }
 
   /** 換天色：開始畫以後會演一段日落或日出，還沒開始（或減少動態效果）就直接換好 */
@@ -1122,6 +1136,12 @@ export class RideScene {
     if (this.crab === 'on' && !crabRide.seated) this.setRideSelfie(false); // 要下來了
     this.setCrab(crabRide.seated ? 'on' : 'busy');
     this.showSpeed(crabRide.seated ? walker.velocity : 0);
+  }
+
+  /** 小螃蟹頭上的牌子：跳上去就多一塊 2P */
+  private showCrabSign(dt: number, animate: boolean): void {
+    const ridden = !!this.crabRide && this.crabRide.focus === this.walker?.root;
+    this.crabSign?.update(dt, this.camera, this.night, ridden, animate);
   }
 
   /** 時速（整數）變了才告訴畫面 */
@@ -1680,6 +1700,7 @@ export class RideScene {
     }
     this.animateStars(t, dt, animate);
     this.followCamera(dt);
+    this.showCrabSign(dt, animate);
     const { x: lx, z: lz } = this.flight?.target ?? this.camera.position;
     this.lamps?.follow(lx, lz);
     if (this.flight) this.grassland?.follow(lx, lz);
@@ -2746,17 +2767,36 @@ export class RideScene {
     if (this.flight && this.phase === 'riding') this.flight.drag(dx, dy);
   }
 
-  /** 短短點一下，點在龍身上嗎 */
-  private tapDragon(e: PointerEvent): void {
+  /** 短短點一下，點在龍或小螃蟹身上嗎 */
+  private tapMonster(e: PointerEvent): void {
     const p = this.press;
     this.press = null;
     if (e.type !== 'pointerup' || p?.id !== e.pointerId || p.moved > CLICK_SLOP) return;
-    if (this.timer.getElapsed() - p.at > TAP_TIME || !this.canFollow) return;
+    if (this.timer.getElapsed() - p.at > TAP_TIME || this.tapCrab(e) || !this.canFollow) return;
     const { left, top, width, height } = this.canvas.getBoundingClientRect();
     const at = this.tower!.spot(this.camera, width, height);
     if (!at) return;
     const d = Math.hypot(at.x + left - e.clientX, at.y + top - e.clientY);
     if (d < Math.max(at.r, TAP_REACH)) this.followDragon();
+  }
+
+  /** 點到附近的小螃蟹（或牠的牌子）：表演一下，牌子閃「請投幣」。有人騎著就是投過了 */
+  private tapCrab(e: PointerEvent): boolean {
+    const { walker, camera } = this;
+    if (!walker || this.phase !== 'riding' || this.crabRide || this.flight) return false;
+    const at = walker.root.getWorldPosition(new Vector3());
+    at.y += CRAB_TAP.up;
+    const far = camera.position.distanceTo(at);
+    const p = at.project(camera);
+    if (far > CRAB_TAP.far || p.z > 1) return false;
+    const { left, top, width, height } = this.canvas.getBoundingClientRect();
+    const r = (CRAB_TAP.r * height) / 2 / Math.tan(MathUtils.degToRad(camera.fov / 2)) / far;
+    const x = ((p.x + 1) / 2) * width + left;
+    const y = ((1 - p.y) / 2) * height + top;
+    if (Math.hypot(x - e.clientX, y - e.clientY) > Math.max(r, TAP_REACH)) return false;
+    walker.poke();
+    this.crabSign?.insertCoin();
+    return true;
   }
 
   /** 拍照、下車走路時：一根手指（滑鼠）拖曳轉頭，兩根手指捏合縮放 */
@@ -2791,7 +2831,7 @@ export class RideScene {
 
   private readonly onPointerUp = (e: PointerEvent): void => {
     this.pedaling.pointer = false;
-    this.tapDragon(e);
+    this.tapMonster(e);
     const touch = this.touches.get(e.pointerId);
     this.touches.delete(e.pointerId);
     // 滑鼠左鍵點一下（沒拖著轉頭）就是按快門；手指點畫面不拍，手機有大大的快門鈕

@@ -21,6 +21,17 @@ export interface Notice {
 
 export const NOTICES: readonly Notice[] = [
   {
+    id: 'crab-sign',
+    date: '2026-12-31',
+    text: {
+      'zh-tw':
+        '🕹️ 電玩館的街機小螃蟹頭上多了一塊「1P」。點牠會跟你討投幣，坐上去就湊成 2P；晚上沒人陪，牌子會自己倒數「CONTINUE?」。',
+      en: '🕹️ The Arcade Crab now floats a 1P sign over its head. Poke it and it asks for a coin; hop on and you become 2P. At night, with nobody around, the sign counts down: CONTINUE?',
+      ja: '🕹️ アーケードのカニの頭の上に「1P」の札が浮かびました。つつくとコインをねだり、背中に乗ればあなたが 2P。だれもいない夜は、札がひとりで「CONTINUE?」と数えています。',
+    },
+    link: ['ride', 'home'],
+  },
+  {
     id: 'bugs',
     date: '2026-12-30',
     text: {

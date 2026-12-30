@@ -1016,7 +1016,7 @@ export const en: Dict = {
       unlocked: "🎉 You've explored the home island! The sailboat can set out now",
     },
     /** 坐街機小螃蟹：上去、下來 */
-    crab: { on: 'Ride the crab', off: 'Back to the bike' },
+    crab: { on: 'Ride the crab', off: 'Back to the bike', coin: 'INSERT COIN' },
     /** Dice Plaza: dismount, walk back to the bike, walking buttons */
     plaza: {
       /** 骰子攤的牌子，一行一句（畫在島上，不能太長） */
