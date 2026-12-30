@@ -310,7 +310,9 @@ export class CrabRide {
   /** 要往前坐多少，手才搆得到把手 */
   private scoot(): number {
     const [a, b, c] = this.limbs[0].bones.map((o) => o.getWorldPosition(new Vector3()));
-    const arm = (a.distanceTo(b) + b.distanceTo(c)) * 0.95;
+    // 身高調小的人照沒縮小的手臂算：再往前坐，臉就貼到把手上了，手伸直一點就好
+    const small = Math.min(1, this.body.scale.y);
+    const arm = ((a.distanceTo(b) + b.distanceTo(c)) * 0.95) / small;
     const to = this.goal(this.limbs[0]).sub(a);
     to.applyQuaternion(this.body.quaternion.clone().invert());
     const room = Math.sqrt(Math.max(0, arm * arm - to.x * to.x - to.y * to.y));
