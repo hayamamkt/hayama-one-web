@@ -180,6 +180,7 @@ export class Ride3d {
       onDragon: (spot) => this.tag().place(spot),
       onOverhead: (near) => this.overhead.emit(near),
       onAloft: (on) => this.aloft.emit(on),
+      onPuliu: () => sfx.play('puliu'),
       onSurroundings: (a) => this.surroundings.emit(a),
     });
     const dress = (scene: RideScene) => {
@@ -191,6 +192,7 @@ export class Ride3d {
       scene.setFollowable(this.followable());
       scene.setStallSign(i18n.t().ride.plaza.stall);
       scene.setCrabCoin(i18n.t().ride.crab.coin);
+      scene.setPuliu(i18n.t().island.puliu.awake);
       scene.setSamples(this.samples());
       scene.setShowcase(this.showcase(), this.showcaseFocus());
     };
@@ -294,6 +296,10 @@ export class Ride3d {
     effect(() => {
       const coin = i18n.t().ride.crab.coin;
       this.scene?.setCrabCoin(coin);
+    });
+    effect(() => {
+      const word = i18n.t().island.puliu.awake;
+      this.scene?.setPuliu(word);
     });
     destroyRef.onDestroy(() => {
       this.gone = true;
