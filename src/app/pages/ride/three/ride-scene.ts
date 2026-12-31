@@ -73,6 +73,7 @@ import { Bugs } from './bugs/bugs';
 import { GhostRiders, type GhostTrip } from './ghost-riders';
 import { findSpawns, RideSlimes } from './ride-slimes';
 import { GOBLIN_OPEN } from '../../../core/site/bone-store';
+import { BoneSacks } from '../../../shared/three/bone-sack';
 import { buildBurrows, TUNNEL } from '../../../shared/three/burrow';
 import { Goblin } from '../../../shared/three/goblin';
 import { Treant } from '../../../shared/three/treant';
@@ -218,6 +219,8 @@ export interface RideSceneOptions {
   onSeat?: (state: 'can' | 'on' | null) => void;
   /** 車子停在碼頭上，可以進吊飾小舖 */
   onShop?: (near: boolean) => void;
+  /** 車子停在小舖旁邊的地道口附近 */
+  onHole?: (near: boolean) => void;
   /** 車子停在部屋的信箱旁邊、離開了 */
   onMailbox?: (near: boolean) => void;
   /** 站在小舖櫃檯前：吊飾和摳摳在畫面上的哪裡（鏡頭還在動是 null） */
@@ -362,6 +365,8 @@ const TOWER_BLOCK_H = 6.4;
 const MAIL_NEAR = 7;
 /** 吊飾小舖開在這條路上（碼頭）：車子停在這條路就能進去 */
 const SHOP_ROAD = 'harbor';
+/** 離地道口這麼近，可以過去看（公尺） */
+const HOLE_NEAR = 12;
 /** 離島的碼頭那條路很長，要離攤子這麼近（公尺）才進得去 */
 const BRANCH_NEAR = 13;
 /** 離島的樹切成多大一塊（公尺，見 tileInstances） */
@@ -464,6 +469,8 @@ export class RideScene {
   /** 電玩館前面繞圈的街機小螃蟹 */
   /** 到處亂走、幫龍清骨頭的哥布林 */
   private goblin: Goblin | null = null;
+  /** 小舖旁邊的地道口（世界座標） */
+  private hole: Vector3 | null = null;
   private walker: Walker | null = null;
   private fish: RiverFish | null = null;
   private bugs: Bugs | null = null;
@@ -478,6 +485,7 @@ export class RideScene {
   private foot: PlazaWalk | null = null;
   private sparkle = false;
   private shop = false;
+  private nearHole = false;
   /** 部屋的信箱（還沒開張是 null）；車子停在旁邊 */
   private mail: MailFlag | null = null;
   private atMail = false;
@@ -975,7 +983,7 @@ export class RideScene {
     this.lastKmh = -1;
     this.press = this.hop = this.fork = null;
     this.crab = this.plaza = this.seat = this.showcase = null;
-    this.canPhoto = this.shop = this.overhead = this.followable = false;
+    this.canPhoto = this.shop = this.nearHole = this.overhead = this.followable = false;
     this.learned.walk = this.learned.look = false;
     this.canvas.style.cursor = '';
     this.onBlur(); // 放開所有按鍵
@@ -1021,12 +1029,17 @@ export class RideScene {
       ...(this.slimes?.objects.filter((o) => o.visible).map((o) => o.position) ?? []),
     ];
     const onDeliver = () => this.stall?.receive();
-    const world = { grid, pile, tunnel: TUNNEL, others, bike, onDeliver };
+    const height = (x: number, z: number) => grid.heightAt(x, z);
+    const sacks = new BoneSacks(TUNNEL.sacks, height);
+    const guest = () => this.atCounter;
+    const world = { grid, pile, tunnel: TUNNEL, sacks, others, bike, onDeliver, guest };
     const goblin = await Goblin.load(world, () => this.night);
     if (!goblin || this.disposed) return;
     this.goblin = goblin;
-    const burrows = buildBurrows((x, z) => grid.heightAt(x, z));
-    this.scene.add(goblin.root, ...burrows);
+    const burrows = buildBurrows(height);
+    this.hole = burrows[1]!.position;
+    this.stall?.dig(this.hole);
+    this.scene.add(goblin.root, sacks.root, ...burrows);
     this.things.push(...burrows.map((hole) => ({ id: 'burrow', parts: [hole] })));
   }
 
@@ -1149,6 +1162,7 @@ export class RideScene {
     this.setCrab(null);
     this.setPlaza(null);
     this.setShop(false);
+    this.setHole(false);
     this.bike.lend(); // 騎士跟著飛走了，車子自己立著等
     this.flight = new DragonFollow(this.camera, this.tower!, this.baseFov);
     this.selfieBlend = 0;
@@ -1319,6 +1333,7 @@ export class RideScene {
     }
     this.rack = rack;
     this.stall = stall;
+    if (this.hole) stall?.dig(this.hole);
     if (stall)
       this.things.push({ id: this.isHome ? 'koko_shop' : 'koko_branch', parts: stall.parts });
     if (rack) this.things.push({ id: 'charm_rack', parts: [rack.root] });
@@ -1349,6 +1364,11 @@ export class RideScene {
     this.stall?.serve(false);
     if (this.bike) this.bike.root.visible = true;
     this.showStall(null);
+  }
+
+  /** 在小舖裡走過去看旁邊的洞，或回到櫃檯；沒有洞可以看就回傳 false */
+  peekHole(on: boolean): boolean {
+    return this.atCounter && !!this.stall?.peek(on);
   }
 
   /** 屋簷下的吊飾：還沒拍到的只掛一張「？」卡片 */
@@ -1411,7 +1431,9 @@ export class RideScene {
   /** 鏡頭停好了才說東西在哪裡，差不到一個像素就不用再說 */
   private showStall(spots: StallSpots | null): void {
     const key = spots
-      ? [...Object.values(spots.charms), spots.head].map((p) => p.map(Math.round)).join()
+      ? [...Object.values(spots.charms), spots.head, spots.hole ?? []]
+          .map((p) => p.map(Math.round))
+          .join()
       : '';
     if (key === this.stallAt) return;
     this.stallAt = key;
@@ -1465,6 +1487,12 @@ export class RideScene {
     if (near === this.shop) return;
     this.shop = near;
     this.opts.onShop?.(near);
+  }
+
+  private setHole(near: boolean): void {
+    if (near === this.nearHole) return;
+    this.nearHole = near;
+    this.opts.onHole?.(near);
   }
 
   private setPlaza(state: PlazaState | null): void {
@@ -1781,6 +1809,7 @@ export class RideScene {
       this.setCrab(null);
       this.setPlaza(null);
       this.setShop(false);
+      this.setHole(false);
       this.rideSelfie = false;
     }
     this.opts.onPhase(phase);
@@ -2048,6 +2077,7 @@ export class RideScene {
     this.setPlaza(this.nearPlaza() ? 'near' : null);
     const { edge, s, dir } = this.place!;
     this.setShop(this.canPhoto && this.nearShop(edge.data.name));
+    this.setHole(this.shop && !!this.hole && this.hole.distanceTo(bike.root.position) < HOLE_NEAR);
     this.setMailbox(this.nearMailbox());
     this.recorder.add(dt, edge.data.id, s / edge.length, dir, this.speed > STILL);
     this.showSpeed(this.speed);

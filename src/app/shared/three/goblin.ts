@@ -1,5 +1,7 @@
 import { Group, MathUtils, type Object3D, Vector3 } from 'three';
+import { FULL } from '../../core/site/bone-store';
 import type { BonePile } from './bone-pile';
+import { type BoneSacks, boneSack } from './bone-sack';
 import { BURROW_R, type Hole, type Tunnel } from './burrow';
 import { Clips } from './clips';
 import { fitHeight, loadMob } from './mob-loader';
@@ -7,13 +9,14 @@ import type { NavGrid, Spot } from './nav-grid';
 
 /**
  * 哥布林：白天在島上到處亂走，晚上回塔邊睡覺。塔底下的骨頭堆滿了，牠就跑過去一把一把清掉，
- * 扛著鑽進塔邊的地道，從小舖旁邊的洞口冒出來，一把一把丟給摳摳，再鑽回來繼續亂走。
+ * 裝成一整包扛著鑽進塔邊的地道，從小舖旁邊的洞口冒出來，往旁邊一丟，再鑽回來繼續亂走。
+ * 有客人站在小舖等的時候比較勤快：骨堆有東西就去清，用跑的送過來。
  *
  * 走的路線從 NavGrid 找，不會穿過樹、建築和水；過馬路前會等車，有人站在前面就停下來。
  * 首頁的島和騎車頁共用。
  *
  * 模型（/models/mobs/goblin.glb）的約定：原點在腳底、臉朝 +Z，高度隨意（會縮放到 HEIGHT）。
- * 動畫：idle、walk、run、scoop（彎腰撈一把）、give（從背上抓一把往前丟）、startle（嚇一跳）、sleep。少了哪一段就用 STAND_IN 的代替。
+ * 動畫：idle、walk、run、scoop（彎腰撈一把）、give（從背上抓下來往前丟）、startle（嚇一跳）、sleep。少了哪一段就用 STAND_IN 的代替。
  * 背上掛骨頭的地方是空節點 Carry，沒有就掛在背後。換模型只要換檔案；腳會滑就調 STRIDE
  */
 type State = 'idle' | 'walk' | 'scoop' | 'dive' | 'under' | 'climb' | 'give' | 'startle' | 'sleep';
@@ -39,11 +42,11 @@ const RANGE = 75;
 /** 撈一把幾秒、撈到第幾秒骨頭才到手 */
 const SCOOP = 1.5;
 const GRAB = 0.8;
-/** 丟一把給摳摳幾秒、第幾秒出手；骨頭飛多久、飛多高（公尺） */
-const GIVE = 0.8;
+/** 把那包丟到小舖旁邊幾秒、第幾秒出手，丟完站著看幾秒 */
+const GIVE = 1.4;
 const THROW = 0.4;
-const FLIGHT = 0.5;
-const ARC = 0.3;
+/** 剛裝一把的時候，那包是裝滿時的幾成大 */
+const LEAN = 0.6;
 /** 跳進洞裡幾秒、在地底走幾秒、從另一頭爬出來幾秒 */
 const DIVE = 0.8;
 const UNDER = 4;
@@ -62,9 +65,21 @@ const ROLL = 1.4;
 /** 前面這麼近有人就停下來；等太久就換個方向。過馬路前，車子在這麼近以內就等 */
 const PERSONAL = 1.7;
 const PATIENCE = 2.5;
+/** 繞過擋路的：往旁邊讓幾公尺（左右、遠近都試）、往前走幾公尺再回到原路 */
+const SIDESTEP = [2.2, -2.2, 3.4, -3.4];
+const PAST = 4;
+/** 繞了幾次還是過不去，就擠過去（幾秒內不管誰擋著）；不然牠會在原地耗一整天 */
+const FED_UP = 3;
+const SHOVE = 4;
 const TRAFFIC = 11;
 /** 站在離骨堆中心多遠的地方撈 */
 const REACH = 1.7;
+
+/** 那包掛在背上的哪裡（公尺，從掛鉤算） */
+const SLUNG = [0, -0.3, -0.18] as const;
+
+/** 裝了 n 把的那包多大 */
+const fill = (n: number): number => MathUtils.lerp(LEAN, 1, Math.min(1, n / FULL));
 
 /** 這些時候被點到不會停下來 */
 const TUNNELING: ReadonlySet<State> = new Set(['dive', 'under', 'climb', 'give']);
@@ -73,8 +88,12 @@ export interface GoblinWorld {
   grid: NavGrid;
   pile: BonePile;
   tunnel: Tunnel;
-  /** 骨頭送到摳摳手上了 */
+  /** 小舖旁邊放骨頭的地方 */
+  sacks: BoneSacks;
+  /** 一包骨頭落地了 */
   onDeliver?: () => void;
+  /** 有客人在小舖等著看嗎（首頁沒有） */
+  guest?: () => boolean;
   /** 現在在哪裡會撞到的人：腳踏車、別的怪物 */
   others: () => readonly Vector3[];
   /** 腳踏車（首頁沒有） */
@@ -84,7 +103,7 @@ export interface GoblinWorld {
 export class Goblin {
   readonly root = new Group();
   private readonly clips: Clips;
-  private readonly bundle = new Group();
+  private readonly sack = boneSack();
   private readonly bed: Spot;
   private readonly places: Spot[];
   private state: State = 'idle';
@@ -94,6 +113,10 @@ export class Goblin {
   private then: State = 'idle';
   private hurry = false;
   private waited = 0;
+  /** 擋在前面的是誰；這趟繞了幾次；還有幾秒是硬擠 */
+  private blocker: Vector3 | null = null;
+  private dodged = 0;
+  private shoving = 0;
   /** 手上的工作：清骨堆、送去給摳摳、鑽回來。做完才會睡覺、閒晃 */
   private chore: 'clean' | 'deliver' | 'return' | null = null;
   /** 這次撈的到手了沒（或丟出去了沒）、背上幾把 */
@@ -103,9 +126,6 @@ export class Goblin {
   private exit: Hole;
   /** 跳起來的地方 */
   private readonly takeoff = new Vector3();
-  /** 丟在半空中的那一把，飛了幾秒 */
-  private readonly tossed = new Group();
-  private airtime = Infinity;
   /** 被嚇到之前在做什麼 */
   private before: { state: State; left: number } | null = null;
   private rolling = 0;
@@ -127,9 +147,7 @@ export class Goblin {
     const [x, z] = [pile.at.x, pile.at.z];
     this.bed = grid.nearest(x + 2.6, z - 0.4, 12) ?? [x, z];
     this.places = grid.reach(this.bed).filter(([a, b]) => Math.hypot(a - x, b - z) < RANGE);
-    this.hangBundle();
-    this.tossed.visible = false;
-    this.root.add(this.tossed);
+    this.hangSack();
     this.settle();
   }
 
@@ -216,18 +234,24 @@ export class Goblin {
     const turn = Math.atan2(Math.sin(goal - this.yaw), Math.cos(goal - this.yaw));
     this.yaw += turn * (1 - Math.exp(-dt * 9));
     this.root.rotation.y = this.yaw;
-    this.flyBone(dt);
+    if (this.world.sacks.update(dt)) this.world.onDeliver?.();
   }
 
   // ---- 決定做什麼 ----
 
   private decide(): void {
-    if (!this.chore && !this.night && this.world.pile.full) this.chore = 'clean';
+    const { pile } = this.world;
+    if (!this.chore && !this.night && (pile.full || (pile.stage > 0 && this.eager)))
+      this.chore = 'clean';
     if (this.chore === 'clean') this.goClean();
     else if (this.chore === 'deliver') this.goTunnel();
     else if (this.chore === 'return') this.enter(this.world.tunnel.shop);
     else if (this.night) this.goHome();
     else this.wander(TRIP);
+  }
+
+  private get eager(): boolean {
+    return this.world.guest?.() ?? false;
   }
 
   private wander([near, far]: readonly number[]): void {
@@ -253,7 +277,7 @@ export class Goblin {
   private goTunnel(): void {
     const [x, z] = this.world.tunnel.tower.at;
     const spot = this.beside(x, z, BURROW_R + 0.4);
-    if (!spot || !this.head(spot, 'dive', false)) this.rest();
+    if (!spot || !this.head(spot, 'dive', this.eager)) this.rest();
   }
 
   /** (x, z) 旁邊 reach 公尺、靠自己這一邊，站得下的地方 */
@@ -276,6 +300,7 @@ export class Goblin {
   }
 
   private arrive(): void {
+    this.dodged = 0;
     if (this.then === 'sleep') this.lie();
     else if (this.then === 'scoop') this.reach();
     else if (this.then === 'dive') this.enter(this.world.tunnel.tower);
@@ -300,6 +325,7 @@ export class Goblin {
   // ---- 走路 ----
 
   private walk(dt: number): void {
+    this.shoving = Math.max(0, this.shoving - dt);
     const p = this.root.position;
     const next = this.route[0];
     if (!next) return this.arrive();
@@ -309,7 +335,7 @@ export class Goblin {
     if (this.mustWait(dx / (gap || 1), dz / (gap || 1))) {
       this.play('idle');
       this.waited += dt;
-      if (this.waited > PATIENCE) this.detour();
+      if (this.waited > PATIENCE) this.dodge();
       return;
     }
     if (this.waited) {
@@ -334,17 +360,46 @@ export class Goblin {
   private mustWait(dx: number, dz: number): boolean {
     const p = this.root.position;
     const { grid, others, bike } = this.world;
-    for (const o of others()) {
-      const [ox, oz] = [o.x - p.x, o.z - p.z];
-      const d = Math.hypot(ox, oz);
-      if (d < PERSONAL && ox * dx + oz * dz > 0) return true;
-    }
+    this.blocker = this.shoving
+      ? null
+      : (others().find((o) => {
+          const [ox, oz] = [o.x - p.x, o.z - p.z];
+          const d = Math.hypot(ox, oz);
+          return d < PERSONAL && ox * dx + oz * dz > d * 0.2; // 正旁邊的不算擋路
+        }) ?? null);
+    if (this.blocker) return true;
     const car = bike?.();
     if (!car || grid.isRoad(p.x, p.z)) return false; // 已經在路上就趕快過
     return grid.isRoad(p.x + dx, p.z + dz) && Math.hypot(car.x - p.x, car.z - p.z) < TRAFFIC;
   }
 
-  /** 等不到就不等了：往別的方向走一小段，再重新決定 */
+  /** 等不到就不等了：有事要辦就從旁邊繞過去接著走，閒晃的換個方向 */
+  private dodge(): void {
+    const goal = this.route.at(-1);
+    if (!this.blocker || !goal || this.then === 'idle') return this.detour();
+    this.waited = 0;
+    if (++this.dodged > FED_UP) {
+      [this.dodged, this.shoving] = [0, SHOVE];
+      return this.stride();
+    }
+    const { grid } = this.world;
+    const { x, z } = this.root.position;
+    const [bx, bz] = [this.blocker.x - x, this.blocker.z - z];
+    const d = Math.hypot(bx, bz) || 1;
+    const [ux, uz] = [bx / d, bz / d];
+    for (const side of SIDESTEP) {
+      const out: Spot = [x - uz * side, z + ux * side];
+      const past: Spot = [out[0] + ux * PAST, out[1] + uz * PAST];
+      if (!grid.clear([x, z], out) || !grid.clear(out, past)) continue;
+      const rest = grid.path(past, goal);
+      if (!rest) continue;
+      this.route = [out, past, ...rest];
+      return this.stride();
+    }
+    this.detour();
+  }
+
+  /** 往別的方向走一小段，再重新決定 */
   private detour(): void {
     const p = this.root.position;
     this.waited = 0;
@@ -388,6 +443,7 @@ export class Goblin {
   private enter(hole: Hole): void {
     const { tower, shop } = this.world.tunnel;
     this.exit = hole === tower ? shop : tower;
+    if (this.exit === shop) this.world.sacks.makeRoom();
     this.go('dive', DIVE);
     this.takeoff.copy(this.root.position);
     this.face(...hole.at);
@@ -445,11 +501,11 @@ export class Goblin {
     this.rest();
   }
 
-  /** 從背上抓一把，丟給攤子裡的摳摳 */
+  /** 把背上那包丟到小舖旁邊 */
   private hand(): void {
-    const { counter } = this.world.tunnel;
+    const { next } = this.world.sacks;
     this.go('give', GIVE);
-    this.face(counter.x, counter.z);
+    this.face(next.x, next.z);
     this.grabbed = false;
     this.replay('give');
   }
@@ -457,26 +513,13 @@ export class Goblin {
   private give(): void {
     if (!this.grabbed && this.left < GIVE - THROW) {
       this.grabbed = true;
-      this.carry(this.carrying - 1);
-      this.airtime = 0;
+      this.world.sacks.toss(this.sack.getWorldPosition(new Vector3()), fill(this.carrying));
+      this.carry(0);
     }
     if (this.left > 0) return;
-    if (this.carrying > 0) return this.hand();
     this.chore = 'return';
     this.rest();
-  }
-
-  /** 丟出去的那一把：從肩膀飛到摳摳手上 */
-  private flyBone(dt: number): void {
-    this.tossed.visible = this.airtime < FLIGHT;
-    if (!this.tossed.visible) return;
-    const k = this.airtime / FLIGHT;
-    const { position } = this.tossed;
-    this.root.worldToLocal(position.copy(this.world.tunnel.counter)).multiplyScalar(k);
-    position.y += HEIGHT * 0.8 * (1 - k) + ARC * 4 * k * (1 - k);
-    this.tossed.rotation.x = k * 7;
-    this.airtime += dt;
-    if (this.airtime >= FLIGHT) this.world.onDeliver?.();
+    this.face(...this.world.tunnel.shop.at); // 轉回來看著洞口（和客人），喘口氣再走
   }
 
   /** 從 from 跳到 to，跳到 k（0～1） */
@@ -500,28 +543,27 @@ export class Goblin {
     return new Vector3(x, this.world.grid.heightAt(x, z), z);
   }
 
-  /** 背上的骨頭掛在模型的 Carry，沒有就掛背後 */
-  private hangBundle(): void {
+  /** 那包骨頭掛在模型的 Carry，沒有就掛背後 */
+  private hangSack(): void {
     const hook = this.model.getObjectByName('Carry');
+    const holder = new Group().add(this.sack);
     this.model.updateMatrixWorld(true);
     if (hook) {
-      hook.add(this.bundle);
-      this.bundle.scale.setScalar(1 / hook.getWorldScale(new Vector3()).y);
+      hook.add(holder);
+      holder.scale.setScalar(1 / hook.getWorldScale(new Vector3()).y);
     } else {
-      this.root.add(this.bundle);
-      this.bundle.position.set(0, HEIGHT * 0.55, -HEIGHT * 0.22);
+      this.root.add(holder);
+      holder.position.set(0, HEIGHT * 0.55, -HEIGHT * 0.22);
     }
+    this.sack.position.set(...SLUNG);
     this.carry(0);
   }
 
+  /** 裝了幾把：越多越大包 */
   private carry(n: number): void {
     this.carrying = n;
-    // 骨頭的模型跟著龍一起載，要用到才拿
-    if (n && !this.bundle.children.length) {
-      this.bundle.add(...this.world.pile.bundle());
-      this.tossed.add(...this.world.pile.bundle().slice(0, 1));
-    }
-    this.bundle.children.forEach((b, i) => (b.visible = i < n));
+    this.sack.visible = n > 0;
+    this.sack.scale.setScalar(fill(n));
   }
 
   // ---- 被點到、睡覺 ----
@@ -573,7 +615,6 @@ export class Goblin {
     this.carry(0);
     this.chore = null;
     this.rolling = 0;
-    this.airtime = Infinity;
     this.root.visible = true;
     this.squeeze(0);
     this.before = null;

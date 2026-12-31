@@ -106,6 +106,24 @@ ul {
   translate: -50% -50%;
 }
 
+.hole {
+  position: absolute;
+  top: var(--y);
+  left: var(--x);
+  width: calc(var(--gap) * 2);
+  height: calc(var(--gap) * 1.6);
+  padding: 0;
+  border: 0;
+  border-radius: 40%;
+  background: none;
+  translate: -50% -60%;
+}
+/* 站在洞口時離吊飾遠，先不能換 */
+.peeking .charms,
+.talk[hidden] {
+  display: none;
+}
+
 .charms li {
   position: absolute;
   top: var(--y);
@@ -236,7 +254,7 @@ h3 {
   font-size: 18px;
   font-weight: 900;
 }
-:is(.x, .bubble, .keeper, .charms button, .pill, .photos button):focus-visible {
+:is(.x, .bubble, .keeper, .hole, .charms button, .pill, .photos button):focus-visible {
   outline: 3px solid var(--siroll-500);
   outline-offset: 2px;
 }

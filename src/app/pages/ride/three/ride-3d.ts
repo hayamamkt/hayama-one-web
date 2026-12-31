@@ -112,6 +112,7 @@ export class Ride3d {
   readonly seat = output<'can' | 'on' | null>();
   /** 車子停在碼頭，可以進吊飾小舖 */
   readonly shop = output<boolean>();
+  readonly hole = output<boolean>();
   /** 車子停在部屋的信箱旁邊、離開了 */
   readonly mailbox = output<boolean>();
   /** 站在小舖櫃檯前：吊飾和摳摳在畫面上的哪裡 */
@@ -168,6 +169,7 @@ export class Ride3d {
       onPlaza: (state) => this.plaza.emit(state),
       onSeat: (state) => this.seat.emit(state),
       onShop: (near) => this.shop.emit(near),
+      onHole: (near) => this.hole.emit(near),
       onMailbox: (near) => this.mailbox.emit(near),
       onStall: (spots) => this.stall.emit(spots),
       onTrip: (route) => this.trip.emit(route),
@@ -331,6 +333,10 @@ export class Ride3d {
   /** 碼頭的小舖擺好了（載不到也算） */
   async whenPierOpen(): Promise<void> {
     await this.scene?.whenPierOpen();
+  }
+
+  peekHole(on: boolean): boolean {
+    return this.scene?.peekHole(on) ?? false;
   }
 
   leaveShop(): void {
