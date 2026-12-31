@@ -203,6 +203,16 @@ export class CharmRack {
     this.root.localToWorld(pos);
   }
 
+  /** 正對著第一塊牌子（自己的）：牌子連吊飾整塊看得到，旁邊露一點別人的 */
+  front(pos: Vector3, look: Vector3, aspect: number, fov: number): void {
+    const { x, y } = signs()[0]!;
+    const tan = Math.tan((fov * Math.PI) / 360);
+    const back = Math.max(FRONT_HALF_H / tan, FRONT_HALF_W / (tan * aspect));
+    this.root.updateWorldMatrix(true, false);
+    this.root.localToWorld(look.set(x, y - FRONT_DROP, PLATE_Z));
+    this.root.localToWorld(pos.set(x, y - FRONT_DROP + 0.1, PLATE_Z + back));
+  }
+
   /** 每一格。bike 是腳踏車的位置，速度從兩格的距離算 */
   update(t: number, dt: number, bike: Vector3): void {
     if (dt <= 0) return;
@@ -311,6 +321,11 @@ const PLATE_W = PLATE - 0.16;
 const PLATE_H = 0.35;
 const PLATE_UP = 0.225;
 const PLATE_Z = 0.12;
+
+/** 看自己那塊牌子的鏡頭：畫面中心比牌面低多少（把吊飾算進來）、上下左右各看多寬 */
+const FRONT_DROP = 0.35;
+const FRONT_HALF_H = 1.4;
+const FRONT_HALF_W = 1.4;
 
 function plateX(col: number): number {
   return (col - (COLS - 1) / 2) * PLATE;

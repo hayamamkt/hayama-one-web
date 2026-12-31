@@ -440,7 +440,7 @@
   }
 }
 
-/* 星星挑戰：吃了幾顆（吃完變金色）、路牌上的星星數、吃完時上方的成績卡 */
+/* 星星挑戰：吃了幾顆（吃完變金色）、吃完時上方的成績卡 */
 .star-count b {
   min-width: auto;
   font-size: 20px;
@@ -449,15 +449,7 @@
   background: #ffe9a8;
   color: var(--ink-fixed);
 }
-.sign small {
-  margin-left: 6px;
-  font-size: 13px;
-  opacity: 0.9;
-}
-.docked .left {
-  font-weight: 800;
-}
-/* 上方是岔路的路牌，成績卡放左邊中間；手機放在踏板按鈕上面 */
+/* 成績卡放左邊中間；手機放在踏板按鈕上面 */
 .finish {
   position: absolute;
   left: 20px;
@@ -538,18 +530,6 @@
   margin: 12px 0 0;
   font-size: 14px;
   font-weight: 700;
-}
-
-/* 挑戰：路牌上的數字鍵 */
-.sign kbd {
-  display: inline-grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  margin-right: 4px;
-  border-radius: 6px;
-  background: rgb(255 255 255 / 0.25);
-  font: 800 13px var(--font-latin);
 }
 
 /* 觸控的挑戰：左腳、煞車、右腳排一排 */

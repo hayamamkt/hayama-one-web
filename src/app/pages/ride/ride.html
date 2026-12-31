@@ -5,7 +5,7 @@
   class="ride"
   [class.night]="night()"
   [class.dressing]="!!showcase()"
-  [class.shopping]="!!panel()"
+  [class.shopping]="panel() && panel() !== 'rack'"
 >
   @let current = island();
   @if (current && state() !== 'failed') {
@@ -126,6 +126,11 @@
 
   @if (showcase()) {
     <app-wardrobe [(outfit)]="outfit" [(tab)]="wardrobeTab" (closed)="closeWardrobe()" />
+  } @else if (panel() === 'rack') {
+    <div class="bottom">
+      <p class="note">{{ r.plate.admire }}</p>
+      <button type="button" class="pill primary" (click)="leaveRack()">{{ r.plate.seen }}</button>
+    </div>
   } @else if (state() === 'ready') {
     @switch (phase()) {
       @case ('sailing') {
@@ -165,7 +170,6 @@
             <p class="lap">{{ r.docked.toured }}</p>
           }
           @let res = result();
-          @let left = stars().total - stars().got;
           @if (res) {
             <div class="result">
               <p class="lap">
@@ -189,9 +193,6 @@
               }
             </div>
           }
-          @if (!res && left > 0) {
-            <p class="left">⭐ {{ r.timer.left.replace('{n}', '' + left) }}</p>
-          }
           @if (trip(); as ghost) {
             <app-leave-ghost [island]="current!" [ghost]="ghost" />
           }
@@ -202,16 +203,7 @@
             } @else {
               <a class="pill primary" [routerLink]="['/', lang]">{{ r.docked.home }} ⛵</a>
             }
-            @if (mode() === 'challenge' && !res && left > 0) {
-              <button type="button" class="pill" (click)="again(false)">
-                {{ r.docked.keep }} ⭐
-              </button>
-              <button type="button" class="pill" (click)="again(true)">
-                {{ r.docked.restart }} 🔄
-              </button>
-            } @else {
-              <button type="button" class="pill" (click)="again()">{{ r.docked.again }} 🚲</button>
-            }
+            <button type="button" class="pill" (click)="again()">{{ r.docked.again }} 🚲</button>
             @if (mode() === 'challenge') {
               <button type="button" class="pill" (click)="chooseMode('tour')">
                 {{ r.modes.switchTour }} 🌿
@@ -271,13 +263,7 @@
                     (pointerdown)="choose($index)"
                     (click)="choose($index)"
                   >
-                    @if (mode() === 'challenge' && !touch()) {
-                      <kbd>{{ $index + 1 }}</kbd>
-                    }
                     {{ arrow(o.turn) }} {{ r.roads[o.name] }}
-                    @if (o.stars) {
-                      <small>⭐{{ o.stars }}</small>
-                    }
                   </button>
                 }
               </div>
@@ -307,9 +293,11 @@
                 </p>
               }
               <div class="actions">
-                <button type="button" class="pill primary" (click)="openPlate()">
-                  {{ r.plate.title }} ⏱
-                </button>
+                @if (home()) {
+                  <button type="button" class="pill primary" (click)="openPlate()">
+                    {{ r.plate.title }} ⏱
+                  </button>
+                }
                 <button type="button" class="pill" (click)="sendChallenge(res.seconds)">
                   {{ r.timer.challenge }} 🏁
                 </button>
@@ -403,11 +391,9 @@
               }
             </div>
           }
-          @if (mode() === 'challenge') {
-            <!-- 成績卡開著時先收起來：手機上兩個在同一個位置 -->
-            @if (!(res && finished())) {
-              <app-ride-rhythm [rhythm]="rhythm()" />
-            }
+          <!-- 吃完星星就收起來：車子自己騎回碼頭，位置也讓給成績卡 -->
+          @if (mode() === 'challenge' && !res) {
+            <app-ride-rhythm [rhythm]="rhythm()" />
             @if (touch()) {
               <div class="pads feet">
                 <button type="button" class="pad foot-pad" (pointerdown)="stroke('L')">

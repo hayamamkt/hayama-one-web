@@ -103,9 +103,9 @@ import { stampOf } from '../../core/site/stamp';
  * 網址沒有指定島（/ride/，首頁的小帆船連到這裡）就是「出海」：瀏覽器抽一座跟上次不一樣的島，
  * 換成那座島的網址（不留在上一頁的紀錄裡）。抽的時候畫面跟載入中一樣，看起來就是船還在開。
  *
- * 星星挑戰：路上擺著星星，右上角是碼表和吃了幾顆，岔路的路牌標著那條路還有幾顆。吃完最後一顆就出成績，
+ * 星星挑戰：路上擺著星星，右上角是碼表和吃了幾顆，車子照固定的路線走，只管踩踏板。吃完最後一顆就出成績、自己騎回碼頭，
  * 比最佳紀錄（記在瀏覽器）；可以把成績做成挑戰連結丟給朋友，朋友打開 /ride/<島>/?challenge=…
- * 就開往同一座島，畫面上掛著要打敗的時間。還沒吃完就回到碼頭，可以掉頭繼續找或重新開始。
+ * 就開往同一座島，畫面上掛著要打敗的時間。掛好秒數牌，鏡頭會轉到吊飾架看自己那塊。
  *
  * 拍照（逛島）：車子停住時出現 📷，按下去鏡頭換成騎士的眼睛，可以轉一圈、抬頭低頭、拉近拉遠，
  * 但不能移動；想往前騎會先問「結束拍照嗎？」。按快門白光一閃，電腦幫照片打分數、講一句評語
@@ -222,7 +222,7 @@ export class RidePage {
   protected readonly wishOpen = signal(false);
   /** 車子停在碼頭、可以進吊飾小舖；小舖、秒數牌的面板開著（同時只會開一個） */
   protected readonly nearShop = signal(false);
-  protected readonly panel = signal<'shop' | 'plate' | 'card' | null>(null);
+  protected readonly panel = signal<'shop' | 'plate' | 'rack' | 'card' | null>(null);
   /** 部屋的信箱；車子停在旁邊可以打開 */
   protected readonly mailbox = inject(Mailbox);
   protected readonly nearMail = signal(false);
@@ -387,7 +387,7 @@ export class RidePage {
     this.rhythm.set({ next: null, combo: 0, slip: false });
     const again = this.phase() === 'docked';
     this.mode.set(mode);
-    if (again) this.ride()?.rideAgain(true);
+    if (again) this.ride()?.rideAgain();
   }
 
   /** 完成一種玩法：記下來；本島兩種都完成了，小帆船就可以出海 */
@@ -472,6 +472,8 @@ export class RidePage {
     // 換裝面板開著的時候 Enter 不算（先換好衣服）
     if (this.briefing())
       return code === 'Enter' && !this.showcase() ? () => this.briefed.set(true) : () => {};
+    if (this.panel() === 'rack')
+      return code === 'Enter' || code === 'Escape' ? () => this.leaveRack() : () => {};
     if (this.wishOpen()) return code === 'Escape' ? () => this.wishOpen.set(false) : () => {};
     if (code === 'KeyR' && this.overhead()) return () => this.followDragon();
     if (code === 'KeyF' && this.plaza()) return () => this.togglePlaza();
@@ -617,16 +619,29 @@ export class RidePage {
     this.mailDoor()?.show();
   }
 
+  /** 從小舖開的牌子，看完要回小舖 */
+  private plateFromShop = false;
+
   protected openPlate(): void {
     this.finished.set(false);
+    this.plateFromShop = this.panel() === 'shop';
     this.panel.set('plate');
   }
 
-  /** 掛好牌子就回小舖，摳摳會講兩句（剛破紀錄講破紀錄的） */
+  /** 掛好牌子，鏡頭轉到吊飾架看自己那塊 */
   protected closePlate(hung: boolean): void {
     void this.showPlates();
-    if (!hung) return this.closeShop();
-    this.openShop(this.result()?.record ? 'record' : 'hang');
+    this.closeShop();
+    if (!hung) return;
+    if (this.ride()?.admirePlate(true)) this.panel.set('rack');
+    else this.leaveRack();
+  }
+
+  /** 看完牌子：剛才在小舖就回去，摳摳會講兩句（剛破紀錄講破紀錄的）；不然回到車子後面 */
+  protected leaveRack(): void {
+    this.ride()?.admirePlate(false);
+    this.panel.set(null);
+    if (this.plateFromShop) this.openShop(this.result()?.record ? 'record' : 'hang');
   }
 
   /** 辦島民證、看自己的證 */
@@ -895,10 +910,10 @@ export class RidePage {
   }
 
   /** 從碼頭再出發：fresh 是重新開始，不然是掉頭繼續找星星 */
-  protected again(fresh = true): void {
+  protected again(): void {
     this.finished.set(false);
     this.unlocked.set(false);
-    this.ride()?.rideAgain(fresh);
+    this.ride()?.rideAgain();
   }
 
   /** 路牌上的箭頭：往左、往右，差不多直走 */

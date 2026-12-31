@@ -2,6 +2,7 @@ import type { XZ } from '../../../shared/three/geometry';
 import type { GrassMask } from '../../../shared/three/meadow';
 import type { WalkerPath } from '../../../shared/three/walker';
 import type { FishRiver } from '../../../shared/three/river-fish';
+import type { RideIsland } from '../../../core/site/ride';
 import type { Trail } from './plaza-walk';
 
 /**
@@ -239,6 +240,19 @@ export class RoadNet {
     return exits.reduce((best, e) => (Math.abs(e.turn) < Math.abs(best.turn) ? e : best));
   }
 
+  /** 照這串路名從碼頭一路接下去，每段往哪個方向騎。接不起來是寫錯了 */
+  follow(ids: readonly string[]): Exit[] {
+    let node = START_NODE;
+    let from: Place | undefined;
+    return ids.map((id) => {
+      const exit = this.exits(node, from).find((e) => e.edge.data.id === id);
+      if (!exit) throw new Error(`從 ${node} 接不到 ${id}`);
+      from = this.enter(exit, 0);
+      node = this.nodeAhead(from);
+      return exit;
+    });
+  }
+
   /** 選了某個去處之後的位置；overflow 是超過路口多走的距離 */
   enter(exit: Exit, overflow: number): Place {
     const s = exit.dir > 0 ? overflow : exit.edge.length - overflow;
@@ -269,6 +283,29 @@ export function starPlaces(net: RoadNet, gap = STAR_GAP): StarPlace[] {
     });
   });
 }
+
+/**
+ * 星星挑戰走的路：從碼頭出發，一趟經過每一段路，星星全部吃得完，不用選岔路。
+ * 本島的 seaside_w 要走兩次（路口是單數條路，沒辦法全部只走一次），最後停在碼頭路口。
+ */
+export const STAR_LAPS: Record<RideIsland, readonly string[]> = {
+  home: [
+    'pier',
+    'grove',
+    'terrace',
+    'seaside_e',
+    'seaside_w',
+    'scarecrow',
+    'back',
+    'back_e',
+    'plaza',
+    'seaside_w',
+    'seaside_g',
+  ],
+  fuji: ['pier', 'east', 'cape', 'lake', 'shore', 'fifth'],
+  cape: ['pier', 'meadow', 'cliff_e', 'cape_e', 'shore_e', 'shore_w', 'cape_w', 'cliff_w'],
+  sunflower: ['pier', 'windmill', 'field', 'farm'],
+};
 
 /** 角度收到 -π～π */
 export function wrap(a: number): number {

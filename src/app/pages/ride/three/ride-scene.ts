@@ -99,6 +99,7 @@ import {
   RoadNet,
   type RoadName,
   type SpotData,
+  STAR_LAPS,
   type StarPlace,
   starPlaces,
   wrap,
@@ -110,7 +111,7 @@ import {
  * 一趟的流程（phase）：
  * - sailing  小帆船載著腳踏車從外海開進碼頭，霧慢慢散開（點一下或按鍵可以跳過）；本島（sail: false）直接從碼頭出發
  * - landing  腳踏車從船上跳到碼頭
- * - riding   沿路騎：按住踩踏板，上坡變慢、下坡變快；到了岔路選左或右
+ * - riding   沿路騎：按住踩踏板，上坡變慢、下坡變快；逛島到了岔路選左或右，挑戰照固定的路線走
  * - photo    停下來拍照：鏡頭換成騎士的眼睛，可以左右轉一圈、抬頭低頭、拉近拉遠，但不能移動
  * - docked   騎回碼頭停好，等騎的人決定回家、繼續找星星，還是再騎一圈
  *
@@ -163,9 +164,9 @@ export interface Rhythm {
   slip: boolean;
 }
 
-/** 前面有岔路：可以選的路由左排到右，selected 是目前選的那條；stars 是那條路上還沒吃的星星 */
+/** 前面有岔路（只有逛島）：可以選的路由左排到右，selected 是目前選的那條 */
 export interface Fork {
-  options: { name: RoadName; turn: number; stars: number }[];
+  options: { name: RoadName; turn: number }[];
   selected: number;
 }
 
@@ -370,6 +371,11 @@ const MIMIC_SNAP = 0.5;
 const STAR_UP = 1.25;
 const STAR_HIT = 1.6;
 const STAR_POP = 0.35;
+/** 吃完星星回碼頭的最後一段最長騎多遠（本島的碼頭全長 22.5 公尺，剛好從路口接上） */
+const HOMESTRETCH = 25;
+/** 站在小舖櫃檯、吊飾架前面看的時候，車子離鏡頭多近就先不畫 */
+const COUNTER_CLEAR = 4;
+const RACK_CLEAR = 2.5;
 /**
  * 挑戰模式的踩踏板：每踩一腳往前推一下（越快推得越少），最高速看節奏穩不穩。
  * 比 STROKE_MIN 還快的連打不算（腳滑掉了），隔超過 STROKE_LOST 秒節奏就斷了；
@@ -487,6 +493,8 @@ export class RideScene {
   private atStall = false;
   /** 站在小舖的櫃檯前面 */
   private atCounter = false;
+  /** 鏡頭停在吊飾架前面，看自己掛的牌子 */
+  private atRack = false;
   private samples: Readonly<Record<string, SampleState>> = {};
   private stallAt = '';
   /** 寶箱怪跳出來了，等牠撲到洞口張嘴才真的拍（照片裡是牠撲過來的樣子） */
@@ -521,6 +529,9 @@ export class RideScene {
   private lastTenths = -1;
   private stars: Star[] = [];
   private starsGot = 0;
+  /** 挑戰的固定路線，和正在騎第幾段 */
+  private lapRoute: readonly Exit[] = [];
+  private leg = 0;
   private done = false;
   private readonly starLook = new MeshStandardMaterial({
     color: '#FFD34D',
@@ -812,6 +823,7 @@ export class RideScene {
     void this.addGoblin(data);
     this.bike = bike;
     if (this.outfit) void bike.setOutfit(this.outfit); // 載入途中又換過裝
+    this.lapRoute = this.net.follow(STAR_LAPS[this.opts.island]);
     this.placeStars();
     // 本島的小帆船是首頁可以點的那艘（bld_boat）
     this.boat = root.getObjectByName('mob_boat') ?? root.getObjectByName('bld_boat') ?? null;
@@ -988,6 +1000,7 @@ export class RideScene {
     this.foot?.abort();
     this.bike?.takeBack();
     this.leaveShop();
+    this.admirePlate(false);
     this.crabRide = this.foot = null;
     this.atStall = this.atMail = this.walkCamOn = this.walkFresh = false;
     this.selfie = this.rideSelfie = this.snapping = this.waitMimic = false;
@@ -1087,7 +1100,7 @@ export class RideScene {
    * 挑戰模式踩一腳。左右輪流才推得動，節奏越穩最高速越高；同一隻腳連踩會打滑
    */
   stroke(foot: Foot): void {
-    if (this.mode !== 'challenge' || this.phase !== 'riding' || this.showcase) return;
+    if (this.mode !== 'challenge' || this.done || this.phase !== 'riding' || this.showcase) return;
     const now = performance.now() / 1000;
     const r = this.rhythm;
     if (r.foot === foot) {
@@ -1444,6 +1457,13 @@ export class RideScene {
     this.rack?.setPlates(plates);
   }
 
+  /** 鏡頭移到吊飾架前面看自己那塊牌子（車子停著等），或移回來。架子沒載到就回傳 false */
+  admirePlate(on: boolean): boolean {
+    this.atRack = on && !!this.rack;
+    if (this.bike) this.bike.root.visible = true;
+    return this.atRack;
+  }
+
   /** 部屋的信箱：有沒拆的信就豎旗子；null 是信箱還沒開張 */
   setMail(mail: boolean | null): void {
     if (mail === null || !this.isHome) return;
@@ -1710,13 +1730,10 @@ export class RideScene {
     if (this.phase === 'sailing') this.phaseTime = VOYAGE_TIME;
   }
 
-  /**
-   * 停在碼頭之後掉頭再騎。星星還沒吃完時，fresh 是重新開始（星星全部擺回去、計時歸零），
-   * 不然就是繼續找；已經吃完了一定是新的一趟
-   */
-  rideAgain(fresh = true): void {
+  /** 停在碼頭之後掉頭再騎一趟：星星全部擺回去、計時歸零 */
+  rideAgain(): void {
     if (this.phase !== 'docked' || !this.place) return;
-    if (fresh || this.done) this.resetRun();
+    this.resetRun();
     this.place = { ...this.place, dir: this.place.dir > 0 ? -1 : 1 };
     this.yaw = this.net!.heading(this.place);
     this.setPhase('riding');
@@ -1777,7 +1794,7 @@ export class RideScene {
   // ---------------------------------------------------------------- 流程
 
   private setPhase(phase: RidePhase): void {
-    // 船靠岸、跳下碼頭才是新的一趟；拍完照、從碼頭繼續找星星都還是同一趟（重新開始由 rideAgain 決定）
+    // 船靠岸、跳下碼頭才是新的一趟；拍完照還是同一趟（從碼頭再騎由 rideAgain 重新開始）
     if (phase === 'riding' && (this.phase === 'sailing' || this.phase === 'landing'))
       this.resetRun();
     this.phase = phase;
@@ -2022,12 +2039,13 @@ export class RideScene {
   private ride(dt: number): void {
     const { net, place, bike } = this;
     if (!net || !place || !bike) return;
-    if (this.crabRide || this.foot || this.atCounter || this.flight) return; // 騎士不在車上，或正在逛小舖
+    // 騎士不在車上，或正在逛小舖、看牌子
+    if (this.crabRide || this.foot || this.atCounter || this.atRack || this.flight) return;
 
-    // 上下坡、踩踏板、阻力、煞車（挑戰模式的踩踏板在 stroke 裡一腳一腳推）
+    // 上下坡、踩踏板、阻力、煞車（挑戰模式的踩踏板在 stroke 裡一腳一腳推，吃完星星自己騎回碼頭）
     const pedal = this.isPedaling();
     let a = -DRAG * this.speed - GRAVITY * net.slope(place);
-    if (pedal && this.mode === 'tour' && !this.showcase)
+    if (pedal && (this.mode === 'tour' || this.done) && !this.showcase)
       a += PUSH * Math.max(0, 1 - this.speed / V_PEDAL);
     if (this.braking || this.showcase) a -= BRAKE;
     this.speed = MathUtils.clamp(this.speed + a * dt, 0, V_MAX);
@@ -2071,6 +2089,7 @@ export class RideScene {
     this.lap = null;
     this.lastTenths = -1;
     this.done = false;
+    this.leg = 0;
     this.starsGot = 0;
     const challenge = this.mode === 'challenge';
     for (const star of this.stars) {
@@ -2160,12 +2179,10 @@ export class RideScene {
         this.done = true;
         this.opts.onLap?.(this.lap ?? 0, true);
       }
-      // 岔路的路牌上有星星數，吃了一顆要跟著更新
-      this.emitFork();
     }
   }
 
-  /** 沿路往前 ds；過了路口就照選好的（沒選就走最直的）接到下一段路 */
+  /** 沿路往前 ds；過了路口，挑戰照固定路線，逛島照選好的（沒選就走最直的）接到下一段路 */
   private advance(ds: number): void {
     const net = this.net!;
     let p = this.place!;
@@ -2182,16 +2199,36 @@ export class RideScene {
         p = { ...p, s: p.dir > 0 ? p.edge.length : 0 };
         break;
       }
+      left -= room;
+      if (this.mode === 'challenge') {
+        const next = this.lapRoute[++this.leg];
+        if (!next) return this.headHome();
+        p = net.enter(next, 0);
+        continue;
+      }
       const pick =
         this.fork?.node === node ? this.fork.exits[this.fork.selected] : net.straightest(exits);
       p = net.enter(pick, 0);
-      left -= room;
     }
     this.place = p;
   }
 
-  /** 快到岔路時告訴畫面有哪些路可以選；過了路口就收起來 */
+  /** 挑戰的路線騎完了：接上碼頭那段。本島剛好停在碼頭路口；其他島離得遠，直接換到碼頭前面 */
+  private headHome(): void {
+    const net = this.net!;
+    const { edge, dir } = net.start();
+    const joined = net.nodeAhead(this.place!) === net.nodeAhead(net.start());
+    const s = Math.min(edge.length, HOMESTRETCH);
+    this.place = { edge, s: dir > 0 ? s : edge.length - s, dir: dir > 0 ? -1 : 1 };
+    if (joined) return;
+    this.yaw = net.heading(this.place);
+    this.placeBike(0);
+    this.snapCamera();
+  }
+
+  /** 逛島快到岔路時告訴畫面有哪些路可以選；過了路口就收起來 */
   private watchFork(): void {
+    if (this.mode === 'challenge') return;
     const net = this.net!;
     const p = this.place!;
     const node = net.nodeAhead(p);
@@ -2218,10 +2255,6 @@ export class RideScene {
       options: this.fork.exits.map((e) => ({
         name: e.name,
         turn: e.turn,
-        stars:
-          this.mode === 'challenge'
-            ? this.stars.filter((st) => !st.got && st.place.edge === e.edge).length
-            : 0,
       })),
       selected: this.fork.selected,
     });
@@ -2458,12 +2491,14 @@ export class RideScene {
     this.bike?.setStand(this.stand);
   }
 
-  /** 正在踩踏板嗎：逛島是按住；挑戰是剛踩過一腳（曲柄還在轉）。還沒選玩法就不算 */
+  /** 正在踩踏板嗎：逛島是按住；挑戰是剛踩過一腳（曲柄還在轉），或騎完了自己回碼頭。還沒選玩法就不算 */
   private isPedaling(): boolean {
     if (this.mode === 'tour')
       return this.pedaling.key || this.pedaling.pointer || this.pedaling.button;
     if (this.mode === 'challenge')
-      return !!this.rhythm.foot && performance.now() / 1000 - this.rhythm.at < STROKE_SPIN;
+      return (
+        this.done || (!!this.rhythm.foot && performance.now() / 1000 - this.rhythm.at < STROKE_SPIN)
+      );
     return false;
   }
 
@@ -2561,10 +2596,11 @@ export class RideScene {
     this.walkCamOn = false;
     const pos = new Vector3();
     const look = new Vector3();
-    const close = this.atStall || this.atCounter;
+    const close = this.atStall || this.atCounter || this.atRack;
     if (this.atStall && this.stall) this.stall.view(pos, look);
     else if (this.atCounter && this.stall)
       this.stall.front(pos, look, this.camera.aspect, this.baseFov);
+    else if (this.atRack && this.rack) this.rack.front(pos, look, this.camera.aspect, this.baseFov);
     else {
       this.desiredCamera(pos, look);
       this.keepCameraOut(pos);
@@ -2594,7 +2630,8 @@ export class RideScene {
     this.liftCamera();
     this.zoomTo(this.baseFov, k);
     this.followSun();
-    if (this.atCounter && this.stall) this.lookAtCounter(pos);
+    if (this.atCounter && this.stall) this.lookAtCounter(pos, look);
+    if (this.atRack) this.standAt(pos, look, RACK_CLEAR);
   }
 
   /** 下車走路：鏡頭繞著人轉，方向由玩家拖曳（walk-camera.ts） */
@@ -2683,18 +2720,20 @@ export class RideScene {
     return this.selfieArm;
   }
 
-  /** 站在櫃檯前：關掉動態效果就直接到位；停好了就告訴畫面東西在哪裡 */
-  private lookAtCounter(goal: Vector3): void {
+  /** 鏡頭停在 goal 看東西：關掉動態效果就直接到位；車子離鏡頭不到 clear 公尺會擋到，先不畫 */
+  private standAt(goal: Vector3, look: Vector3, clear: number): void {
     if (this.opts.reducedMotion && !this.followPos.equals(goal)) {
       this.followPos.copy(goal);
-      const look = new Vector3();
-      this.stall!.front(goal, look, this.camera.aspect, this.baseFov);
       this.camTarget.copy(look);
       this.camera.position.copy(goal);
       this.camera.lookAt(look);
     }
-    // 車子停在攤子旁邊時會擋到鏡頭，先不畫
-    this.bike!.root.visible = this.bike!.root.position.distanceTo(goal) > 4;
+    this.bike!.root.visible = this.bike!.root.position.distanceTo(goal) > clear;
+  }
+
+  /** 站在櫃檯前：停好了就告訴畫面東西在哪裡 */
+  private lookAtCounter(goal: Vector3, look: Vector3): void {
+    this.standAt(goal, look, COUNTER_CLEAR);
     const settled = !this.atStall && this.camera.position.distanceTo(goal) < 0.04;
     if (!settled) return this.showStall(null);
     this.camera.updateMatrixWorld();
@@ -3207,7 +3246,7 @@ export class RideScene {
       case 'Digit1':
       case 'Digit2':
       case 'Digit3':
-        // 岔路：數字鍵直接選第幾條（挑戰時左右鍵拿去踩踏板了）
+        // 岔路：數字鍵直接選第幾條
         if (down) this.choose(Number(e.code.slice(-1)) - 1);
         break;
       default:

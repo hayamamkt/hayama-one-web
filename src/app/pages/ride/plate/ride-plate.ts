@@ -94,6 +94,7 @@ export class RidePlate {
     this.state.set('saving');
     try {
       await this.visitors.takeBack(this.island(), 'plates');
+      this.hung = false;
       this.state.set('removed');
     } catch (err) {
       console.warn('秒數牌收不回來', err);
