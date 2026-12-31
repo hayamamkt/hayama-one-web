@@ -135,8 +135,9 @@ ul {
   min-width: 22px;
   padding: 0 7px;
   border-radius: 999px;
-  background: rgb(var(--paper-rgb) / 0.92);
-  color: var(--ink);
+  background: var(--done);
+  box-shadow: 0 0 0 1.5px #fff;
+  color: #fff;
   font-size: 12px;
   font-weight: 800;
   line-height: 22px;
@@ -145,7 +146,7 @@ ul {
 }
 .ready .tag {
   background: var(--siroll-500);
-  color: #fff;
+  box-shadow: none;
 }
 
 /* 底下一小條：提示、照片、換到的吊飾 */

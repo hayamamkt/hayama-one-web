@@ -9,7 +9,7 @@ import { type Blank, BLANKS, type Deed } from './mailbox';
  * - WET_REPLY：訪客寄信給島主之後，噗溜回的
  *
  * 波浪號包起來的字（~像這樣~）泡過水，畫面上會糊掉。
- * id 會存進瀏覽器，取了就不能改。塔的門、小舖的彩蛋、史萊姆大量發生的時間都不要寫進信裡。
+ * id 會存進瀏覽器，取了就不能改。對外保密的東西都不要寫進信裡。
  */
 export type Sender = 'slime' | 'king' | 'rock' | 'treant' | 'mimic' | 'dragon' | 'crab' | 'koko';
 

@@ -1,5 +1,7 @@
 import type { NewsSummary } from '../content/news';
 import type { Lang } from '../i18n/langs';
+import { GOBLIN_OPEN } from './bone-store';
+import { RESIDENT_OPEN } from './resident';
 import { OPEN_SEA, type SeaIsland } from './ride';
 
 /**
@@ -57,11 +59,71 @@ const SEA_NOTICES: Readonly<Record<SeaIsland, Notice>> = {
   },
 };
 
+/** 島民證開放（RESIDENT_OPEN）那天貼出來 */
+const RESIDENT_NOTICE: Notice = {
+  id: 'resident-card',
+  date: '2027-01-01',
+  text: {
+    'zh-tw':
+      '🪪 吊飾小舖開始代辦島民證了！換到第 3 個吊飾，摳摳會問你要不要辦一張：選 3 個字元、蓋個章就能領，第一次上島的日期會印在上面，換到的吊飾會變成背面的印章。想換手機也帶著走，再綁 Google 帳號就好；不辦也什麼都能玩。',
+    en: '🪪 The charm shop now issues Islander Cards! Once you have your third charm, Koko asks if you would like one: pick 3 characters, get it stamped, done. It shows your first day on the island, and your charms become stamps on the back. Link a Google account if you want it to follow you to a new phone. Without a card you can still do everything.',
+    ja: '🪪 チャーム屋さんで島民証が作れるようになりました！3 つ目のチャームをもらうと、ココが「作る？」と聞いてきます。3 文字を選んでハンコを押したら完成。はじめて島に来た日が印刷され、チャームは裏面のハンコになります。スマホを替えても持っていきたい人は Google アカウントをつなげてください。作らなくても全部遊べます。',
+  },
+  link: ['ride', 'home'],
+};
+
+/** 哥布林開放（GOBLIN_OPEN）那天貼出來 */
+const GOBLIN_NOTICE: Notice = {
+  id: 'goblin-cleaner',
+  date: '2027-01-01',
+  text: {
+    'zh-tw':
+      '🦴 島上搬來一隻戴紅兜帽的哥布林，眼睛圓、嘴巴大，整天到處亂晃。龍現在會把吃剩的魚骨頭往塔下丟，越堆越高，堆滿了牠就會跑去清掉。點牠一下，牠會嚇一大跳。',
+    en: '🦴 A goblin in a red hood has moved to the island, all round eyes and big grin, and it wanders about all day. The dragon now drops its leftover fishbones below the tower; once the pile is full, the goblin runs over to clear it. Give it a tap and it jumps out of its skin.',
+    ja: '🦴 島に赤いずきんのゴブリンが引っ越してきました。まんまるの目に大きな口で、一日じゅう島をうろうろ。竜が食べ残した魚の骨を塔の下に落とすようになり、山がいっぱいになると片づけに走ります。タップすると、とびあがって驚きます。',
+  },
+  link: ['ride', 'home'],
+};
+
 export const NOTICES: readonly Notice[] = [
   ...OPEN_SEA.map((island) => SEA_NOTICES[island]).reverse(),
+  ...(RESIDENT_OPEN ? [RESIDENT_NOTICE] : []),
+  {
+    id: 'charm-shop',
+    date: '2027-01-01',
+    text: {
+      'zh-tw':
+        '🐒 碼頭開了一間吊飾小舖，老闆是一隻叫摳摳的猴子。拿怪物的照片來，就能換一個吊飾，一共六種。騎完一圈還可以在旁邊的架子掛上你的秒數牌，路上也會遇到其他人騎過的身影，擦身時會跟你揮手。',
+      en: '🐒 A charm shop has opened at the pier, run by a monkey named Koko. Bring a photo of a monster and trade it for a charm; there are six to find. After a ride you can hang your time on the rack next door, and out on the road you may pass the ghosts of other riders. They wave.',
+      ja: '🐒 桟橋にチャームのお店ができました。店主はココという名前のサルです。怪物の写真を持っていくと、チャームと交換してくれます。全部で六種類。走り終わったら、となりのラックに自分のタイムを掛けられます。道では、ほかの人が走った影とすれちがうことも。手を振ってくれます。',
+    },
+    link: ['ride', 'home'],
+  },
+  {
+    id: 'follow-the-dragon',
+    date: '2027-01-01',
+    text: {
+      'zh-tw':
+        '🐉 塔頂的龍願意讓人跟了！點牠一下，就能跟著繞島、去海上抓魚，騎車時跟著飛還可以在天上拍照。島上的怪物也會理人了，不過別一直戳噗溜，牠有靠山。',
+      en: '🐉 The dragon on the tower lets you tag along now! Tap it to circle the island and go fishing at sea; join from your bike and you can take photos up there, too. The monsters react when you poke them. Just don’t keep poking Puliu. It has backup.',
+      ja: '🐉 塔の上の竜についていけるようになりました！タップすると、島をひとまわりしたり、海へ魚をとりに行ったり。自転車から飛び立てば、空の上で写真も撮れます。怪物たちもつつくと反応します。ただしプリウのつつきすぎにはご用心。後ろ盾がいます。',
+    },
+    link: ['ride', 'home'],
+  },
+  {
+    id: 'star-lap',
+    date: '2027-01-01',
+    text: {
+      'zh-tw':
+        '⭐ 星星挑戰不用選岔路了！車子自己認路，一趟就能把星星全部吃完，專心左右腳踩踏板就好，節奏踩穩也比以前更快。吃完會自己騎回碼頭，掛上秒數牌還能湊近看看自己那一塊。',
+      en: '⭐ No more forks in the star challenge! The bike knows the way and one run passes every star, so all you do is pedal left and right, and a steady rhythm now takes you faster than before. When the last star is gone it rides itself back to the pier, and once your time plate is up you get a close look at it.',
+      ja: '⭐ スターチャレンジで分かれ道を選ばなくてよくなりました！道は自転車が知っていて、ひと走りで星を全部食べられます。あとは左右の足でこぐだけ。リズムが安定すると、前よりもっと速く走れます。食べ終わると自分で桟橋へ戻り、タイムの札を掛けると、自分の札を近くで見られます。',
+    },
+    link: ['ride', 'home'],
+  },
   {
     id: 'puliu-voice',
-    date: '2026-12-31',
+    date: '2027-01-01',
     text: {
       'zh-tw':
         '🫧 點一下島上的噗溜，牠會蹦起來喊自己的名字：「噗溜！」首頁和騎車的路上都點得到。晚上牠睡著了，喊出來的是夢話。',
@@ -72,7 +134,7 @@ export const NOTICES: readonly Notice[] = [
   },
   {
     id: 'rental-bikes',
-    date: '2026-12-31',
+    date: '2027-01-01',
     text: {
       'zh-tw':
         '🚲 碼頭的吊飾小舖旁邊多了兩排出租腳踏車，想騎車點它們就好。小舖也點得到了，一點就直接站到櫃檯前面。部屋門口那台是我自己的，拍照可以，不外借。',
@@ -83,7 +145,7 @@ export const NOTICES: readonly Notice[] = [
   },
   {
     id: 'wardrobe-hair',
-    date: '2026-12-31',
+    date: '2027-01-01',
     text: {
       'zh-tw':
         '💇 騎士的髮型從 10 種變成 30 種！公主切、狼尾、雙麻花辮、龐克頭，還有大到要先壓一下才戴得上安全帽的爆炸頭。衣櫃也多了浴衣、恐龍裝、披風和噗溜帽，搭一套去兜風吧。',
@@ -93,74 +155,8 @@ export const NOTICES: readonly Notice[] = [
     link: ['ride', 'home'],
   },
   {
-    id: 'star-lap',
-    date: '2026-12-31',
-    text: {
-      'zh-tw':
-        '⭐ 星星挑戰不用選岔路了！車子自己認路，一趟就能把星星全部吃完，專心左右腳踩踏板就好，節奏踩穩也比以前更快。吃完會自己騎回碼頭，掛上秒數牌還能湊近看看自己那一塊。',
-      en: '⭐ No more forks in the star challenge! The bike knows the way and one run passes every star, so all you do is pedal left and right, and a steady rhythm now takes you faster than before. When the last star is gone it rides itself back to the pier, and once your time plate is up you get a close look at it.',
-      ja: '⭐ スターチャレンジで分かれ道を選ばなくてよくなりました！道は自転車が知っていて、ひと走りで星を全部食べられます。あとは左右の足でこぐだけ。リズムが安定すると、前よりもっと速く走れます。食べ終わると自分で桟橋へ戻り、タイムの札を掛けると、自分の札を近くで見られます。',
-    },
-    link: ['ride', 'home'],
-  },
-  {
-    id: 'crab-sign',
-    date: '2026-12-31',
-    text: {
-      'zh-tw':
-        '🕹️ 電玩館的街機小螃蟹頭上多了一塊「1P」。點牠會跟你討投幣，坐上去就湊成 2P；晚上沒人陪，牌子會自己倒數「CONTINUE?」。',
-      en: '🕹️ The Arcade Crab now floats a 1P sign over its head. Poke it and it asks for a coin; hop on and you become 2P. At night, with nobody around, the sign counts down: CONTINUE?',
-      ja: '🕹️ アーケードのカニの頭の上に「1P」の札が浮かびました。つつくとコインをねだり、背中に乗ればあなたが 2P。だれもいない夜は、札がひとりで「CONTINUE?」と数えています。',
-    },
-    link: ['ride', 'home'],
-  },
-  {
-    id: 'goblin-cleaner',
-    date: '2026-12-30',
-    text: {
-      'zh-tw':
-        '🦴 島上搬來一隻戴紅兜帽的哥布林，眼睛圓、嘴巴大，整天到處亂晃。龍現在會把吃剩的魚骨頭往塔下丟，越堆越高，堆滿了牠就會跑去清掉。點牠一下，牠會嚇一大跳。',
-      en: '🦴 A goblin in a red hood has moved to the island, all round eyes and big grin, and it wanders about all day. The dragon now drops its leftover fishbones below the tower; once the pile is full, the goblin runs over to clear it. Give it a tap and it jumps out of its skin.',
-      ja: '🦴 島に赤いずきんのゴブリンが引っ越してきました。まんまるの目に大きな口で、一日じゅう島をうろうろ。竜が食べ残した魚の骨を塔の下に落とすようになり、山がいっぱいになると片づけに走ります。タップすると、とびあがって驚きます。',
-    },
-    link: ['ride', 'home'],
-  },
-  {
-    id: 'bugs',
-    date: '2026-12-30',
-    text: {
-      'zh-tw':
-        '🦋 島上有蟲了！白天找蝴蝶、蜜蜂和蜻蜓，晚上等螢火蟲一起亮。騎太快會把牠們嚇跑，放慢一點、停下來再拍。聽說晚上路燈旁的樹幹上，偶爾還趴著一隻很少見的。',
-      en: '🦋 The island has bugs now! Look for butterflies, bees and dragonflies by day, and wait for the fireflies to light up together at night. Ride too fast and they scatter, so slow down, stop, then shoot. Word is that something rare sometimes clings to a tree trunk near the street lamps after dark.',
-      ja: '🦋 島に虫がやってきました！昼はチョウとミツバチとトンボ、夜はいっせいに光るホタルを探してみてください。飛ばすと逃げてしまうので、ゆっくり近づいて、止まってから撮りましょう。夜の街灯のそばの木の幹に、めずらしい一匹がいるといううわさも。',
-    },
-    link: ['ride', 'home'],
-  },
-  {
-    id: 'follow-the-dragon',
-    date: '2026-12-30',
-    text: {
-      'zh-tw':
-        '🐉 塔頂的龍願意讓人跟了！點牠一下，就能跟著繞島、去海上抓魚，騎車時跟著飛還可以在天上拍照。島上的怪物也會理人了，不過別一直戳噗溜，牠有靠山。',
-      en: '🐉 The dragon on the tower lets you tag along now! Tap it to circle the island and go fishing at sea; join from your bike and you can take photos up there, too. The monsters react when you poke them. Just don’t keep poking Puliu. It has backup.',
-      ja: '🐉 塔の上の竜についていけるようになりました！タップすると、島をひとまわりしたり、海へ魚をとりに行ったり。自転車から飛び立てば、空の上で写真も撮れます。怪物たちもつつくと反応します。ただしプリウのつつきすぎにはご用心。後ろ盾がいます。',
-    },
-    link: ['ride', 'home'],
-  },
-  {
-    id: 'sunset-and-sunrise',
-    date: '2026-12-30',
-    text: {
-      'zh-tw':
-        '🌇 島上有夕陽和日出了！白天換到夜晚，太陽會慢慢落進海裡，路燈和窗戶一盞一盞亮起來。傍晚五點半、清晨五點半來的那一小時，天色會停著等你拍，照片還會蓋上特別的印章。',
-      en: '🌇 The island has sunsets and sunrises now! Switch from day to night and the sun sinks into the sea while lamps and windows light up one by one. Visit in the hour after 5:30, morning or evening, and the sky holds still for you. Photos of it get a special stamp.',
-      ja: '🌇 島に夕日と日の出がやってきました！昼から夜に切り替えると、太陽がゆっくり海に沈み、街灯と窓がひとつずつ灯ります。朝と夕方の5時半から1時間は、空がそのまま待っていてくれます。写真には特別なスタンプも。',
-    },
-    link: ['ride', 'home'],
-  },
-  {
     id: 'wardrobe-looks',
-    date: '2026-12-30',
+    date: '2027-01-01',
     text: {
       'zh-tw':
         '👕 騎士的衣櫃大了一圈：上衣和褲裙有格子、點點、小花等花紋，眼睛和嘴巴可以自由搭配，身高和體型也能調。眉毛終於會跟著髮色變了。',
@@ -170,16 +166,39 @@ export const NOTICES: readonly Notice[] = [
     link: ['ride', 'home'],
   },
   {
-    id: 'charm-shop',
-    date: '2026-12-30',
+    id: 'sunset-and-sunrise',
+    date: '2027-01-01',
     text: {
       'zh-tw':
-        '🐒 碼頭開了一間吊飾小舖，老闆是一隻叫摳摳的猴子。拿怪物的照片來，就能換一個吊飾，一共六種。騎完一圈還可以在旁邊的架子掛上你的秒數牌，路上也會遇到其他人騎過的身影，擦身時會跟你揮手。',
-      en: '🐒 A charm shop has opened at the pier, run by a monkey named Koko. Bring a photo of a monster and trade it for a charm; there are six to find. After a ride you can hang your time on the rack next door, and out on the road you may pass the ghosts of other riders. They wave.',
-      ja: '🐒 桟橋にチャームのお店ができました。店主はココという名前のサルです。怪物の写真を持っていくと、チャームと交換してくれます。全部で六種類。走り終わったら、となりのラックに自分のタイムを掛けられます。道では、ほかの人が走った影とすれちがうことも。手を振ってくれます。',
+        '🌇 島上有夕陽和日出了！白天換到夜晚，太陽會慢慢落進海裡，路燈和窗戶一盞一盞亮起來。傍晚五點半、清晨五點半來的那一小時，天色會停著等你拍，照片還會蓋上特別的印章。',
+      en: '🌇 The island has sunsets and sunrises now! Switch from day to night and the sun sinks into the sea while lamps and windows light up one by one. Visit in the hour after 5:30, morning or evening, and the sky holds still for you. Photos of it get a special stamp.',
+      ja: '🌇 島に夕日と日の出がやってきました！昼から夜に切り替えると、太陽がゆっくり海に沈み、街灯と窓がひとつずつ灯ります。朝と夕方の5時半から1時間は、空がそのまま待っていてくれます。写真には特別なスタンプも。',
     },
     link: ['ride', 'home'],
   },
+  {
+    id: 'bugs',
+    date: '2027-01-01',
+    text: {
+      'zh-tw':
+        '🦋 島上有蟲了！白天找蝴蝶、蜜蜂和蜻蜓，晚上等螢火蟲一起亮。騎太快會把牠們嚇跑，放慢一點、停下來再拍。聽說晚上路燈旁的樹幹上，偶爾還趴著一隻很少見的。',
+      en: '🦋 The island has bugs now! Look for butterflies, bees and dragonflies by day, and wait for the fireflies to light up together at night. Ride too fast and they scatter, so slow down, stop, then shoot. Word is that something rare sometimes clings to a tree trunk near the street lamps after dark.',
+      ja: '🦋 島に虫がやってきました！昼はチョウとミツバチとトンボ、夜はいっせいに光るホタルを探してみてください。飛ばすと逃げてしまうので、ゆっくり近づいて、止まってから撮りましょう。夜の街灯のそばの木の幹に、めずらしい一匹がいるといううわさも。',
+    },
+    link: ['ride', 'home'],
+  },
+  {
+    id: 'crab-sign',
+    date: '2027-01-01',
+    text: {
+      'zh-tw':
+        '🕹️ 電玩館的街機小螃蟹頭上多了一塊「1P」。點牠會跟你討投幣，坐上去就湊成 2P；晚上沒人陪，牌子會自己倒數「CONTINUE?」。',
+      en: '🕹️ The Arcade Crab now floats a 1P sign over its head. Poke it and it asks for a coin; hop on and you become 2P. At night, with nobody around, the sign counts down: CONTINUE?',
+      ja: '🕹️ アーケードのカニの頭の上に「1P」の札が浮かびました。つつくとコインをねだり、背中に乗ればあなたが 2P。だれもいない夜は、札がひとりで「CONTINUE?」と数えています。',
+    },
+    link: ['ride', 'home'],
+  },
+  ...(GOBLIN_OPEN ? [GOBLIN_NOTICE] : []),
   {
     id: 'walk-and-look',
     date: '2026-12-30',
