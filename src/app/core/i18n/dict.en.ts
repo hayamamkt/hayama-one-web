@@ -1023,7 +1023,6 @@ export const en: Dict = {
       title: 'Photo book',
       desc: 'Photos from your bike rides. One book per island; add the ones you love. It stays in this browser on this device.',
       count: 'Added',
-      unknown: 'An island you have not visited',
       found: 'Captured',
       page: 'Page {n} / {max}',
       empty: 'Still empty',

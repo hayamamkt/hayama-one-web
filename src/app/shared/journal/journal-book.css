@@ -99,7 +99,7 @@ h2 {
   background: var(--tint);
   color: #fff;
 }
-.cover.unknown {
+.cover.unvisited {
   cursor: default;
   color: rgb(var(--ink-rgb) / 0.4);
 }
@@ -107,7 +107,7 @@ h2 {
   font-size: 20px;
 }
 /* 還沒去過的島：圖案變成剪影 */
-.unknown .stamp {
+.unvisited .stamp {
   filter: brightness(0);
   opacity: 0.25;
 }

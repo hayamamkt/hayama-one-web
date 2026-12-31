@@ -979,7 +979,6 @@ export const zhTW = {
       title: '照片書',
       desc: '騎腳踏車拍的照片。一座島一本，想留的貼進去。只存在這台裝置的瀏覽器裡。',
       count: '貼了',
-      unknown: '還沒去過的島',
       found: '拍到了',
       page: '第 {n} / {max} 頁',
       empty: '還空著',
