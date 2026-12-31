@@ -20,6 +20,8 @@ interface Shape {
 }
 
 export const VOICE_RATE = 24000;
+/** 整聲比嘴型表的音高再高幾倍 */
+const HIGH = 1;
 /** 嘴巴小，共鳴高多少 */
 const SMALL = 1.15;
 /** 第四個共鳴、四個共鳴各多寬（Hz） */
@@ -84,7 +86,7 @@ export function puliuVoice(lift = 1): Float32Array<ArrayBuffer> {
       });
     }
     const wobble = 1 + 0.006 * Math.sin(t * 38);
-    phase = (phase + (mix(a.pitch, b.pitch) * lift * wobble) / VOICE_RATE) % 1;
+    phase = (phase + (mix(a.pitch, b.pitch) * HIGH * lift * wobble) / VOICE_RATE) % 1;
     // 聲帶：慢慢打開、很快關上；關上那一下最響
     const x = phase / OPEN;
     const flow = x < 1 ? x * x * (1 - x) * 6.75 : 0;
