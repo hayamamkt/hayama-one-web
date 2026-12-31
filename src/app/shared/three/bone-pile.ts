@@ -20,9 +20,8 @@ import { FULL, loadBones, saveBones } from '../../core/site/bone-store';
 
 /** 每一層總共有幾根骨頭（第一層就是剛掉下來的那一根） */
 const BONES = [0, 1, 4, 8, 13, 19];
-/** 一根多長（堆在地上的、哥布林背著的）、堆滿時多寬（半徑）多高（公尺） */
+/** 一根多長、堆滿時多寬（半徑）多高（公尺） */
 const LENGTH = 1.1;
-const CARRIED = 0.95;
 const RADIUS = 0.95;
 const HEIGHT = 1.25;
 /** 掉下來：重力、往上拋多快；彈一下剩幾成、彈幾下 */
@@ -45,8 +44,6 @@ interface Falling {
 export class BonePile {
   readonly root = new Group();
   private heap: InstancedMesh | null = null;
-  /** 一根骨頭的樣子 */
-  private sample: Mesh | null = null;
   private falling: Falling[] = [];
   private shake = 0;
   private level = loadBones();
@@ -75,7 +72,6 @@ export class BonePile {
   stock(bone: Object3D): void {
     const mesh = meshOf(bone);
     if (!mesh || this.heap) return;
-    this.sample = mesh;
     const { geometry, material } = mesh;
     geometry.computeBoundingBox();
     const heap = new InstancedMesh(geometry, material as Material, BONES[FULL]);
@@ -94,26 +90,6 @@ export class BonePile {
     const t = (LOB + Math.sqrt(LOB * LOB + 2 * GRAVITY * fall)) / GRAVITY;
     const v = new Vector3((this.at.x - p.x) / t, LOB, (this.at.z - p.z) / t);
     this.falling.push({ bone, v, hits: 0, layers, clink });
-  }
-
-  /** 哥布林背上的那幾把：每層一根，交叉綁在一起 */
-  bundle(): Object3D[] {
-    const mesh = this.sample;
-    if (!mesh) return [];
-    const box = mesh.geometry.boundingBox!;
-    const size = box.getSize(new Vector3());
-    const scale = CARRIED / Math.max(size.x, size.y, size.z);
-    return Array.from({ length: FULL }, (_, i) => {
-      const one = new Mesh(mesh.geometry, mesh.material);
-      one.position.copy(box.getCenter(new Vector3())).multiplyScalar(-scale);
-      one.scale.setScalar(scale);
-      one.castShadow = true;
-      const tilt = new Group();
-      tilt.add(one);
-      tilt.position.set(0, i * 0.07, -i * 0.05);
-      tilt.rotation.set(0.2 * (i % 2), 0.3 * i, (i % 2 ? -1 : 1) * (0.25 + i * 0.12));
-      return tilt;
-    });
   }
 
   /** 清掉一層；回傳剩幾層 */

@@ -1,8 +1,6 @@
 import {
-  BufferAttribute,
   type BufferGeometry,
   CircleGeometry,
-  Color,
   CylinderGeometry,
   Group,
   IcosahedronGeometry,
@@ -11,9 +9,9 @@ import {
   TorusGeometry,
   Vector3,
 } from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { HOME_SHOP } from '../../pages/ride/three/koko-spot';
 import type { Spot } from './nav-grid';
+import { fishbone, paint, weld } from './painted';
 
 /**
  * 哥布林的地道：一個洞口在希戟羅之塔旁邊，另一個在小舖的攤子邊。首頁和騎車頁共用。
@@ -31,8 +29,8 @@ export interface Tunnel {
   /** 塔旁邊的、小舖旁邊的 */
   tower: Hole;
   shop: Hole;
-  /** 骨頭交到哪裡：摳摳的手邊（世界座標） */
-  counter: Vector3;
+  /** 骨頭一包一包放在哪：小舖旁邊，不擋路也不擋櫃檯 */
+  sacks: readonly Spot[];
 }
 
 /** 洞口連土堆的半徑（公尺）：不長草，也不能走上去 */
@@ -42,7 +40,7 @@ const MOUTH = 0.66;
 const LIFT = 0.07;
 const RIM = 0.2;
 
-/** 小舖旁邊的東西照攤子的座標擺：攤子的左邊，客人站的正面和馬路都空著 */
+/** 小舖旁邊的東西照攤子的座標擺：攤子的左後方，站在櫃檯前看得到，客人站的正面和馬路都空著 */
 const atShop = (x: number, z: number): Spot => {
   const { at, facing } = HOME_SHOP;
   const [c, s] = [Math.cos(facing), Math.sin(facing)];
@@ -51,8 +49,8 @@ const atShop = (x: number, z: number): Spot => {
 
 export const TUNNEL: Tunnel = {
   tower: { at: [30.4, -31.4], beside: [29.2, -30.4] },
-  shop: { at: atShop(-3, 0.6), beside: atShop(-2.2, 1.6) },
-  counter: HOME_SHOP.at.clone().setY(HOME_SHOP.at.y + 1.3),
+  shop: { at: atShop(-3, 0.6), beside: atShop(-2.65, -0.75) },
+  sacks: [atShop(-3.6, -1), atShop(-3.3, -1.95), atShop(-2.4, -2.1)],
 };
 
 /** 這裡是洞口嗎（鋪草皮時跳過） */
@@ -83,7 +81,7 @@ export function buildBurrows(height: (x: number, z: number) => number): Group[] 
 
 const DIRT = ['#8A6242', '#7A5539'];
 const STONES = ['#B9B1A3', '#A59C8E', '#C7BFB0'];
-const [DARK, WOOD, BONE] = ['#17100E', '#A87446', '#F1EAD8'];
+const [DARK, WOOD] = ['#17100E', '#A87446'];
 
 function burrow(): BufferGeometry {
   const parts = [
@@ -103,26 +101,12 @@ function burrow(): BufferGeometry {
     parts.push(paint(stone.translate(Math.cos(a) * r, 0.13, Math.sin(a) * r), color));
   }
   parts.push(...sign());
-  return mergeGeometries(parts.map((g) => (g.index ? g.toNonIndexed() : g)));
+  return weld(parts);
 }
 
 /** 洞口後面插一支歪歪的木樁，上面綁一根骨頭：這是誰的地道，不用寫字也看得懂 */
 function sign(): BufferGeometry[] {
-  const bone = [
-    new CylinderGeometry(0.035, 0.035, 0.4, 6),
-    ...[-1, 1].flatMap((end) =>
-      [-1, 1].map((s) => new IcosahedronGeometry(0.06, 1).translate(s * 0.045, end * 0.2, 0)),
-    ),
-  ].map((g) => paint(g.rotateZ(1.2).translate(0, 0.74, 0.07), BONE));
+  const bone = fishbone(0.4).map((g) => g.rotateZ(1.2).translate(0, 0.74, 0.07));
   const stake = paint(new CylinderGeometry(0.045, 0.06, 1, 6).translate(0, 0.45, 0), WOOD);
   return [stake, ...bone].map((g) => g.rotateZ(0.12).translate(-0.1, 0, -MOUTH - 0.2));
-}
-
-/** 整塊塗一個顏色，只留併網格用得到的資料 */
-function paint(g: BufferGeometry, color: string): BufferGeometry {
-  g.deleteAttribute('uv');
-  const c = new Color(color).toArray();
-  const n = g.attributes['position']!.count;
-  const fill = Float32Array.from({ length: n * 3 }, (_, i) => c[i % 3]);
-  return g.setAttribute('color', new BufferAttribute(fill, 3));
 }
