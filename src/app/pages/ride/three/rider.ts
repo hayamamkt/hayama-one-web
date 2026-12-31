@@ -286,6 +286,7 @@ export class Rider {
     const squash =
       includes(RULES.coversHair, id.hat) || (id.hat && includes(RULES.bigHair, id.hair));
     this.morph('under_hat', !!squash);
+    this.morph('under_cape', wear.value === 'Wear_Cape');
     this.morph('snug', id.hair === 'Hair_Buzz');
     this.morph('in_shoes', includes(RULES.closedShoes, id.shoes));
     this.morph('under_pants', includes(RULES.longPants, id.bottom));
