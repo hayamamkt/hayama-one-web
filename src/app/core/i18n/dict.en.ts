@@ -377,12 +377,12 @@ export const en: Dict = {
       ],
       challengeKeys: [
         'Alternate feet: A/← and D/→. The steadier the rhythm, the faster you go',
-        '↓ brakes, 1 2 3 pick a road at a fork',
+        'The bike knows the way, so just pedal. ↓ brakes',
         'Eat every star on the roads to finish',
       ],
       challengeTouch: [
         'Tap the left and right buttons in turn. A steady beat is fast',
-        'The middle one brakes. Tap a sign to pick a road',
+        'The bike knows the way, so just pedal. The middle one brakes',
         'Eat every star on the roads to finish',
       ],
       photoKeys: [
@@ -953,6 +953,9 @@ export const en: Dict = {
       saving: 'Hanging…',
       saved: 'It’s up!',
       failed: 'Can’t hang it right now. Try again in a bit.',
+      /** 掛好以後鏡頭轉到吊飾架，看自己那塊 */
+      admire: 'It’s up! The one in the middle is yours.',
+      seen: 'Looks good',
       remove: 'Take it down',
       removed: 'Your plate is down.',
       close: 'Close',
@@ -1060,7 +1063,6 @@ export const en: Dict = {
       lap: 'All stars in',
       best: 'Best',
       newBest: 'New record!',
-      left: '{n} stars still out there',
       challenged: 'A friend challenges you: collect every star faster than {time}',
       win: "You beat your friend's challenge by {diff} s!",
       lose: "{diff} s slower than your friend's challenge. One more go?",
@@ -1095,8 +1097,6 @@ export const en: Dict = {
       desc: "Sail home to Hayama's island, ride another lap, or try another island?",
       home: 'Sail home',
       again: 'Another lap',
-      keep: 'Keep looking',
-      restart: 'Start over',
       another: 'Another island',
       toured: 'Lap complete!',
       homeTitle: 'Back at the pier',

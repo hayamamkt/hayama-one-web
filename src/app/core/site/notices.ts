@@ -36,6 +36,17 @@ const SEA_NOTICE: Notice = {
 export const NOTICES: readonly Notice[] = [
   ...(SEA_OPEN ? [SEA_NOTICE] : []),
   {
+    id: 'star-lap',
+    date: '2026-12-31',
+    text: {
+      'zh-tw':
+        '⭐ 星星挑戰不用選岔路了！車子自己認路，一趟就能把星星全部吃完，專心左右腳踩踏板就好。吃完會自己騎回碼頭，掛上秒數牌還能湊近看看自己那一塊。',
+      en: '⭐ No more forks in the star challenge! The bike knows the way and one run passes every star, so all you do is pedal left and right. When the last star is gone it rides itself back to the pier, and once your time plate is up you get a close look at it.',
+      ja: '⭐ スターチャレンジで分かれ道を選ばなくてよくなりました！道は自転車が知っていて、ひと走りで星を全部食べられます。あとは左右の足でこぐだけ。食べ終わると自分で桟橋へ戻り、タイムの札を掛けると、自分の札を近くで見られます。',
+    },
+    link: ['ride', 'home'],
+  },
+  {
     id: 'crab-sign',
     date: '2026-12-31',
     text: {

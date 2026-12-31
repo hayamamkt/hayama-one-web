@@ -343,12 +343,12 @@ export const zhTW = {
       tourTouch: ['按住右下的「踩踏板」前進，左邊是「煞車」', '遇到岔路點路牌選路'],
       challengeKeys: [
         '左右腳輪流踩：A／← 和 D／→，節奏越穩越快',
-        '↓ 煞車，岔路按 1 2 3 選',
+        '車子自己認路，專心踩就好；↓ 煞車',
         '路上的星星全部吃完就過關',
       ],
       challengeTouch: [
         '左右兩顆按鈕輪流按，節奏穩就快',
-        '中間是煞車，岔路點路牌選',
+        '車子自己認路，專心踩就好；中間是煞車',
         '路上的星星全部吃完就過關',
       ],
       photoKeys: [
@@ -913,6 +913,9 @@ export const zhTW = {
       saving: '掛上去…',
       saved: '掛好了！',
       failed: '現在掛不上去，等一下再試試。',
+      /** 掛好以後鏡頭轉到吊飾架，看自己那塊 */
+      admire: '掛好了！中間這塊就是你的。',
+      seen: '看好了',
       remove: '收回牌子',
       removed: '牌子收回來了。',
       close: '關閉',
@@ -1015,7 +1018,6 @@ export const zhTW = {
       lap: '吃完全部星星',
       best: '最佳紀錄',
       newBest: '新紀錄！',
-      left: '還有 {n} 顆星星沒吃到',
       challenged: '朋友丟來挑戰：吃完全部星星要比 {time} 更快',
       win: '贏了朋友的挑戰！快了 {diff} 秒',
       lose: '比朋友的挑戰慢了 {diff} 秒，再挑戰一次？',
@@ -1050,8 +1052,6 @@ export const zhTW = {
       desc: '要搭船回葉山的島、再騎一圈，還是換一座島？',
       home: '搭船回家',
       again: '再騎一圈',
-      keep: '繼續找星星',
-      restart: '重新開始',
       another: '換一座島',
       toured: '逛完一圈了！',
       homeTitle: '騎回碼頭了',

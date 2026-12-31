@@ -349,6 +349,10 @@ export class Ride3d {
   }
 
   /** 吊飾架上的牌子，第一塊是自己的 */
+  admirePlate(on: boolean): boolean {
+    return this.scene?.admirePlate(on) ?? false;
+  }
+
   setPlates(plates: readonly Plate[]): void {
     this.scene?.setPlates(plates);
   }
@@ -432,7 +436,7 @@ export class Ride3d {
   }
 
   /** 從碼頭再出發：fresh 是重新開始（星星擺回去），不然是繼續找 */
-  rideAgain(fresh = true): void {
-    this.scene?.rideAgain(fresh);
+  rideAgain(): void {
+    this.scene?.rideAgain();
   }
 }
