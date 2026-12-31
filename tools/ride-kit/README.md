@@ -7,6 +7,7 @@
 |---|---|
 | `rider_kid.glb` | 小孩（女孩、男孩共用），所有衣服都在裡面 |
 | `rider_woman.glb`、`rider_man.glb` | 大人，衣服同一套 |
+| `extra_kid.glb`、`extra_woman.glb`、`extra_man.glb` | 後來加的髮型、衣服、帽子（12/31），挑了才下載。見下面「加新的髮型和衣服」 |
 | `bike_kid.glb`、`bike_adult.glb` | 小台、大台腳踏車：小孩騎小台、大人騎大台 |
 
 單位是公尺，y 朝上，車頭和人都朝 +z，原點在兩輪中間的地面：人直接放進車子裡就坐好了。
@@ -34,9 +35,28 @@ gltfpack 會把 UV 壓成整數，再用貼圖的位移和縮放（`KHR_texture_
 所以畫臉的貼圖要把原本那組位移和縮放抄過去（`rider.ts` 的 `faceUv`），不然臉會不見。
 臉的貼圖是一張分上下兩半：上半張張眼、下半張閉眼，眨眼就是往下挪半張。
 
+## 加新的髮型和衣服
+
+`tools/ride-kit/extra/` 用程式捏，不用開 Blender（只要 Python 和 numpy）：
+
+- `shapes.py`：捏形狀的工具（罩住頭的殼、髮束、麻花辮、球、髮圈、蝴蝶結）
+- `hair.py`：髮型，一個函式一頂。座標以小孩的頭骨關節為原點；大人的頭是等比例縮小，寫檔時自動換算
+- `clothes.py`：衣服、褲裙、帽子、小東西。衣服大多借原本的來改（剪開、放寬、貼布），骨頭的權重跟著原本的走
+- `build.py`、`glb.py`：讀交接的原檔、寫出三個 `.glb`
+
+```bash
+git archive origin/handoff/ride-kit handoff/ride-kit | tar -x -C /tmp
+python3 tools/ride-kit/extra/build.py /tmp/handoff/ride-kit /tmp
+for m in kid woman man; do npx gltfpack -i /tmp/extra_$m.glb -o public/models/ride/kit/extra_$m.glb -kn -km -ke -cc; done
+node tools/ride-kit/portraits.mjs   # 髮型那一頁的小照片要重拍
+```
+
+做好以後：`rider-kit.ts` 的 `ITEMS` 接在最後面（`extra: true`）、三種語言的名稱、`RULES`（蓋住頭頂的帽子、長褲、洋裝），新裙子要加進 `fabric.ts` 的 `SKIRT`。
+戴帽子時頭髮怎麼收在 `hair.py` 的 `under_hat`。
+
 ## 大頭照
 
-換裝面板選人的四張大頭照（`public/art/ride/riders/*.webp`）是用網站同一份 `rider.ts` 拍的：
+換裝面板選人的四張大頭照（`public/art/ride/riders/*.webp`）、髮型的小照片（`public/art/ride/hair.webp`）是用網站同一份 `rider.ts` 拍的：
 
 ```bash
 node tools/ride-kit/portraits.mjs

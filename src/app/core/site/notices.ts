@@ -71,6 +71,17 @@ export const NOTICES: readonly Notice[] = [
     link: ['ride', 'home'],
   },
   {
+    id: 'wardrobe-hair',
+    date: '2026-12-31',
+    text: {
+      'zh-tw':
+        '💇 騎士的髮型從 10 種變成 30 種！公主切、狼尾、雙麻花辮、龐克頭，還有大到要先壓一下才戴得上安全帽的爆炸頭。衣櫃也多了浴衣、恐龍裝、披風和噗溜帽，搭一套去兜風吧。',
+      en: '💇 The rider’s hairstyles went from 10 to 30! Princess cut, wolf cut, twin braids, a mohawk, and an afro so big it needs a squash before the helmet fits. The wardrobe also has a yukata, a dino suit, a cape and a Puliu hat, so put together a look and go for a ride.',
+      ja: '💇 ライダーの髪型が 10 種類から 30 種類になりました！姫カット、ウルフ、三つ編みおさげ、モヒカン、それに一度押さえないとヘルメットが入らない特大アフロも。浴衣、恐竜スーツ、マント、プリウの帽子も増えたので、好きに組み合わせて走りに行きましょう。',
+    },
+    link: ['ride', 'home'],
+  },
+  {
     id: 'star-lap',
     date: '2026-12-31',
     text: {

@@ -11,11 +11,12 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import type { Look } from '../../../shared/three/look';
 import { OwnShade } from '../../../shared/three/own-shade';
-import type { Outfit } from '../../../core/site/outfit';
+import { needsExtra, type Outfit } from '../../../core/site/outfit';
 import {
   bikeFor,
   BIKES,
   type BikeModel,
+  extraKit,
   HEIGHTS,
   LOOKS,
   RIDE,
@@ -123,6 +124,7 @@ export class Bike {
   readonly lamp = new SpotLight('#fff1c9', 0, 26, 0.55, 0.6, 1.4);
   private readonly loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   private readonly riders = new Map<RiderModel, Promise<Rider>>();
+  private readonly extras = new Set<RiderModel>();
   private readonly frames = new Map<BikeModel, Promise<Frame>>();
   private rider: Rider | null = null;
   private frame: Frame | null = null;
@@ -168,7 +170,7 @@ export class Bike {
     const ticket = ++this.dressing;
     const look = LOOKS[o.rider];
     const [rider, frame] = await Promise.all([
-      this.loadRider(look.model),
+      this.loadRider(look.model, needsExtra(o)),
       this.loadFrame(bikeFor(look.model)),
     ]);
     if (ticket !== this.dressing) return;
@@ -266,7 +268,22 @@ export class Bike {
     if (!this.lent) this.rider?.ride(crank, this.steer, s);
   }
 
-  private loadRider(model: RiderModel): Promise<Rider> {
+  /** extra：這一套有後來做的髮型或衣服，要多載一個檔；載不到就先穿別的，不擋著不讓騎 */
+  private async loadRider(model: RiderModel, extra: boolean): Promise<Rider> {
+    const [rider, more] = await Promise.all([
+      this.loadBase(model),
+      extra && !this.extras.has(model)
+        ? this.loader.loadAsync(extraKit(model)).catch(() => null)
+        : null,
+    ]);
+    if (more) {
+      this.extras.add(model);
+      rider.addExtra(more);
+    }
+    return rider;
+  }
+
+  private loadBase(model: RiderModel): Promise<Rider> {
     let p = this.riders.get(model);
     if (!p) {
       p = this.loader.loadAsync(`${KIT}/rider_${model}.glb`).then((gltf) => new Rider(gltf, model));

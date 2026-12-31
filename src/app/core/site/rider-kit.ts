@@ -41,6 +41,8 @@ export interface KitOption {
   readonly color?: string;
   /** 顏色是固定的，不能換色（換裝面板就不放色票） */
   readonly fixed?: boolean;
+  /** 後來做的，放在 extra_<model>.glb，挑了才下載（tools/ride-kit/extra/） */
+  readonly extra?: true;
 }
 
 /** 衣服的花紋；第一個是素色 */
@@ -77,6 +79,26 @@ export const ITEMS: Record<Part, readonly KitOption[]> = {
     { value: 'Hair_Spiky' },
     { value: 'Hair_Curly' },
     { value: 'Hair_Buzz' },
+    { value: 'Hair_Swept', extra: true },
+    { value: 'Hair_Curtain', extra: true },
+    { value: 'Hair_Wolf', extra: true },
+    { value: 'Hair_Mushroom', extra: true },
+    { value: 'Hair_Hime', extra: true },
+    { value: 'Hair_Wavy', extra: true },
+    { value: 'Hair_HalfUp', extra: true },
+    { value: 'Hair_HighTails', extra: true },
+    { value: 'Hair_SidePony', extra: true },
+    { value: 'Hair_SideBraid', extra: true },
+    { value: 'Hair_Braids', extra: true },
+    { value: 'Hair_Drills', extra: true },
+    { value: 'Hair_Topknot', extra: true },
+    { value: 'Hair_Chignon', extra: true },
+    { value: 'Hair_ManBun', extra: true },
+    { value: 'Hair_Slick', extra: true },
+    { value: 'Hair_Undercut', extra: true },
+    { value: 'Hair_Mohawk', extra: true },
+    { value: 'Hair_Afro', extra: true },
+    { value: 'Hair_Cornrows', extra: true },
   ],
   hair_color: [
     { value: '8a5a41' },
@@ -96,6 +118,13 @@ export const ITEMS: Record<Part, readonly KitOption[]> = {
     { value: 'Hat_Phones' },
     { value: 'Hat_Bucket' },
     { value: 'Hat_Helmet' },
+    { value: 'Hat_Cat', extra: true },
+    { value: 'Hat_Flower', extra: true },
+    { value: 'Hat_Crown', extra: true },
+    { value: 'Hat_Witch', extra: true },
+    { value: 'Hat_Top', extra: true },
+    { value: 'Hat_Dino', extra: true },
+    { value: 'Hat_Puliu', extra: true },
   ],
   glasses: [
     { value: '', fixed: true },
@@ -120,6 +149,13 @@ export const ITEMS: Record<Part, readonly KitOption[]> = {
     { value: 'Top_Knit', color: 'a4584f' },
     { value: 'Top_Coat', color: 'c2a57c' },
     { value: 'Top_Frock', color: '8f9fcb' },
+    { value: 'Top_Puliu', color: 'f4f1e8', extra: true },
+    { value: 'Top_Varsity', color: '3d5a85', extra: true },
+    { value: 'Top_Vest', color: '8a4a55', extra: true },
+    { value: 'Top_Rain', color: 'e7bd4c', extra: true },
+    { value: 'Top_Dino', color: '86ae72', extra: true },
+    { value: 'Top_Yukata', color: '4d6a9c', extra: true },
+    { value: 'Top_Party', color: 'e3a3ad', extra: true },
   ],
   top_color: [
     { value: '' },
@@ -149,6 +185,10 @@ export const ITEMS: Record<Part, readonly KitOption[]> = {
     { value: 'Bottom_Capri', color: 'b9a58a' },
     { value: 'Bottom_Tier', color: 'b98aa8' },
     { value: 'Bottom_Overall', color: '5f7fa6' },
+    { value: 'Bottom_Flare', color: '5b7396', extra: true },
+    { value: 'Bottom_Balloon', color: '8a8462', extra: true },
+    { value: 'Bottom_Ripped', color: '5b7396', extra: true },
+    { value: 'Bottom_Tutu', color: 'd99aa5', extra: true },
   ],
   bottom_color: [
     { value: '' },
@@ -204,6 +244,8 @@ export const ITEMS: Record<Part, readonly KitOption[]> = {
     { value: 'Wear_Apron', color: '446b56' },
     { value: 'Wear_Vest', fixed: true },
     { value: 'Wear_Badge', fixed: true },
+    { value: 'Wear_Cape', color: 'b8433a', extra: true },
+    { value: 'Wear_Wings', color: 'f4f1ea', extra: true },
   ],
   /** 小東西的顏色：跟鞋子同一組 */
   wear_color: [
@@ -301,6 +343,9 @@ export type RiderId = (typeof RIDERS)[number];
 
 /** 模型檔：/models/ride/kit/rider_<model>.glb */
 export type RiderModel = 'kid' | 'woman' | 'man';
+
+/** 後來做的髮型、衣服，一個人一個檔，挑了才下載（tools/ride-kit/extra/） */
+export const extraKit = (model: RiderModel): string => `/models/ride/kit/extra_${model}.glb`;
 
 export interface RiderLook {
   readonly model: RiderModel;
@@ -421,10 +466,32 @@ export const LOOKS: Record<RiderId, RiderLook> = {
 
 /** 換裝規則：哪些東西會影響別的東西（帽子壓頭髮、鞋子包腳、長褲包靴子、洋裝不穿下身） */
 export const RULES = {
-  coversHair: ['Hat_Straw', 'Hat_Cap', 'Hat_Beanie', 'Hat_Beret', 'Hat_Bucket', 'Hat_Helmet'],
+  coversHair: [
+    'Hat_Straw',
+    'Hat_Cap',
+    'Hat_Beanie',
+    'Hat_Beret',
+    'Hat_Bucket',
+    'Hat_Helmet',
+    'Hat_Witch',
+    'Hat_Top',
+    'Hat_Dino',
+    'Hat_Puliu',
+  ],
+  /** 這種頭髮太大團，戴任何東西都要先壓一下 */
+  bigHair: ['Hair_Afro'],
   closedShoes: ['Shoes_Boot', 'Shoes_Sneaker', 'Shoes_High', 'Shoes_Mary', 'Shoes_Rain'],
-  longPants: ['Bottom_Jeans', 'Bottom_Jogger', 'Bottom_Slacks', 'Bottom_Cargo', 'Bottom_Overall'],
-  noBottom: ['Top_Frock'],
+  longPants: [
+    'Bottom_Jeans',
+    'Bottom_Jogger',
+    'Bottom_Slacks',
+    'Bottom_Cargo',
+    'Bottom_Overall',
+    'Bottom_Flare',
+    'Bottom_Balloon',
+    'Bottom_Ripped',
+  ],
+  noBottom: ['Top_Frock', 'Top_Yukata', 'Top_Party'],
 } as const satisfies Record<string, readonly string[]>;
 
 export type BikeModel = 'bike_kid' | 'bike_adult';

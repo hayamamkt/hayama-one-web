@@ -172,6 +172,37 @@ h3 {
   outline-offset: 1px;
 }
 
+/* 髮型：小照片加名字，一排四個 */
+.cuts {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+.cuts button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  padding: 4px 2px 6px;
+  border: 2px solid transparent;
+  border-radius: 14px;
+  background: var(--card);
+  color: var(--ink);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+.cuts span {
+  width: 60px;
+  height: 60px;
+  background-size: 600%; /* 一排六張 */
+}
+.cuts button[aria-pressed='true'] {
+  border-color: var(--siroll-500);
+  background: rgb(var(--paper-rgb));
+}
+
 @media (max-width: 640px) {
   .wardrobe {
     left: 0;

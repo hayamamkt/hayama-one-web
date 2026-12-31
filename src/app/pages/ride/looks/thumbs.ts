@@ -1,4 +1,4 @@
-import type { Pattern } from '../../../core/site/rider-kit';
+import { ITEMS, type Pattern } from '../../../core/site/rider-kit';
 import { drawEyes, drawMouth } from './face';
 import { drawPattern, TILE } from './pattern';
 
@@ -33,3 +33,10 @@ export const mouthImage = (mouth: string): string =>
     c.translate(-332, -412);
     drawMouth(c, mouth);
   });
+
+/** 髮型的小照片：tools/ride-kit/portraits.mjs 照 ITEMS.hair 的順序拍成一大張，一排 HAIR_COLS 張 */
+export const HAIR_COLS = 6;
+export const HAIR_SHEET = 'url(/art/ride/hair.webp)';
+const HAIR_ROWS = Math.ceil(ITEMS.hair.length / HAIR_COLS);
+export const hairPosition = (i: number): string =>
+  `${((i % HAIR_COLS) / (HAIR_COLS - 1)) * 100}% ${(Math.floor(i / HAIR_COLS) / (HAIR_ROWS - 1)) * 100}%`;
