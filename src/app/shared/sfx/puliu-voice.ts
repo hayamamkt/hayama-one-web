@@ -3,7 +3,7 @@
  *
  * 做法跟人講話一樣：聲帶（一串脈衝）和氣音（雜音）當聲源，依序穿過四個共鳴（嘴巴的形狀）。
  * SHAPES 就是嘴型表：閉嘴爆開的ㄆ、嘟嘴的ㄨ、舌頭頂一下的ㄌ、咧嘴的ㄧ、再收圓的ㄡ，中間滑過去。
- * 共鳴比大人高兩成多（嘴巴小），音調也高，聽起來就是一小團東西在講話。
+ * 共鳴比大人高三成（嘴巴小），音調也高，聽起來就是一小團東西在講話。
  */
 interface Shape {
   /** 第幾秒 */
@@ -21,9 +21,9 @@ interface Shape {
 
 export const VOICE_RATE = 24000;
 /** 整聲比嘴型表的音高再高幾倍 */
-const HIGH = 1.4;
+const HIGH = 1.6;
 /** 嘴巴小，共鳴高多少 */
-const SMALL = 1.23;
+const SMALL = 1.3;
 /** 第四個共鳴、四個共鳴各多寬（Hz） */
 const F4 = 3800;
 const WIDTH = [70, 90, 150, 250] as const;
@@ -49,8 +49,8 @@ const SHAPES: readonly Shape[] = [
   { at: 0.115, pitch: 250, voice: 1, breath: 0.01, puff: 0, mouth: [320, 645, 2300] },
   { at: 0.22, pitch: 250, voice: 0.95, breath: 0.01, puff: 0, mouth: [320, 705, 2350] },
   // ㄌ：舌頭點一下上顎就放開
-  { at: 0.24, pitch: 248, voice: 0.47, breath: 0, puff: 0, mouth: [355, 1200, 2850] },
-  { at: 0.291, pitch: 254, voice: 0.47, breath: 0, puff: 0, mouth: [355, 1350, 2900] },
+  { at: 0.24, pitch: 248, voice: 0.6, breath: 0, puff: 0, mouth: [355, 1200, 2850] },
+  { at: 0.291, pitch: 254, voice: 0.6, breath: 0, puff: 0, mouth: [355, 1350, 2900] },
   // ㄧ：咧嘴
   { at: 0.303, pitch: 264, voice: 0.95, breath: 0.01, puff: 0, mouth: [320, 1950, 2850] },
   { at: 0.365, pitch: 287, voice: 1, breath: 0.01, puff: 0, mouth: [310, 2150, 2850] },
