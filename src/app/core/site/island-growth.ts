@@ -286,7 +286,7 @@ export const ISLAND_GROWTH: readonly Growth[] = [
   },
   {
     image: '22-charm-shop',
-    date: '2026-12-30',
+    date: '2027-01-01',
     title: {
       'zh-tw': '碼頭開了一間吊飾小舖',
       en: 'A charm shop opens at the pier',
@@ -294,9 +294,9 @@ export const ISLAND_GROWTH: readonly Growth[] = [
     },
     desc: {
       'zh-tw':
-        '看左下角：路的左邊是摳摳的小舖，右邊是掛秒數牌的架子。骰子廣場也多了一箱骰子，沒有人顧。',
-      en: 'Look at the bottom left: Koko’s shop on one side of the road, the rack for ride times on the other. The Dice Plaza also got a crate of dice, with nobody watching it.',
-      ja: '左下を見てください。道の左がココのお店、右がタイムの札を掛けるラックです。サイコロ広場にはサイコロの箱も。店番はいません。',
+        '看左下角：摳摳的小舖旁邊停了兩排出租腳踏車，路的另一邊是掛秒數牌的架子。電玩館前面的小螃蟹頂著「1P」在等人投幣。',
+      en: 'Look at the bottom left: two rows of rental bikes beside Koko’s shop, and the rack for ride times across the road. Outside the arcade, the crab wears a 1P sign and waits for a coin.',
+      ja: '左下を見てください。ココのお店の横にレンタサイクルが 2 列、道の向かいがタイムの札を掛けるラックです。ゲームセンターの前では、カニが「1P」の札をのせてコインを待っています。',
     },
   },
 ];

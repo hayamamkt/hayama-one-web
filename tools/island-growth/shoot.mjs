@@ -47,8 +47,14 @@ const server = createServer((req, res) => {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   await page.addInitScript(() => localStorage.setItem('hayama.theme', 'light'));
   await page.goto('http://localhost:4311/zh-tw/?quality=0', { waitUntil: 'load' });
+  if (noCard) {
+    // 整張卡片移出畫面，鏡頭才會回到正中間，跟前面的照片同一個角度
+    await page.addStyleTag({
+      content: '#building-card { position: fixed !important; top: 100vh !important }',
+    });
+    await page.evaluate(() => dispatchEvent(new Event('resize')));
+  }
   await page.waitForTimeout(40000); // 等島和碼頭的小舖都載入完（軟體繪圖比較慢）
-  if (noCard) await page.addStyleTag({ content: '#building-card { visibility: hidden }' });
   await page.screenshot({ path: out });
   await browser.close();
   server.close();
