@@ -53,6 +53,7 @@ node tools/ride-kit/portraits.mjs   # 髮型那一頁的小照片要重拍
 
 做好以後：`rider-kit.ts` 的 `ITEMS` 接在最後面（`extra: true`）、三種語言的名稱、`RULES`（蓋住頭頂的帽子、長褲、洋裝），新裙子要加進 `fabric.ts` 的 `SKIRT`。
 戴帽子時頭髮怎麼收在 `hair.py` 的 `under_hat`。
+披風飄起來的樣子在 `clothes.py` 的 `flying`（`FLY` 揚多高、`RIPPLE` 波浪多大），多快飄多高在 `three/flutter.ts`。
 
 ## 大頭照
 
