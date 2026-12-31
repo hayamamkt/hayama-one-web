@@ -40,6 +40,7 @@ import type { DiceStall } from '../../ride/three/dice-stall';
 import { Quality } from '../../../shared/three/quality';
 import { LampPool } from '../../../shared/three/lamp-pool';
 import { fitHeight, loadMob } from '../../../shared/three/mob-loader';
+import type { RiverMouth } from '../../../shared/three/river-mouth';
 import { Sea } from '../../../shared/three/sea';
 import { Clouds } from '../../../shared/three/clouds';
 import { Breeze } from '../../../shared/three/breeze';
@@ -112,6 +113,8 @@ export interface IslandData {
   walker?: WalkerPath;
   /** 河裡的魚游的河段 [x, 水面高度, z, 水道半寬] */
   fish?: FishRiver;
+  /** 河口的水邊 */
+  mouth?: RiverMouth;
   /** 山背面的山洞：洞口和朝外的方向 */
   cave?: CaveMouth;
 }
@@ -464,6 +467,7 @@ export class IslandScene {
       if (id && ids.has(id)) obj.userData['building'] = id;
     });
     growSunflowers(root);
+    this.look.mouth = data.mouth;
     this.look.adopt(root, (mesh) => mesh.name !== 'terrain' && castsShadow(mesh));
     this.look.adopt(plants.scene);
     skin?.paveRoads(root);
@@ -548,7 +552,7 @@ export class IslandScene {
     this.scene.add(this.neonLight);
 
     const sea = Math.ceil(70 * this.reach);
-    this.sea = new Sea(data.outline, sea, Math.min(200, Math.ceil(125 * this.reach)));
+    this.sea = new Sea(data.outline, sea, Math.min(200, Math.ceil(125 * this.reach)), data.mouth);
     this.sea.seabed(root);
     this.scene.add(this.sea.surface, this.sea.floor);
     // 雲飄在島外的海上，從上面看下來不會擋到建築

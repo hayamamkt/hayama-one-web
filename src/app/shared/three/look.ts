@@ -11,6 +11,7 @@ import {
   Vector3,
 } from 'three';
 import { Neon } from './neon';
+import { MOUTH_GLSL, mouthUniforms, type RiverMouth } from './river-mouth';
 import {
   beamFrom,
   type Blend,
@@ -90,6 +91,8 @@ export class Look {
   private readonly converted = new Map<Material, MeshStandardMaterial>();
   /** 水紋流動用的時間（秒），每一格由 update 更新 */
   private readonly flowTime = { value: 0 };
+  /** 河口的水邊（有河的島，在 adopt 之前給） */
+  mouth?: RiverMouth;
   /** 晚上 1、白天 0：河水晚上自己亮一點 */
   private readonly nightMix = { value: 0 };
   private readonly riverSky = { color: { value: new Color() }, amount: { value: 0 } };
@@ -136,16 +139,27 @@ export class Look {
     m.onBeforeCompile = (shader) => {
       shader.uniforms['uFlow'] = this.flowTime;
       shader.uniforms['uNight'] = this.nightMix;
+      Object.assign(shader.uniforms, mouthUniforms(this.mouth));
       shader.uniforms['uSkyColor'] = this.riverSky.color;
       shader.uniforms['uSkyAmount'] = this.riverSky.amount;
       shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\nvarying vec2 vFlowUv;')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFlowUv = uv;');
+        .replace(
+          '#include <common>',
+          '#include <common>\nvarying vec2 vFlowUv;\nvarying vec3 vRiver;',
+        )
+        .replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>
+          vFlowUv = uv;
+          vRiver = (modelMatrix * vec4(transformed, 1.0)).xyz;`,
+        );
       shader.fragmentShader = shader.fragmentShader
         .replace(
           '#include <common>',
           `#include <common>
           varying vec2 vFlowUv;
+          varying vec3 vRiver;
+          ${MOUTH_GLSL}
           uniform float uFlow;
           uniform float uNight;
           uniform vec3 uSkyColor;
@@ -167,6 +181,10 @@ export class Look {
           // 河面的座標（公尺）：橫跨約 7 公尺、沿河 v 每 6 公尺加 1
           float rvU = vFlowUv.x;
           float rvEdge = min(rvU, 1.0 - rvU) * 2.0; // 岸邊 0、河中央 1
+          // 河口的水面伸進兩岸的沙底下：照沙灘的水邊收，不照網格的邊（水面比海高多少，水邊就往上推多少）
+          vec2 rvShore = mouthShore(vRiver.xz);
+          float rvIn = (rvShore.x < 0.0 ? rvShore.x / 4.5 : rvShore.x) + vRiver.y / 0.55;
+          rvEdge = mix(rvEdge, clamp(rvIn * 0.35, 0.0, 1.0), rvShore.y);
           // glTF 的 v 軸跟 Blender 相反（匯出時 v 被翻成 1 - v），所以往下游是 v 變小的方向
           vec2 rvP = vec2(rvU * 7.0, -vFlowUv.y * 6.0);
           // 流向圖（兩個相位交錯，每個相位在重設的那一刻權重是 0，才不會看起來倒帶）：水紋順著河往下游推，每個相位推一段就淡出、換另一個相位接手，不會重複也不會拉長

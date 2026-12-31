@@ -1649,7 +1649,8 @@ def in_sun_field(x, z, pad=0.0, field=None):
 
 def river_water():
     """河的水面：沿著河中線一條帶子，水面高度照 RIVER_WATER。顏色放在頂點上（中間深、邊上淺，陡的地方是白色浪花），
-    材質是 river_water：網站載入時換成半透明、會流動的水（shared/three/look.ts）。到海岸為止，接上海"""
+    材質是 river_water：網站載入時換成半透明、會流動的水（shared/three/look.ts）。快到海岸時慢慢變透明，
+    換海水接手（river_mouth）"""
     m = bpy.data.materials.new("river_water")
     m.use_nodes = True
     nodes = m.node_tree.nodes
@@ -1659,7 +1660,7 @@ def river_water():
     m.node_tree.links.new(vc.outputs["Alpha"], nodes["Principled BSDF"].inputs["Alpha"])  # 頂點色的 alpha 要接到材質，匯出才會留下（河口漸漸透明）
     m.surface_render_method = "BLENDED"
     nodes["Principled BSDF"].inputs["Roughness"].default_value = 0.2
-    last = max(i for i, cs in enumerate(_RIVER_COAST) if cs > -7.0)  # 水尖伸進海裡，沉在海面下，讓海面蓋住它
+    last = max(i for i, cs in enumerate(_RIVER_COAST) if cs > -6.0)
     left, right, verts, cols = [], [], [], []
     deep, shallow, foam = hex_rgba("#2F9DC4"), hex_rgba("#8ADBD8"), hex_rgba("#FFFFFF")
     for i in range(last + 1):
@@ -1671,11 +1672,9 @@ def river_water():
         cs = _RIVER_COAST[i]
         mouth = smoothstep((8.0 - cs) / 12.0)
         hw = river_half(i) + 0.3
-        # 河口收成圓弧：最後 5 公尺寬度照圓的弧線縮小，最後一點收成尖（不是整排頂點同時切齊）
-        tip = min(max((cs + 7.0) / 12.0, 0.0), 1.0)
-        hw *= math.sqrt(max(tip, 0.0)) if i < last else 0.0
+        hw += 1.6 * smoothstep((6.0 - cs) / 5.0)  # 河口的水面伸進兩岸的沙底下，水邊才會貼著沙灘，不會自己收成一個尖
         y = RIVER_WATER[i]
-        alpha = min(max((cs + 7.0) / 6.0, 0.0), 1.0)  # 最後 4 公尺（cs 1.5 到 -2.5）alpha 由 1 線性降到 0
+        alpha = min(max((cs + 5.0) / 9.0, 0.0), 1.0) if i < last else 0.0  # 離海岸 4 公尺起慢慢透明
         drop = (RIVER_WATER[max(i - 1, 0)] - RIVER_WATER[min(i + 1, len(RIVER_WATER) - 1)]) / (2 * RIVER_STEP)
         fall = smoothstep((drop - 0.35) / 0.3)  # 水面掉得很陡的地方（山腰的瀑布）才泛白；全島都是斜的，緩坡不泛白
         for side in (-1, 1):
@@ -1705,6 +1704,26 @@ def river_water():
         uv.data[loop.index].uv = ((0.0, 1.0, 0.5)[k % 3], (k // 3) * RIVER_STEP / 6.0)
     o.name = o.data.name = "thing_river"
     return o
+
+
+MOUTH_STEP, MOUTH_DEEP = 0.8, 2.2
+
+
+def river_mouth():
+    """河口的水邊（寫進 island.json、home.json 的 mouth）：海岸線直直橫過河口，海面和浪花卻要順著凹進去的沙灘走。
+    河口那一塊每 MOUTH_STEP 公尺量一次地面，換算成「離水邊多遠」（公分；水裡是正的，跟海邊的沙灘同一種坡），
+    最深算到 MOUTH_DEEP 公尺，河道才不會變成一條深色的溝。網站的 sea.ts 拿它取代海岸線的距離"""
+    i = min(range(len(RIVER_PTS)), key=lambda k: abs(_RIVER_COAST[k]))
+    cx, cz = RIVER_PTS[i]
+    x0, z0, cols, rows = round(cx - 16.0, 1), round(cz - 10.0, 1), 41, 26
+    out = []
+    for r in range(rows):
+        for c in range(cols):
+            x, z = x0 + c * MOUTH_STEP, z0 + r * MOUTH_STEP
+            sea = -coast_dist(x, z)
+            d = (LEVEL_BEACH - isl.height(x, z)) / 0.55
+            out.append(round(100 * max(sea, min(d, MOUTH_DEEP) if d > 0 else 4.5 * d)))
+    return {"x0": x0, "z0": z0, "step": MOUTH_STEP, "cols": cols, "rows": rows, "d": out}
 
 
 def fish_path():
@@ -2619,7 +2638,7 @@ def trails_json():
 isl.write_json("home", OUTLINE, BOAT, lamp_positions, scale=K,
                scenery=SCENERY,
                scarecrow=(scarecrow_at[0], scarecrow_at[2], scarecrow_at[1]), grass=grass_mask,
-               walker=walker_path, fish=fish_path(), trails=trails_json(), mimic=(cave_world(0.0, CAVE_SPOT[2] - CAVE_F_E)[0], CAVE_Y + CAVE_SPOT[1], cave_world(0.0, CAVE_SPOT[2] - CAVE_F_E)[1], *CAVE_FACING),
+               walker=walker_path, fish=fish_path(), mouth=river_mouth(), trails=trails_json(), mimic=(cave_world(0.0, CAVE_SPOT[2] - CAVE_F_E)[0], CAVE_Y + CAVE_SPOT[1], cave_world(0.0, CAVE_SPOT[2] - CAVE_F_E)[1], *CAVE_FACING),
                cave={"at": [round(CAVE_E[0], 2), CAVE_Y, round(CAVE_E[1], 2)], "facing": [round(CAVE_FACING[0], 3), round(CAVE_FACING[1], 3)],
                      "width": CAVE_MODEL_W, "height": CAVE_MODEL_H, "depth": CAVE_MODEL_D,
                      "inside": [round(v, 2) for v in (*cave_world(0.0, -6.0)[:1], CAVE_Y + 0.2, cave_world(0.0, -6.0)[1])]})
@@ -2646,6 +2665,7 @@ data = {
     "walker": walker_path,
     "cave": {"at": [round(CAVE_E[0], 2), CAVE_Y, round(CAVE_E[1], 2)], "facing": [round(v, 3) for v in CAVE_FACING]},
     "fish": fish_path(),
+    "mouth": river_mouth(),
 }
 (OUT_DIR / "island.json").write_text(json.dumps(data, ensure_ascii=False))
 print("ISLAND BUILT")
