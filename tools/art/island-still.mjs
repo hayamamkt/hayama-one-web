@@ -21,8 +21,8 @@ const SHAPES = {
   tall: { width: 500, height: 1000, scale: 1.5 },
 };
 const SKIES = ['day', 'dusk', 'night', 'dawn'];
-/** 載好以後再等一下：碼頭的小舖、龍、怪物比島晚到 */
-const SETTLE = 9000;
+/** 載好以後再等一下：碼頭的小舖、吊飾架、出租腳踏車比島晚到，軟體繪圖又慢，等不夠久就拍不到 */
+const SETTLE = 40_000;
 
 const browser = await chromium.launch({
   args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
