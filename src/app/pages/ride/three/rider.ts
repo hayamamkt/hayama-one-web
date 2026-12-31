@@ -12,7 +12,7 @@ import {
   type MeshBasicMaterial,
   type Object3D,
   Quaternion,
-  type Skeleton,
+  Skeleton,
   SkinnedMesh,
   SRGBColorSpace,
   Vector2,
@@ -133,6 +133,7 @@ export class Rider {
   /** 身上的小東西 → 它的頂點顏色（換色用） */
   private readonly dyes = new Map<string, Dye[]>();
   private readonly tint = new Color(1, 1, 1);
+  private extra = false;
   /** 走路的程度：0 是站著、1 是在走 */
   private pace = 0;
   /** 程式另外擺過的骨頭（揮手、坐著時的腳），和動畫給的姿勢 */
@@ -145,43 +146,7 @@ export class Rider {
     readonly model: RiderModel = 'kid',
   ) {
     this.root = gltf.scene;
-    this.root.traverse((o) => {
-      if (!(o instanceof Mesh)) return;
-      o.frustumCulled = false; // 骨頭動了，包圍盒沒跟著變，會被誤切掉
-      o.castShadow = true;
-      const m = o.material as MeshBasicMaterial;
-      m.toneMapped = false; // 平塗，顏色跟原圖一樣
-      this.base.set(m, m.color.clone());
-      const zone = /^outfit_(\w+)$/.exec(m.name);
-      if (zone) this.paints.set(zone[1], (this.paints.get(zone[1]) ?? new Set()).add(m));
-      if (m.name === 'face') {
-        this.face = m;
-        const t = m.map;
-        if (t)
-          this.faceUv = {
-            offset: t.offset.clone(),
-            repeat: t.repeat.clone(),
-            rotation: t.rotation,
-            center: t.center.clone(),
-          };
-        // 臉貼在頭上，跟頭一樣深：往前挪一點才不會閃
-        m.depthWrite = false;
-        m.polygonOffset = true;
-        m.polygonOffsetFactor = m.polygonOffsetUnits = -2;
-      }
-      if (o.morphTargetDictionary) this.morphs.push(o);
-      if (o instanceof SkinnedMesh)
-        this.skeletons.set(
-          o.skeleton,
-          o.skeleton.boneInverses.map((m) => m.clone()),
-        );
-    });
-    this.root.traverse((o) => {
-      if (PIECE.test(o.name) && !this.pieces.has(o.name) && !this.pieces.has(o.parent?.name ?? ''))
-        this.pieces.set(o.name, o);
-    });
-    for (const [name, piece] of this.pieces)
-      if (/^(Wear|Face)_/.test(name)) this.readDye(name, piece);
+    this.take(this.root);
     this.mixer = new AnimationMixer(this.root);
     const clip = (name: string) => {
       const c = gltf.animations.find((a) => a.name === name);
@@ -210,6 +175,82 @@ export class Rider {
     this.eyeUp = head ? head.getWorldPosition(new Vector3()).y + 0.08 : 1.4;
   }
 
+  /** 接上後來做的髮型、衣服：網格借過來，改掛在這個人自己的骨頭上 */
+  addExtra(gltf: GLTF): void {
+    if (this.extra) return;
+    this.extra = true;
+    const bones = new Map(
+      [...this.skeletons.keys()].flatMap((s) => s.bones).map((b) => [b.name, b]),
+    );
+    const skeletons = new Map<Skeleton, Skeleton>();
+    const pieces = [...gltf.scene.children].filter((o) => PIECE.test(o.name));
+    for (const piece of pieces) {
+      piece.visible = false;
+      this.root.add(piece);
+      piece.traverse((o) => {
+        if (!(o instanceof SkinnedMesh)) return;
+        const own = o.skeleton;
+        let mine = skeletons.get(own);
+        if (!mine) {
+          mine = new Skeleton(
+            own.bones.map((b) => bones.get(b.name) ?? b),
+            own.boneInverses,
+          );
+          skeletons.set(own, mine);
+        }
+        o.bind(mine, o.bindMatrix);
+      });
+      this.take(piece);
+    }
+    const now = this.shaped;
+    this.shaped = BUILDS[1];
+    this.shape(now); // 新來的骨架也要照現在的體型
+  }
+
+  /** 收下一批網格：記住哪一塊是哪件衣服、哪個材質上什麼色、有哪些變形和骨架 */
+  private take(root: Object3D): void {
+    root.traverse((o) => {
+      if (!(o instanceof Mesh)) return;
+      o.frustumCulled = false; // 骨頭動了，包圍盒沒跟著變，會被誤切掉
+      o.castShadow = true;
+      const m = o.material as MeshBasicMaterial;
+      m.toneMapped = false; // 平塗，顏色跟原圖一樣
+      if (!this.base.has(m)) {
+        this.base.set(m, m.color.clone());
+        m.color.multiply(this.tint);
+      }
+      const zone = /^outfit_(\w+)$/.exec(m.name);
+      if (zone) this.paints.set(zone[1], (this.paints.get(zone[1]) ?? new Set()).add(m));
+      if (m.name === 'face') {
+        this.face = m;
+        const t = m.map;
+        if (t)
+          this.faceUv = {
+            offset: t.offset.clone(),
+            repeat: t.repeat.clone(),
+            rotation: t.rotation,
+            center: t.center.clone(),
+          };
+        // 臉貼在頭上，跟頭一樣深：往前挪一點才不會閃
+        m.depthWrite = false;
+        m.polygonOffset = true;
+        m.polygonOffsetFactor = m.polygonOffsetUnits = -2;
+      }
+      if (o.morphTargetDictionary) this.morphs.push(o);
+      if (o instanceof SkinnedMesh)
+        this.skeletons.set(
+          o.skeleton,
+          o.skeleton.boneInverses.map((m) => m.clone()),
+        );
+    });
+    root.traverse((o) => {
+      if (PIECE.test(o.name) && !this.pieces.has(o.name) && !this.pieces.has(o.parent?.name ?? ''))
+        this.pieces.set(o.name, o);
+    });
+    for (const [name, piece] of this.pieces)
+      if (/^(Wear|Face)_/.test(name) && !this.dyes.has(name)) this.readDye(name, piece);
+  }
+
   /** 頭頂大概多高（公尺，坐在車上）：拍照時的眼睛、換裝時鏡頭看哪裡 */
   get eye(): number {
     return this.eyeUp * this.root.scale.y;
@@ -218,7 +259,12 @@ export class Rider {
   /** 換裝：照 outfit.pick 顯示衣服、上色、鋪花紋、畫臉、調變形和身形 */
   setOutfit(o: Outfit): void {
     const opt = (part: Part) => ITEMS[part][o.pick[part]] ?? ITEMS[part][0];
-    const id = Object.fromEntries(WEARABLE.map((k) => [k, opt(k).value])) as Record<
+    // 新髮型、新衣服萬一沒載到，先穿第一個選項，不要光著
+    const worn = (part: Part) => {
+      const { value } = opt(part);
+      return !value || this.pieces.has(value) ? value : ITEMS[part][0].value;
+    };
+    const id = Object.fromEntries(WEARABLE.map((k) => [k, worn(k)])) as Record<
       (typeof WEARABLE)[number],
       string
     >;
@@ -237,7 +283,9 @@ export class Rider {
     if (wear.value) this.dye(wear.value, wear.fixed ? '' : opt('wear_color').value);
     const glasses = opt('glasses');
     if (glasses.color) this.dye(glasses.value, opt('glasses_color').value, true);
-    this.morph('under_hat', includes(RULES.coversHair, id.hat));
+    const squash =
+      includes(RULES.coversHair, id.hat) || (id.hat && includes(RULES.bigHair, id.hair));
+    this.morph('under_hat', !!squash);
     this.morph('snug', id.hair === 'Hair_Buzz');
     this.morph('in_shoes', includes(RULES.closedShoes, id.shoes));
     this.morph('under_pants', includes(RULES.longPants, id.bottom));
