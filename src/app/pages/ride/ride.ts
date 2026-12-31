@@ -68,6 +68,7 @@ import type {
   ShowcaseFocus,
   Snap,
 } from './three/ride-scene';
+import { previewHook } from '../../preview/preview-hook';
 import { RideModes } from './modes/ride-modes';
 import { RideWish } from './wish/ride-wish';
 import { WalkStick } from './walk/walk-stick';
@@ -329,6 +330,12 @@ export class RidePage {
       this.phase.set('riding');
     }
     this.resident = residentOpen(query.has(RESIDENT_PARAM));
+    previewHook.skipIntro = () => {
+      this.mode.set('tour');
+      this.closeWardrobe();
+      this.briefed.set(true);
+    };
+    inject(DestroyRef).onDestroy(() => (previewHook.skipIntro = null));
     afterNextRender(() => {
       this.light.start();
       const island = this.island();
@@ -336,7 +343,7 @@ export class RidePage {
         this.done.set(rideProgress.done(island));
         this.bestTime.set(bestRuns.get(island));
         if (island !== HOME_ISLAND) lastIsland.set(island);
-        else this.mailbox.open(query.get(MAILBOX_PARAM));
+        else this.mailbox.open(query.get(MAILBOX_PARAM) ?? '');
         this.photos.markVisited(island);
         void this.photos.load().then(() => this.residents.arrive(this.photos.oldest()));
         if (this.resident) void this.residents.refresh();

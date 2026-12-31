@@ -169,7 +169,7 @@ export class IslandPage {
     const patience = setTimeout(() => this.slow.set(true), SLOW);
     inject(DestroyRef).onDestroy(() => clearTimeout(patience));
     const { queryParamMap } = inject(ActivatedRoute).snapshot;
-    afterNextRender(() => this.mailbox.open(queryParamMap.get(MAILBOX_PARAM)));
+    afterNextRender(() => this.mailbox.open(queryParamMap.get(MAILBOX_PARAM) ?? ''));
     afterNextRender(() => this.homeDone.set(rideProgress.done(HOME_ISLAND)));
     // 卡片的高度會跟著內容變（換一棟建築、換語言），視窗大小也會變：都重新量
     const destroyRef = inject(DestroyRef);

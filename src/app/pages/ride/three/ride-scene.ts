@@ -77,6 +77,7 @@ import { Walker } from '../../../shared/three/walker';
 import { type FishRiver, RiverFish } from '../../../shared/three/river-fish';
 import { RockMonster } from '../../../shared/three/rock-monster';
 import { CrabSign } from '../../../shared/three/crab-sign';
+import { type PreviewPlace, previewHook } from '../../../preview/preview-hook';
 import { CrabRide } from './crab-ride';
 import { type Bench, PLAZA_NEAR, PlazaWalk, type Trail } from './plaza-walk';
 import type { Plate } from '../../../core/site/visitors';
@@ -869,6 +870,7 @@ export class RideScene {
     this.timer.connect(document);
     this.drawing = true;
     this.renderer.setAnimationLoop(this.tick);
+    previewHook.go = (to) => this.previewGo(to);
     void this.settle();
   }
 
@@ -882,6 +884,7 @@ export class RideScene {
   }
 
   pause(): void {
+    previewHook.go = null;
     this.renderer.setAnimationLoop(null);
     this.ignoreKeys();
     const { island, model, sail, reducedMotion, slimeRush } = this.opts;
@@ -913,7 +916,64 @@ export class RideScene {
     this.resize();
     this.startRiding();
     this.tick(performance.now()); // 馬上畫一格，換頁的過場才不會先看到空的
+    previewHook.go = (to) => this.previewGo(to);
     this.renderer.setAnimationLoop(this.tick);
+  }
+
+  /** 只給預覽：逛逛選單帶路，把車子搬到離那裡最近的路上，面向它 */
+  private previewGo(to: PreviewPlace): boolean {
+    const [look, stand] = this.previewSpot(to);
+    if (!look || !this.net || !this.bike) return false;
+    const near = this.net.locate(...(stand ?? ([look.x, look.z] as const)));
+    const { followable } = this;
+    this.unwind();
+    // 畫面上的按鈕也一起收，到了新的地方會再出來
+    const { opts } = this;
+    opts.onShop?.(false);
+    opts.onMailbox?.(false);
+    opts.onCrab?.(null);
+    opts.onPlaza?.(null);
+    opts.onSeat?.(null);
+    opts.onFork?.(null);
+    opts.onCanPhoto?.(false);
+    opts.onOverhead?.(false);
+    opts.onAloft?.(false);
+    const s = MathUtils.clamp(near.s, 0.5, near.edge.length - 0.5);
+    const [x, , z] = near.edge.at(s);
+    const off = Math.cos(near.edge.heading(s) - Math.atan2(look.x - x, look.z - z));
+    this.place = { edge: near.edge, s, dir: off < 0 ? -1 : 1 };
+    this.setMode('tour');
+    this.followable = followable;
+    this.previewAside = to !== 'cave'; // 山洞前面有棕櫚葉擋著，騎車時看正前方，拍照才對準
+    this.previewLook = to === 'shop' || to === 'mailbox' ? null : look; // 這兩個就在路邊，正正看就好
+    this.startRiding();
+    return true;
+  }
+
+  /** 剛搬到的時候鏡頭朝著要看的東西，一踩踏板就回到正後方 */
+  private previewLook: Vector3 | null = null;
+  private previewAside = true;
+
+  private previewYaw(): number | null {
+    if (Math.abs(this.speed) > 0.5 || this.foot) this.previewLook = null;
+    const [to, from] = [this.previewLook, this.bike?.root.position];
+    return to && from ? Math.atan2(to.x - from.x, to.z - from.z) : null;
+  }
+
+  /** 要看的東西在哪、站在哪裡看（沒寫就是最近的路邊） */
+  private previewSpot(to: PreviewPlace): [Vector3 | null, (readonly [number, number])?] {
+    const spot = (id: string): [Vector3 | null, (readonly [number, number])?] => {
+      const s = this.spots.find((p) => p.id === id);
+      return s ? [new Vector3(...s.look), s.best && [s.best[0], s.best[2]]] : [null];
+    };
+    if (to === 'shop') return [(this.stall && this.shopSpot?.at) ?? null];
+    if (to === 'mailbox') return [this.mail && MAILBOX_AT];
+    if (to === 'crab') return [this.walker?.root.getWorldPosition(new Vector3()) ?? null];
+    if (to === 'rock') return [this.rock?.root.position.clone() ?? null];
+    if (to === 'cave') return this.mimic ? spot('chest') : [null];
+    if (to === 'bones') return [this.goblin && (this.tower?.pile?.at ?? null)];
+    if (to === 'plaza') return [this.fountain?.at ?? null];
+    return spot(to);
   }
 
   /** 騎到一半就換頁：人回到車上，車回到碼頭，正在做的事都收起來，跟剛載好的時候一樣 */
@@ -1055,7 +1115,13 @@ export class RideScene {
     if (this.flight) return this.enterAerial();
     if (!this.canPhoto || !this.bike) return;
     this.setCanPhoto(false);
-    this.view = { yaw: this.yaw, pitch: 0, fov: this.baseFov, turn: 0, tilt: 0 };
+    this.view = {
+      yaw: this.previewYaw() ?? this.yaw,
+      pitch: 0,
+      fov: this.baseFov,
+      turn: 0,
+      tilt: 0,
+    };
     this.pedaling = { key: false, pointer: false, button: false };
     this.braking = false;
     this.selfie = false;
@@ -1687,6 +1753,7 @@ export class RideScene {
 
   dispose(): void {
     this.disposed = true;
+    previewHook.go = null;
     this.renderer.setAnimationLoop(null);
     this.ignoreKeys();
     const materials = new Set<Material>();
@@ -2419,8 +2486,9 @@ export class RideScene {
     const riding = !!on && on === this.walker?.root;
     const b = (on ?? this.bike!.root).position;
     if (riding) return this.crabCamera(b, pos, look);
-    const fx = Math.sin(this.yaw);
-    const fz = Math.cos(this.yaw);
+    const yaw = (this.previewAside ? this.previewYaw() : null) ?? this.yaw;
+    const fx = Math.sin(yaw);
+    const fz = Math.cos(yaw);
     if (this.showcase) return this.showcaseCamera(b, fx, fz, pos, look);
     // 跟拍的距離照騎士的身高縮放：小孩騎小台車，鏡頭跟近一點，畫面上才不會變得小小一個
     const k = MathUtils.clamp(this.bike!.eye / CAM_EYE, 0.75, 1.1);

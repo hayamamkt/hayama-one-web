@@ -13,7 +13,7 @@ import { isLive } from './live';
  */
 
 /** 信箱掛出來了沒。還沒的話整個看不到，預覽網址加 ?mailbox 可以先試（正式網站不理它） */
-export const MAILBOX_OPEN: boolean = false;
+export const MAILBOX_OPEN: boolean = true;
 /** ?mailbox 試用，寄的信只存在這個瀏覽器；?mailbox=all 一次收到所有的信，校稿用 */
 export const MAILBOX_PARAM = 'mailbox';
 
