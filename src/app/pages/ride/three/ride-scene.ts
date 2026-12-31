@@ -1935,7 +1935,7 @@ export class RideScene {
     else if (this.phase === 'riding') this.ride(dt);
     else if (this.phase === 'photo') this.lookAround(dt);
     this.standStill(dt);
-    this.bike?.tick(dt);
+    this.bike?.tick(dt, animate);
     this.listen(dt);
 
     if (animate) {

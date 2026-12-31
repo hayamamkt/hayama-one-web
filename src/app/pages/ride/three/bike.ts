@@ -233,8 +233,8 @@ export class Bike {
     this.pose();
   }
 
-  /** 每一格叫一次：把手慢慢轉到該轉的角度、騎士眨眼 */
-  tick(dt: number): void {
+  /** 每一格叫一次：把手慢慢轉到該轉的角度、騎士眨眼、披風飄（animate 是 false 就不飄） */
+  tick(dt: number, animate = true): void {
     const frame = this.frame;
     if (!frame) return;
     const want =
@@ -245,7 +245,7 @@ export class Bike {
       this.steer = next;
       this.pose();
     }
-    this.rider?.update(dt);
+    this.rider?.update(dt, animate);
   }
 
   /** 騎士舉手揮一揮（別人的身影擦身而過時）：每一格最後叫 */
