@@ -84,7 +84,14 @@ import { CrabRide } from './crab-ride';
 import { type Bench, PLAZA_NEAR, PlazaWalk, type Trail } from './plaza-walk';
 import type { Plate } from '../../../core/site/visitors';
 import { DiceStall } from './dice-stall';
-import { HOME_SHOP, onPierFloor, onShopFloor, PIER_KEEP_OUT, type ShopSpot } from './koko-spot';
+import {
+  HOME_SHOP,
+  nearHarbor,
+  onPierFloor,
+  onShopFloor,
+  PIER_KEEP_OUT,
+  type ShopSpot,
+} from './koko-spot';
 import { loadRentalBikes } from './rental-bikes';
 import type { SampleState } from '../../../core/site/charms';
 import { KokoStall, type StallSpots } from './koko-stall';
@@ -800,7 +807,8 @@ export class RideScene {
     const footing = new Footing(root, plants.scene, this.terrain);
     if (this.isHome) footing.block(PIER_KEEP_OUT);
     const floor = (x: number, z: number, near: number) => this.floorAt(x, z, near);
-    void RideSlimes.load(this.net, footing, floor, this.opts.slimeRush).then((slimes) => {
+    const closed = this.isHome ? nearHarbor : undefined;
+    void RideSlimes.load(this.net, footing, floor, this.opts.slimeRush, closed).then((slimes) => {
       if (!slimes || this.disposed) return;
       this.slimes = slimes;
       this.scene.add(...slimes.objects, this.emotes.root);
@@ -1869,7 +1877,8 @@ export class RideScene {
     this.tower?.update(dt, animate, this.camera, this.opts.audio ?? (() => null), DRAGON_NEAR);
     this.bobBoat(t, animate);
     const eye = this.phase === 'photo' ? this.camera.position : null;
-    if (this.bike) this.slimes?.update(t, dt, this.bike.root.position, eye, animate);
+    if (this.bike)
+      this.slimes?.update(t, dt, this.bike.root.position, this.camera.position, eye, animate);
     this.emotes.root.visible = !eye; // 不要拍進照片裡
     this.emotes.update(dt, this.camera, animate);
     if (animate) this.treant?.update(dt);
