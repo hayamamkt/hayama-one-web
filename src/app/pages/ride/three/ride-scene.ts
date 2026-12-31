@@ -73,6 +73,7 @@ import { Bugs } from './bugs/bugs';
 import { GhostRiders, type GhostTrip } from './ghost-riders';
 import { findSpawns, RideSlimes } from './ride-slimes';
 import { GOBLIN_OPEN } from '../../../core/site/bone-store';
+import { buildBurrows, TUNNEL } from '../../../shared/three/burrow';
 import { Goblin } from '../../../shared/three/goblin';
 import { Treant } from '../../../shared/three/treant';
 import { Walker } from '../../../shared/three/walker';
@@ -1019,10 +1020,14 @@ export class RideScene {
       ...(this.rock ? [this.rock.root.position] : []),
       ...(this.slimes?.objects.filter((o) => o.visible).map((o) => o.position) ?? []),
     ];
-    const goblin = await Goblin.load({ grid, pile, others, bike }, () => this.night);
+    const onDeliver = () => this.stall?.receive();
+    const world = { grid, pile, tunnel: TUNNEL, others, bike, onDeliver };
+    const goblin = await Goblin.load(world, () => this.night);
     if (!goblin || this.disposed) return;
     this.goblin = goblin;
-    this.scene.add(goblin.root);
+    const burrows = buildBurrows((x, z) => grid.heightAt(x, z));
+    this.scene.add(goblin.root, ...burrows);
+    this.things.push(...burrows.map((hole) => ({ id: 'burrow', parts: [hole] })));
   }
 
   /** 換天色：開始畫以後會演一段日落或日出，還沒開始（或減少動態效果）就直接換好 */
@@ -2400,7 +2405,9 @@ export class RideScene {
       ...(this.rock
         ? [{ kind: 'thing' as const, id: 'rock_monster', parts: [this.rock.root] }]
         : []),
-      ...(this.goblin ? [{ kind: 'thing' as const, id: 'goblin', parts: [this.goblin.root] }] : []),
+      ...(this.goblin && !this.goblin.hidden
+        ? [{ kind: 'thing' as const, id: 'goblin', parts: [this.goblin.root] }]
+        : []),
       ...(this.walker ? [{ kind: 'thing' as const, id: 'robot', parts: [this.walker.root] }] : []),
       ...(this.tower?.dragon
         ? [

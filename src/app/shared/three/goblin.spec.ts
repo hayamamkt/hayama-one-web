@@ -11,6 +11,7 @@ import {
 } from 'three';
 import { FULL, loadBones, saveBones } from '../../core/site/bone-store';
 import { BonePile } from './bone-pile';
+import type { Tunnel } from './burrow';
 import { Goblin } from './goblin';
 import { NavGrid } from './nav-grid';
 
@@ -21,7 +22,10 @@ const HALF = 18;
 async function field(more: Object3D[] = []): Promise<NavGrid> {
   const n = (HALF * 2) / 0.6;
   const flat = (w: number, h: number, name: string, nx = 1, nz = 1) => {
-    const m = new Mesh(new PlaneGeometry(w, h, nx, nz).rotateX(-Math.PI / 2), new MeshBasicMaterial());
+    const m = new Mesh(
+      new PlaneGeometry(w, h, nx, nz).rotateX(-Math.PI / 2),
+      new MeshBasicMaterial(),
+    );
     m.name = name;
     m.position.y = 2;
     return m;
@@ -45,12 +49,22 @@ function model(clips = ['idle', 'walk', 'run', 'scoop', 'startle', 'sleep']): Ob
   return root;
 }
 
+/** 塔邊的洞口在牆的西邊，小舖的在東邊 */
+const TUNNEL: Tunnel = {
+  tower: { at: [-12, -6], beside: [-10.8, -6] },
+  shop: { at: [6, 12], beside: [4.8, 12] },
+  counter: new Vector3(3, 3.2, 12),
+};
+
 const bone = () => new Mesh(new BoxGeometry(1, 0.1, 0.3), new MeshBasicMaterial());
 
 describe('走路的格子圖', () => {
   it('繞過牆走得到另一邊，路上每一步都站得下、不穿牆', async () => {
     const grid = await field();
-    const [from, to] = [[-4.2, 8.4], [4.2, 8.4]] as const;
+    const [from, to] = [
+      [-4.2, 8.4],
+      [4.2, 8.4],
+    ] as const;
     expect(grid.clear(from, to)).toBe(false);
     const path = grid.path(from, to)!;
     expect(path.at(-1)![0]).toBeCloseTo(4.2);
@@ -121,7 +135,15 @@ describe('哥布林', () => {
     const grid = await field();
     const pile = new BonePile(new Vector3(-6, 2, 4));
     pile.stock(bone());
-    const world = { grid, pile, others: () => extra.others ?? [], bike: () => extra.bike ?? null };
+    const onDeliver = vi.fn();
+    const world = {
+      grid,
+      pile,
+      tunnel: TUNNEL,
+      onDeliver,
+      others: () => extra.others ?? [],
+      bike: () => extra.bike ?? null,
+    };
     return { grid, pile, world };
   }
   const run = (g: Goblin, seconds: number, each: () => boolean | void = () => {}) => {
@@ -148,7 +170,7 @@ describe('哥布林', () => {
     expect(far).toBeGreaterThan(8);
   });
 
-  it('骨頭堆滿了就來清，一把一層，扛走埋掉，骨堆歸零；沒滿不會動它', async () => {
+  it('骨頭堆滿了就來清，鑽地道送到小舖一把一把交出去，再鑽回來；沒滿不會動它', async () => {
     const { pile, world } = await setup(FULL - 1);
     const g = new Goblin(model(), world, false);
     run(g, 60);
@@ -157,11 +179,48 @@ describe('哥布林', () => {
     localStorage.clear();
     const full = await setup(FULL);
     const h = new Goblin(model(), full.world, false);
-    const cleaned = run(h, 90, () => full.pile.stage === 0);
-    expect(cleaned).not.toBeNull();
-    expect(h.busy).toBe(true); // 還扛在背上
-    expect(run(h, 120, () => !h.busy)).not.toBeNull();
+    const p = h.root.position;
+    const near = ([x, z]: readonly [number, number]) => Math.hypot(p.x - x, p.z - z) < 0.1;
+    expect(run(h, 90, () => full.pile.stage === 0)).not.toBeNull();
     expect(loadBones('')).toBe(0);
+    expect(h.busy).toBe(true); // 還扛在背上
+    expect(run(h, 90, () => h.hidden)).not.toBeNull();
+    expect(near(TUNNEL.tower.at)).toBe(true);
+    expect(h.root.visible).toBe(false);
+    expect(h.poke(new Vector3())).toBe(true); // 地底下點不到，照樣趕路
+    expect(run(h, 30, () => full.world.onDeliver.mock.calls.length === FULL)).not.toBeNull();
+    expect(near(TUNNEL.shop.beside)).toBe(true);
+    expect(run(h, 30, () => h.hidden)).not.toBeNull();
+    expect(near(TUNNEL.shop.at)).toBe(true);
+    expect(run(h, 30, () => !h.busy)).not.toBeNull();
+    expect(near(TUNNEL.tower.beside)).toBe(true);
+    expect(p.y).toBeCloseTo(2);
+    expect(h.root.scale.x).toBe(1);
+    expect(full.world.onDeliver).toHaveBeenCalledTimes(FULL);
+  });
+
+  it('洞口有人擋著就在地底下等，走開了才出來；交貨時天黑，送完才回去睡', async () => {
+    const guest = new Vector3(TUNNEL.shop.at[0], 2, TUNNEL.shop.at[1]);
+    const { world } = await setup(FULL, { others: [guest] });
+    const g = new Goblin(model(), world, false);
+    expect(run(g, 180, () => g.hidden)).not.toBeNull();
+    run(g, 30);
+    expect(g.hidden).toBe(true);
+    guest.set(-17, 2, -17);
+    g.setNight(true);
+    expect(run(g, 180, () => g.asleep)).not.toBeNull();
+    expect(world.onDeliver).toHaveBeenCalledTimes(FULL);
+  });
+
+  it('交貨的路上直接換日夜（減少動態效果）：回到床邊，看得到、不縮著', async () => {
+    const { world } = await setup(FULL);
+    const g = new Goblin(model(), world, false);
+    run(g, 180, () => g.hidden);
+    g.setNight(true, true);
+    expect(g.asleep).toBe(true);
+    expect(g.root.visible).toBe(true);
+    expect(g.root.scale.x).toBe(1);
+    expect(g.root.position.distanceTo(world.pile.at)).toBeLessThan(5);
   });
 
   it('晚上回去睡，點了只翻身；天亮就起床。睡著時骨堆滿了，天亮才清', async () => {

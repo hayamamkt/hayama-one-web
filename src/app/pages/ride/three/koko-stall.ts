@@ -38,6 +38,9 @@ const FAR = 55;
 /** 隔幾秒動一下：講兩句，每幾次有一次改成轉身整理架子 */
 const CHATTY = 9;
 const TIDY_EVERY = 3;
+/** 哥布林送骨頭來：轉過去看牠幾秒、轉多少（牠站在攤子左邊） */
+const GLANCE = 2.2;
+const GLANCE_TURN = -0.85;
 /** 吊飾樣品跟架子上的比是多大 */
 const SAMPLE = 0.56;
 const LAMP = 5;
@@ -79,6 +82,7 @@ export class KokoStall {
   /** 有客人站在櫃檯前面 */
   private guest = false;
   private away = false;
+  private glance = 0;
   private readonly disguise: KokoDisguise | null;
   private readonly shades: MeshStandardMaterial[] = [];
   private current: AnimationAction | null = null;
@@ -159,7 +163,9 @@ export class KokoStall {
       const ready = this.guest && this.states[id] === 'ready';
       root.rotation.z = Math.sin(t * (ready ? 3.4 : 1.4) + i * 1.7) * (ready ? 0.16 : 0.07);
     });
-    const turn = (this.away ? Math.PI : 0) - this.koko.rotation.y;
+    this.glance = Math.max(0, this.glance - dt);
+    const facing = this.away ? Math.PI : this.glance ? GLANCE_TURN : 0;
+    const turn = facing - this.koko.rotation.y;
     this.koko.rotation.y += turn * (1 - Math.exp(-dt * 7));
     if (this.guest) this.greeted = true;
     else if (!this.greeted && d < HELLO) {
@@ -215,6 +221,14 @@ export class KokoStall {
   say(away: boolean): void {
     this.away = away;
     if (!this.giving && !away) this.play('talk');
+  }
+
+  /** 哥布林丟了一把骨頭過來：轉過去收下。有客人在就先顧客人 */
+  receive(): void {
+    if (this.guest || this.giving) return;
+    if (!this.glance) this.play('talk');
+    this.glance = GLANCE;
+    this.quiet = 0;
   }
 
   /** 分店店長的變裝掉下來 */
