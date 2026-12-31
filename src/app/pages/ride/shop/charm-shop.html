@@ -17,7 +17,7 @@
 
   <div class="talk" [style.--x.px]="at?.head?.[0]" [style.--y.px]="at?.head?.[1]">
     <button type="button" class="bubble" (click)="talk()">
-      <b>{{ c.keeper }}</b>
+      <b>{{ branch()?.name?.[lang] ?? c.keeper }}</b>
       <span aria-live="polite">{{ line() }}</span>
     </button>
   </div>
@@ -29,8 +29,8 @@
     [style.--x.px]="at?.body?.[0]"
     [style.--y.px]="at?.body?.[1]"
     [style.--gap.px]="at?.gap"
-    [attr.aria-label]="c.talk"
-    [title]="c.talk"
+    [attr.aria-label]="branch() ? asks.talk[lang] : c.talk"
+    [title]="branch() ? asks.talk[lang] : c.talk"
     (click)="talk()"
   >
     @if (flat()) {
@@ -68,7 +68,17 @@
       <div class="fresh" role="status">
         <app-charm-pic [charm]="f.id" />
         <p>{{ c.got.replace('{name}', f.name) }}</p>
-        <button type="button" class="pill primary" (click)="fresh.set(null)">{{ c.again }}</button>
+        <button type="button" class="pill primary" (click)="next()">{{ c.again }}</button>
+      </div>
+    } @else if (offering()) {
+      <p class="hint">{{ i18n.t().ride.resident.offer }}</p>
+      <div class="asks">
+        <button type="button" class="pill primary" (click)="card.emit()">
+          🪪 {{ i18n.t().ride.resident.apply }}
+        </button>
+        <button type="button" class="pill" (click)="pass()">
+          {{ i18n.t().ride.resident.later }}
+        </button>
       </div>
     } @else if (picked(); as p) {
       <div class="row">
@@ -87,19 +97,36 @@
     } @else {
       <p class="hint">{{ offers().length ? c.choose : complete() ? c.all : c.nothing }}</p>
       <div class="asks">
-        <button type="button" class="pill" (click)="why()">{{ c.why }}</button>
-        <button type="button" class="pill" (click)="frame()">{{ c.frame }}</button>
-        <button type="button" class="pill" (click)="askDice()">{{ c.dice }}</button>
-        @if (gifted()) {
-          <button type="button" class="pill" (click)="catchOut()">{{ b()!.ask[lang] }}</button>
-          @if (caught()) {
-            <button type="button" class="pill" (click)="catchOut(true)">
-              {{ b()!.askOnes[lang] }}
+        @if (branch()) {
+          <button type="button" class="pill" (click)="accuse()">{{ asks.askWho[lang] }}</button>
+          <button type="button" class="pill" (click)="answer('early')">
+            {{ asks.askEarly[lang] }}
+          </button>
+          <button type="button" class="pill" (click)="answer('why')">
+            {{ asks.askWhy[lang] }}
+          </button>
+        } @else {
+          <button type="button" class="pill" (click)="why()">{{ c.why }}</button>
+          <button type="button" class="pill" (click)="frame()">{{ c.frame }}</button>
+          <button type="button" class="pill" (click)="askDice()">{{ c.dice }}</button>
+          @if (gifted()) {
+            <button type="button" class="pill" (click)="catchOut()">{{ b()!.ask[lang] }}</button>
+            @if (caught()) {
+              <button type="button" class="pill" (click)="catchOut(true)">
+                {{ b()!.askOnes[lang] }}
+              </button>
+            }
+          }
+          @if (resident()) {
+            <button type="button" class="pill" (click)="card.emit()">
+              🪪 {{ residents.card() ? i18n.t().ride.resident.mine : i18n.t().ride.resident.enter }}
             </button>
           }
-        }
-        @if (canHang()) {
-          <button type="button" class="pill primary" (click)="plate.emit()">⏱ {{ c.plate }}</button>
+          @if (canHang()) {
+            <button type="button" class="pill primary" (click)="plate.emit()">
+              ⏱ {{ c.plate }}
+            </button>
+          }
         }
       </div>
     }

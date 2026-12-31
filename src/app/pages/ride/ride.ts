@@ -18,7 +18,7 @@ import { Seo } from '../../core/seo/seo';
 import { CharmCase } from '../../core/site/charms';
 import { Photos } from '../../core/site/photos';
 import { commentLine } from '../../core/site/photo-lines';
-import { nameOf, type PhotoFacts, scorePhoto } from '../../core/site/photo-score';
+import { nameOf, scorePhoto } from '../../core/site/photo-score';
 import { ORIGIN } from '../../core/i18n/langs';
 import {
   bestRuns,
@@ -66,15 +66,20 @@ import type {
   RidePhase,
   Showcase,
   ShowcaseFocus,
+  Snap,
 } from './three/ride-scene';
 import { RideModes } from './modes/ride-modes';
 import { RideWish } from './wish/ride-wish';
 import { WalkStick } from './walk/walk-stick';
 import { RideRhythm } from './rhythm/ride-rhythm';
+import { MAILBOX_PARAM, Mailbox } from '../../core/site/mailbox';
+import { MailboxDoor } from '../../shared/mailbox/mailbox-door';
 import type { KokoTopic } from '../../core/site/koko-lines';
 import { type Ghost, type Plate, Visitors } from '../../core/site/visitors';
 import { LeaveGhost } from './ghost/leave-ghost';
+import { RESIDENT_PARAM, residentOpen, Residents } from '../../core/site/resident';
 import { RidePlate } from './plate/ride-plate';
+import { type CardClosed, ResidentCard } from './resident/resident-card';
 import { StaleNote } from '../../shared/stale-note';
 import type { StallSpots } from './three/koko-stall';
 import { CharmShop, type CharmStage } from './shop/charm-shop';
@@ -111,7 +116,8 @@ import { stampOf } from '../../core/site/stamp';
  * 換裝（右上角 👕）：選男生女生，帽子、上衣、褲子、鞋子和車子各自挑款式、挑顏色，記在瀏覽器，下次出海還是這一身。
  *
  * 訪客：島上看得到別人騎過的身影（three/ghost-riders.ts）；騎回碼頭問要不要留下自己的（ghost/leave-ghost.ts）。
- * 車子停在碼頭可以進吊飾小舖，拿拍到怪物的照片換吊飾（shop/charm-shop.ts）；有成績就能掛秒數牌（plate/ride-plate.ts）。
+ * 車子停在碼頭可以進吊飾小舖，拿拍到怪物的照片換吊飾（shop/charm-shop.ts）；有成績就能掛秒數牌（plate/ride-plate.ts）；
+ * 換到第 3 個吊飾可以辦島民證（resident/resident-card.ts，還沒開放，網址加 ?resident 先試）。
  *
  * 音效（右上角 🔊）：跳上岸的車鈴、吃星星（一顆比一顆高）、選岔路、快門、明信片收進手帳、吃完全部星星的號角。
  */
@@ -135,8 +141,10 @@ import { stampOf } from '../../core/site/stamp';
     Wardrobe,
     RideWish,
     CharmShop,
+    MailboxDoor,
     RackMeter,
     RidePlate,
+    ResidentCard,
     StaleNote,
     LeaveGhost,
     DragonBar,
@@ -213,7 +221,13 @@ export class RidePage {
   protected readonly wishOpen = signal(false);
   /** 車子停在碼頭、可以進吊飾小舖；小舖、秒數牌的面板開著（同時只會開一個） */
   protected readonly nearShop = signal(false);
-  protected readonly panel = signal<'shop' | 'plate' | null>(null);
+  protected readonly panel = signal<'shop' | 'plate' | 'card' | null>(null);
+  /** 部屋的信箱；車子停在旁邊可以打開 */
+  protected readonly mailbox = inject(Mailbox);
+  protected readonly nearMail = signal(false);
+  /** 島民證開放辦理了沒、證件上的大頭照 */
+  protected readonly resident: boolean;
+  protected readonly portrait = signal<string | null>(null);
   /** 小舖的吊飾和摳摳在畫面上的哪裡；flatShop 是模型沒載到，改用小圖 */
   protected readonly spots = signal<StallSpots | null>(null);
   protected readonly flatShop = signal(false);
@@ -286,10 +300,11 @@ export class RidePage {
   private readonly charmCase = inject(CharmCase);
   /** 小舖屋簷下的吊飾：還沒拍到的只掛「？」卡片 */
   protected readonly samples = computed(() =>
-    this.charmCase.states(this.photos.all().values(), HOME_ISLAND),
+    this.charmCase.states(this.photos.all().values(), this.island() ?? HOME_ISLAND),
   );
   private readonly sfx = inject(Sfx);
   private readonly visitors = inject(Visitors);
+  private readonly residents = inject(Residents);
   private finishTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor() {
@@ -313,6 +328,7 @@ export class RidePage {
       this.state.set('ready');
       this.phase.set('riding');
     }
+    this.resident = residentOpen(query.has(RESIDENT_PARAM));
     afterNextRender(() => {
       this.light.start();
       const island = this.island();
@@ -320,8 +336,10 @@ export class RidePage {
         this.done.set(rideProgress.done(island));
         this.bestTime.set(bestRuns.get(island));
         if (island !== HOME_ISLAND) lastIsland.set(island);
+        else this.mailbox.open(query.get(MAILBOX_PARAM));
         this.photos.markVisited(island);
-        void this.photos.load();
+        void this.photos.load().then(() => this.residents.arrive(this.photos.oldest()));
+        if (this.resident) void this.residents.refresh();
         return;
       }
       const next = pickIsland(lastIsland.get());
@@ -335,7 +353,15 @@ export class RidePage {
     inject(DestroyRef).onDestroy(ambience.start(this.ambienceMix()));
     effect(() => ambience.set(this.ambienceMix()));
     if (typeof matchMedia !== 'undefined') this.touch.set(matchMedia('(pointer: coarse)').matches);
-    effect(() => outfitMemory.set(this.outfit()));
+    effect(() => {
+      outfitMemory.set(this.outfit());
+      this.residents.wear(this.outfit());
+    });
+    // 換到第一個吊飾，摳摳隔天寄收據來
+    effect(() => {
+      if (this.mailbox.on() && this.charmCase.count(HOME_ISLAND))
+        untracked(() => this.mailbox.did('charm'));
+    });
     // 換裝面板開著的時候出發了（例如按 Enter）：面板收起來
     effect(() => {
       if (!this.canDress() && untracked(this.showcase)) this.showcase.set(null);
@@ -443,6 +469,7 @@ export class RidePage {
     if (code === 'KeyR' && this.overhead()) return () => this.followDragon();
     if (code === 'KeyF' && this.plaza()) return () => this.togglePlaza();
     if (code === 'KeyG' && this.nearShop()) return () => this.openShop();
+    if (code === 'KeyG' && this.nearMail()) return () => this.openMail();
     if (code === 'KeyT' && this.seat()) return () => this.toggleSeat();
     if (code === 'KeyG' && this.plaza() === 'pool') return () => this.openWish();
     if (this.askLeave()) {
@@ -508,6 +535,7 @@ export class RidePage {
   protected onAloft(on: boolean): void {
     this.aloft.set(on);
     if (!on) return;
+    this.mailbox.did('flight');
     this.sfx.play('choose');
     this.rideSelfie.set(false);
   }
@@ -572,7 +600,15 @@ export class RidePage {
     say: (away) => this.ride()?.kokoSays(away),
     give: (id, onSound) => this.ride()?.giveCharm(id, onSound) ?? Promise.resolve(),
     skip: () => this.ride()?.skipGive(),
+    slip: () => this.ride()?.kokoSlips(),
   };
+
+  private readonly mailDoor = viewChild(MailboxDoor);
+
+  protected openMail(): void {
+    this.sfx.play('choose');
+    this.mailDoor()?.show();
+  }
 
   protected openPlate(): void {
     this.finished.set(false);
@@ -584,6 +620,23 @@ export class RidePage {
     void this.showPlates();
     if (!hung) return this.closeShop();
     this.openShop(this.result()?.record ? 'record' : 'hang');
+  }
+
+  /** 辦島民證、看自己的證 */
+  protected openCard(): void {
+    this.portrait.set(this.ride()?.portrait() ?? null);
+    this.panel.set('card');
+  }
+
+  /** 收好證件；剛領的回小舖，摳摳會講一句。從 Google 帳號找回來的，穿搭、紀錄和牌子也換過來 */
+  protected closeCard({ issued, restored }: CardClosed): void {
+    if (restored) {
+      this.outfit.set(outfitMemory.get());
+      this.bestTime.set(bestRuns.get(HOME_ISLAND));
+    }
+    void this.showPlates();
+    if (!issued) return this.closeShop();
+    this.openShop('issued');
   }
 
   /** 坐下／起身 */
@@ -624,6 +677,7 @@ export class RidePage {
   protected onCrab(state: CrabState | null): void {
     this.crab.set(state);
     if (state === 'busy') this.rideSelfie.set(false);
+    if (state === 'on') this.mailbox.did('crab');
   }
 
   protected rideShutter(): void {
@@ -674,7 +728,7 @@ export class RidePage {
   }
 
   /** 按了快門：一閃、打分數、放進底片匣，畫面跳出評分卡 */
-  protected async onSnap({ photo, facts }: { photo: HTMLCanvasElement; facts: PhotoFacts }) {
+  protected async onSnap({ photo, facts }: Snap) {
     const island = this.island();
     if (!island) return;
     this.flash.update((n) => n + 1);
@@ -682,11 +736,8 @@ export class RidePage {
     const result = scorePhoto(facts);
     const main = result.main;
     const subject = main && nameOf(main);
-    // 拍到景點
-    for (const s of facts.subjects) {
-      if (s.area * s.visible < 0.004) continue;
-      if (s.kind === 'spot' && s.id) this.photos.markFound(island, s.id);
-    }
+    this.mailbox.shot(result.cast);
+    this.photos.markFound(island, result.found);
     try {
       const image = await toJpeg(photo);
       const taken = Date.now();

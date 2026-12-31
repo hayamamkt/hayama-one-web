@@ -1,0 +1,94 @@
+@let t = text();
+@let f = t.form;
+@let d = draft();
+<app-page-shell>
+  <article>
+    <h1>{{ t.title }}</h1>
+    <p class="lead">{{ t.lead }}</p>
+
+    <section>
+      <h2>{{ t.here.title }}</h2>
+      <p>{{ t.here.text }}</p>
+      <button type="button" [disabled]="here() === 'working'" (click)="takeBack()">
+        {{ t.here.button }}
+      </button>
+      <p class="status" role="status">
+        @let h = here();
+        @if (h !== 'idle') {
+          {{ t.here[h] }}
+        }
+      </p>
+    </section>
+
+    <section>
+      <h2>{{ t.resident.title }}</h2>
+      <p>{{ t.resident.text }}</p>
+    </section>
+
+    <section>
+      <h2>{{ f.title }}</h2>
+      <p>{{ f.text }}</p>
+      <form (submit)="$event.preventDefault(); send()">
+        <label>
+          <span>{{ f.kind }}</span>
+          <select #kind (change)="pick(kind.value)">
+            @for (k of kinds; track k) {
+              <option [value]="k" [selected]="k === d.kind">{{ f.kinds[k] }}</option>
+            }
+          </select>
+        </label>
+        @if (d.kind === 'plate') {
+          <label>
+            <span>{{ f.initials }}</span>
+            <input
+              #initials
+              class="initials"
+              autocomplete="off"
+              autocapitalize="characters"
+              spellcheck="false"
+              [value]="d.initials"
+              (input)="spell(initials)"
+            />
+          </label>
+        }
+        <label>
+          <span>{{ f.note }}</span>
+          <small id="note-hint">{{ f.hints[d.kind] }}</small>
+          <textarea
+            #note
+            rows="4"
+            aria-describedby="note-hint"
+            [maxLength]="noteMax"
+            [value]="d.note"
+            (input)="edit({ note: note.value })"
+          ></textarea>
+        </label>
+        <label>
+          <span>{{ f.contact }}</span>
+          <small id="contact-hint">{{ f.contactHint }}</small>
+          <input
+            #contact
+            type="email"
+            autocomplete="email"
+            aria-describedby="contact-hint"
+            [maxLength]="contactMax"
+            [value]="d.contact"
+            (input)="edit({ contact: contact.value })"
+          />
+        </label>
+        <p class="keep">{{ f.keep }}</p>
+        <button type="submit" [disabled]="status() === 'sending'">{{ f.send }}</button>
+        <p class="status" role="status">
+          @let s = status();
+          @if (s !== 'idle') {
+            {{ f[s] }}
+          }
+        </p>
+      </form>
+    </section>
+
+    <p>
+      <a [routerLink]="['/', i18n.lang(), 'privacy']">{{ t.privacy }}</a>
+    </p>
+  </article>
+</app-page-shell>

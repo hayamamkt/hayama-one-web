@@ -67,6 +67,8 @@ export interface RideData {
   spots: SpotData[];
   /** 寶箱怪蹲的地方（本島山洞裡）：箱底的位置、正面朝向（洞口那邊） */
   mimic?: { at: [number, number, number]; facing: [number, number] };
+  /** 山洞（本島）：洞口在地面的正中央、朝外的方向 */
+  cave?: { at: [number, number, number]; facing: [number, number] };
   /** 路燈放大了幾倍（本島是 2）：燈光照多遠跟著放大。沒有就是 1 */
   scale?: number;
   /** 稻草人站的地方 [x, y, z]（本島）：放美術做的稻草人模型，也是拍照的景點 */
@@ -74,10 +76,12 @@ export interface RideData {
   /** 拍照評語要用的風景：樹 [x, y, z, 樹冠半徑]、花 [x, y, z, 這一格幾朵] */
   scenery?: {
     trees: [number, number, number, number][];
-    flowers: [number, number, number, number][];
+    flowers?: [number, number, number, number][];
   };
-  /** 草地遮罩圖（<模型>.grass.png）蓋住的範圍（本島）：鋪會隨風擺的草皮 */
+  /** 草地遮罩圖（<模型>.grass.png）蓋住的範圍：鋪會隨風擺的草皮 */
   grass?: GrassMask;
+  /** 吊飾小舖的分店蓋在哪、面向哪裡（離島；本島的在 koko-spot.ts） */
+  shop?: { at: [number, number, number]; facing: number };
   /** 街機小螃蟹繞圈的地方（本島，電玩館前面） */
   walker?: WalkerPath;
   /** 下車以後可以走的步道（本島：廣場到作品陳列館、繞陳列館一圈） */

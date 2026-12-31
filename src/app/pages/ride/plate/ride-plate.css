@@ -61,38 +61,6 @@ button:disabled {
   background: #a8703f;
   color: #fff6e0;
 }
-.letters {
-  display: flex;
-  gap: 10px;
-}
-.wheel {
-  display: grid;
-  justify-items: center;
-}
-.wheel button {
-  width: 56px;
-  height: 40px;
-  border: 0;
-  background: none;
-  color: inherit;
-}
-.letter {
-  display: grid;
-  place-items: center;
-  width: 56px;
-  height: 60px;
-  border-radius: 10px;
-  background: #2b2f36;
-  color: #ffd34d;
-  font:
-    900 40px ui-monospace,
-    Menlo,
-    Consolas,
-    monospace;
-}
-.letter:focus-visible {
-  outline: 3px solid #fff;
-}
 .time {
   margin: 0;
   font-family: var(--font-latin);

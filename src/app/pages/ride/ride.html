@@ -31,7 +31,9 @@
         (crab)="onCrab($event)"
         (plaza)="onPlaza($event)"
         (seat)="onSeat($event)"
+        [mail]="mailbox.on() ? mailbox.unread() > 0 : null"
         (shop)="nearShop.set($event)"
+        (mailbox)="nearMail.set($event)"
         (stall)="spots.set($event)"
         (trip)="onTrip($event)"
         (walkLearned)="walkHint.set(false)"
@@ -225,15 +227,13 @@
               <!-- 小帆船要等白天才出海 -->
               <a class="pill" [routerLink]="['/', lang, 'ride']">{{ r.docked.sail }} ⛵</a>
             }
-            @if (home()) {
-              <button type="button" class="pill" (click)="openShop()">
-                {{ r.charms.shop }} 🎐
-              </button>
-            }
+            <button type="button" class="pill" (click)="openShop()">{{ r.charms.shop }} 🎐</button>
             @if (res) {
-              <button type="button" class="pill" (click)="openPlate()">
-                {{ r.plate.title }} ⏱
-              </button>
+              @if (home()) {
+                <button type="button" class="pill" (click)="openPlate()">
+                  {{ r.plate.title }} ⏱
+                </button>
+              }
               <button type="button" class="pill" (click)="sendChallenge(res.seconds)">
                 {{ r.timer.challenge }} 🏁
               </button>
@@ -346,9 +346,14 @@
                   🐉 {{ i18n.t().dragon.follow }} <kbd class="key">R</kbd>
                 </button>
               }
-              @if (nearShop() && home()) {
+              @if (nearShop()) {
                 <button type="button" class="pill" (click)="openShop()">
                   🎐 {{ r.charms.shop }} <kbd class="key">G</kbd>
+                </button>
+              }
+              @if (nearMail()) {
+                <button type="button" class="pill" (click)="openMail()">
+                  📮 {{ t.mailbox.open }} <kbd class="key">G</kbd>
                 </button>
               }
               @if (plaza(); as p) {
@@ -399,7 +404,10 @@
             </div>
           }
           @if (mode() === 'challenge') {
-            <app-ride-rhythm [rhythm]="rhythm()" />
+            <!-- 成績卡開著時先收起來：手機上兩個在同一個位置 -->
+            @if (!(res && finished())) {
+              <app-ride-rhythm [rhythm]="rhythm()" />
+            }
             @if (touch()) {
               <div class="pads feet">
                 <button type="button" class="pad foot-pad" (pointerdown)="stroke('L')">
@@ -459,7 +467,7 @@
   }
 
   <!-- 小舖和秒數牌先下載好放著：等到要開才下載，網站中途換新版就抓不到了 -->
-  @if (current && home() && state() === 'ready') {
+  @if (current && state() === 'ready') {
     @defer (when panel(); prefetch on immediate) {
       @if (panel() === 'shop') {
         <app-charm-shop
@@ -468,10 +476,15 @@
           [stage]="stage"
           [spots]="spots()"
           [flat]="flatShop()"
-          [canHang]="!!bestTime()"
+          [canHang]="home() && !!bestTime()"
+          [resident]="resident"
+          (card)="openCard()"
           (plate)="openPlate()"
           (closed)="panel() === 'shop' && closeShop()"
         />
+      }
+      @if (panel() === 'card') {
+        <app-resident-card [photo]="portrait()" (closed)="closeCard($event)" />
       }
       @if (bestTime(); as seconds) {
         @if (panel() === 'plate') {
@@ -487,6 +500,10 @@
         <app-stale-note (closed)="closeShop()" />
       }
     }
+  }
+
+  @if (mailbox.on()) {
+    <app-mailbox-door />
   }
 
   @if (state() === 'loading') {

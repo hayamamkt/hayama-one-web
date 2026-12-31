@@ -1,6 +1,6 @@
 import type { Lang } from '../i18n/langs';
 import type { CharmSpec } from '../../pages/ride/three/charm-models';
-import { CHARMS } from './charms';
+import { charmOf } from './charms';
 import { GOT, KOKO, type KokoTopic } from './koko-lines';
 import { openSealed } from './sealed';
 
@@ -146,5 +146,5 @@ export function chat(
   return pickNext(taps % 3 === 0 ? extra : basics, heard, random);
 }
 
-/** 不在 CHARMS 清單裡的 id */
-export const isExtra = (id: string): boolean => !CHARMS.some((c) => c.id === id);
+/** 不在吊飾清單裡的 id */
+export const isExtra = (id: string): boolean => !charmOf(id);

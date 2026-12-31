@@ -10,7 +10,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { LatestNews } from '../../core/content/latest-news';
 import { I18n } from '../../core/i18n/i18n';
 import { Seo } from '../../core/seo/seo';
@@ -25,6 +25,8 @@ import {
   rideProgress,
   SEA_OPEN,
 } from '../../core/site/ride';
+import { MAILBOX_PARAM, Mailbox } from '../../core/site/mailbox';
+import { MailboxDoor } from '../../shared/mailbox/mailbox-door';
 import { DragonBar } from '../../shared/dragon/dragon-bar';
 import { Icon } from '../../shared/icon';
 import { Journal } from '../../shared/journal/journal';
@@ -73,6 +75,7 @@ const SLOW = 20_000;
     MusicButton,
     NowPlaying,
     DragonBar,
+    MailboxDoor,
     Icon,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -110,6 +113,9 @@ export class IslandPage {
   protected readonly sailing = signal(false);
   /** 跟著龍飛：畫面上只留「我要下車」，其他先收起來 */
   protected readonly aloft = signal(false);
+  /** 部屋的信箱：還沒開張時首頁什麼都不會多出來 */
+  protected readonly mailbox = inject(Mailbox);
+  protected readonly door = viewChild<MailboxDoor>('door');
   /** 用名字找，不用 Island3d 這個類別：寫了類別，3D 就會跟首頁包在一起，不會晚點才載 */
   private readonly three = viewChild<Island3d>('three');
   private readonly router = inject(Router);
@@ -162,6 +168,8 @@ export class IslandPage {
     afterNextRender(() => this.light.start());
     const patience = setTimeout(() => this.slow.set(true), SLOW);
     inject(DestroyRef).onDestroy(() => clearTimeout(patience));
+    const { queryParamMap } = inject(ActivatedRoute).snapshot;
+    afterNextRender(() => this.mailbox.open(queryParamMap.get(MAILBOX_PARAM)));
     afterNextRender(() => this.homeDone.set(rideProgress.done(HOME_ISLAND)));
     // 卡片的高度會跟著內容變（換一棟建築、換語言），視窗大小也會變：都重新量
     const destroyRef = inject(DestroyRef);
@@ -187,6 +195,11 @@ export class IslandPage {
     if (!SEA_OPEN || this.sailing() || this.night() || !this.sailable()) return;
     this.sailing.set(true);
     if (this.mode() !== '3d') void this.setOff();
+  }
+
+  protected onAloft(on: boolean): void {
+    this.aloft.set(on);
+    if (on) this.mailbox.did('flight');
   }
 
   protected leaveDragon(): void {

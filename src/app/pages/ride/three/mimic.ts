@@ -93,6 +93,11 @@ export class Mimic {
     return this.state !== 'sleep';
   }
 
+  /** 跳出來到開始退回去之前：洞裡的水晶跟著亮 */
+  get glowing(): boolean {
+    return this.state === 'jump' || this.state === 'out';
+  }
+
   /** 被拍了：跳出來，撲向 eye */
   wake(eye: Vector3): void {
     if (this.state !== 'sleep') return;
@@ -118,7 +123,7 @@ export class Mimic {
     this.playing = next;
   }
 
-  /** 拍照時入鏡的候選：睡著時是寶箱（隱藏景點），跳出來了才是寶箱怪 */
+  /** 拍照時入鏡的候選：睡著時是寶箱，跳出來了才是寶箱怪 */
   candidate(): Candidate {
     return this.awake
       ? { kind: 'mimic', parts: [this.root] }

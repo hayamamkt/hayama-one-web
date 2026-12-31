@@ -65,6 +65,9 @@ export class Island3d {
   /** 畫面底下被卡片蓋住幾 px：直向畫面選到建築時，鏡頭把它放在卡片上面那塊的正中間 */
   readonly cover = input(0);
 
+  /** 部屋的信箱有沒有沒拆的信；null 是信箱還沒開張 */
+  readonly mail = input<boolean | null>(null);
+
   /** 點到建築送出它的 id；點到空地送出 null（取消選取） */
   readonly pick = output<BuildingId | null>();
   readonly anchors = output<Anchors>();
@@ -102,7 +105,9 @@ export class Island3d {
       scene.setHour(this.hour());
       scene.setSelected(this.selected());
       scene.setCover(this.cover());
+      scene.setMail(this.mail());
       scene.setStallSign(i18n.t().ride.plaza.stall);
+      scene.setCrabCoin(i18n.t().ride.crab.coin);
     };
     /** 蓋一座新的，或接上留著的那座 */
     const open = async () => {
@@ -181,6 +186,14 @@ export class Island3d {
     effect(() => {
       const words = i18n.t().ride.plaza.stall;
       this.scene?.setStallSign(words);
+    });
+    effect(() => {
+      const mail = this.mail();
+      this.scene?.setMail(mail);
+    });
+    effect(() => {
+      const coin = i18n.t().ride.crab.coin;
+      this.scene?.setCrabCoin(coin);
     });
     effect(() => {
       if (!this.depart()) return;

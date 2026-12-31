@@ -14,8 +14,9 @@
         [selected]="selectedId()"
         [cover]="cover()"
         [depart]="sailing()"
+        [mail]="mailbox.on() ? mailbox.unread() > 0 : null"
         (departed)="setOff()"
-        (aloft)="aloft.set($event)"
+        (aloft)="onAloft($event)"
         (pick)="select($event)"
         (anchors)="anchors.set($event)"
         (progress)="progress.set($event)"
@@ -44,6 +45,9 @@
         {{ t.island.buildings[b.id].label }}
         @if (b.id === 'news' && hasNews()) {
           <span class="pin-new">{{ t.notices.fresh }}</span>
+        }
+        @if (b.id === 'blog' && mailbox.unread()) {
+          <span class="pin-new">{{ t.mailbox.badge }}</span>
         }
       </button>
       <!-- 選到的建築：名稱底下直接出現入口按鈕，不用跑去左下角 -->
@@ -171,6 +175,16 @@
           (sail)="sail()"
           (need)="select('bike')"
         />
+      } @else {
+        <a class="privacy" [routerLink]="['/', lang, 'privacy']">{{ t.nav.privacy }}</a>
+      }
+      @if (b?.id === 'blog' && mailbox.on()) {
+        <button type="button" class="mail" (click)="door()?.show()">
+          📮 {{ t.mailbox.open }}
+          @if (mailbox.unread(); as n) {
+            <b>{{ n }}</b>
+          }
+        </button>
       }
       <div class="stepper">
         <button type="button" (click)="step(-1)" [attr.aria-label]="t.island.prev">
@@ -182,6 +196,10 @@
       </div>
     </div>
   </section>
+
+  @if (mailbox.on()) {
+    <app-mailbox-door #door />
+  }
 
   <nav class="sr-only" [attr.aria-label]="t.island.allPlaces">
     <ul>

@@ -14,7 +14,9 @@ import {
 } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { loadMob } from '../../../shared/three/mob-loader';
-import { SHOP_AT, SHOP_FACING, SHOP_SIZE } from './koko-spot';
+import type { Disguise } from '../../../core/site/koko-branch';
+import { KokoDisguise } from './koko-disguise';
+import { SHOP_SIZE, type ShopSpot } from './koko-spot';
 import { KOKO_OUTFITS } from './koko-outfits';
 import { secretCard } from './secret-card';
 import type { SampleState } from '../../../core/site/charms';
@@ -25,6 +27,7 @@ import { charmMaterial, type CharmModel, CHARMS, loadCharm } from './charm-model
  *
  * 有人騎過來，摳摳就從櫃檯底下跳出來打招呼，之後待著、偶爾講兩句；屋簷下掛著六種吊飾的樣品，風吹會晃。
  * 真的換吊飾在小舖的面板裡（shop/charm-shop.ts），這裡只管島上看得到的樣子。
+ * 離島的分店是同一個攤子、同一隻，只是多了變裝（koko-disguise.ts）。
  */
 
 /** 多近跳出來打招呼、多遠算離開了（下次再來會再跳一次） */
@@ -76,6 +79,7 @@ export class KokoStall {
   /** 有客人站在櫃檯前面 */
   private guest = false;
   private away = false;
+  private readonly disguise: KokoDisguise | null;
   private readonly shades: MeshStandardMaterial[] = [];
   private current: AnimationAction | null = null;
   private greeted = false;
@@ -91,10 +95,12 @@ export class KokoStall {
     private readonly koko: Object3D,
     charms: readonly (CharmModel | null)[],
     private readonly lamp: PointLight,
+    spot: ShopSpot,
+    look: Disguise | null,
   ) {
     this.root.name = 'thing_koko_shop';
-    this.root.position.copy(SHOP_AT);
-    this.root.rotation.y = SHOP_FACING;
+    this.root.position.copy(spot.at);
+    this.root.rotation.y = spot.facing;
     this.root.scale.setScalar(SHOP_SIZE);
     shop.traverse((o) => {
       if (!(o instanceof Mesh)) return;
@@ -104,10 +110,10 @@ export class KokoStall {
       m.emissive.set('#ffe2a0');
       this.shades.push(m);
     });
-    const spot = shop.getObjectByName('KokoSpot');
-    if (spot) {
-      koko.position.copy(spot.position);
-      koko.scale.copy(spot.scale);
+    const seat = shop.getObjectByName('KokoSpot');
+    if (seat) {
+      koko.position.copy(seat.position);
+      koko.scale.copy(seat.scale);
     }
     const lampAt = shop.getObjectByName('LampSpot');
     this.root.updateWorldMatrix(false, false);
@@ -116,6 +122,7 @@ export class KokoStall {
     this.hand = koko.getObjectByName('Charm');
     this.hangSamples(shop, charms);
     dress(koko);
+    this.disguise = look && KokoDisguise.wear(koko, look);
     this.parts = [shop, koko];
     this.mixer = new AnimationMixer(koko);
     this.actions = new Map(koko.animations.map((c) => [c.name, this.mixer.clipAction(c)]));
@@ -126,17 +133,16 @@ export class KokoStall {
   /** 燈籠的光：開始畫之前就要放進場景。小舖晚一點才到，那時候才多一盞燈，全部材質都要重編 */
   static lantern(): PointLight {
     const light = new PointLight('#ffd08a', 0, 7, 1.6);
-    light.position.copy(SHOP_AT);
     return light;
   }
 
-  static async load(lamp: PointLight): Promise<KokoStall> {
+  static async load(lamp: PointLight, spot: ShopSpot, look: Disguise | null): Promise<KokoStall> {
     const [shop, koko, ...charms] = await Promise.all([
       new GLTFLoader().loadAsync('/models/koko_shop.glb').then((g) => g.scene),
       loadMob('koko'),
       ...CHARMS.map((spec) => loadCharm(spec).catch(() => null)),
     ]);
-    return new KokoStall(shop, koko, charms, lamp);
+    return new KokoStall(shop, koko, charms, lamp, spot, look);
   }
 
   /** 燈籠開幾成（白天 0、晚上 1） */
@@ -166,6 +172,7 @@ export class KokoStall {
       this.play(++this.chats % TIDY_EVERY ? 'talk' : 'tidy');
     }
     this.mixer.update(dt);
+    this.disguise?.update(dt);
     this.handOver();
   }
 
@@ -208,6 +215,11 @@ export class KokoStall {
   say(away: boolean): void {
     this.away = away;
     if (!this.giving && !away) this.play('talk');
+  }
+
+  /** 分店店長的變裝掉下來 */
+  slip(): void {
+    this.disguise?.slip();
   }
 
   /** 站在櫃檯前面的鏡頭：照畫面的長寬比退到剛好看得到全部 */

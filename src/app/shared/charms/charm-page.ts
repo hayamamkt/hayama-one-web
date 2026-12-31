@@ -1,12 +1,12 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { I18n } from '../../core/i18n/i18n';
-import { CHARMS, CharmCase } from '../../core/site/charms';
+import { CharmCase, charmsOf } from '../../core/site/charms';
 import { isExtra } from '../../core/site/koko';
 import { HOME_ISLAND, type RideIsland } from '../../core/site/ride';
 import { CharmHolder } from './charm-holder';
 import { CharmPic } from './charm-pic';
 
-/** 照片書的吊飾分頁：這座島的吊飾一格一格，沒換到的是「？」卡片；換到的可以拿起來轉著看 */
+/** 照片書的吊飾分頁：這座島換得到的吊飾一格一格，沒換到的是「？」卡片；換到的可以拿起來轉著看 */
 @Component({
   selector: 'app-charm-page',
   imports: [CharmHolder, CharmPic],
@@ -112,7 +112,7 @@ export class CharmPage {
   protected readonly i18n = inject(I18n);
   protected readonly box = inject(CharmCase);
   readonly island = input.required<RideIsland>();
-  protected readonly charms = computed(() => CHARMS.filter((c) => c.island === this.island()));
+  protected readonly charms = computed(() => charmsOf(this.island()));
   protected readonly got = computed(() => this.box.count(this.island()));
   protected readonly extras = computed(() =>
     this.island() === HOME_ISLAND ? this.box.owned().filter(isExtra) : [],

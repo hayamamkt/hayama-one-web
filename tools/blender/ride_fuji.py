@@ -7,11 +7,11 @@
 """
 import math, random
 from mathutils import Vector, noise
-from kit import box, cyl, join, mat, pine_tree, round_tree, set_origin, sphere, tube
+from kit import box, cyl, join, mat, set_origin, sphere, tube
 from harbor import build_boat, build_dock
-from ride_kit import (COLORS, GRASS_FROM, LEVEL_GRASS, Island, Spacing, clear_scene, dock_for, ellipse, export,
-                      flat_water, flower_templates, house, inland, mix, polar_coast, rock_templates, scatter, shore,
-                      smoothstep, tree_templates)
+from ride_green import Greenery, grass_mask, shop_spot
+from ride_kit import (COLORS, GRASS_FROM, LEVEL_GRASS, Island, clear_scene, dock_for, ellipse, export, flat_water,
+                      house, inland, mix, polar_coast, rock_templates, shore, smoothstep)
 
 K = 1.3                     # 第二次放大：水平尺寸再乘這麼多（一圈從兩分鐘拉到三分多鐘）；高度只放大一點
 ISLAND_R = (170.0 * K, 156.0 * K)   # 島的半徑（x, z）
@@ -182,6 +182,7 @@ def build():
     isl = Island(natural, coast_dist, DOCK, NODES, EDGES)
     isl.check()
     h = isl.height
+    shop = shop_spot(isl)
     isl.build_terrain(terrain_color(isl), 196.0 * K, 180.0 * K, step=1.6)
     isl.build_roads()
     flat_water(ellipse(LAKE[0], LAKE[1], LAKE[2] * 1.12, LAKE[3] * 1.12), LAKE_Y)
@@ -208,7 +209,6 @@ def build():
         x, z = LAKE[0] + (LAKE[2] + 9) * math.cos(a), LAKE[1] + (LAKE[3] + 9) * math.sin(a)
         houses.append((x, z, 2.4, 2.0, 1.6, a))
     village = []
-    isl.blocked = []
     for hx, hz, w, d, hh, rot in houses:
         if not isl.free(hx, hz, math.hypot(w, d) / 2, lambda x, z: lake_e(x, z) < 1.2, shore_gap=2.0):
             continue
@@ -217,9 +217,10 @@ def build():
         isl.blocked.append((hx, hz, math.hypot(w, d) / 2 + 0.8))
     join(village, "village")
     isl.blocked += [(*pagoda, 4.5), (*hut, 2.4), (*torii, 3.4), (*boat, 2.0)]
+    bare = [(x, z, r - 0.9) for x, z, r in isl.blocked]  # 屋子底下不長草
 
     # 打卡點（明信片）：鳥居後面就是富士山；沿著環山公路看五重塔；湖裡的鳥居；從五合目往下看樹海和海
-    isl.spot("torii", (torii[0], h(*torii) + 3.5, torii[1]), (torii[0], torii[1] + 11.0), parts=["torii"])
+    isl.spot("torii", (torii[0], h(*torii) + 3.5, torii[1]), (torii[0], torii[1] + 11.0), side=-3.2, parts=["torii"])  # 從右邊拍，分店不擋鳥居
     isl.spot("pagoda", (pagoda[0], h(*pagoda) + 5.0, pagoda[1]), ring_pt(D(30)), cam=ring_pt(D(26.5), RING_R - 5),
              up=2.6, aim=0.55, parts=["pagoda"])
     isl.spot("lake_torii", (lake_torii[0], LAKE_Y + 3.0, lake_torii[1]), lake_torii, up=3.2, aim=0.6,
@@ -228,63 +229,43 @@ def build():
     below = ring_pt(D(104), 125 * K)  # 五合目往下看：山腳的樹海和海
     isl.spot("station", (below[0], 2.0, below[1]), at5, back=7.0, side=2.5, up=2.4, aim=0.15)
 
-    def free(x, z, r):
-        return isl.free(x, z, r, wet=lambda x, z: lake_e(x, z) < 1.3)
+    wet = lambda x, z: lake_e(x, z) < 1.3
+    green = Greenery(isl, wet, sakura=True)
 
-    # 樹：櫻花在五重塔和湖邊，山腳一大片松樹林（樹海），平地上零星的圓樹
-    blossom = tree_templates(4, lambda: round_tree(0, 0, 0, 1.0, ["#F4B6C8", "#F7C9D6", "#EFA3BA"]))
-    pines = tree_templates(5, lambda: pine_tree(0, 0, 0, 1.0))
-    rounds = tree_templates(5, lambda: round_tree(0, 0, 0, 1.0, ["#7CC07A", "#6DB46E", "#8CCB7F", "#5FA866"]))
-    trees, room = [], Spacing()
-
-    def plant(tpl, x, z, s, r=1.0):
-        room.add(x, z, r)
-        trees.append((tpl, x, z, h(x, z), s, random.uniform(0, 2 * math.pi)))
-
-    for cx, cz, n, rr in ((*pagoda, 14, 13.0), (LAKE[0] + 8, LAKE[1] - 4, 20, 30.0), (-8.0, DOCK[1] - 12, 6, 8.0)):
+    # 樹：櫻花在五重塔和湖邊，山腳一大片松樹林（樹海），平地上零星的闊葉樹，沙灘邊幾叢棕櫚
+    for cx, cz, n, rr in ((*pagoda, 14, 13.0), (LAKE[0] + 8, LAKE[1] - 4, 22, 30.0), (-8.0, DOCK[1] - 12, 6, 10.0)):
         placed = 0
         for _ in range(n * 10):
             if placed >= n:
                 break
             a, d = random.uniform(0, 2 * math.pi), random.uniform(4.0, rr)
-            x, z = cx + d * math.cos(a), cz + d * math.sin(a)
-            if free(x, z, 1.0) and room.ok(x, z, 1.0):
-                plant(random.choice(blossom), x, z, random.uniform(1.0, 1.4))
-                placed += 1
+            placed += green.tree("blossom", cx + d * math.cos(a), cz + d * math.sin(a), random.uniform(0.95, 1.4))
+    count = 0
     for _ in range(42000):
-        if len(trees) >= 3600:
+        if count >= 2100:
             break
         x, z = random.uniform(-175 * K, 175 * K), random.uniform(-160 * K, 150 * K)
-        y = h(x, z)
-        if y > 18 or not free(x, z, 0.9) or not room.ok(x, z, 1.0):
+        if h(x, z) > 18:
             continue
         r = math.hypot(x - FUJI[0], z - FUJI[1])
         forest = 0.5 + 0.5 * noise.noise(Vector((x * 0.03 / K, z * 0.03 / K, 4.0)))  # 樹林一塊一塊的
         if r < RING_R + 8 and random.random() < 0.3 + 0.7 * forest or random.random() < 0.08 * forest:
-            plant(random.choice(pines), x, z, random.uniform(0.9, 1.5))
-        elif random.random() < 0.12:
-            plant(random.choice(rounds), x, z, random.uniform(0.85, 1.25))
+            count += green.tree("pine", x, z, random.uniform(0.85, 1.45), gap=1.35)
+        elif random.random() < 0.1:
+            count += green.tree(random.choice(("leafy", "birch")), x, z, random.uniform(0.8, 1.25), gap=1.4)
+    green.palms(coast_r, DOCK, 60)
 
-    # 沙灘上的石頭、山腳和草地上的花
+    # 沙灘上的石頭、路邊的灌木和花
     rocks = rock_templates(["#B9B4AA", "#A39E95"])
-    stones = []
     for _ in range(160):
         a = random.uniform(0, 2 * math.pi)
         r = coast_r(a) + random.uniform(-2.5, 0.6)
         x, z = r * math.cos(a), r * math.sin(a)
-        if abs(x - DOCK[0]) < 4 and z > 0:
-            continue
-        stones.append((random.choice(rocks), x, z, h(x, z), random.uniform(0.3, 0.8), random.uniform(0, 2 * math.pi)))
-    flowers = flower_templates(["#F7A1B5", "#FFE27A", "#FFFFFF", "#C9A8FF"])
-    blooms = []
-    for _ in range(14000):
-        if len(blooms) >= 2800:
-            break
-        x, z = random.uniform(-170 * K, 170 * K), random.uniform(-155 * K, 150 * K)
-        y = h(x, z)
-        if y < 7 and free(x, z, 0.05):
-            blooms.append((random.choice(flowers), x, z, y, random.uniform(0.9, 1.3), random.uniform(0, 6.3)))
-    scatter(trees + stones + blooms, "plant")
+        if abs(x - DOCK[0]) > 4 or z < 0:
+            green.put(random.choice(rocks), x, z, random.uniform(0.3, 0.8))
+    green.meadow(420, 330, skip=lambda x, z: h(x, z) > 16)
+    green.done()
 
     export("fuji")
-    isl.write_json("fuji", OUTLINE, boat, [dock_lamp])
+    isl.write_json("fuji", OUTLINE, boat, [dock_lamp], shop=shop, scenery={"trees": green.trees},
+                   grass=grass_mask(isl, "fuji", bare, wet))

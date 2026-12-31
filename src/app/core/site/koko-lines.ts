@@ -24,7 +24,10 @@ export type KokoTopic =
   | 'late' // 深夜來
   | 'owe' // 骰子廣場的帳：丟過骰子的，先客套
   | 'count' // 再報數字（{n} 是幾顆）
-  | 'none'; // 一顆都還沒丟
+  | 'none' // 一顆都還沒丟
+  | 'offer' // 問要不要辦島民證（只問一次）
+  | 'pass' // 先不辦
+  | 'issued'; // 證件辦好了
 
 type Lines = Readonly<Record<Lang, readonly string[]>>;
 
@@ -443,6 +446,33 @@ export const KOKO: Readonly<Record<KokoTopic, Lines>> = {
       '広場の箱のこと？中古のサイコロだよ。願いごとは一回だけ、ほぼ新品。',
       '願いごとなら広場へどうぞ。私の担当はサイコロだけ。願いは噴水の担当。',
       'あの箱、見張りがいないのに誰も持っていかないんだ。ほっとするような、ちょっとさびしいような。',
+    ],
+  },
+  offer: {
+    'zh-tw': ['你都換三個了，還算觀光客嗎？要不要辦張島民證？工本費……（深呼吸）……免費。'],
+    en: [
+      'Three charms already. Are you still a tourist? How about an Islander Card? The fee is… (deep breath) …nothing.',
+    ],
+    ja: [
+      'もう三つも交換したね。まだ観光客のつもり？島民証、作らない？手数料は……（深呼吸）……無料。',
+    ],
+  },
+  pass: {
+    'zh-tw': [
+      '不辦也沒關係，觀光客一樣什麼都能玩。想辦再跟我說，我不會一直問。（已經把印章收好了）',
+    ],
+    en: [
+      'No problem. Tourists get to do everything, too. Tell me if you change your mind. I won’t keep asking. (already put the stamp away)',
+    ],
+    ja: [
+      '作らなくても大丈夫。観光客でも全部遊べるから。気が変わったら言って。何度も聞いたりしないよ。（もうハンコをしまっている）',
+    ],
+  },
+  issued: {
+    'zh-tw': ['好了，歡迎搬來！照片拍得不錯，我沒有修。修圖要另外……沒有，不用。'],
+    en: ['Done. Welcome home! Nice photo, too. No retouching. Retouching is ext… no, never mind.'],
+    ja: [
+      'できたよ、島へようこそ！写真もいい感じ。修整はしてない。修整は別料金……いや、なんでもない。',
     ],
   },
 };

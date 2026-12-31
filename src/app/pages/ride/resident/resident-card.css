@@ -1,0 +1,278 @@
+dialog {
+  width: min(440px, calc(100% - 20px));
+  max-height: calc(100% - 20px);
+  padding: 18px 20px 20px;
+  border: 0;
+  border-radius: 22px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 20px 60px rgb(0 0 0 / 0.3);
+  overflow: hidden auto;
+}
+dialog::backdrop {
+  background: rgb(16 24 34 / 0.55);
+}
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+h2 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 900;
+}
+h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 800;
+}
+p {
+  margin: 0;
+}
+button {
+  font: inherit;
+  cursor: pointer;
+}
+button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.x {
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink);
+  font-size: 24px;
+}
+.desc {
+  margin: 0 0 12px;
+  color: rgb(var(--ink-rgb) / 0.7);
+  font-size: 14px;
+}
+.center {
+  text-align: center;
+}
+
+/* 證件是一張印好的紙卡，深淺色都一樣；兩面疊在同一格，翻面就轉半圈 */
+.card {
+  display: grid;
+  margin: 6px 0 14px;
+  color: #2b2f36;
+  perspective: 1200px;
+}
+.side {
+  position: relative;
+  grid-area: 1 / 1;
+  --face: 112px;
+  display: grid;
+  grid-template: auto 1fr auto / var(--face) minmax(0, 1fr);
+  align-items: start;
+  gap: 10px 14px;
+  min-height: 226px;
+  padding: 0 14px 10px;
+  border: 1px solid #d9ccb0;
+  border-radius: 16px;
+  background: linear-gradient(135deg, #fffaf0, #f3ead8);
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.18);
+  overflow: hidden;
+  backface-visibility: hidden;
+  transition: transform 0.5s;
+}
+.reverse,
+.back .side {
+  transform: rotateY(180deg);
+}
+.back .reverse {
+  transform: none;
+}
+.band {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 -14px;
+  padding: 7px 14px;
+  background: var(--siroll-500);
+  color: #fff;
+  font-size: 15px;
+  letter-spacing: 0.06em;
+}
+.band span {
+  font-family: var(--font-latin);
+  font-size: 12px;
+  font-weight: 700;
+}
+.face {
+  width: var(--face);
+  aspect-ratio: 4 / 5;
+  border: 3px solid #fff;
+  border-radius: 8px;
+  background: #cfe3ee;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.2);
+  object-fit: cover;
+}
+.info {
+  display: grid;
+  align-self: center;
+  justify-items: center;
+  gap: 8px;
+}
+app-initials-picker {
+  --cell: 44px;
+}
+.initials {
+  font:
+    900 52px/1 ui-monospace,
+    Menlo,
+    Consolas,
+    monospace;
+  letter-spacing: 0.08em;
+}
+.since {
+  display: grid;
+  font-size: 15px;
+  font-weight: 800;
+  text-align: center;
+}
+.since small,
+.office {
+  color: rgb(0 0 0 / 0.62);
+  font-size: 12px;
+  font-weight: 600;
+}
+.office {
+  grid-column: 1 / -1;
+}
+.seal {
+  position: absolute;
+  right: 12px;
+  bottom: 8px;
+  padding: 3px 10px;
+  border: 3px double currentcolor;
+  border-radius: 999px;
+  color: #b3372b;
+  font-size: 13px;
+  font-weight: 900;
+  opacity: 0.85;
+  rotate: -9deg;
+}
+
+/* 背面：吊飾蓋成紫色的章，一個歪一點 */
+ul {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  align-content: center;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+li {
+  padding: 6px;
+  border: 2px solid #6a4bc4;
+  border-radius: 50%;
+  mix-blend-mode: multiply;
+  rotate: -7deg;
+}
+li:nth-child(3n + 2) {
+  rotate: 5deg;
+}
+li:nth-child(3n) {
+  rotate: 12deg;
+}
+li app-charm-pic {
+  filter: grayscale(1) sepia(1) hue-rotate(215deg) saturate(2.4);
+}
+.empty {
+  grid-column: 1 / -1;
+  align-self: center;
+  color: rgb(0 0 0 / 0.62);
+  font-size: 14px;
+  text-align: center;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+.pill {
+  min-height: 44px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 999px;
+  background: rgb(var(--ink-rgb) / 0.08);
+  color: var(--ink);
+  font-weight: 800;
+}
+.pill.primary {
+  background: var(--siroll-500);
+  color: #fff;
+}
+.status {
+  min-height: 1.6em;
+  margin: 8px 0;
+  font-weight: 700;
+  text-align: center;
+}
+.login {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: rgb(var(--ink-rgb) / 0.05);
+  font-size: 14px;
+  line-height: 1.6;
+}
+.fine-print {
+  color: rgb(var(--ink-rgb) / 0.7);
+  font-size: 13px;
+}
+.google {
+  min-height: 44px;
+  color-scheme: light; /* 不然深色模式時 Google 的按鈕會墊一塊白底 */
+}
+details {
+  margin-top: 12px;
+  font-size: 14px;
+  line-height: 1.6;
+}
+summary {
+  padding: 10px 0;
+  color: rgb(var(--ink-rgb) / 0.7);
+  cursor: pointer;
+}
+details .pill {
+  margin: 8px 0 14px;
+}
+:is(.pill, .x, summary):focus-visible {
+  outline: 3px solid var(--siroll-500);
+  outline-offset: 2px;
+}
+@media (max-width: 370px) {
+  .side {
+    --face: 80px;
+    column-gap: 10px;
+  }
+  app-initials-picker {
+    --cell: 36px;
+  }
+  .initials {
+    font-size: 40px;
+  }
+  .since {
+    font-size: 14px;
+    white-space: nowrap;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .side {
+    transition: none;
+  }
+}

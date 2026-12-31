@@ -1,11 +1,13 @@
-import { CHARMS, charmsIn, CharmCase } from './charms';
+import { LANGS } from '../i18n/langs';
+import { CHARMS, charmsIn, CharmCase, charmsOf } from './charms';
+import { BRANCH, branchOf } from './koko-branch';
 import { FRAME_COLORS, lookOf, type Outfit } from './outfit';
+import { HOME_ISLAND, SEA_ISLANDS } from './ride';
 import { ITEMS, LOOKS, PARTS } from './rider-kit';
 import { decodeOutfit, encodeOutfit, readPlate } from './visitors';
 
 describe('拿照片換吊飾', () => {
   const photo = (cast: string[], subject: string | null = null) => ({
-    island: 'home' as const,
     cast: cast.map((id) => ({ id, n: 1 })),
     subject,
   });
@@ -34,6 +36,27 @@ describe('拿照片換吊飾', () => {
   it('吊飾的 id 資料庫收得下、不重複', () => {
     expect(CHARMS.every((c) => /^[a-z0-9]{2,16}$/.test(c.id))).toBe(true);
     expect(new Set(CHARMS.map((c) => c.id)).size).toBe(CHARMS.length);
+  });
+});
+
+describe('離島的分店', () => {
+  it('本島是本店；離島每座都有一家，店長的名字和變裝都不一樣', () => {
+    expect(branchOf(HOME_ISLAND)).toBeNull();
+    const all = SEA_ISLANDS.map((i) => branchOf(i)!);
+    expect(all.every(Boolean)).toBe(true);
+    expect(new Set(all.map((b) => b.look)).size).toBe(SEA_ISLANDS.length);
+    for (const lang of LANGS) {
+      expect(new Set(all.map((b) => b.name[lang])).size).toBe(SEA_ISLANDS.length);
+      for (const b of all) {
+        expect(b.enter[lang].length).toBe(b.enter['zh-tw'].length);
+        expect(b.deny[lang].length).toBe(b.deny['zh-tw'].length);
+      }
+      expect(Object.values(BRANCH).every((say) => say[lang])).toBe(true);
+    }
+  });
+
+  it('還沒有自己怪物的島換本島那一套，跟本店收進同一本', () => {
+    for (const island of SEA_ISLANDS) expect(charmsOf(island)).toEqual(charmsOf(HOME_ISLAND));
   });
 });
 

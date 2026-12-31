@@ -243,6 +243,29 @@
   gap: 10px;
   margin-top: 14px;
 }
+/* 部屋的信箱：紅圈是還沒拆的有幾封 */
+.mail {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 999px;
+  background: rgb(var(--ink-rgb) / 0.1);
+  color: var(--ink);
+  font-weight: 800;
+}
+.mail b {
+  min-width: 22px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #d93a2f;
+  color: #fff;
+  font-size: 13px;
+  line-height: 22px;
+  text-align: center;
+}
 .stepper {
   display: flex;
   gap: 6px;
@@ -290,6 +313,10 @@
   margin: 0;
   font-size: 15px;
   line-height: 1.7;
+}
+.privacy {
+  color: rgb(var(--ink-rgb) / 0.65);
+  font-size: 13px;
 }
 /* 手機直向：島放在上半部，卡片固定在下方 */
 @media (max-aspect-ratio: 1 / 1) {

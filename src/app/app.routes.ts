@@ -65,6 +65,20 @@ export const routes: Routes = [
           import('./pages/island-growth/island-growth').then((m) => m.IslandGrowthPage),
       },
       {
+        // 島主的信件桌：看訪客寄來的信，不放任何連結
+        path: 'mailroom',
+        loadComponent: () => import('./pages/mailroom/mailroom').then((m) => m.MailroomPage),
+      },
+      {
+        path: 'delete-data',
+        loadComponent: () =>
+          import('./pages/delete-data/delete-data').then((m) => m.DeleteDataPage),
+      },
+      {
+        path: 'privacy',
+        loadComponent: () => import('./pages/privacy/privacy').then((m) => m.PrivacyPage),
+      },
+      {
         path: 'news',
         loadComponent: () => import('./pages/news/news-list').then((m) => m.NewsListPage),
         resolve: { news: newsIndexResolver },

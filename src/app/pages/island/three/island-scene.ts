@@ -28,6 +28,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { BUILDINGS, type BuildingId } from '../../../core/site/island';
+import { MailFlag } from '../../../shared/three/mail-flag';
 import type { XZ } from '../../../shared/three/geometry';
 import { Gulls } from './gulls';
 import type { Hour } from '../../../core/site/daylight';
@@ -43,6 +44,7 @@ import { Sea } from '../../../shared/three/sea';
 import { Clouds } from '../../../shared/three/clouds';
 import { Breeze } from '../../../shared/three/breeze';
 import { DiceFountain } from '../../../shared/three/dice-fountain';
+import { Footing, realRocks } from '../../../shared/three/footing';
 import { Grassland } from '../../../shared/three/grassland';
 import { IslandSkin } from '../../../shared/three/island-skin';
 import { growSunflowers } from '../../../shared/three/sunflower';
@@ -54,15 +56,17 @@ import {
   SigirollTower,
 } from '../../../shared/three/sigiroll-tower';
 import { type CameraPose, DragonFollow, poseOf } from '../../../shared/three/dragon-follow';
+import { CrabSign } from '../../../shared/three/crab-sign';
 import { Emotes } from '../../../shared/three/emotes';
-import { onShopFloor } from '../../ride/three/koko-spot';
+import { HOME_SHOP, onShopFloor } from '../../ride/three/koko-spot';
 import { Sky } from '../../ride/three/sky';
 import { ANGER, KingVisit, Pokes } from './king-visit';
 import { Slime } from './slime';
+import { Goblin } from '../../../shared/three/goblin';
 import { Treant } from '../../../shared/three/treant';
 import { Walker, type WalkerPath } from '../../../shared/three/walker';
 import { type FishRiver, RiverFish } from '../../../shared/three/river-fish';
-import { RockMonster, rockSpots } from '../../../shared/three/rock-monster';
+import { RockMonster } from '../../../shared/three/rock-monster';
 import { Wind } from './wind';
 
 /**
@@ -259,14 +263,20 @@ export class IslandScene {
   private diceStall: DiceStall | null = null;
   private stallSign: readonly string[] = [];
   private rock: RockMonster | null = null;
+  /** 到處亂走、幫龍清骨頭的哥布林 */
+  private goblin: Goblin | null = null;
   /** 電玩館前面繞圈的街機小螃蟹 */
   private walker: Walker | null = null;
+  /** 牠頭上的牌子，和被點到時寫的字 */
+  private crabSign: CrabSign | null = null;
+  private crabCoin = '';
   private fish: RiverFish | null = null;
   private gulls: Gulls | null = null;
   /** 廣場中央的噴水骰塔 */
   private fountain: DiceFountain | null = null;
   /** 希戟羅之塔和住在上面的龍 */
   private tower: SigirollTower | null = null;
+  private mail: MailFlag | null = null;
   private readonly wind = new Wind();
   private readonly breeze = new Breeze();
   private grassland: Grassland | null = null;
@@ -432,7 +442,7 @@ export class IslandScene {
       data.grass,
       GRASS,
       this.breeze,
-      (x, z) => !!fx?.clears(x, z) || !!tower?.clears(x, z) || onShopFloor(x, z),
+      (x, z) => !!fx?.clears(x, z) || !!tower?.clears(x, z) || onShopFloor(HOME_SHOP, x, z),
     );
     if (this.disposed) return data;
     if (this.grassland) this.scene.add(...this.grassland.meshes);
@@ -462,6 +472,7 @@ export class IslandScene {
     });
     this.addMonsters(root, plants.scene, skin);
     this.addWalker(data);
+    void this.addGoblin(data);
     void this.addPierDecor();
     if (data.fish?.length) {
       this.fish = new RiverFish(data.fish, this.opts.reducedMotion);
@@ -573,6 +584,12 @@ export class IslandScene {
     this.dirty = true;
   }
 
+  /** 小螃蟹的牌子被點到時寫什麼（請投幣） */
+  setCrabCoin(text: string): void {
+    this.crabCoin = text;
+    this.crabSign?.setCoin(text);
+  }
+
   /** 換天色：載好以後會演一段日落或日出，還沒載好（或減少動態效果）就直接換好 */
   setHour(hour: Hour): void {
     const instant = !this.data || this.opts.reducedMotion;
@@ -587,6 +604,7 @@ export class IslandScene {
     this.slime?.setNight(night);
     this.gulls?.setNight(night);
     this.walker?.setNight(night, this.opts.reducedMotion);
+    this.goblin?.setNight(night, this.opts.reducedMotion);
     this.tower?.setNight(night);
   }
 
@@ -750,6 +768,7 @@ export class IslandScene {
     this.grassland?.follow(x, z);
     if (this.kingHere?.update(dt, this.camera.position, animate)) this.dirty = true;
     if (this.emotes.update(dt, this.camera, animate)) this.dirty = true;
+    if (this.crabSign?.update(dt, this.camera, this.night, false, animate)) this.dirty = true;
     if (this.slime?.update(t, dt, animate)) this.dirty = true;
     if (this.gulls?.update(t, dt, animate)) this.dirty = true;
     if (!(animate || moved || this.dirty || this.lights.busy)) return;
@@ -883,7 +902,13 @@ export class IslandScene {
       this.treant = treant;
       this.scene.add(treant.root);
     });
-    void RockMonster.load(rockSpots(plants)).then((rock) => {
+    const rocks = realRocks(plants);
+    const footing = Footing.around(
+      root,
+      plants,
+      rocks.map((r) => r.at),
+    );
+    void RockMonster.load(rocks, footing).then((rock) => {
       if (!rock || this.disposed) return;
       skin?.dressLikeRocks(rock.root);
       this.rock = rock;
@@ -910,20 +935,47 @@ export class IslandScene {
     }
   }
 
+  /** 部屋的信箱：有沒拆的信就豎旗子；null 是信箱還沒開張 */
+  setMail(mail: boolean | null): void {
+    if (mail === null) return;
+    if (!this.mail) this.scene.add((this.mail = new MailFlag()).root);
+    this.mail.set(mail);
+    this.dirty = true;
+  }
+
   /** 街機小螃蟹是電玩館的店員；點牠會表演，要進電玩館點房子或名牌 */
   private addWalker(data: IslandData): void {
     void Walker.load(data.walker, this.night).then((walker) => {
       if (!walker || this.disposed) return;
       walker.setNight(this.night, true); // 載入途中換過日夜
       this.walker = walker;
-      this.scene.add(...walker.objects);
+      this.crabSign = new CrabSign(walker.root, this.crabCoin);
+      this.scene.add(...walker.objects, this.crabSign.root);
+      this.dirty = true;
     });
+  }
+
+  /** 哥布林要知道哪裡走得過去；別的島民的地盤先圍起來，剩下的遇到了再讓路 */
+  private async addGoblin(data: IslandData): Promise<void> {
+    if (!this.tower) return;
+    const [x, , z] = data.scarecrow;
+    const grid = await this.tower.survey(data.walker, [
+      { x, z, r: 1 },
+      ...data.slimeWalk.map(([sx, sz]) => ({ x: sx, z: sz, r: 0.9 })),
+    ]);
+    const { pile } = this.tower;
+    const others = () => [this.slime, this.kingHere].flatMap((m) => (m ? [m.root.position] : []));
+    const goblin = await Goblin.load({ grid, pile, others }, () => this.night);
+    if (!goblin || this.disposed) return;
+    this.goblin = goblin;
+    this.scene.add(goblin.root);
   }
 
   private animate(t: number, dt: number): void {
     this.sea?.update(t);
     this.treant?.update(dt);
     this.walker?.update(dt);
+    this.goblin?.update(dt);
     this.fish?.update(dt);
     this.fountain?.update(t, true);
     this.rock?.update(dt, this.camera.position);
@@ -1137,7 +1189,7 @@ export class IslandScene {
 
   /** 點得到的怪物 */
   private pokables(): Pokable[] {
-    const { slime, rock, treant, walker, tower } = this;
+    const { slime, rock, treant, walker, goblin, tower } = this;
     const t = this.timer.getElapsed();
     const list: Pokable[] = [];
     if (slime)
@@ -1168,11 +1220,20 @@ export class IslandScene {
     if (walker)
       list.push({
         root: walker.root,
-        height: 2.4,
+        height: 3.4, // 連頭上的牌子
         poke: () => {
-          const awake = walker.poke();
-          if (!awake || this.opts.reducedMotion)
-            this.emotes.show(awake ? 'gasp' : 'snore', walker.root, 2.4);
+          this.crabSign?.insertCoin();
+          if (!walker.poke()) this.emotes.show('snore', walker.root, 4.2);
+        },
+      });
+    if (goblin)
+      list.push({
+        root: goblin.root,
+        height: 1.5,
+        poke: () => {
+          if (goblin.asleep) this.emotes.show('snore', goblin.root, 1);
+          else this.emotes.show('gasp', goblin.root, 1.7);
+          if (!this.opts.reducedMotion) goblin.poke(this.camera.position);
         },
       });
     if (tower?.dragon)

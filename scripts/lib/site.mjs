@@ -34,6 +34,8 @@ export const STATIC_PAGES = [
   'works/early',
   'works/island-growth',
   'news',
+  'privacy',
+  'delete-data',
   // 出海騎車的每座島（清單在 src/app/core/site/ride.ts；ride/ 本身是抽島的跳板，不放）
   'ride/home',
   'ride/fuji',

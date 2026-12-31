@@ -128,6 +128,7 @@ export class CharmRack {
   }
 
   static async load(): Promise<CharmRack> {
+    const material = charmMaterial();
     const models = await Promise.all(
       CHARMS.map((spec) =>
         loadCharm(spec).catch(
@@ -135,7 +136,6 @@ export class CharmRack {
         ),
       ),
     );
-    const material = charmMaterial();
     const kinds = models.filter((m) => !!m).map((model) => kindOf(model, material));
     return new CharmRack(kinds, material);
   }

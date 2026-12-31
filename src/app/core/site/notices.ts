@@ -1,5 +1,6 @@
 import type { NewsSummary } from '../content/news';
 import type { Lang } from '../i18n/langs';
+import { SEA_OPEN } from './ride';
 
 /**
  * 公告：島上的告示牌，一兩句話講最近的事（長文放最新消息 content/news/）。
@@ -19,7 +20,43 @@ export interface Notice {
   readonly link?: readonly string[];
 }
 
+/** 小帆船營業（SEA_OPEN）那天一起貼出來；日期到時候改成那一天 */
+const SEA_NOTICE: Notice = {
+  id: 'sea-islands',
+  date: '2026-12-30',
+  text: {
+    'zh-tw':
+      '⛵ 小帆船營業了！富士山島、燈塔岬、向日葵島都換上跟本島一樣的樹和草皮。每座島的碼頭都有一間吊飾分店，店長說他們跟摳摳不熟。',
+    en: '⛵ The little sailboat is open for business! Mt. Fuji Island, Lighthouse Cape and Sunflower Island now have the same trees and grass as the home island. Every pier has a charm shop branch, too. The shopkeepers say they hardly know Koko.',
+    ja: '⛵ 小さなヨットが営業を始めました！富士山の島、灯台の岬、ひまわりの島にも、本島と同じ木と草がそろいました。どの桟橋にもチャーム屋さんの支店があります。店長たちは、ココのことはよく知らないそうです。',
+  },
+  link: ['ride'],
+};
+
 export const NOTICES: readonly Notice[] = [
+  ...(SEA_OPEN ? [SEA_NOTICE] : []),
+  {
+    id: 'crab-sign',
+    date: '2026-12-31',
+    text: {
+      'zh-tw':
+        '🕹️ 電玩館的街機小螃蟹頭上多了一塊「1P」。點牠會跟你討投幣，坐上去就湊成 2P；晚上沒人陪，牌子會自己倒數「CONTINUE?」。',
+      en: '🕹️ The Arcade Crab now floats a 1P sign over its head. Poke it and it asks for a coin; hop on and you become 2P. At night, with nobody around, the sign counts down: CONTINUE?',
+      ja: '🕹️ アーケードのカニの頭の上に「1P」の札が浮かびました。つつくとコインをねだり、背中に乗ればあなたが 2P。だれもいない夜は、札がひとりで「CONTINUE?」と数えています。',
+    },
+    link: ['ride', 'home'],
+  },
+  {
+    id: 'goblin-cleaner',
+    date: '2026-12-30',
+    text: {
+      'zh-tw':
+        '🦴 島上搬來一隻戴紅兜帽的哥布林，眼睛圓、嘴巴大，整天到處亂晃。龍現在會把吃剩的魚骨頭往塔下丟，越堆越高，堆滿了牠就會跑去清掉。點牠一下，牠會嚇一大跳。',
+      en: '🦴 A goblin in a red hood has moved to the island, all round eyes and big grin, and it wanders about all day. The dragon now drops its leftover fishbones below the tower; once the pile is full, the goblin runs over to clear it. Give it a tap and it jumps out of its skin.',
+      ja: '🦴 島に赤いずきんのゴブリンが引っ越してきました。まんまるの目に大きな口で、一日じゅう島をうろうろ。竜が食べ残した魚の骨を塔の下に落とすようになり、山がいっぱいになると片づけに走ります。タップすると、とびあがって驚きます。',
+    },
+    link: ['ride', 'home'],
+  },
   {
     id: 'bugs',
     date: '2026-12-30',

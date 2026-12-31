@@ -14,7 +14,8 @@ export function castLabel(ride: Ride, m: CastMember): string {
   return m.n > 1 ? `${name} ×${m.n}` : name;
 }
 
-function castName(ride: Ride, id: string): string {
+/** 東西、風景的名字（id 是入鏡清單的） */
+export function castName(ride: Ride, id: string): string {
   if (isView(id)) return ride.score.views[id];
   return (
     (ride.spots as Record<string, string>)[id] ??

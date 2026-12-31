@@ -3,7 +3,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { loadMob } from '../../../shared/three/mob-loader';
 import { buildRack, RACK_AT, RACK_FACING } from './charm-rack';
 import type { DiceStall } from './dice-stall';
-import { SHOP_AT, SHOP_FACING, SHOP_SIZE } from './koko-spot';
+import { HOME_SHOP, SHOP_SIZE } from './koko-spot';
 import { dress } from './koko-stall';
 
 /**
@@ -23,8 +23,8 @@ export async function loadPierDecor(dice: DiceStall | null): Promise<Object3D[]>
   }
   dress(koko);
   const stall = new Group();
-  stall.position.copy(SHOP_AT);
-  stall.rotation.y = SHOP_FACING;
+  stall.position.copy(HOME_SHOP.at);
+  stall.rotation.y = HOME_SHOP.facing;
   stall.scale.setScalar(SHOP_SIZE);
   stall.add(shop, koko);
 
