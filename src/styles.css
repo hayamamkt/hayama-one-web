@@ -9,6 +9,8 @@
   --siroll-600: #5b33e0;
   --siroll-700: #3a1d8c;
 
+  --done: #15873f; /* 完成的打勾，底下配白色；兩種主題一樣 */
+
   /* Breakout 霓虹 */
   --neon-bg: #120e24;
   --neon-pink: #ff5fa2;
