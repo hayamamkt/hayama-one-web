@@ -223,6 +223,9 @@ export class RidePage {
   protected readonly wishOpen = signal(false);
   /** 車子停在碼頭、可以進吊飾小舖；小舖、秒數牌的面板開著（同時只會開一個） */
   protected readonly nearShop = signal(false);
+  /** 小舖旁邊的地道口：車子停在附近、直接過去看 */
+  protected readonly nearHole = signal(false);
+  protected readonly toHole = signal(false);
   protected readonly panel = signal<'shop' | 'plate' | 'rack' | 'card' | null>(null);
   /** 部屋的信箱；車子停在旁邊可以打開 */
   protected readonly mailbox = inject(Mailbox);
@@ -483,6 +486,7 @@ export class RidePage {
     if (code === 'KeyR' && this.overhead()) return () => this.followDragon();
     if (code === 'KeyF' && this.plaza()) return () => this.togglePlaza();
     if (code === 'KeyG' && this.nearShop()) return () => this.openShop();
+    if (code === 'KeyH' && this.nearHole()) return () => this.visitHole();
     if (code === 'KeyG' && this.nearMail()) return () => this.openMail();
     if (code === 'KeyT' && this.seat()) return () => this.toggleSeat();
     if (code === 'KeyG' && this.plaza() === 'pool') return () => this.openWish();
@@ -601,7 +605,14 @@ export class RidePage {
   protected openShop(greet: KokoTopic = 'enter'): void {
     this.flatShop.set(!this.ride()?.enterShop());
     this.greet.set(greet);
+    this.toHole.set(false);
     this.panel.set('shop');
+  }
+
+  /** 不看吊飾，直接走到小舖旁邊的洞口 */
+  protected visitHole(): void {
+    this.openShop();
+    this.toHole.set(true);
   }
 
   /** 從首頁直接過來逛小舖：擺好了就站到櫃檯前面，出來才換裝、選玩法 */
@@ -623,6 +634,7 @@ export class RidePage {
     give: (id, onSound) => this.ride()?.giveCharm(id, onSound) ?? Promise.resolve(),
     skip: () => this.ride()?.skipGive(),
     slip: () => this.ride()?.kokoSlips(),
+    peek: (on) => this.ride()?.peekHole(on) ?? false,
   };
 
   private readonly mailDoor = viewChild(MailboxDoor);

@@ -33,6 +33,7 @@
         (seat)="onSeat($event)"
         [mail]="mailbox.on() ? mailbox.unread() > 0 : null"
         (shop)="nearShop.set($event)"
+        (hole)="nearHole.set($event)"
         (mailbox)="nearMail.set($event)"
         (stall)="spots.set($event)"
         (trip)="onTrip($event)"
@@ -341,6 +342,11 @@
                   🎐 {{ r.charms.shop }} <kbd class="key">G</kbd>
                 </button>
               }
+              @if (nearHole()) {
+                <button type="button" class="pill" (click)="visitHole()">
+                  🕳️ {{ r.charms.hole }} <kbd class="key">H</kbd>
+                </button>
+              }
               @if (nearMail()) {
                 <button type="button" class="pill" (click)="openMail()">
                   📮 {{ t.mailbox.open }} <kbd class="key">G</kbd>
@@ -461,6 +467,7 @@
         <app-charm-shop
           [island]="current"
           [greet]="greet()"
+          [toHole]="toHole()"
           [stage]="stage"
           [spots]="spots()"
           [flat]="flatShop()"

@@ -65,6 +65,7 @@ import { Sky } from '../../ride/three/sky';
 import { ANGER, KingVisit, Pokes } from './king-visit';
 import { Slime } from './slime';
 import { GOBLIN_OPEN } from '../../../core/site/bone-store';
+import { BoneSacks } from '../../../shared/three/bone-sack';
 import { buildBurrows, TUNNEL } from '../../../shared/three/burrow';
 import { Goblin } from '../../../shared/three/goblin';
 import { Treant } from '../../../shared/three/treant';
@@ -1047,10 +1048,13 @@ export class IslandScene {
     ]);
     const { pile } = this.tower;
     const others = () => [this.slime, this.kingHere].flatMap((m) => (m ? [m.root.position] : []));
-    const goblin = await Goblin.load({ grid, pile, tunnel: TUNNEL, others }, () => this.night);
+    const height = (hx: number, hz: number) => grid.heightAt(hx, hz);
+    const sacks = new BoneSacks(TUNNEL.sacks, height);
+    const world = { grid, pile, tunnel: TUNNEL, sacks, others };
+    const goblin = await Goblin.load(world, () => this.night);
     if (!goblin || this.disposed) return;
     this.goblin = goblin;
-    this.scene.add(goblin.root, ...buildBurrows((x, z) => grid.heightAt(x, z)));
+    this.scene.add(goblin.root, sacks.root, ...buildBurrows(height));
     this.renderer.shadowMap.needsUpdate = true;
   }
 

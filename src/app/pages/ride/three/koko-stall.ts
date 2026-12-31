@@ -38,7 +38,7 @@ const FAR = 55;
 /** 隔幾秒動一下：講兩句，每幾次有一次改成轉身整理架子 */
 const CHATTY = 9;
 const TIDY_EVERY = 3;
-/** 哥布林送骨頭來：轉過去看牠幾秒、轉多少（牠站在攤子左邊） */
+/** 哥布林送骨頭來、或客人在看旁邊的洞：轉過去看幾秒、轉多少（洞在攤子左邊） */
 const GLANCE = 2.2;
 const GLANCE_TURN = -0.85;
 /** 吊飾樣品跟架子上的比是多大 */
@@ -55,6 +55,10 @@ const VIEW_AT = new Vector3(-0.14, 1.2, 0);
 /** 站在櫃檯前面看：看哪裡、左右和上下至少要看到多寬（半寬、半高）；直的畫面窄，剛好放得下六種吊飾 */
 const FRONT = { y: 1.42, z: 0.6, halfW: 1.5, halfH: 1.2 };
 const FRONT_TALL = { y: 1.42, z: 0.6, halfW: 1.3, halfH: 1.2 };
+/** 看旁邊的洞：鏡頭在左前方，洞、骨頭袋和摳摳都要在畫面裡（小舖的座標；半寬、半高） */
+const HOLE_FROM = new Vector3(-0.3, 0.3, 1).normalize();
+const HOLE_AT = new Vector3(-1.35, 0.75, 0);
+const HOLE_HALF = { w: 1.95, h: 1.75 };
 /** 摳摳的頭頂、身體中間（對話泡泡、點牠的地方）；吊飾從掛鉤往下多少是中間 */
 const HEAD = new Vector3(0, 1.92, 0);
 const BODY = new Vector3(0, 1.15, 0);
@@ -66,6 +70,8 @@ export interface StallSpots {
   gap: number;
   head: readonly [x: number, y: number];
   body: readonly [x: number, y: number];
+  /** 旁邊的地道口；分店沒有，是 null */
+  hole: readonly [x: number, y: number] | null;
 }
 
 type Clip = 'idle' | 'talk' | 'tidy' | 'entrance' | 'give';
@@ -79,6 +85,10 @@ export class KokoStall {
   /** 屋簷下的六種：還沒拍到的只掛 card，看不到 charm */
   private readonly samples: { id: string; root: Group; charm: Object3D; card: Object3D }[] = [];
   private states: Readonly<Record<string, SampleState>> = {};
+  /** 旁邊的地道口（世界座標） */
+  private hole: Vector3 | null = null;
+  /** 客人在看那個洞 */
+  private peeking = false;
   /** 有客人站在櫃檯前面 */
   private guest = false;
   private away = false;
@@ -164,7 +174,7 @@ export class KokoStall {
       root.rotation.z = Math.sin(t * (ready ? 3.4 : 1.4) + i * 1.7) * (ready ? 0.16 : 0.07);
     });
     this.glance = Math.max(0, this.glance - dt);
-    const facing = this.away ? Math.PI : this.glance ? GLANCE_TURN : 0;
+    const facing = this.away ? Math.PI : this.glance || this.peeking ? GLANCE_TURN : 0;
     const turn = facing - this.koko.rotation.y;
     this.koko.rotation.y += turn * (1 - Math.exp(-dt * 7));
     if (this.guest) this.greeted = true;
@@ -205,7 +215,21 @@ export class KokoStall {
   /** 有客人站到櫃檯前面、客人走了 */
   serve(guest: boolean): void {
     this.guest = guest;
-    if (!guest) this.away = false;
+    if (guest) return;
+    this.away = false;
+    this.peek(false);
+  }
+
+  /** 旁邊挖了一個洞 */
+  dig(hole: Vector3): void {
+    this.hole = hole;
+  }
+
+  /** 客人過去看旁邊的洞、回到櫃檯；沒有洞可以看就回傳 false */
+  peek(on: boolean): boolean {
+    this.peeking = on && !!this.hole;
+    for (const { root } of this.samples) root.visible = !this.peeking; // 從旁邊看會擋住摳摳的臉
+    return this.peeking;
   }
 
   /** 每種吊飾的狀態；不知道的當作還沒拍到 */
@@ -223,10 +247,10 @@ export class KokoStall {
     if (!this.giving && !away) this.play('talk');
   }
 
-  /** 哥布林丟了一把骨頭過來：轉過去收下。有客人在就先顧客人 */
+  /** 哥布林丟了一包骨頭過來：轉過去看一眼。正在跟客人講話就只轉頭 */
   receive(): void {
-    if (this.guest || this.giving) return;
-    if (!this.glance) this.play('talk');
+    if (this.giving || this.away) return;
+    if (!this.guest) this.play('talk');
     this.glance = GLANCE;
     this.quiet = 0;
   }
@@ -236,20 +260,27 @@ export class KokoStall {
     this.disguise?.slip();
   }
 
-  /** 站在櫃檯前面的鏡頭：照畫面的長寬比退到剛好看得到全部 */
+  /** 站在櫃檯前面（或洞口前面）的鏡頭：照畫面的長寬比退到剛好看得到全部 */
   front(pos: Vector3, look: Vector3, aspect: number, fov: number): void {
-    const v = aspect < 1.2 ? FRONT_TALL : FRONT;
     const tan = Math.tan((fov * Math.PI) / 360);
+    if (this.peeking) {
+      const back = Math.max(HOLE_HALF.h / tan, HOLE_HALF.w / (tan * aspect));
+      this.root.localToWorld(look.copy(HOLE_AT));
+      this.root.localToWorld(pos.copy(HOLE_AT).addScaledVector(HOLE_FROM, back));
+      return;
+    }
+    const v = aspect < 1.2 ? FRONT_TALL : FRONT;
     const back = Math.max(v.halfH / tan, v.halfW / (tan * aspect));
     this.root.localToWorld(look.set(0, v.y, v.z));
     this.root.localToWorld(pos.set(0, v.y + 0.12, v.z + back));
   }
 
   spots(camera: PerspectiveCamera, w: number, h: number): StallSpots {
-    const at = (p: Vector3): [number, number] => {
-      this.root.localToWorld(p).project(camera);
+    const onScreen = (p: Vector3): [number, number] => {
+      p.project(camera);
       return [((p.x + 1) / 2) * w, ((1 - p.y) / 2) * h];
     };
+    const at = (p: Vector3) => onScreen(this.root.localToWorld(p));
     const charms = Object.fromEntries(
       this.samples.map(({ id, root }) => {
         const p = root.position.clone();
@@ -261,7 +292,8 @@ export class KokoStall {
       .map(([x]) => x)
       .sort((a, b) => a - b);
     const gap = Math.min(...xs.slice(1).map((x, i) => x - xs[i]!), 120);
-    return { charms, gap, head: at(HEAD.clone()), body: at(BODY.clone()) };
+    const hole = this.hole && onScreen(this.hole.clone());
+    return { charms, gap, head: at(HEAD.clone()), body: at(BODY.clone()), hole };
   }
 
   /** 看牠掏東西的鏡頭 */
