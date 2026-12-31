@@ -3,7 +3,7 @@
  *
  * 做法跟人講話一樣：聲帶（一串脈衝）和氣音（雜音）當聲源，依序穿過四個共鳴（嘴巴的形狀）。
  * SHAPES 就是嘴型表：閉嘴爆開的ㄆ、嘟嘴的ㄨ、舌頭頂一下的ㄌ、咧嘴的ㄧ、再收圓的ㄡ，中間滑過去。
- * 共鳴比大人高兩成（嘴巴小），音調也高，聽起來就是一小團東西在講話。
+ * 共鳴比大人高兩成多（嘴巴小），音調也高，聽起來就是一小團東西在講話。
  */
 interface Shape {
   /** 第幾秒 */
@@ -20,8 +20,10 @@ interface Shape {
 }
 
 export const VOICE_RATE = 24000;
+/** 整聲比嘴型表的音高再高幾倍 */
+const HIGH = 1.4;
 /** 嘴巴小，共鳴高多少 */
-const SMALL = 1.15;
+const SMALL = 1.23;
 /** 第四個共鳴、四個共鳴各多寬（Hz） */
 const F4 = 3800;
 const WIDTH = [70, 90, 150, 250] as const;
@@ -51,12 +53,12 @@ const SHAPES: readonly Shape[] = [
   { at: 0.291, pitch: 254, voice: 0.47, breath: 0, puff: 0, mouth: [355, 1350, 2900] },
   // ㄧ：咧嘴
   { at: 0.303, pitch: 264, voice: 0.95, breath: 0.01, puff: 0, mouth: [320, 1950, 2850] },
-  { at: 0.365, pitch: 280, voice: 1, breath: 0.01, puff: 0, mouth: [310, 2150, 2850] },
-  // ㄡ：收圓，尾巴往上翹一點再放掉
-  { at: 0.475, pitch: 298, voice: 1, breath: 0.01, puff: 0, mouth: [480, 1015, 2350] },
-  { at: 0.565, pitch: 304, voice: 0.95, breath: 0.02, puff: 0, mouth: [425, 845, 2300] },
-  { at: 0.685, pitch: 298, voice: 0.6, breath: 0.03, puff: 0, mouth: [368, 750, 2300] },
-  { at: 0.765, pitch: 280, voice: 0, breath: 0, puff: 0, mouth: [368, 750, 2300] },
+  { at: 0.365, pitch: 287, voice: 1, breath: 0.01, puff: 0, mouth: [310, 2150, 2850] },
+  // ㄡ：收圓，音高一路往上飄，像在問你
+  { at: 0.475, pitch: 336, voice: 1, breath: 0.01, puff: 0, mouth: [480, 1015, 2350] },
+  { at: 0.565, pitch: 374, voice: 0.95, breath: 0.02, puff: 0, mouth: [425, 845, 2300] },
+  { at: 0.685, pitch: 413, voice: 0.6, breath: 0.03, puff: 0, mouth: [368, 750, 2300] },
+  { at: 0.765, pitch: 420, voice: 0, breath: 0, puff: 0, mouth: [368, 750, 2300] },
 ];
 
 /** 算出一聲「噗溜」的波形（-1～1，VOICE_RATE）。lift 是音高幾倍，每次換一點才不會像按鈴 */
@@ -84,7 +86,7 @@ export function puliuVoice(lift = 1): Float32Array<ArrayBuffer> {
       });
     }
     const wobble = 1 + 0.006 * Math.sin(t * 38);
-    phase = (phase + (mix(a.pitch, b.pitch) * lift * wobble) / VOICE_RATE) % 1;
+    phase = (phase + (mix(a.pitch, b.pitch) * HIGH * lift * wobble) / VOICE_RATE) % 1;
     // 聲帶：慢慢打開、很快關上；關上那一下最響
     const x = phase / OPEN;
     const flow = x < 1 ? x * x * (1 - x) * 6.75 : 0;
