@@ -3,7 +3,7 @@ import { FULL, loadBones, saveBones } from './bone-store';
 describe('塔底下的骨頭堆', () => {
   beforeEach(() => localStorage.clear());
 
-  it('第一次來堆了一半；之後從上次的高度接著堆', () => {
+  it('第一次來還差一點就滿；之後從上次的高度接著堆', () => {
     expect(loadBones('')).toBeGreaterThan(0);
     expect(loadBones('')).toBeLessThan(FULL);
     saveBones(1);
