@@ -14,6 +14,7 @@ import {
  * 按快門把寶箱怪叫醒的那一刻，水晶一起發光，整個洞亮起來，等牠退回去才慢慢暗掉。
  *
  * 暗是在著色器裡照「離洞口多深」壓下去的，洞口外面的岩石和藤蔓完全不受影響。
+ * 首頁的島也用它：沒有人在那裡按快門，不呼叫 update，洞裡就一直是暗的。
  * 水晶靠自己發光，真的燈只有一盞，一直都在、平常亮度 0：燈的數量不變，著色器就不用重編。
  */
 /** 洞口的位置（地面正中央）和朝外的方向 */
@@ -25,6 +26,8 @@ export interface CaveMouth {
 /** 從洞口往裡面（公尺）：這裡開始變暗、到這裡全暗 */
 const DIM_FROM = 0.2;
 const DIM_FULL = 1.6;
+/** 洞口的地板提早變暗（公尺）：從空中往下看，才不會看到門口那一地金幣 */
+const FLOOR_EARLY = 1.9;
 /** 全暗的時候還剩幾成亮：留一點點輪廓 */
 const DARK = 0.03;
 /** 亮起來、暗下去要幾秒 */
@@ -46,6 +49,9 @@ interface Fill {
 const ROCK_FILL: Fill = { color: new Color('#5fd8c4').multiplyScalar(0.6), out: 0 };
 const FACE_FILL: Fill = { color: new Color('#fff4e6').multiplyScalar(0.55), out: 3 };
 
+/** 島模型裡屬於山洞的物件 */
+const PARTS = ['thing_mimic_cave', 'rock_cave_sill'];
+
 export class CaveMood {
   /** 亮幾成 */
   private readonly lit = { value: 0 };
@@ -54,13 +60,15 @@ export class CaveMood {
   private readonly crystals: MeshStandardMaterial[] = [];
   readonly light = new PointLight(LIGHT.color, 0, LIGHT.reach, 2);
 
-  /** cave 是山洞的模型：岩壁、金幣、水晶、洞口的地板 */
-  constructor(mouth: CaveMouth, cave: readonly (Object3D | undefined)[]) {
+  constructor(mouth: CaveMouth, island: Object3D) {
     this.mouth = { value: new Vector3(...mouth.at) };
     this.facing = { value: new Vector3(mouth.facing[0], 0, mouth.facing[1]) };
     this.light.position.copy(this.mouth.value).addScaledVector(this.facing.value, -LIGHT.deep);
     this.light.position.y += LIGHT.up;
-    for (const part of cave) if (part) this.dress(part, ROCK_FILL);
+    for (const name of PARTS) {
+      const part = island.getObjectByName(name);
+      if (part) this.dress(part, ROCK_FILL);
+    }
   }
 
   /** 寶箱怪住進來 */
@@ -129,7 +137,10 @@ export class CaveMood {
         .replace(
           '#include <opaque_fragment>',
           `float caveDeep = -dot(vCavePos - uCaveMouth, uCaveFacing);
-          float caveDim = smoothstep(${DIM_FROM.toFixed(2)}, ${DIM_FULL.toFixed(2)}, caveDeep);
+          vec3 caveAt = vCavePos - uCaveMouth;
+          float caveSide = abs(dot(caveAt.xz, vec2(-uCaveFacing.z, uCaveFacing.x)));
+          float caveFloor = (1.0 - smoothstep(0.12, 0.35, caveAt.y)) * (1.0 - smoothstep(1.5, 2.1, caveSide));
+          float caveDim = smoothstep(${DIM_FROM.toFixed(2)}, ${DIM_FULL.toFixed(2)}, caveDeep + ${FLOOR_EARLY.toFixed(2)} * caveFloor);
           float caveNear = smoothstep(0.2, 1.6, caveDeep + uCaveFillOut);
           outgoingLight *= mix(1.0, mix(${DARK.toFixed(2)}, 1.0, uCaveLit), caveDim);
           outgoingLight += diffuseColor.rgb * uCaveFill * uCaveLit * caveNear;

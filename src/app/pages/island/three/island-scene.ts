@@ -44,6 +44,7 @@ import { Sea } from '../../../shared/three/sea';
 import { Clouds } from '../../../shared/three/clouds';
 import { Breeze } from '../../../shared/three/breeze';
 import { DiceFountain } from '../../../shared/three/dice-fountain';
+import { CaveMood, type CaveMouth } from '../../../shared/three/cave-mood';
 import { Footing, realRocks } from '../../../shared/three/footing';
 import { Grassland } from '../../../shared/three/grassland';
 import { IslandSkin } from '../../../shared/three/island-skin';
@@ -110,6 +111,8 @@ export interface IslandData {
   walker?: WalkerPath;
   /** 河裡的魚游的河段 [x, 水面高度, z, 水道半寬] */
   fish?: FishRiver;
+  /** 山背面的山洞：洞口和朝外的方向 */
+  cave?: CaveMouth;
 }
 
 /** 左下角的卡片：上緣離畫面底多高、右緣在哪（px） */
@@ -464,6 +467,7 @@ export class IslandScene {
     skin?.dressCliffs(this.breeze);
     this.breeze.adopt(root, plants.scene);
     this.look.lineUp(root, data.lamps);
+    if (data.cave) new CaveMood(data.cave, root); // 換好材質就好，洞裡一直是暗的
     this.scene.add(root, plants.scene);
     this.fountain = DiceFountain.install(root, plants.scene, data.paths);
     const fx = this.fountain;

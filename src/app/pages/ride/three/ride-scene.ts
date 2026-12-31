@@ -59,6 +59,7 @@ import {
   SigirollTower,
 } from '../../../shared/three/sigiroll-tower';
 import { type CameraPose, DragonFollow } from '../../../shared/three/dragon-follow';
+import { CaveMood } from '../../../shared/three/cave-mood';
 import { Footing, realRocks } from '../../../shared/three/footing';
 import { Grassland } from '../../../shared/three/grassland';
 import { tileInstances } from '../../../shared/three/instance-tiles';
@@ -88,7 +89,6 @@ import { KokoStall, type StallSpots } from './koko-stall';
 import { CharmRack } from './charm-rack';
 import { TriGrid } from './tri-grid';
 import { WalkCamera } from './walk-camera';
-import { CaveMood } from './cave-mood';
 import { Mimic } from './mimic';
 import { riderTint } from './rider';
 import { Sky } from './sky';
@@ -2333,11 +2333,7 @@ export class RideScene {
     const home = new Vector3(...at);
     // 開始畫之前就要放好：燈的數量一變，全部材質的著色器都得重編，騎到一半畫面會凍住
     if (data.cave) {
-      const parts = ['thing_mimic_cave', 'rock_cave_sill'];
-      this.cave = new CaveMood(
-        data.cave,
-        parts.map((name) => this.solids[0]?.getObjectByName(name)),
-      );
+      this.cave = new CaveMood(data.cave, this.solids[0]!);
       this.scene.add(this.cave.light);
     }
     void Mimic.load(home, new Vector3(facing[0], 0, facing[1])).then((mimic) => {
