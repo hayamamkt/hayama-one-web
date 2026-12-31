@@ -127,6 +127,20 @@ describe('塔底下的骨頭堆', () => {
   });
 });
 
+describe('一根大骨頭', () => {
+  it('一次堆高好幾層，頂多堆到滿', () => {
+    saveBones(1);
+    const pile = new BonePile(new Vector3());
+    const drop = (layers: number) => {
+      pile.drop(bone(), () => {}, layers);
+      for (let i = 0; i < 300; i++) pile.update(1 / 60);
+      return pile.stage;
+    };
+    expect(drop(2)).toBe(3);
+    expect(drop(3)).toBe(FULL);
+  });
+});
+
 describe('哥布林', () => {
   beforeEach(() => localStorage.clear());
 

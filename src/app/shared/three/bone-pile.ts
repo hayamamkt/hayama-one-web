@@ -37,6 +37,8 @@ interface Falling {
   bone: Object3D;
   v: Vector3;
   hits: number;
+  /** 堆高幾層 */
+  layers: number;
   clink: (at: Vector3, k: number) => void;
 }
 
@@ -85,13 +87,13 @@ export class BonePile {
     this.show();
   }
 
-  /** 龍丟了一根下來：從現在的位置飛到骨堆上。clink 是落地的聲音 */
-  drop(bone: Object3D, clink: Falling['clink']): void {
+  /** 龍丟了一根下來：從現在的位置飛到骨堆上，堆高 layers 層。clink 是落地的聲音 */
+  drop(bone: Object3D, clink: Falling['clink'], layers = 1): void {
     const p = bone.position;
     const fall = Math.max(0, p.y - this.at.y - this.top);
     const t = (LOB + Math.sqrt(LOB * LOB + 2 * GRAVITY * fall)) / GRAVITY;
     const v = new Vector3((this.at.x - p.x) / t, LOB, (this.at.z - p.z) / t);
-    this.falling.push({ bone, v, hits: 0, clink });
+    this.falling.push({ bone, v, hits: 0, layers, clink });
   }
 
   /** 哥布林背上的那幾把：每層一根，交叉綁在一起 */
@@ -147,7 +149,7 @@ export class BonePile {
       return false;
     }
     bone.removeFromParent();
-    this.set(this.level + 1);
+    this.set(this.level + f.layers);
     return true;
   }
 

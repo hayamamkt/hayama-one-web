@@ -71,6 +71,14 @@ export const PERCHED_BOX = 'sigiroll_perched';
 /** 骨堆在塔前面的草地上，路的這一側（離塔中心多遠） */
 const BONES = { x: 3.2, z: 6.2 };
 
+/**
+ * 骨頭多久堆滿一次：從頭堆大約 20 分鐘（第一次來大約 5 分鐘，見 bone-store.ts）。
+ * 遇到 [小魚, 大魚, 巨大魚] 的比例（小魚整隻吞，不留骨頭）；一根骨頭堆高幾層；吃過巨大魚飽幾秒
+ */
+const FISH_ODDS: [number, number, number] = [0.35, 0.47, 0.18];
+const LAYERS: Record<string, number> = { big: 2, huge: 3 };
+const DIGEST = 180;
+
 /** 別的島民的地盤：物件名字、半徑、圓心離物件多遠（骰子廣場、小樹精的大樹、碼頭的小舖和架子） */
 const TURFS = [
   ['plaza', 11.1, 0, 0],
@@ -215,7 +223,11 @@ export class SigirollTower {
       ground: (x, z) => this.groundAt(x, z),
       isNight: () => this.night,
       sound: { play: (...args) => this.sound?.play(...args) },
-      ...(GOBLIN_OPEN && { onToss: (bone, clink) => this.pile.drop(bone, clink) }),
+      fish: FISH_ODDS,
+      digest: DIGEST,
+      ...(GOBLIN_OPEN && {
+        onToss: (bone, clink) => this.pile.drop(bone, clink, LAYERS[this.dragonJob ?? 'big']),
+      }),
     });
     day.root.name = 'thing_sigiroll_dragon';
     rename(day.root);
