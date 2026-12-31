@@ -380,13 +380,13 @@ const RACK_CLEAR = 2.5;
  * 比 STROKE_MIN 還快的連打不算（腳滑掉了），隔超過 STROKE_LOST 秒節奏就斷了；
  * 跟上一腳的間隔差不到 STEADY 就算踩穩了，連續踩穩 COMBO_FULL 下最高速多 COMBO_BONUS
  */
-const STROKE_DV = 1;
+const STROKE_DV = 1.15;
 const V_RHYTHM = 8.5;
 const STROKE_MIN = 0.08;
 const STROKE_LOST = 1.1;
 const STEADY = 0.3;
 const COMBO_FULL = 10;
-const COMBO_BONUS = 0.25;
+const COMBO_BONUS = 0.5;
 /** 同一隻腳連踩：打滑，速度剩下這麼多 */
 const SLIP = 0.8;
 /** 最後一腳之後多久曲柄還在轉（看起來還在踩） */
