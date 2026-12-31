@@ -42,6 +42,8 @@ export const zhTW = {
     more: '開發日誌在最新消息',
   },
   island: {
+    /** 點噗溜，牠會喊自己的名字；睡著的時候說夢話（畫在島上） */
+    puliu: { awake: '噗溜！', asleep: '噗溜……' },
     mood: '島上的時間',
     day: '白天',
     dusk: '夕陽',

@@ -40,6 +40,8 @@ export const ja: Dict = {
     more: '開発日誌は最新情報へ',
   },
   island: {
+    /** 點噗溜，牠會喊自己的名字；睡著的時候說夢話（畫在島上） */
+    puliu: { awake: 'プリウ！', asleep: 'プリウ…' },
     mood: '島の時間',
     day: '昼',
     dusk: '夕日',

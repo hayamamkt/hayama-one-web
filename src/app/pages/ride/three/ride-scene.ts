@@ -78,6 +78,7 @@ import { Walker } from '../../../shared/three/walker';
 import { type FishRiver, RiverFish } from '../../../shared/three/river-fish';
 import { RockMonster } from '../../../shared/three/rock-monster';
 import { CrabSign } from '../../../shared/three/crab-sign';
+import { Emotes } from '../../../shared/three/emotes';
 import { CrabRide } from './crab-ride';
 import { type Bench, PLAZA_NEAR, PlazaWalk, type Trail } from './plaza-walk';
 import type { Plate } from '../../../core/site/visitors';
@@ -232,6 +233,8 @@ export interface RideSceneOptions {
   onOverhead?: (near: boolean) => void;
   /** 開始跟著龍飛、回到車子旁邊了 */
   onAloft?: (aloft: boolean) => void;
+  /** 噗溜被點到，要喊一聲 */
+  onPuliu?: () => void;
   /** 環境音：附近有多少海、多少樹（各 0～1），每零點幾秒送一次 */
   onSurroundings?: (around: { sea: number; leaves: number }) => void;
 }
@@ -358,6 +361,8 @@ const PLANT_TILE = 110;
 const CRAB_CAM = { r: 4, behind: 1.9, up: 2.8, look: 1.3 };
 /** 點得到小螃蟹：中心離地多高、半徑、最遠多遠（公尺，連頭上的牌子） */
 const CRAB_TAP = { up: 1.8, r: 1.9, far: 25 };
+/** 點得到噗溜（同上） */
+const SLIME_TAP = { up: 0.5, r: 0.7, far: 40 };
 /** 車子比這個慢就算停住，可以拍照；比 FOOT_DOWN 慢、又沒在踩，騎士就一腳踩地撐著 */
 const STILL = 0.05;
 const FOOT_DOWN = 0.3;
@@ -491,6 +496,9 @@ export class RideScene {
   /** 小螃蟹頭上的牌子，和被點到時寫的字 */
   private crabSign: CrabSign | null = null;
   private crabCoin = '';
+  /** 噗溜被點到喊的那一聲，冒在牠頭上 */
+  private readonly emotes = new Emotes();
+  private puliu = '';
   /** 鏡頭正湊在小舖前面 */
   private atStall = false;
   /** 站在小舖的櫃檯前面 */
@@ -794,7 +802,7 @@ export class RideScene {
     void RideSlimes.load(this.net, footing, floor, this.opts.slimeRush).then((slimes) => {
       if (!slimes || this.disposed) return;
       this.slimes = slimes;
-      this.scene.add(...slimes.objects);
+      this.scene.add(...slimes.objects, this.emotes.root);
     });
     void Treant.load(root).then((treant) => {
       if (!treant || this.disposed) return;
@@ -943,6 +951,7 @@ export class RideScene {
     }
     this.crabRide?.abort();
     this.crabSign?.reset();
+    this.emotes.clear();
     this.foot?.abort();
     this.bike?.takeBack();
     this.leaveShop();
@@ -982,6 +991,11 @@ export class RideScene {
   setCrabCoin(text: string): void {
     this.crabCoin = text;
     this.crabSign?.setCoin(text);
+  }
+
+  /** 噗溜被點到喊什麼 */
+  setPuliu(word: string): void {
+    this.puliu = word;
   }
 
   /** 哥布林要知道哪裡走得過去；別的島民的地盤先圍起來，車子和冒出來的史萊姆遇到了再讓路 */
@@ -1855,6 +1869,8 @@ export class RideScene {
     this.bobBoat(t, animate);
     const eye = this.phase === 'photo' ? this.camera.position : null;
     if (this.bike) this.slimes?.update(t, dt, this.bike.root.position, eye, animate);
+    this.emotes.root.visible = !eye; // 不要拍進照片裡
+    this.emotes.update(dt, this.camera, animate);
     if (animate) this.treant?.update(dt);
     if (animate) this.walker?.update(dt);
     if (animate) this.goblin?.update(dt);
@@ -2989,12 +3005,13 @@ export class RideScene {
     if (this.flight && this.phase === 'riding') this.flight.drag(dx, dy);
   }
 
-  /** 短短點一下，點在龍或小螃蟹身上嗎 */
+  /** 短短點一下，點在噗溜、龍或小螃蟹身上嗎 */
   private tapMonster(e: PointerEvent): void {
     const p = this.press;
     this.press = null;
     if (e.type !== 'pointerup' || p?.id !== e.pointerId || p.moved > CLICK_SLOP) return;
-    if (this.timer.getElapsed() - p.at > TAP_TIME || this.tapCrab(e) || !this.canFollow) return;
+    if (this.timer.getElapsed() - p.at > TAP_TIME) return;
+    if (this.tapSlime(e) || this.tapCrab(e) || !this.canFollow) return;
     const { left, top, width, height } = this.canvas.getBoundingClientRect();
     const at = this.tower!.spot(this.camera, width, height);
     if (!at) return;
@@ -3004,21 +3021,44 @@ export class RideScene {
 
   /** 點到附近的小螃蟹（或牠的牌子）：表演一下，牌子閃「請投幣」。有人騎著就是投過了 */
   private tapCrab(e: PointerEvent): boolean {
-    const { walker, camera } = this;
+    const { walker } = this;
     if (!walker || this.phase !== 'riding' || this.crabRide || this.flight) return false;
-    const at = walker.root.getWorldPosition(new Vector3());
-    at.y += CRAB_TAP.up;
-    const far = camera.position.distanceTo(at);
-    const p = at.project(camera);
-    if (far > CRAB_TAP.far || p.z > 1) return false;
-    const { left, top, width, height } = this.canvas.getBoundingClientRect();
-    const r = (CRAB_TAP.r * height) / 2 / Math.tan(MathUtils.degToRad(camera.fov / 2)) / far;
-    const x = ((p.x + 1) / 2) * width + left;
-    const y = ((1 - p.y) / 2) * height + top;
-    if (Math.hypot(x - e.clientX, y - e.clientY) > Math.max(r, TAP_REACH)) return false;
+    if (this.tapOff(e, walker.root, CRAB_TAP) > 1) return false;
     walker.poke();
     this.crabSign?.insertCoin();
     return true;
+  }
+
+  /** 點到噗溜：蹦一下，喊自己的名字。好幾隻擠在一起就算最靠近的那隻 */
+  private tapSlime(e: PointerEvent): boolean {
+    if (!this.slimes || this.phase !== 'riding' || this.flight || this.showcase) return false;
+    const floor = this.tower?.floor;
+    const [near] = this.slimes.awake
+      .map((root) => ({ root, off: this.tapOff(e, root, SLIME_TAP) }))
+      .filter(({ root, off }) => {
+        return off <= 1 && !floor?.hides(this.camera.position, root.position, SLIME_TAP.up * 2);
+      })
+      .sort((a, b) => a.off - b.off);
+    if (!near) return false;
+    this.slimes.poke(near.root);
+    this.emotes.say(this.puliu, near.root, SLIME_TAP.up * 2.4);
+    this.opts.onPuliu?.();
+    return true;
+  }
+
+  /** 點的地方離牠多遠：1 以內算點到，太遠或在鏡頭後面是無限大 */
+  private tapOff(e: PointerEvent, root: Object3D, tap: typeof CRAB_TAP): number {
+    const { camera } = this;
+    const at = root.getWorldPosition(new Vector3());
+    at.y += tap.up;
+    const far = camera.position.distanceTo(at);
+    const p = at.project(camera);
+    if (far > tap.far || p.z > 1) return Infinity;
+    const { left, top, width, height } = this.canvas.getBoundingClientRect();
+    const r = (tap.r * height) / 2 / Math.tan(MathUtils.degToRad(camera.fov / 2)) / far;
+    const x = ((p.x + 1) / 2) * width + left;
+    const y = ((1 - p.y) / 2) * height + top;
+    return Math.hypot(x - e.clientX, y - e.clientY) / Math.max(r, TAP_REACH);
   }
 
   /** 拍照、下車走路時：一根手指（滑鼠）拖曳轉頭，兩根手指捏合縮放 */

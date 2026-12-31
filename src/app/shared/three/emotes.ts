@@ -12,7 +12,16 @@ import {
 /** 怪物頭上冒出來的小圖：嚇一跳、一滴汗、生氣、打呼、不說話 */
 export type Emote = 'gasp' | 'sweat' | 'angry' | 'snore' | 'dots';
 
+/** 噗溜被點到喊什麼：醒著、睡著（說夢話） */
+export interface PuliuWords {
+  readonly awake: string;
+  readonly asleep: string;
+}
+
 const LIFE = 1.5;
+/** 字的畫布（像素）、比小圖高多少 */
+const WORD = { width: 512, height: 160, font: 112 };
+const WORD_TALL = 1.15;
 /** 離鏡頭越遠放得越大（距離的比例），全景也看得到；至少多大（公尺） */
 const BY_DISTANCE = 0.024;
 const MIN_SIZE = 0.8;
@@ -92,6 +101,8 @@ const DRAW: Record<Emote, (g: Pen) => void> = {
 
 interface Live {
   sprite: Sprite;
+  /** 寬、高是小圖的幾倍 */
+  shape: readonly [number, number];
   on: Object3D;
   up: number;
   t: number;
@@ -101,16 +112,32 @@ interface Live {
 export class Emotes {
   readonly root = new Group();
   private live: Live[] = [];
-  private readonly looks = new Map<Emote, SpriteMaterial>();
+  private readonly looks = new Map<string, SpriteMaterial>();
 
   /** @param up 從怪物的原點往上多高（公尺） */
   show(kind: Emote, on: Object3D, up: number): void {
+    this.pop(this.look(kind, 128, 128, DRAW[kind]), [1, 1], on, up);
+  }
+
+  /** 冒出一句話（一兩個字的那種） */
+  say(words: string, on: Object3D, up: number): void {
+    const { width, height } = WORD;
+    const look = this.look(`「${words}`, width, height, (g) => write(g, words));
+    this.pop(look, [(WORD_TALL * width) / height, WORD_TALL], on, up);
+  }
+
+  /** 全部收掉（離開這一頁） */
+  clear(): void {
+    this.drop(() => true);
+  }
+
+  private pop(look: SpriteMaterial, shape: Live['shape'], on: Object3D, up: number): void {
     this.drop((l) => l.on === on); // 一隻一次只冒一個，連點也不會疊成一串
-    const sprite = new Sprite(this.look(kind));
+    const sprite = new Sprite(look);
     sprite.renderOrder = 5;
     sprite.scale.setScalar(0.001);
     this.root.add(sprite);
-    this.live.push({ sprite, on, up, t: 0 });
+    this.live.push({ sprite, shape, on, up, t: 0 });
   }
 
   /** 有東西在冒就回傳 true（要重畫） */
@@ -125,7 +152,8 @@ export class Emotes {
       const rise = animate ? 0.35 * Math.min(1, l.t / LIFE) : 0;
       l.sprite.position.copy(AT);
       l.sprite.position.y += size * (0.6 + rise);
-      l.sprite.scale.setScalar(size * Math.max(0.01, pop));
+      const grown = size * Math.max(0.01, pop);
+      l.sprite.scale.set(grown * l.shape[0], grown * l.shape[1], 1);
     }
     this.drop((l) => l.t >= LIFE);
     return true;
@@ -139,24 +167,38 @@ export class Emotes {
     });
   }
 
-  private look(kind: Emote): SpriteMaterial {
-    let m = this.looks.get(kind);
+  private look(key: string, width: number, height: number, draw: (g: Pen) => void): SpriteMaterial {
+    let m = this.looks.get(key);
     if (!m) {
       const c = document.createElement('canvas');
-      c.width = c.height = 128;
+      [c.width, c.height] = [width, height];
       const g = c.getContext('2d')!;
       g.strokeStyle = '#2e2c39';
       g.lineWidth = 12;
       g.lineJoin = 'round';
-      DRAW[kind](g);
+      draw(g);
       const map = new CanvasTexture(c);
       map.colorSpace = SRGBColorSpace;
       // 樹和房子擋不住：全景時怪物很小，小圖要看得到
       m = new SpriteMaterial({ map, depthTest: false, depthWrite: false, fog: false });
-      this.looks.set(kind, m);
+      this.looks.set(key, m);
     }
     return m;
   }
+}
+
+/** 白字粗黑邊，跟小圖同一套；太長就縮小 */
+function write(g: Pen, words: string): void {
+  const { width, height, font } = WORD;
+  const face = (px: number) => `900 ${px}px 'Noto Sans TC', 'Noto Sans JP', system-ui, sans-serif`;
+  g.font = face(font);
+  g.font = face(font * Math.min(1, (width - 40) / g.measureText(words).width));
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.lineWidth = 24;
+  g.fillStyle = '#fff';
+  g.strokeText(words, width / 2, height / 2 + 4);
+  g.fillText(words, width / 2, height / 2 + 4);
 }
 
 const AT = new Vector3();

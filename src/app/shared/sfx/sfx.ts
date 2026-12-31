@@ -1,13 +1,26 @@
 import { Injectable, signal } from '@angular/core';
+import { puliuVoice, VOICE_RATE } from './puliu-voice';
 
 /** 會發出的聲音 */
 export type Sound =
-  'star' | 'allStars' | 'record' | 'shutter' | 'choose' | 'bell' | 'card' | 'chomp' | 'pull';
+  | 'star'
+  | 'allStars'
+  | 'record'
+  | 'shutter'
+  | 'choose'
+  | 'bell'
+  | 'card'
+  | 'chomp'
+  | 'pull'
+  | 'puliu'
+  | 'puliuAsleep';
 
 const KEY = 'hayama.sfx';
 const VOLUME = 0.35;
 /** 吃星星的音一顆比一顆高，走五聲音階（Do Re Mi Sol La），一輪後回到低音 */
 const PENTATONIC = [0, 2, 4, 7, 9, 12, 14, 16];
+/** 噗溜每一聲的音高換著來，連點才不會像按鈴 */
+const PULIU_LIFTS = [1, 0.96, 1.04];
 
 /**
  * 全站共用的音效：全部用 Web Audio 當場合成，不用下載音檔。
@@ -23,6 +36,10 @@ export class Sfx {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
   private noise: AudioBuffer | null = null;
+  /** 算好的噗溜嗓音（照音高記著）、喊了幾聲、正在喊的那一聲 */
+  private readonly voices = new Map<number, AudioBuffer>();
+  private calls = 0;
+  private calling: { src: AudioBufferSourceNode; gain: GainNode } | null = null;
   /** 正在叫醒 AudioContext：這時要出的聲音等它醒了再響 */
   private waking: Promise<void> | null = null;
 
@@ -125,6 +142,13 @@ export class Sfx {
         this.tone(1760, t + 1.1, 0.5, 'sine', 0.3);
         this.tone(1760 * 2.76, t + 1.1, 0.2, 'sine', 0.07);
         break;
+      case 'puliu':
+        this.call(PULIU_LIFTS[this.calls++ % PULIU_LIFTS.length], t, 1, 0.9);
+        break;
+      case 'puliuAsleep':
+        // 說夢話：放慢、變低、小小聲
+        this.call(1, t, 0.8, 0.4);
+        break;
     }
   }
 
@@ -212,6 +236,33 @@ export class Sfx {
       o.start(at);
       o.stop(at + length + 0.02);
     }
+  }
+
+  /** 噗溜喊一聲。上一聲還沒喊完就換氣重喊，不會好幾聲疊在一起 */
+  private call(lift: number, at: number, speed: number, peak: number): void {
+    const ctx = this.ctx!;
+    let voice = this.voices.get(lift);
+    if (!voice) {
+      const wave = puliuVoice(lift);
+      voice = ctx.createBuffer(1, wave.length, VOICE_RATE);
+      voice.copyToChannel(wave, 0);
+      this.voices.set(lift, voice);
+    }
+    if (this.calling) {
+      this.calling.gain.gain.setTargetAtTime(0, at, 0.008);
+      this.calling.src.stop(at + 0.05);
+    }
+    const src = ctx.createBufferSource();
+    const gain = ctx.createGain();
+    src.buffer = voice;
+    src.playbackRate.value = speed;
+    gain.gain.value = peak;
+    src.connect(gain).connect(this.master!);
+    src.start(at);
+    const calling = (this.calling = { src, gain });
+    src.onended = () => {
+      if (this.calling === calling) this.calling = null;
+    };
   }
 
   /** 一段濾過的雜音：快門、紙張。sweepTo 有給的話，濾波頻率會滑過去（咻） */

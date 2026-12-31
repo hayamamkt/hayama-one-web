@@ -58,7 +58,7 @@ import {
 } from '../../../shared/three/sigiroll-tower';
 import { type CameraPose, DragonFollow, poseOf } from '../../../shared/three/dragon-follow';
 import { CrabSign } from '../../../shared/three/crab-sign';
-import { Emotes } from '../../../shared/three/emotes';
+import { Emotes, type PuliuWords } from '../../../shared/three/emotes';
 import { HOME_SHOP, onPierFloor, PIER_KEEP_OUT, RENTAL } from '../../ride/three/koko-spot';
 import { Sky } from '../../ride/three/sky';
 import { ANGER, KingVisit, Pokes } from './king-visit';
@@ -142,6 +142,8 @@ export interface IslandSceneHandlers {
   onDragon: (spot: DragonSpot | null) => void;
   /** 開始跟著龍飛、飛回來看整座島了 */
   onAloft: (aloft: boolean) => void;
+  /** 噗溜被點到，要喊一聲；asleep 是說夢話 */
+  onPuliu: (asleep: boolean) => void;
 }
 
 export interface IslandSceneOptions extends IslandSceneHandlers {
@@ -302,6 +304,7 @@ export class IslandScene {
   /** 牠頭上的牌子，和被點到時寫的字 */
   private crabSign: CrabSign | null = null;
   private crabCoin = '';
+  private puliu: PuliuWords = { awake: '', asleep: '' };
   private fish: RiverFish | null = null;
   private gulls: Gulls | null = null;
   /** 廣場中央的噴水骰塔 */
@@ -623,6 +626,11 @@ export class IslandScene {
   setCrabCoin(text: string): void {
     this.crabCoin = text;
     this.crabSign?.setCoin(text);
+  }
+
+  /** 噗溜被點到喊什麼 */
+  setPuliu(words: PuliuWords): void {
+    this.puliu = words;
   }
 
   /** 換天色：載好以後會演一段日落或日出，還沒載好（或減少動態效果）就直接換好 */
@@ -1266,8 +1274,10 @@ export class IslandScene {
         height: 1.4,
         poke: () => {
           slime.poke(t);
-          if (slime.asleep) this.emotes.show('snore', slime.root, 1.2);
-          else this.annoy(this.pokes.add(t));
+          const { asleep } = slime;
+          this.emotes.say(asleep ? this.puliu.asleep : this.puliu.awake, slime.root, 1.2);
+          this.opts.onPuliu(asleep);
+          if (!asleep) this.annoy(this.pokes.add(t));
         },
       });
     if (rock)
