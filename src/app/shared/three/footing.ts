@@ -56,6 +56,12 @@ export class Footing {
     return new Footing(root, plants, ground, keep);
   }
 
+  /** 後來才擺上去的東西（碼頭的小舖、出租腳踏車）：這幾個圓裡面不能站 */
+  block(circles: readonly Post[]): this {
+    this.posts.push(...circles);
+    return this;
+  }
+
   heightAt(x: number, z: number): number {
     return this.ground.heightAt(x, z);
   }

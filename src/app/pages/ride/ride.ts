@@ -77,6 +77,7 @@ import { MailboxDoor } from '../../shared/mailbox/mailbox-door';
 import type { KokoTopic } from '../../core/site/koko-lines';
 import { type Ghost, type Plate, Visitors } from '../../core/site/visitors';
 import { LeaveGhost } from './ghost/leave-ghost';
+import { SHOP_PARAM } from '../../core/site/island';
 import { RESIDENT_PARAM, residentOpen, Residents } from '../../core/site/resident';
 import { RidePlate } from './plate/ride-plate';
 import { type CardClosed, ResidentCard } from './resident/resident-card';
@@ -89,7 +90,7 @@ import { Daylight } from '../../core/site/daylight';
 import { stampOf } from '../../core/site/stamp';
 
 /**
- * 騎腳踏車：首頁點門口的腳踏車騎本島（/ride/home/），點小帆船出海去別的島。
+ * 騎腳踏車：首頁點碼頭的出租腳踏車騎本島（/ride/home/），點小帆船出海去別的島。
  * 整個畫面是 3D 場景，上面疊一層操作介面：左上回家、右上時速，下面是岔路的路牌、踩踏板按鈕，
  * 騎回碼頭時問要回家還是再騎一圈。3D 載好之前（和預渲染出來的 HTML）只看得到載入畫面。
  * 只能白天騎（首頁天黑了就不給牽車、不給出海），這裡沒有日夜切換。
@@ -231,6 +232,8 @@ export class RidePage {
   /** 小舖的吊飾和摳摳在畫面上的哪裡；flatShop 是模型沒載到，改用小圖 */
   protected readonly spots = signal<StallSpots | null>(null);
   protected readonly flatShop = signal(false);
+  /** 從首頁點小舖直接過來的，還在等小舖擺好：先不換裝、不選玩法 */
+  protected readonly visiting = signal(false);
   /** 摳摳見面第一句說什麼 */
   protected readonly greet = signal<KokoTopic>('enter');
   /** 剛騎完的這一趟（路線＋穿搭）：問騎的人要不要把身影留在島上 */
@@ -322,6 +325,7 @@ export class RidePage {
     const query = inject(ActivatedRoute).snapshot.queryParamMap;
     this.slimeRush = isSlimeRush(query.get(RUSH_PARAM));
     this.mode.set(this.challenge() ? 'challenge' : parseMode(query.get(MODE_PARAM)));
+    this.visiting.set(query.has(SHOP_PARAM) && this.island() === HOME_ISLAND);
     this.metering = query.has('fps');
     this.warm = rideMemory.has(rideMemory.key(this.island() ?? '', this.slimeRush));
     if (this.warm) {
@@ -369,6 +373,7 @@ export class RidePage {
     // 一上島（腳踏車從船上下來）先換裝，換好了才選逛島或挑戰
     effect(() => {
       if (this.phase() !== 'riding' || !this.canDress() || this.dressed()) return;
+      if (this.visiting() || this.panel()) return;
       untracked(() => this.showcase() || this.toggleWardrobe());
     });
   }
@@ -572,6 +577,7 @@ export class RidePage {
     const island = this.island();
     if (!island) return;
     if (this.home()) void this.showPlates();
+    if (this.visiting()) void this.visitShop();
     const ghosts = await this.visitors.ghosts(island);
     if (ghosts.length) this.ride()?.setGhosts(ghosts);
   }
@@ -589,6 +595,13 @@ export class RidePage {
     this.flatShop.set(!this.ride()?.enterShop());
     this.greet.set(greet);
     this.panel.set('shop');
+  }
+
+  /** 從首頁直接過來逛小舖：擺好了就站到櫃檯前面，出來才換裝、選玩法 */
+  private async visitShop(): Promise<void> {
+    await this.ride()?.whenPierOpen();
+    this.openShop();
+    this.visiting.set(false);
   }
 
   /** 離開小舖，鏡頭回到車子後面 */

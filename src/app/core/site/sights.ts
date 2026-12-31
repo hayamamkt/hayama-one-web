@@ -63,6 +63,7 @@ const HOME: readonly Sight[] = [
   'dice_fountain',
   'dice_stall',
   'koko_shop',
+  'rental_bikes',
   'charm_rack',
   // 風景：離島沒有路燈
   'lamps',

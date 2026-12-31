@@ -10,7 +10,8 @@ export const STILL_PINS: Record<'wide' | 'tall', Record<BuildingId, { x: number;
     ninmei: { x: 65.28, y: 67.19 },
     news: { x: 34.22, y: 74.94 },
     works: { x: 53.52, y: 36.56 },
-    bike: { x: 27.03, y: 70.64 },
+    shop: { x: 30, y: 85 },
+    rental: { x: 26, y: 86 },
     boat: { x: 30.16, y: 92.85 },
   },
   tall: {
@@ -21,7 +22,8 @@ export const STILL_PINS: Record<'wide' | 'tall', Record<BuildingId, { x: number;
     ninmei: { x: 83.96, y: 68.94 },
     news: { x: 15.39, y: 74.1 },
     works: { x: 58.11, y: 47.33 },
-    bike: { x: 3, y: 71.35 },
+    shop: { x: 7, y: 80 },
+    rental: { x: 4, y: 81 },
     boat: { x: 7.62, y: 85.6 },
   },
 };

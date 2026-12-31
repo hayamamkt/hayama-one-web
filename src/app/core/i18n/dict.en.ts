@@ -64,7 +64,7 @@ export const en: Dict = {
       soon: '⛵ The sailboat opens soon!',
       soonStatus: 'Opening soon',
       soonDesc:
-        'The sailboat is still trimming its sails before it can take you to other islands. Grab the bike by the door and ride around the home island first!',
+        'The sailboat is still trimming its sails before it can take you to other islands. Grab a bike at the pier and ride around the home island first!',
       night: "🌙 It's dark out. Come back in the daytime to set sail",
       locked: '🔒 Explore the home island first',
       lockedDesc:
@@ -73,12 +73,19 @@ export const en: Dict = {
       challenge: 'Challenge',
     },
     buildings: {
-      bike: {
-        label: 'Bicycle',
+      shop: {
+        label: 'Charm Shop',
+        title: 'Koko’s Charm Shop',
+        status: 'Open',
+        desc: 'Bring a photo of a monster and Koko digs that very one out of the purse, as a charm. You keep the photo.',
+        cta: 'Go in',
+      },
+      rental: {
+        label: 'Rental bikes',
         title: 'Ride around the home island',
-        status: 'Borrow my bike',
-        desc: 'My bike is parked by the door. Explore at your own pace and stop for photos, or take the Challenge: pedal left, right, left, right and race to eat every star.',
-        cta: 'Ride the bike',
+        status: 'Take one',
+        desc: 'Two rows of bikes are parked beside the shop, so grab one and go. Explore at your own pace and stop for photos, or take the Challenge: pedal left, right, left, right and race to eat every star.',
+        cta: 'Ride a bike',
       },
       boat: {
         label: 'Sailboat',
@@ -348,7 +355,7 @@ export const en: Dict = {
       sunflower: 'Sunflower Island',
     },
     description:
-      'Take my sailboat out to sea. It lands on a different island every time: borrow my bike and ride a lap.',
+      'Take my sailboat out to sea. It lands on a different island every time: borrow a bike and ride a lap.',
     loading: 'The sailboat is heading out…',
     sailing: 'Almost there once the fog lifts',
     skip: 'Dock now',
@@ -455,7 +462,8 @@ export const en: Dict = {
         mimic: 'Mimic',
         chest: 'Chest',
         boat: 'Little sailboat',
-        bike: 'Bicycle',
+        bike: 'Hayama’s bicycle',
+        rental_bikes: 'Rental bikes',
         sunflower: 'Sunflowers by the room',
         sunflower_field: 'Sunflower field',
         dock: 'Pier',
@@ -574,7 +582,7 @@ export const en: Dict = {
           'The sail looks crisp. The captain would approve.',
         ],
         bike: [
-          'Bicycle: "Take my picture, then take me for a ride."',
+          'Hayama’s bicycle: “Photos are fine. For rides, see the two rows at the pier.”',
           'Parked neatly. Even the kickstand is photogenic.',
           'This bike has more miles on it than your film has shots.',
         ],
@@ -712,6 +720,11 @@ export const en: Dict = {
           'Shopkeeper: “Photos are fine. Just don’t compare them with the other island.”',
           'Same sign, same bell. The shopkeeper calls it a coincidence.',
           'A tiny branch, almost exactly like the one back home.',
+        ],
+        rental_bikes: [
+          'Two rows of bikes, standing straighter than a school line.',
+          'A rental bike: “Pick me, pick me! I have the quietest brakes.”',
+          'You spend ages choosing a color, then take the one in front.',
         ],
         koko_shop: [
           'Koko: “Make it a nice one. And get the sign in.”',
@@ -1099,7 +1112,7 @@ export const en: Dict = {
       another: 'Another island',
       toured: 'Lap complete!',
       homeTitle: 'Back at the pier',
-      homeDesc: 'Park the bike back by the door, ride another lap, or try the other mode?',
+      homeDesc: 'Park the bike back at the pier, ride another lap, or try the other mode?',
       park: 'Park the bike',
       sail: 'Take the sailboat out',
       unlocked: "🎉 You've explored the home island! The sailboat can set out now",

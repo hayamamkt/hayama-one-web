@@ -10,7 +10,7 @@ import { SEA_OPEN } from '../../core/site/ride';
  * variant 是 pin-go 時，按鈕釘在 --x、--y 這一點（由外面設定），浮在建築標籤底下。
  * 小帆船的「出海」不直接換頁：送出 sail，首頁先讓 3D 的船開走再換（按住 Ctrl、中鍵開新分頁照常）。
  * 小帆船晚上不出海（灰掉），腳踏車白天晚上都能騎；本島還沒逛完（逛島、挑戰各一次）小帆船不出海，
- * 按鈕改成「請先逛完本島」，按了送出 need，首頁就改選門口的腳踏車。
+ * 按鈕改成「請先逛完本島」，按了送出 need，首頁就改選碼頭的出租腳踏車。
  * 小帆船還沒營業（一座離島都沒開）時，白天晚上都只寫「即將營業」，不能按。
  */
 @Component({
@@ -98,7 +98,12 @@ import { SEA_OPEN } from '../../core/site/ride';
               >{{ cta() }} →</a
             >
           } @else {
-            <a [class]="cls()" [routerLink]="['/', i18n.lang(), ...b.link.path]">{{ cta() }} →</a>
+            <a
+              [class]="cls()"
+              [routerLink]="['/', i18n.lang(), ...b.link.path]"
+              [queryParams]="b.link.query"
+              >{{ cta() }} →</a
+            >
           }
         }
         @case ('external') {

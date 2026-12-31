@@ -45,7 +45,7 @@ import { islandMemory } from './island-memory';
 import { IslandMinimap } from './island-minimap';
 import { STILL_PINS } from './island-still';
 import { Island3d } from './three/island-3d';
-import type { Anchors, IslandData, View } from './three/island-scene';
+import type { Anchors, Cover, IslandData, View } from './three/island-scene';
 import { ThemeButton } from '../../shared/theme/theme-button';
 
 /** 公告欄卡片列幾篇 */
@@ -141,8 +141,8 @@ export class IslandPage {
     () => BUILDINGS.find((b) => b.id === this.selectedId()) ?? null,
   );
 
-  /** 底下的卡片蓋住畫面多高（px）：3D 島選到建築時把它放在卡片上面那塊的正中間 */
-  protected readonly cover = signal(0);
+  /** 左下角的卡片蓋住畫面的哪裡：3D 島照這個把選到的建築、碼頭讓出來 */
+  protected readonly cover = signal<Cover>({ height: 0, right: 0 });
   private readonly board = inject(NoticeBoard);
   /** 有沒有還沒看過的公告：公告欄標籤上亮「新」 */
   protected readonly hasNews = computed(() => this.board.unseen().length > 0);
@@ -175,8 +175,10 @@ export class IslandPage {
     const destroyRef = inject(DestroyRef);
     afterNextRender(() => {
       const card = this.card().nativeElement;
-      const measure = () =>
-        this.cover.set(Math.max(0, innerHeight - card.getBoundingClientRect().top));
+      const measure = () => {
+        const { top, right } = card.getBoundingClientRect();
+        this.cover.set({ height: Math.max(0, innerHeight - top), right });
+      };
       const observer = new ResizeObserver(measure);
       observer.observe(card);
       addEventListener('resize', measure);

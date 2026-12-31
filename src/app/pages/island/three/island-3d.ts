@@ -19,7 +19,7 @@ import { I18n } from '../../../core/i18n/i18n';
 import { DragonTag } from '../../../shared/dragon/dragon-tag';
 import { tryTwice, watchCanvas } from '../../../shared/three/canvas-care';
 import { Sfx } from '../../../shared/sfx/sfx';
-import { Anchors, IslandData, IslandScene, IslandSceneHandlers, View } from './island-scene';
+import { Anchors, Cover, IslandData, IslandScene, IslandSceneHandlers, View } from './island-scene';
 
 /**
  * 載好的 3D 島（含它的 canvas）。換頁離開首頁時只暫停，回來時把 canvas 接回去繼續畫，
@@ -62,8 +62,8 @@ export class Island3d {
   readonly selected = input<BuildingId | null>(null);
   /** 出海：變成 true 時小帆船開走，開遠了送出 departed */
   readonly depart = input(false);
-  /** 畫面底下被卡片蓋住幾 px：直向畫面選到建築時，鏡頭把它放在卡片上面那塊的正中間 */
-  readonly cover = input(0);
+  /** 左下角的卡片蓋住哪裡：鏡頭把選到的建築、剛上島時的碼頭讓出來 */
+  readonly cover = input<Cover>({ height: 0, right: 0 });
 
   /** 部屋的信箱有沒有沒拆的信；null 是信箱還沒開張 */
   readonly mail = input<boolean | null>(null);
@@ -180,8 +180,8 @@ export class Island3d {
       this.scene?.setSelected(id);
     });
     effect(() => {
-      const px = this.cover();
-      this.scene?.setCover(px);
+      const cover = this.cover();
+      this.scene?.setCover(cover);
     });
     effect(() => {
       const words = i18n.t().ride.plaza.stall;

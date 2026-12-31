@@ -32,7 +32,7 @@ export type SubjectKind = 'spot' | 'slime' | 'chest' | 'mimic' | 'thing' | 'me';
  */
 export const THINGS = [
   'boat',
-  'bike',
+  'bike', // 部屋門口，葉山自己那台
   'sunflower', // 葉山的部屋旁邊那一圈
   'sunflower_field', // 向日葵田
   'dock',
@@ -58,6 +58,7 @@ export const THINGS = [
   'dice_fountain',
   'mimic_cave',
   'koko_shop',
+  'rental_bikes', // 小舖旁邊兩排借人騎的
   'koko_branch', // 離島的分店
   'charm_rack', // 掛秒數牌的架子
   'dice_stall', // 廣場上沒人顧的骰子攤
