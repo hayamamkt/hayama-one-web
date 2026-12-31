@@ -2645,6 +2645,7 @@ data = {
     "scale": K,
     "grass": grass_mask,
     "walker": walker_path,
+    "cave": {"at": [round(CAVE_E[0], 2), CAVE_Y, round(CAVE_E[1], 2)], "facing": [round(v, 3) for v in CAVE_FACING]},
     "fish": fish_path(),
 }
 (OUT_DIR / "island.json").write_text(json.dumps(data, ensure_ascii=False))
