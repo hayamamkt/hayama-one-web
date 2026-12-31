@@ -1,6 +1,6 @@
 import type { NewsSummary } from '../content/news';
 import type { Lang } from '../i18n/langs';
-import { SEA_OPEN } from './ride';
+import { OPEN_SEA, type SeaIsland } from './ride';
 
 /**
  * 公告：島上的告示牌，一兩句話講最近的事（長文放最新消息 content/news/）。
@@ -20,21 +20,45 @@ export interface Notice {
   readonly link?: readonly string[];
 }
 
-/** 小帆船營業（SEA_OPEN）那天一起貼出來；日期到時候改成那一天 */
-const SEA_NOTICE: Notice = {
-  id: 'sea-islands',
-  date: '2026-12-30',
-  text: {
-    'zh-tw':
-      '⛵ 小帆船營業了！富士山島、燈塔岬、向日葵島都換上跟本島一樣的樹和草皮。每座島的碼頭都有一間吊飾分店，店長說他們跟摳摳不熟。',
-    en: '⛵ The little sailboat is open for business! Mt. Fuji Island, Lighthouse Cape and Sunflower Island now have the same trees and grass as the home island. Every pier has a charm shop branch, too. The shopkeepers say they hardly know Koko.',
-    ja: '⛵ 小さなヨットが営業を始めました！富士山の島、灯台の岬、ひまわりの島にも、本島と同じ木と草がそろいました。どの桟橋にもチャーム屋さんの支店があります。店長たちは、ココのことはよく知らないそうです。',
+/** 離島開放（加進 OPEN_SEA）那天一起貼出來，一次只貼新開的那座；日期到時候改成那一天 */
+const SEA_NOTICES: Readonly<Record<SeaIsland, Notice>> = {
+  fuji: {
+    id: 'sea-fuji',
+    date: '2026-12-30',
+    text: {
+      'zh-tw':
+        '🗻 小帆船開到富士山島了！環山公路、五合目的山路、湖邊的鳥居和五重塔，騎一圈慢慢看。碼頭有一間吊飾分店，店長說他跟摳摳不熟。',
+      en: '🗻 The little sailboat now goes to Mt. Fuji Island! Ride the road around the mountain, climb to the Fifth Station, and take in the lake, the torii and the five-story pagoda. There is a charm shop branch on the pier. The shopkeeper says they hardly know Koko.',
+      ja: '🗻 小さなヨットが富士山の島まで行くようになりました！山をめぐる道、五合目の山道、湖のほとりの鳥居と五重塔を、ゆっくり一周どうぞ。桟橋にはチャーム屋さんの支店も。店長は、ココのことはよく知らないそうです。',
+    },
+    link: ['ride', 'fuji'],
   },
-  link: ['ride'],
+  cape: {
+    id: 'sea-cape',
+    date: '2026-12-30',
+    text: {
+      'zh-tw':
+        '🗼 小帆船開到燈塔岬了！白色斷崖上有步道，岬角有會轉的燈塔，台地上還有羊。碼頭有一間吊飾分店，店長說他跟摳摳不熟。',
+      en: '🗼 The little sailboat now goes to Lighthouse Cape! There is a trail along the white cliffs, a lighthouse with a turning light, and sheep up on the plateau. There is a charm shop branch on the pier. The shopkeeper says they hardly know Koko.',
+      ja: '🗼 小さなヨットが灯台の岬まで行くようになりました！白い崖の上の小道、光が回る灯台、台地にはヒツジもいます。桟橋にはチャーム屋さんの支店も。店長は、ココのことはよく知らないそうです。',
+    },
+    link: ['ride', 'cape'],
+  },
+  sunflower: {
+    id: 'sea-sunflower',
+    date: '2026-12-30',
+    text: {
+      'zh-tw':
+        '🌻 小帆船開到向日葵島了！丘陵上一排排向日葵都朝著南邊，還有紅色穀倉和會轉的風車。碼頭有一間吊飾分店，店長說他跟摳摳不熟。',
+      en: '🌻 The little sailboat now goes to Sunflower Island! Rows of sunflowers all face south across the hills, with a red barn and a turning windmill. There is a charm shop branch on the pier. The shopkeeper says they hardly know Koko.',
+      ja: '🌻 小さなヨットがひまわりの島まで行くようになりました！丘に並ぶひまわりはみんな南向き。赤い納屋と、くるくる回る風車もあります。桟橋にはチャーム屋さんの支店も。店長は、ココのことはよく知らないそうです。',
+    },
+    link: ['ride', 'sunflower'],
+  },
 };
 
 export const NOTICES: readonly Notice[] = [
-  ...(SEA_OPEN ? [SEA_NOTICE] : []),
+  ...OPEN_SEA.map((island) => SEA_NOTICES[island]).reverse(),
   {
     id: 'star-lap',
     date: '2026-12-31',

@@ -2,22 +2,23 @@ import { Route, Routes } from '@angular/router';
 import { newsIndexResolver, newsPostResolver } from './core/content/news.resolvers';
 import { DEFAULT_LANG } from './core/i18n/langs';
 import { langMatch, langResolver } from './core/i18n/lang.routing';
-import { isOpenIsland, isRideIsland, SEA_ISLANDS, SEA_OPEN } from './core/site/ride';
+import { isRideIsland, SEA_OPEN } from './core/site/ride';
 import { IslandPage } from './pages/island/island';
 
-/** 還沒開放的離島 */
-const CLOSED_ISLANDS = SEA_ISLANDS.filter((island) => !isOpenIsland(island));
+/** 預覽：逛逛選單要去得了還沒開放的離島，所以網址不擋，其他地方照正式版 */
+const CLOSED_ISLANDS: string[] = [];
 
-/** 小帆船還沒營業時要導回首頁的路徑（相對於 /<lang>/） */
-const CLOSED_RIDE_PATHS = SEA_OPEN
-  ? []
-  : ['ride', ...CLOSED_ISLANDS.map((island) => `ride/${island}`)];
+/** 還沒開放、要導回首頁的路徑（相對於 /<lang>/）；/ride/ 是抽島的，一座離島都沒開就沒得抽 */
+const CLOSED_RIDE_PATHS = [
+  ...(SEA_OPEN ? [] : ['ride']),
+  ...CLOSED_ISLANDS.map((island) => `ride/${island}`),
+];
 
 /**
  * 網址結構：/<lang>/、/<lang>/games/<slug>/、/<lang>/works/（舊作展）、/<lang>/news/、/<lang>/news/<slug>/、/<lang>/ride/<島>/
  * （/<lang>/ride/ 是出海：瀏覽器在這裡抽一座島再換到那座島的網址）
  * 首頁直接載入，其餘頁面都是延遲載入。
- * 小帆船還沒營業（SEA_OPEN = false）時，/<lang>/ride/ 和離島的網址都導回首頁，只留本島。
+ * 還沒開放的離島（不在 OPEN_SEA 裡）網址導回首頁；一座都沒開時 /<lang>/ride/ 也是。
  */
 export const routes: Routes = [
   { path: '', pathMatch: 'full', redirectTo: DEFAULT_LANG },

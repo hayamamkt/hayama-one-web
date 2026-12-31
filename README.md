@@ -167,7 +167,7 @@ blender -b --factory-startup --python tools/blender/build_ride.py -- cape   # �
 - 每座島有幾個打卡點（富士山 4 個、燈塔岬和向日葵島各 3 個）。騎到打卡點，`RideScene` 那一格改從打卡點的鏡頭畫，馬上把畫面裁成 3:2 的照片交給頁面；畫面白光一閃，左下角跳出小明信片
 - `src/app/pages/ride/postcard.ts`：照片合成明信片（米白卡片、郵票、郵戳、地點與島名、HAYAMA.ONE），存成 JPEG
 - `src/app/core/site/postcards.ts`：訪客自己的旅行手帳，存在瀏覽器的 IndexedDB（照片放 localStorage 太大），一個打卡點只留最新的一張；去過哪些島記在 localStorage。不會上傳到任何地方
-- `src/app/shared/journal/`：📔 按鈕和手帳對話框，首頁和騎車頁都有。每座島一頁，沒拍到的是問號，沒去過的島連名字都是問號；還沒開放的島整本不顯示（照片留著，`SEA_OPEN` 打開就回來）。點明信片放大，「寄給朋友」用系統的分享選單（附上那座島的網址），不支援分享檔案的瀏覽器改成存檔
+- `src/app/shared/journal/`：📔 按鈕和手帳對話框，首頁和騎車頁都有。每座島一頁，沒拍到的是問號，還沒開放的島整本不顯示，也不留問號（照片留著，把島加進 `ride.ts` 的 `OPEN_SEA` 就回來；一次開一座，公告也只貼那一座）。點明信片放大，「寄給朋友」用系統的分享選單（附上那座島的網址），不支援分享檔案的瀏覽器改成存檔
 
 ### 訪客：身影、吊飾、秒數牌
 

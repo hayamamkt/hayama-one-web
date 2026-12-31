@@ -1,5 +1,5 @@
 import { BOOK_SIZE, freshPrint, Photos, tidyPrint } from './photos';
-import { type RideIsland, SEA_OPEN } from './ride';
+import { isOpenIsland, type RideIsland } from './ride';
 
 describe('照片書裡的一張', () => {
   it('剛貼上去：橫的、沒放大、稍微歪一點', () => {
@@ -64,7 +64,7 @@ describe('照片書貼滿了', () => {
       const away = await shot(BOOK_SIZE + 1, 'fuji');
       await photos.paste(away.id);
       expect(photos.all().get(away.id)?.book).not.toBeNull();
-      expect(photos.pasted()).toBe(BOOK_SIZE + (SEA_OPEN ? 1 : 0));
+      expect(photos.pasted()).toBe(BOOK_SIZE + (isOpenIsland('fuji') ? 1 : 0));
     } finally {
       URL.createObjectURL = make;
     }
