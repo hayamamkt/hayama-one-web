@@ -1,6 +1,6 @@
 /**
  * 塔底下的骨頭堆到第幾層：記在訪客自己的瀏覽器，下次來從同樣的高度接著堆。
- * 龍要好一陣子才丟一根，所以第一次來的人從堆了一半開始，比較有機會看到清掉的那一刻
+ * 龍要好幾分鐘才丟一根，所以第一次來的人從差一根就滿開始，比較有機會看到清掉的那一刻
  */
 
 /**
@@ -11,7 +11,7 @@ export const GOBLIN_OPEN: boolean = true;
 
 /** 堆到第幾層算滿 */
 export const FULL = 5;
-const FIRST = 3;
+const FIRST = FULL - 1;
 const KEY = 'hayama.bones.v1';
 
 const valid = (n: number): boolean => Number.isInteger(n) && n >= 0 && n <= FULL;
