@@ -26,8 +26,9 @@ export interface DragonDayOptions {
   win?: number;
   /** 某個位置的地面高度（海上是負的或 0）：龍飛過山時要離地面夠遠 */
   ground?: (x: number, z: number) => number;
-  /** 吃完丟骨頭：bone 已經放進場景，clink 出落地的聲音；不給就掉下去不見 */
+  /** 吃過巨大魚，飽幾秒才再去抓魚；不給就飽到睡一覺 */
   digest?: number;
+  /** 吃完丟骨頭：bone 已經放進場景，clink 出落地的聲音；不給就掉下去不見 */
   onToss?: (bone: Object3D, clink: (at: Vector3, k: number) => void) => void;
   isNight?: () => boolean;
   sound?: Pick<DragonSound, 'play'>;
