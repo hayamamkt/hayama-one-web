@@ -531,7 +531,7 @@ export class IslandScene {
       // 海鷗要閃開的：房子（含頂上的骰子）和大樹。小帆船不算，海鷗晚上就停在它旁邊的木樁上
       root.updateWorldMatrix(false, true);
       const blockers = root.children.filter((o) => /^bld_(?!boat)|^bigtree$/.test(o.name));
-      this.gulls = new Gulls(gull, data.dock, blockers, this.reach, this.scale);
+      this.gulls = new Gulls(gull, data.dock, blockers);
       this.gulls.setNight(this.night, true);
       this.scene.add(...this.gulls.roots);
     }
