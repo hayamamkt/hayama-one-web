@@ -1,5 +1,4 @@
 import { Injectable, signal } from '@angular/core';
-import { puliuVoice, VOICE_RATE } from './puliu-voice';
 
 /** 會發出的聲音 */
 export type Sound =
@@ -19,11 +18,13 @@ const KEY = 'hayama.sfx';
 const VOLUME = 0.35;
 /** 吃星星的音一顆比一顆高，走五聲音階（Do Re Mi Sol La），一輪後回到低音 */
 const PENTATONIC = [0, 2, 4, 7, 9, 12, 14, 16];
+/** 噗溜的嗓音（tools/sfx/puliu-voice.py 做的）：平常喊的、睡著時的夢話 */
+const PULIU = { awake: '/sfx/puliu.wav', asleep: '/sfx/puliu-asleep.wav' };
 /** 噗溜每一聲的音高換著來，連點才不會像按鈴 */
 const PULIU_LIFTS = [1, 0.96, 1.04];
 
 /**
- * 全站共用的音效：全部用 Web Audio 當場合成，不用下載音檔。
+ * 全站共用的音效：用 Web Audio 當場合成，只有噗溜的嗓音是音檔（兩個各約 20 KB，第一次喊才下載）。
  * 預設開著，可以關（記在瀏覽器）。瀏覽器規定要使用者先點過、按過鍵才能出聲，
  * 所以第一次點擊或按鍵時才建立 AudioContext；在那之前的聲音就靜靜跳過。
  */
@@ -36,8 +37,8 @@ export class Sfx {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
   private noise: AudioBuffer | null = null;
-  /** 算好的噗溜嗓音（照音高記著）、喊了幾聲、正在喊的那一聲 */
-  private readonly voices = new Map<number, AudioBuffer>();
+  /** 下載好的噗溜嗓音、喊了幾聲、正在喊的那一聲 */
+  private readonly voices = new Map<string, AudioBuffer>();
   private calls = 0;
   private calling: { src: AudioBufferSourceNode; gain: GainNode } | null = null;
   /** 正在叫醒 AudioContext：這時要出的聲音等它醒了再響 */
@@ -143,11 +144,11 @@ export class Sfx {
         this.tone(1760 * 2.76, t + 1.1, 0.2, 'sine', 0.07);
         break;
       case 'puliu':
-        this.call(PULIU_LIFTS[this.calls++ % PULIU_LIFTS.length], t, 1, 0.9);
+        void this.call(PULIU.awake, PULIU_LIFTS[this.calls++ % PULIU_LIFTS.length], 0.9);
         break;
       case 'puliuAsleep':
-        // 說夢話：放慢、變低、小小聲
-        this.call(1, t, 0.8, 0.4);
+        // 說夢話：同一副嗓子，小小聲、多一點氣音，不壓低
+        void this.call(PULIU.asleep, 1, 0.4);
         break;
     }
   }
@@ -238,16 +239,26 @@ export class Sfx {
     }
   }
 
-  /** 噗溜喊一聲。上一聲還沒喊完就換氣重喊，不會好幾聲疊在一起 */
-  private call(lift: number, at: number, speed: number, peak: number): void {
+  /**
+   * 噗溜喊一聲（speed：放快一點就高一點）。上一聲還沒喊完就換氣重喊，不會好幾聲疊在一起。
+   * 第一聲要等下載，太久才下載好就不補喊，免得泡泡都收了才出聲
+   */
+  private async call(file: string, speed: number, peak: number): Promise<void> {
     const ctx = this.ctx!;
-    let voice = this.voices.get(lift);
+    let voice = this.voices.get(file);
     if (!voice) {
-      const wave = puliuVoice(lift);
-      voice = ctx.createBuffer(1, wave.length, VOICE_RATE);
-      voice.copyToChannel(wave, 0);
-      this.voices.set(lift, voice);
+      const asked = performance.now();
+      try {
+        const res = await fetch(file);
+        if (!res.ok) return;
+        voice = await ctx.decodeAudioData(await res.arrayBuffer());
+      } catch {
+        return; // 沒下載到就只冒泡泡，下次點再試
+      }
+      this.voices.set(file, voice);
+      if (!this.on() || performance.now() - asked > 800) return;
     }
+    const at = ctx.currentTime + 0.01;
     if (this.calling) {
       this.calling.gain.gain.setTargetAtTime(0, at, 0.008);
       this.calling.src.stop(at + 0.05);
