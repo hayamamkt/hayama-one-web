@@ -73,3 +73,9 @@ node tools/ride-kit/portraits.mjs
 - 模型裡的骰子髮夾、骰子 T 恤、骰子裙、骰子項鍊沒放進清單（衣服不要跟骰子扯上關係），一直藏著
 - 身高是人和車一起縮放（`HEIGHTS`），手腳才搆得到；體型只改骨架的反矩陣（`BUILDS`），骨頭長度不動，之後每一格不用多算
 - 新的部位、選項只能加在最後面：存檔和訪客資料庫都是記號碼（`visitors.ts` 的 `encodeOutfit`，規則最多收 24 組，已經用滿，再加部位要先改規則、重新發布）
+
+首頁碼頭的出租腳踏車（`public/models/rental_bike.glb`）是大台那款簡化過的，一次擺八台也不重：
+
+```bash
+npx gltfpack -i public/models/ride/kit/bike_adult.glb -o public/models/rental_bike.glb -km -si 0.35 -se 0.02 -vpf -cc
+```

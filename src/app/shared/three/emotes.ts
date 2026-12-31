@@ -8,11 +8,20 @@ import {
   SRGBColorSpace,
   Vector3,
 } from 'three';
+import { puliuBubble } from './puliu-bubble';
 
 /** 怪物頭上冒出來的小圖：嚇一跳、一滴汗、生氣、打呼、不說話 */
 export type Emote = 'gasp' | 'sweat' | 'angry' | 'snore' | 'dots';
 
+/** 噗溜被點到喊什麼：醒著、睡著（說夢話） */
+export interface PuliuWords {
+  readonly awake: string;
+  readonly asleep: string;
+}
+
 const LIFE = 1.5;
+/** 對話泡泡多高：至少幾公尺、離鏡頭越遠越大（距離的比例） */
+const BUBBLE = { min: 0.62, byDistance: 0.028 };
 /** 離鏡頭越遠放得越大（距離的比例），全景也看得到；至少多大（公尺） */
 const BY_DISTANCE = 0.024;
 const MIN_SIZE = 0.8;
@@ -92,6 +101,8 @@ const DRAW: Record<Emote, (g: Pen) => void> = {
 
 interface Live {
   sprite: Sprite;
+  /** 對話泡泡的寬是高的幾倍；小圖沒有 */
+  bubble?: number;
   on: Object3D;
   up: number;
   t: number;
@@ -101,16 +112,34 @@ interface Live {
 export class Emotes {
   readonly root = new Group();
   private live: Live[] = [];
-  private readonly looks = new Map<Emote, SpriteMaterial>();
+  private readonly looks = new Map<string, SpriteMaterial>();
 
   /** @param up 從怪物的原點往上多高（公尺） */
   show(kind: Emote, on: Object3D, up: number): void {
+    this.pop(this.look(kind, 128, 128, DRAW[kind]), on, up);
+  }
+
+  /** 講話：漫畫的對話泡泡，尾巴尖端在離原點 up 公尺的地方。asleep 是夢話 */
+  say(words: string, on: Object3D, up: number, asleep = false): void {
+    const { width, height, tip, draw } = puliuBubble(words, asleep);
+    const look = this.look(`${asleep}${words}`, width, height, draw);
+    look.toneMapped = false; // 紙要白的，白天才不會灰灰的
+    this.pop(look, on, up, width / height).center.set(...tip);
+  }
+
+  /** 全部收掉（離開這一頁） */
+  clear(): void {
+    this.drop(() => true);
+  }
+
+  private pop(look: SpriteMaterial, on: Object3D, up: number, bubble?: number): Sprite {
     this.drop((l) => l.on === on); // 一隻一次只冒一個，連點也不會疊成一串
-    const sprite = new Sprite(this.look(kind));
+    const sprite = new Sprite(look);
     sprite.renderOrder = 5;
     sprite.scale.setScalar(0.001);
     this.root.add(sprite);
-    this.live.push({ sprite, on, up, t: 0 });
+    this.live.push({ sprite, bubble, on, up, t: 0 });
+    return sprite;
   }
 
   /** 有東西在冒就回傳 true（要重畫） */
@@ -120,10 +149,16 @@ export class Emotes {
       l.t += dt;
       l.on.getWorldPosition(AT);
       AT.y += l.up;
-      const size = Math.max(MIN_SIZE, camera.position.distanceTo(AT) * BY_DISTANCE);
+      const far = camera.position.distanceTo(AT);
       const pop = animate ? Math.min(1, l.t / 0.16) * Math.min(1, (LIFE - l.t) / 0.25) : 1;
-      const rise = animate ? 0.35 * Math.min(1, l.t / LIFE) : 0;
       l.sprite.position.copy(AT);
+      if (l.bubble) {
+        const tall = Math.max(BUBBLE.min, far * BUBBLE.byDistance) * Math.max(0.01, pop);
+        l.sprite.scale.set(tall * l.bubble, tall, 1);
+        continue;
+      }
+      const size = Math.max(MIN_SIZE, far * BY_DISTANCE);
+      const rise = animate ? 0.35 * Math.min(1, l.t / LIFE) : 0;
       l.sprite.position.y += size * (0.6 + rise);
       l.sprite.scale.setScalar(size * Math.max(0.01, pop));
     }
@@ -139,21 +174,21 @@ export class Emotes {
     });
   }
 
-  private look(kind: Emote): SpriteMaterial {
-    let m = this.looks.get(kind);
+  private look(key: string, width: number, height: number, draw: (g: Pen) => void): SpriteMaterial {
+    let m = this.looks.get(key);
     if (!m) {
       const c = document.createElement('canvas');
-      c.width = c.height = 128;
+      [c.width, c.height] = [width, height];
       const g = c.getContext('2d')!;
       g.strokeStyle = '#2e2c39';
       g.lineWidth = 12;
       g.lineJoin = 'round';
-      DRAW[kind](g);
+      draw(g);
       const map = new CanvasTexture(c);
       map.colorSpace = SRGBColorSpace;
       // 樹和房子擋不住：全景時怪物很小，小圖要看得到
       m = new SpriteMaterial({ map, depthTest: false, depthWrite: false, fog: false });
-      this.looks.set(kind, m);
+      this.looks.set(key, m);
     }
     return m;
   }

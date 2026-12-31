@@ -1,7 +1,9 @@
+import type { CaveMouth } from '../../../shared/three/cave-mood';
 import type { XZ } from '../../../shared/three/geometry';
 import type { GrassMask } from '../../../shared/three/meadow';
 import type { WalkerPath } from '../../../shared/three/walker';
 import type { FishRiver } from '../../../shared/three/river-fish';
+import type { RiverMouth } from '../../../shared/three/river-mouth';
 import type { RideIsland } from '../../../core/site/ride';
 import type { Trail } from './plaza-walk';
 
@@ -69,7 +71,7 @@ export interface RideData {
   /** 寶箱怪蹲的地方（本島山洞裡）：箱底的位置、正面朝向（洞口那邊） */
   mimic?: { at: [number, number, number]; facing: [number, number] };
   /** 山洞（本島）：洞口在地面的正中央、朝外的方向 */
-  cave?: { at: [number, number, number]; facing: [number, number] };
+  cave?: CaveMouth;
   /** 路燈放大了幾倍（本島是 2）：燈光照多遠跟著放大。沒有就是 1 */
   scale?: number;
   /** 稻草人站的地方 [x, y, z]（本島）：放美術做的稻草人模型，也是拍照的景點 */
@@ -89,6 +91,8 @@ export interface RideData {
   trails?: Trail[];
   /** 河裡的魚游的河段 [x, 水面高度, z, 水道半寬] */
   fish?: FishRiver;
+  /** 河口的水邊（本島） */
+  mouth?: RiverMouth;
 }
 
 export const START_NODE = 'dock';

@@ -15,7 +15,9 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import type { XZ } from './geometry';
 import type { Look } from './look';
 import type { WalkerPath } from './walker';
+import { GOBLIN_OPEN } from '../../core/site/bone-store';
 import { BonePile } from './bone-pile';
+import { onBurrow } from './burrow';
 import { NavGrid, type NavIsland } from './nav-grid';
 import { eachTree, SkyFloor } from './sky-floor';
 import { DragonDay } from './sigiroll/dragon-day';
@@ -68,6 +70,14 @@ export const PERCHED_BOX = 'sigiroll_perched';
 
 /** 骨堆在塔前面的草地上，路的這一側（離塔中心多遠） */
 const BONES = { x: 3.2, z: 6.2 };
+
+/**
+ * 骨頭多久堆滿一次：從頭堆大約 20 分鐘（第一次來大約 5 分鐘，見 bone-store.ts）。
+ * 遇到 [小魚, 大魚, 巨大魚] 的比例（小魚整隻吞，不留骨頭）；一根骨頭堆高幾層；吃過巨大魚飽幾秒
+ */
+const FISH_ODDS: [number, number, number] = [0.35, 0.47, 0.18];
+const LAYERS: Record<string, number> = { big: 2, huge: 3 };
+const DIGEST = 180;
 
 /** 別的島民的地盤：物件名字、半徑、圓心離物件多遠（骰子廣場、小樹精的大樹、碼頭的小舖和架子） */
 const TURFS = [
@@ -183,7 +193,7 @@ export class SigirollTower {
     const [x, z] = [at.x + BONES.x, at.z + BONES.z];
     land.pile.at.set(x, land.groundAt(x, z), z);
     land.pile.root.position.copy(land.pile.at);
-    root.add(land.pile.root);
+    if (GOBLIN_OPEN) root.add(land.pile.root);
     return land;
   }
 
@@ -213,14 +223,18 @@ export class SigirollTower {
       ground: (x, z) => this.groundAt(x, z),
       isNight: () => this.night,
       sound: { play: (...args) => this.sound?.play(...args) },
-      onToss: (bone, clink) => this.pile.drop(bone, clink),
+      fish: FISH_ODDS,
+      digest: DIGEST,
+      ...(GOBLIN_OPEN && {
+        onToss: (bone, clink) => this.pile.drop(bone, clink, LAYERS[this.dragonJob ?? 'big']),
+      }),
     });
     day.root.name = 'thing_sigiroll_dragon';
     rename(day.root);
     look.adopt(day.root);
     this.root.add(day.root);
     const bone = gltf.scene.getObjectByName('dragon_fishbone');
-    if (bone) this.pile.stock(bone);
+    if (GOBLIN_OPEN && bone) this.pile.stock(bone);
     day.pose(false);
     this.height = standingHeight(day.root) || PERCHED[1];
     day.pose(this.night);
@@ -335,9 +349,9 @@ export class SigirollTower {
     return { x: ((p.x + 1) / 2) * w, y: ((1 - p.y) / 2) * h, r };
   }
 
-  /** 這個位置是窩嗎：草皮不長在這裡 */
+  /** 這個位置是窩、或哥布林的洞口嗎：草皮不長在這裡 */
   clears(x: number, z: number): boolean {
-    return Math.hypot(x - NEST.x, z - NEST.z) < NEST.r;
+    return Math.hypot(x - NEST.x, z - NEST.z) < NEST.r || (GOBLIN_OPEN && onBurrow(x, z));
   }
 
   setNight(night: boolean): void {

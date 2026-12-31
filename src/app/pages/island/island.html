@@ -62,7 +62,7 @@
           [style.--tall-x.%]="pos?.x ?? stillPins.tall[b.id].x"
           [style.--tall-y.%]="pos?.y ?? stillPins.tall[b.id].y"
           (sail)="sail()"
-          (need)="select('bike')"
+          (need)="select('rental')"
         />
       }
     }
@@ -86,7 +86,7 @@
     <p class="domain">HAYAMA.ONE</p>
   </header>
 
-  <!-- 右上角：公告鈕＋按鈕一排（手機收成 ☰，公告鈕留在外面才看得到 N），下面是正在播的歌、小地圖 -->
+  <!-- 右上角：公告鈕＋按鈕一排（手機收成 ☰，公告鈕留在外面才看得到 N），下面是正在播的歌 -->
   <div class="controls">
     <div class="bar">
       <app-notices />
@@ -110,17 +110,20 @@
       </app-menu>
     </div>
     <app-now-playing />
-    @let m = map();
-    @if (m && mode() === '3d') {
-      <app-island-minimap
-        class="minimap"
-        [data]="m"
-        [view]="view()"
-        [selected]="selectedId()"
-        (pick)="select($event)"
-      />
-    }
   </div>
+
+  <!-- 右下角：小地圖。直向畫面的卡片佔滿底下，就疊在卡片上面，跟著它的高度上下 -->
+  @let m = map();
+  @if (m && mode() === '3d') {
+    <app-island-minimap
+      class="minimap"
+      [style.--card.px]="cover().height"
+      [data]="m"
+      [view]="view()"
+      [selected]="selectedId()"
+      (pick)="select($event)"
+    />
+  }
 
   @let b = selected();
   <!-- 卡片釘在左下角，高度隨內容變：上一棟／下一棟放在最底下那行，換建築、換語言都不會跑位 -->
@@ -173,7 +176,7 @@
           [night]="night()"
           [sailable]="sailable()"
           (sail)="sail()"
-          (need)="select('bike')"
+          (need)="select('rental')"
         />
       } @else {
         <a class="privacy" [routerLink]="['/', lang, 'privacy']">{{ t.nav.privacy }}</a>
@@ -208,7 +211,9 @@
         @switch (b.link.kind) {
           @case ('route') {
             <li>
-              <a [routerLink]="['/', lang, ...b.link.path]">{{ bc.label }}：{{ bc.title }}</a>
+              <a [routerLink]="['/', lang, ...b.link.path]" [queryParams]="b.link.query"
+                >{{ bc.label }}：{{ bc.title }}</a
+              >
             </li>
           }
           @case ('external') {

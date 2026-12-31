@@ -180,6 +180,7 @@ export class Ride3d {
       onDragon: (spot) => this.tag().place(spot),
       onOverhead: (near) => this.overhead.emit(near),
       onAloft: (on) => this.aloft.emit(on),
+      onPuliu: () => sfx.play('puliu'),
       onSurroundings: (a) => this.surroundings.emit(a),
     });
     const dress = (scene: RideScene) => {
@@ -191,6 +192,7 @@ export class Ride3d {
       scene.setFollowable(this.followable());
       scene.setStallSign(i18n.t().ride.plaza.stall);
       scene.setCrabCoin(i18n.t().ride.crab.coin);
+      scene.setPuliu(i18n.t().island.puliu.awake);
       scene.setSamples(this.samples());
       scene.setShowcase(this.showcase(), this.showcaseFocus());
     };
@@ -295,6 +297,10 @@ export class Ride3d {
       const coin = i18n.t().ride.crab.coin;
       this.scene?.setCrabCoin(coin);
     });
+    effect(() => {
+      const word = i18n.t().island.puliu.awake;
+      this.scene?.setPuliu(word);
+    });
     destroyRef.onDestroy(() => {
       this.gone = true;
       if (this.scene && this.scene === warm?.scene) this.scene.pause();
@@ -320,6 +326,11 @@ export class Ride3d {
   /** 鏡頭移到小舖的櫃檯前面（小舖沒載到是 false）、回到車子後面 */
   enterShop(): boolean {
     return this.scene?.enterShop() ?? false;
+  }
+
+  /** 碼頭的小舖擺好了（載不到也算） */
+  async whenPierOpen(): Promise<void> {
+    await this.scene?.whenPierOpen();
   }
 
   leaveShop(): void {

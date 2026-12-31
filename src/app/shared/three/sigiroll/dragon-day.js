@@ -78,11 +78,12 @@ export class DragonDay {
    * @param o.isNight () => 現在是不是晚上
    * @param o.fish 遇到 [小魚, 大魚, 巨大魚] 的比例、o.win 巨大魚抓得到的機率（0～1）
    * @param o.rest [最少, 最多] 蹲在塔上休息幾秒
+   * @param o.digest 吃過巨大魚，飽幾秒才再去抓魚；不給就是飽到睡一覺
    * @param o.onToss (bone, clink) => 吃完丟骨頭時叫：bone 是已經放進場景的那根，clink(位置, 大小聲) 出落地的聲音；不給就掉下去不見
    * @param o.sound 聲音（dragon-sound.js 的 DragonSound）；不給就安靜
    */
   constructor(gltf, o) {
-    this.o = { radius: 60, height: 28, speed: 15, rest: [25, 60], fish: [0.5, 0.35, 0.15], win: 0.4, isNight: () => false, center: new THREE.Vector3(), ...o };
+    this.o = { radius: 60, height: 28, speed: 15, rest: [25, 60], digest: Infinity, fish: [0.5, 0.35, 0.15], win: 0.4, isNight: () => false, center: new THREE.Vector3(), ...o };
     this.job = null;
     this.root = new THREE.Group();
     this.root.rotation.order = 'YXZ';
@@ -108,7 +109,8 @@ export class DragonDay {
     this.held.add(this.giant);
     this.carry = { normal: this.fish, bone: this.bone };
     this.kind = FISH.small;
-    this.full = false; // 吃過巨大魚：睡一覺之前都不抓魚
+    this.full = false; // 吃過巨大魚：消化完（digest）或睡一覺之前都不抓魚
+    this.digest = 0;
     this.load = false; // 正被巨大魚拖在水面
     this.heavy = 0; // 拖得多重，0～1
     this.tired = 0; // 抬著巨大魚飛，0～1
@@ -133,6 +135,7 @@ export class DragonDay {
     dt = Math.min(dt, 0.1);
     this.mixer.update(dt);
     this.t += dt;
+    if (this.full && (this.digest -= dt) <= 0) this.full = false;
     if (this.step.run?.(this.t, dt) === true || this.t >= (this.step.sec ?? Infinity)) this.next();
     this.cues();
     this.updateFx(dt);
@@ -255,7 +258,7 @@ export class DragonDay {
         burp++;
       }
     } };
-    if (huge) this.full = true;
+    if (huge) { this.full = true; this.digest = this.o.digest; }
   }
   /** 小魚：在海上繞圈，一隻接一隻撈起來、拋進嘴裡，吃 3～7 隻才回塔 */
   *snacks() {

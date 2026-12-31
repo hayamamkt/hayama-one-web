@@ -3,7 +3,7 @@ import { I18n } from '../../core/i18n/i18n';
 import { Icon } from '../icon';
 
 /**
- * 右上角的那排按鈕：寬螢幕照舊攤開一排；窄螢幕（640px 以下）收成一顆漢堡鈕，點開往下掉一張小選單。
+ * 右上角的那排按鈕：寬螢幕照舊攤開一排；窄螢幕（820px 以下，再寬一點英文版才不會擠到網站名稱）收成一顆漢堡鈕，點開往下掉一張小選單。
  * 標了 round 的圓鈕（手帳、音樂、主題……）在小選單裡橫排成一列，其他的（日夜、語言）各佔一行排在下面。
  *
  * 選單只在再按一次漢堡鈕、點外面、按 Esc 時收起來。按裡面的按鈕不會自動收：
@@ -46,7 +46,7 @@ import { Icon } from '../icon';
       display: contents;
     }
 
-    @media (max-width: 640px) {
+    @media (max-width: 820px) {
       :host {
         position: relative;
       }

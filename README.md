@@ -48,6 +48,7 @@ npm run island   # 需要 PATH 裡有 blender（4.x），以及 npm ci 裝好的
 - `tools/blender/harbor.py`：碼頭與小帆船，兩座島共用；圓樹、松樹在 `kit.py`
 - `tools/blender/arcade.py`：Breakout Fever Forever 電玩館。兩層的賽博龐克小樓，重點是誇張招牌：直立的 FEVER、FOREVER 細條、打磚塊遊戲畫面、BREAKOUT 橫招牌和 24H。前面繞圈的四腳機器人「街機小螃蟹」是另外的模型（`public/models/mobs/walker.glb`，動作在 `shared/three/walker.ts`，騎士坐上去在 `pages/ride/three/crab-ride.ts`），繞圈的地方是 `build_island.py` 的 `WALKER_PATH`
   - 霓虹燈管用 `kit.neon(色碼)`：模型裡是淡淡的玻璃管顏色，材質名稱 `neon_<色碼>` 告訴網站晚上要點成什麼顏色
+- `tools/sfx/puliu-voice.py`：噗溜喊「噗溜」的聲音（`public/sfx/`），用語音模型 [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M)（Apache 2.0，聲音 zf_xiaoni，可商用、可散布）念過再加工，不是真人錄音
 - `tools/blender/usn.py`：島上的樹、灌木、草、花和沙灘的棕櫚樹用 Quaternius 的 [Ultimate Stylized Nature](https://quaternius.com/packs/ultimatestylizednature.html)（CC0，可商用、不用標示）。素材太大不進 git：
   - 下載整包，把裡面的 `Blends/`、`Textures/` 兩個資料夾放到 `tools/blender/assets/usn/`（已在 `.gitignore`）
   - 沒放的話 `build_island.py` 會印警告，改種程式生成的圓樹、松樹
@@ -83,7 +84,7 @@ npm run island   # 需要 PATH 裡有 blender（4.x），以及 npm ci 裝好的
 - 風（`three/wind.ts`）：向日葵（`sunflower_<n>`，花頭是子物件）隨陣風搖擺、點頭，稻草人和大樹跟著輕晃
 - `src/app/pages/island/three/island-scene.ts`：純 Three.js。透視鏡頭、暖色日光與陰影、海、夜晚路燈；點建築後鏡頭把它移到畫面正中間
   - 海：四道不同方向的浪疊在一起、離岸越遠浪越大（法線跟著浪算，陽光會在浪上閃）；靠岸有一條條往沙灘推的白浪，岸邊白邊跟著潮水進退，外海零星閃著陽光
-  - 海鷗 `mob_gull`：翅膀 `mob_gull_wing_l/r` 是子物件、原點在肩膀，拍幾下、滑翔一陣。網站上（`three/gulls.ts`）複製成三隻繞島飛，靠近房子或大樹會先爬升到屋頂以上；晚上飛回碼頭末端的木樁上收起翅膀休息
+  - 海鷗 `mob_gull`：翅膀 `mob_gull_wing_l/r` 是子物件、原點在肩膀，拍幾下、滑翔一陣。網站上（`three/gulls.ts`）複製成三隻，在島的南半邊兜圈子（`LOOPS`；北邊是高山，外圈是龍的路線，改島或改龍的路線要一起看），靠近房子或大樹會先爬升到屋頂以上；晚上飛回碼頭末端的木樁上收起翅膀休息
 - `island-3d.ts`：Angular 外殼，用 `@defer (on idle)` 延遲載入，只在瀏覽器執行。載好的場景換頁時只暫停不拆掉，回首頁直接接回去（狀態記在 `island-memory.ts`）。騎車頁的本島也一樣（`ride-memory.ts`；`RideScene` 的 `pause()`、`resume()`），回來從碼頭重新出發。所以 `RideScene` 加了新的「正在做什麼」的狀態，要記得在 `unwind()` 收起來。手機把畫布收走時的處理在 `shared/three/canvas-care.ts`
 - 右上角的按鈕（手帳、音樂、日夜、語言；騎車頁是換裝、手帳、音效、音樂）包在 `shared/menu/menu.ts` 裡：寬螢幕攤開一排，640px 以下收成一顆 ☰。選單只在再按 ☰、點外面、按 Esc 時收起（手帳的 `<dialog>` 在選單裡，收起來會連手帳一起不見）；要順手收的按鈕由頁面呼叫 `close()`，像換裝
 - `island-minimap.ts`：右上角按鈕下面的小地圖，畫出島形與鏡頭正看著的方向，點圓點等於點建築
@@ -100,14 +101,15 @@ npm run island   # 需要 PATH 裡有 blender（4.x），以及 npm ci 裝好的
 網址加 `?quality=0`（原本的畫面）～`3`（最低）可以固定在某一級，改完畫面用它看舊手機會看到的樣子。
 
 天色有四種：白天、夕陽、夜晚、日出（`core/site/daylight.ts` 管時鐘，`shared/three/sky-cycle.ts` 管怎麼變）。訪客的時鐘在清晨 5:30～6:30、傍晚 17:30～18:30 時，天色會停在日出、夕陽。
-網址加 `?bones=0`～`5` 可以指定塔底下的骨頭堆到第幾層（5 是滿的，哥布林馬上會來清）。
+網址加 `?bones=0`～`5` 可以指定塔底下的骨頭堆到第幾層（5 是滿的，哥布林馬上會來清，走地道送去小舖）。
 
 網址加 `?sky=dusk`（`day`、`dusk`、`night`、`dawn`）可以不管幾點直接看那個天色，首頁和騎車頁都有用。
 燈的開關一律交給 `shared/three/light-switch.ts`：看得到的燈多一盞，全部材質都要重編，直接打開畫面會凍住。
 
 ## 出海騎車
 
-先在本島騎：首頁葉山的部屋旁邊停著一台腳踏車，點它的「騎腳踏車」到 `/<lang>/ride/home/`，騎的就是首頁這座島（`build_island.py` 順便寫出路網 `public/models/ride/home.json`）。
+先在本島騎：首頁碼頭的小舖旁邊停著兩排出租腳踏車（`three/rental-bikes.ts`），點它們的「騎腳踏車」到 `/<lang>/ride/home/`，騎的就是首頁這座島（`build_island.py` 順便寫出路網 `public/models/ride/home.json`）。
+點小舖會到 `/<lang>/ride/home/?shop=1`：先站到櫃檯前面，出來才換裝、選玩法。葉山的部屋旁邊那台是葉山自己的腳踏車，只能拍照。
 本島有九個景點，主要一圈約 340 公尺、一直踩一分鐘左右；挑戰的路線約 700 公尺。上岸先選玩法：
 
 - 逛島：按住空白鍵（手機按住畫面）踩踏板，←→ 選岔路，到景點停下來拍明信片

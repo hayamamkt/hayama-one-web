@@ -1,11 +1,17 @@
 /**
  * 塔底下的骨頭堆到第幾層：記在訪客自己的瀏覽器，下次來從同樣的高度接著堆。
- * 龍要好一陣子才丟一根，所以第一次來的人從堆了一半開始，比較有機會看到清掉的那一刻
+ * 龍要好幾分鐘才丟一根，所以第一次來的人從差一根就滿開始，比較有機會看到清掉的那一刻
  */
+
+/**
+ * 哥布林和魚骨堆開放了沒。關著的時候兩樣都不上島，龍丟的骨頭掉下去就不見，照片書也不算進總數；
+ * 公告（notices.ts 的 goblin-cleaner）跟著收起來，打開時把那則的日期改成當天
+ */
+export const GOBLIN_OPEN: boolean = true;
 
 /** 堆到第幾層算滿 */
 export const FULL = 5;
-const FIRST = 3;
+const FIRST = FULL - 1;
 const KEY = 'hayama.bones.v1';
 
 const valid = (n: number): boolean => Number.isInteger(n) && n >= 0 && n <= FULL;

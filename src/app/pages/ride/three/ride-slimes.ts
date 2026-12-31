@@ -1,9 +1,11 @@
 import { MathUtils, type Object3D, Vector3 } from 'three';
 import type { Footing } from '../../../shared/three/footing';
 import { fitHeight, loadMob } from '../../../shared/three/mob-loader';
+import { Duck } from './duck';
 import type { Candidate } from './photo-facts';
+import type { FloorAt } from './ring-road';
 import type { RoadNet } from './road';
-import { type FloorAt, SlimeKing } from './slime-king';
+import { SlimeKing } from './slime-king';
 
 /**
  * 騎車時島上的史萊姆：隨機在路邊冒出來，跳來跳去逛一陣子，再縮回地底，換個地方出現。
@@ -46,9 +48,19 @@ const ROAM = 2.5;
 const SPEED = 0.7;
 /** 拍照時多近的會轉過來看鏡頭 */
 const LOOK = 30;
+/** 被點到：蹦起來幾秒、多高 */
+const POKE_TIME = 0.8;
+const POKE_HOP = 0.9;
 /** 跟大噗溜王遊行：隊伍裡隔多遠、落後時最快多快追上 */
 const PARADE_GAP = 2;
 const CATCH_UP = 4;
+/** 離隊伍這麼近才用跳的加入；再遠就鑽進地底，到隊伍裡再冒出來，不從草地和房子中間穿過去 */
+const JOIN = 6;
+/** 遊行時離騎士或鏡頭多近就躲進地底讓路 */
+const ROOM = 2;
+
+/** (x, z) 離不能去的區域不到 room 公尺 */
+type Closed = (x: number, z: number, room: number) => boolean;
 
 type State = 'hidden' | 'up' | 'roam' | 'down' | 'parade';
 
@@ -64,6 +76,10 @@ interface Slime {
   heading: number;
   /** 跳的節奏錯開 */
   phase: number;
+  /** 被點到以後蹦起來，還剩幾秒 */
+  poked: number;
+  /** 遊行時遇到騎士：躲進地底讓路 */
+  duck: Duck;
 }
 
 export class RideSlimes {
@@ -91,18 +107,21 @@ export class RideSlimes {
         goal: new Vector3(),
         heading: 0,
         phase: Math.random() * 10,
+        poked: 0,
+        duck: new Duck(ROOM),
       });
     }
   }
 
-  /** 找好可以出現的地方、載入模型。找不到地方（或模型載不到）就是 null，島上沒有史萊姆 */
+  /** closed 是不能去的區域。找好可以出現的地方、載入模型。找不到地方（或模型載不到）就是 null，島上沒有史萊姆 */
   static async load(
     net: RoadNet,
     footing: Footing,
     floor: FloorAt,
     rush = false,
+    closed: Closed = () => false,
   ): Promise<RideSlimes | null> {
-    const spawns = findSpawns(net, footing, rush ? 2 : 1);
+    const spawns = findSpawns(net, footing, rush ? 2 : 1).filter((p) => !closed(p.x, p.z, ROAM));
     if (!spawns.length) return null;
     try {
       const [model, king] = await Promise.all([
@@ -121,13 +140,22 @@ export class RideSlimes {
   }
 
   /**
-   * 每一格。bike 是腳踏車的位置（挑出現的地方用）；eye 是拍照時鏡頭的位置（null 是沒在拍）
+   * 每一格。bike 是腳踏車、camera 是鏡頭的位置（遊行讓路用）；eye 是拍照時鏡頭的位置（null 是沒在拍）
    */
-  update(t: number, dt: number, bike: Vector3, eye: Vector3 | null, animate: boolean): void {
-    this.king?.update(dt, bike, animate);
+  update(
+    t: number,
+    dt: number,
+    bike: Vector3,
+    camera: Vector3,
+    eye: Vector3 | null,
+    animate: boolean,
+  ): void {
+    this.king?.update(dt, bike, camera, animate);
     if (this.king?.marching) this.parade(this.king);
     for (const s of this.slimes) {
       s.left -= dt;
+      if (s.state === 'parade') s.duck.update(dt, s.at, bike, camera);
+      else s.duck.rise(dt);
       if (s.state === 'parade') {
         // 解散：在路上跳一跳就縮回去，到草地上再冒出來
         if (!this.king?.marching) [s.state, s.left, s.home] = ['roam', rand(LINGER), s.at.clone()];
@@ -149,10 +177,21 @@ export class RideSlimes {
     }
   }
 
+  /** 點得到的：完整冒出來的那幾隻 */
+  get awake(): Object3D[] {
+    return this.slimes.filter((s) => s.state === 'roam' || s.state === 'parade').map((s) => s.root);
+  }
+
+  /** 點了這一隻：蹦一下 */
+  poke(root: Object3D): void {
+    const s = this.slimes.find((o) => o.root === root);
+    if (s) s.poked = POKE_TIME;
+  }
+
   /** 拍照時入鏡的候選：看得到的史萊姆（大噗溜王也是史萊姆，另外帶 id，有自己的名字和評語） */
   candidates(): Candidate[] {
     const list: Candidate[] = this.slimes
-      .filter((s) => s.root.visible && s.state !== 'down')
+      .filter((s) => s.root.visible && s.state !== 'down' && !s.duck.hidden)
       .map((s) => ({ kind: 'slime', parts: [s.root] }));
     if (this.king?.visible) list.push({ kind: 'slime', id: 'slime_king', parts: [this.king.root] });
     return list;
@@ -176,7 +215,9 @@ export class RideSlimes {
         [s.state, s.left] = ['up', POP];
         continue;
       }
-      if (s.state === 'roam') s.state = 'parade';
+      if (s.state !== 'roam') continue;
+      if (s.at.distanceTo(spot) < JOIN) s.state = 'parade';
+      else [s.state, s.left] = ['down', POP];
     }
   }
 
@@ -202,7 +243,7 @@ export class RideSlimes {
   private move(s: Slime, t: number, dt: number, eye: Vector3 | null, animate: boolean): void {
     // 冒出來、縮回去：從地底長出來
     const grow = s.state === 'up' ? 1 - s.left / POP : s.state === 'down' ? s.left / POP : 1;
-    const g = MathUtils.smoothstep(grow, 0, 1);
+    const g = MathUtils.smoothstep(grow, 0, 1) * s.duck.shown;
     const watching = eye && s.at.distanceTo(eye) < LOOK;
 
     if (animate && s.state === 'parade') {
@@ -236,7 +277,9 @@ export class RideSlimes {
 
     // 一跳一跳（看鏡頭時跳得比較開心）
     const beat = animate ? Math.abs(Math.sin(t * (watching ? 4.5 : 3.2) + s.phase)) : 0;
-    const hop = beat * (watching ? 0.5 : 0.3) * g;
+    s.poked = Math.max(0, s.poked - dt);
+    const leap = animate ? Math.sin((Math.PI * s.poked) / POKE_TIME) * POKE_HOP : 0;
+    const hop = Math.max(beat * (watching ? 0.5 : 0.3), leap) * g;
     s.root.position.set(s.at.x, s.at.y + hop - (1 - g) * HEIGHT, s.at.z);
     s.root.rotation.y = s.heading;
     const squash = 1 - beat;

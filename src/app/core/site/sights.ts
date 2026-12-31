@@ -1,3 +1,4 @@
+import { GOBLIN_OPEN } from './bone-store';
 import type { Thing, View } from './photo-score';
 import { HOME_ISLAND, RIDE_SPOTS, type RideIsland, type RideSpot } from './ride';
 
@@ -30,13 +31,15 @@ const EVERYWHERE: readonly Sight[] = [
   'grass',
 ];
 
+/** 跟著開關上島的（bone-store.ts） */
+const GOBLIN: readonly Sight[] = ['goblin', 'bone_pile'];
+
 /** 本島才有的 */
 const HOME: readonly Sight[] = [
   // 怪物
   'chest',
   'mimic',
   'treant',
-  'goblin',
   'robot',
   'sigiroll_dragon',
   'dragon_small',
@@ -59,20 +62,26 @@ const HOME: readonly Sight[] = [
   'parasol',
   'mimic_cave',
   'sigiroll_nest',
-  'bone_pile',
   'dice_fountain',
   'dice_stall',
   'koko_shop',
+  'rental_bikes',
   'charm_rack',
   // 風景：離島沒有路燈
   'lamps',
+  ...(GOBLIN_OPEN ? GOBLIN : []),
 ];
 
 /** 離島才有的 */
 const SEA: readonly Sight[] = ['koko_branch'];
 
-/** 現在哪座島都沒有的：枯木、樓梯隨舊的島拆掉了；飛走的蝴蝶跟蝴蝶算同一種 */
-export const NOWHERE: readonly Sight[] = ['deadtree', 'stairs', 'butterfly_away'];
+/** 現在哪座島都沒有的：枯木、樓梯隨舊的島拆掉了；飛走的蝴蝶跟蝴蝶算同一種；還沒開放的 */
+export const NOWHERE: readonly Sight[] = [
+  'deadtree',
+  'stairs',
+  'butterfly_away',
+  ...(GOBLIN_OPEN ? [] : GOBLIN),
+];
 
 /** 這座島拍得到的全部，景點排前面 */
 export const sightsOf = (island: RideIsland): readonly Sight[] => [

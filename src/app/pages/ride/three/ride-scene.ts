@@ -59,6 +59,7 @@ import {
   SigirollTower,
 } from '../../../shared/three/sigiroll-tower';
 import { type CameraPose, DragonFollow } from '../../../shared/three/dragon-follow';
+import { CaveMood } from '../../../shared/three/cave-mood';
 import { Footing, realRocks } from '../../../shared/three/footing';
 import { Grassland } from '../../../shared/three/grassland';
 import { tileInstances } from '../../../shared/three/instance-tiles';
@@ -71,23 +72,33 @@ import { Bike } from './bike';
 import { Bugs } from './bugs/bugs';
 import { GhostRiders, type GhostTrip } from './ghost-riders';
 import { findSpawns, RideSlimes } from './ride-slimes';
+import { GOBLIN_OPEN } from '../../../core/site/bone-store';
+import { buildBurrows, TUNNEL } from '../../../shared/three/burrow';
 import { Goblin } from '../../../shared/three/goblin';
 import { Treant } from '../../../shared/three/treant';
 import { Walker } from '../../../shared/three/walker';
 import { type FishRiver, RiverFish } from '../../../shared/three/river-fish';
 import { RockMonster } from '../../../shared/three/rock-monster';
 import { CrabSign } from '../../../shared/three/crab-sign';
+import { Emotes } from '../../../shared/three/emotes';
 import { CrabRide } from './crab-ride';
 import { type Bench, PLAZA_NEAR, PlazaWalk, type Trail } from './plaza-walk';
 import type { Plate } from '../../../core/site/visitors';
 import { DiceStall } from './dice-stall';
-import { HOME_SHOP, onShopFloor, type ShopSpot } from './koko-spot';
+import {
+  HOME_SHOP,
+  nearHarbor,
+  onPierFloor,
+  onShopFloor,
+  PIER_KEEP_OUT,
+  type ShopSpot,
+} from './koko-spot';
+import { loadRentalBikes } from './rental-bikes';
 import type { SampleState } from '../../../core/site/charms';
 import { KokoStall, type StallSpots } from './koko-stall';
 import { CharmRack } from './charm-rack';
 import { TriGrid } from './tri-grid';
 import { WalkCamera } from './walk-camera';
-import { CaveMood } from './cave-mood';
 import { Mimic } from './mimic';
 import { riderTint } from './rider';
 import { Sky } from './sky';
@@ -231,6 +242,8 @@ export interface RideSceneOptions {
   onOverhead?: (near: boolean) => void;
   /** 開始跟著龍飛、回到車子旁邊了 */
   onAloft?: (aloft: boolean) => void;
+  /** 噗溜被點到，要喊一聲 */
+  onPuliu?: () => void;
   /** 環境音：附近有多少海、多少樹（各 0～1），每零點幾秒送一次 */
   onSurroundings?: (around: { sea: number; leaves: number }) => void;
 }
@@ -357,6 +370,8 @@ const PLANT_TILE = 110;
 const CRAB_CAM = { r: 4, behind: 1.9, up: 2.8, look: 1.3 };
 /** 點得到小螃蟹：中心離地多高、半徑、最遠多遠（公尺，連頭上的牌子） */
 const CRAB_TAP = { up: 1.8, r: 1.9, far: 25 };
+/** 點得到噗溜（同上） */
+const SLIME_TAP = { up: 0.5, r: 0.7, far: 40 };
 /** 車子比這個慢就算停住，可以拍照；比 FOOT_DOWN 慢、又沒在踩，騎士就一腳踩地撐著 */
 const STILL = 0.05;
 const FOOT_DOWN = 0.3;
@@ -484,10 +499,15 @@ export class RideScene {
   /** 廣場上走路要繞開的東西（骰子攤） */
   private plazaBlocks: readonly Bench[] = [];
   private diceStall: DiceStall | null = null;
+  /** 碼頭的東西都擺好了（或載不到，放棄了） */
+  private pier: Promise<void> = Promise.resolve();
   private stallSign: readonly string[] = [];
   /** 小螃蟹頭上的牌子，和被點到時寫的字 */
   private crabSign: CrabSign | null = null;
   private crabCoin = '';
+  /** 噗溜被點到喊的那一聲，冒在牠頭上 */
+  private readonly emotes = new Emotes();
+  private puliu = '';
   /** 鏡頭正湊在小舖前面 */
   private atStall = false;
   /** 站在小舖的櫃檯前面 */
@@ -712,6 +732,7 @@ export class RideScene {
     this.tower = SigirollTower.install(towers, root, plants.scene, data.outline);
     this.tower?.setNight(this.night);
     growSunflowers(root);
+    this.look.mouth = data.mouth;
     this.look.adopt(
       root,
       (mesh) => mesh.name !== 'terrain' && mesh.name !== 'lake' && castsShadow(mesh),
@@ -757,12 +778,14 @@ export class RideScene {
     const fx = this.fountain;
     const tower = this.tower;
     const shop = this.shopSpot;
+    const paved = (x: number, z: number) =>
+      this.isHome ? onPierFloor(x, z) : !!shop && onShopFloor(shop, x, z);
     this.grassland = await Grassland.load(
       `${url}.grass.png`,
       data.grass,
       GRASS,
       this.breeze,
-      (x, z) => !!fx?.clears(x, z) || !!tower?.clears(x, z) || (!!shop && onShopFloor(shop, x, z)),
+      (x, z) => !!fx?.clears(x, z) || !!tower?.clears(x, z) || paved(x, z),
     );
     if (this.disposed) return;
     if (this.grassland) this.scene.add(...this.grassland.meshes);
@@ -784,11 +807,13 @@ export class RideScene {
     // 史萊姆：等路網和地形都好了才找得到出現的地方；慢一點載好也沒關係，先開始騎
     this.loadMimic(data);
     const footing = new Footing(root, plants.scene, this.terrain);
+    if (this.isHome) footing.block(PIER_KEEP_OUT);
     const floor = (x: number, z: number, near: number) => this.floorAt(x, z, near);
-    void RideSlimes.load(this.net, footing, floor, this.opts.slimeRush).then((slimes) => {
+    const closed = this.isHome ? nearHarbor : undefined;
+    void RideSlimes.load(this.net, footing, floor, this.opts.slimeRush, closed).then((slimes) => {
       if (!slimes || this.disposed) return;
       this.slimes = slimes;
-      this.scene.add(...slimes.objects);
+      this.scene.add(...slimes.objects, this.emotes.root);
     });
     void Treant.load(root).then((treant) => {
       if (!treant || this.disposed) return;
@@ -819,7 +844,7 @@ export class RideScene {
       this.scene.add(rock.root);
     });
     void this.tower?.addDragon(this.look, () => this.applyMood());
-    void this.addGoblin(data);
+    if (GOBLIN_OPEN) void this.addGoblin(data);
     this.bike = bike;
     if (this.outfit) void bike.setOutfit(this.outfit); // 載入途中又換過裝
     this.lapRoute = this.net.follow(STAR_LAPS[this.opts.island]);
@@ -846,7 +871,7 @@ export class RideScene {
     // 會動的海面蓋住整座島再多一圈（約 1 一格）
     const reach = Math.max(...data.outline.map(([x, z]) => Math.max(Math.abs(x), Math.abs(z))));
     const size = Math.max(170, Math.ceil(2 * (reach + 20)));
-    this.sea = new Sea(data.outline, size, Math.ceil(size * 0.7));
+    this.sea = new Sea(data.outline, size, Math.ceil(size * 0.7), data.mouth);
     this.sea.seabed(root);
     this.outline = data.outline;
     this.scene.add(this.sea.surface, this.sea.floor);
@@ -937,6 +962,7 @@ export class RideScene {
     }
     this.crabRide?.abort();
     this.crabSign?.reset();
+    this.emotes.clear();
     this.foot?.abort();
     this.bike?.takeBack();
     this.leaveShop();
@@ -962,7 +988,7 @@ export class RideScene {
 
   /** 已經看得到島了，剩下的在背後慢慢準備：碼頭的小舖，還有拍照的量尺 */
   private async settle(): Promise<void> {
-    await this.openPier();
+    await (this.pier = this.openPier());
     if (!this.disposed) await this.meter.warm(this.camera, this.candidates());
   }
 
@@ -978,10 +1004,15 @@ export class RideScene {
     this.crabSign?.setCoin(text);
   }
 
+  /** 噗溜被點到喊什麼 */
+  setPuliu(word: string): void {
+    this.puliu = word;
+  }
+
   /** 哥布林要知道哪裡走得過去；別的島民的地盤先圍起來，車子和冒出來的史萊姆遇到了再讓路 */
   private async addGoblin(data: RideData): Promise<void> {
     if (!this.tower) return;
-    const grid = await this.tower.survey(data.walker);
+    const grid = await this.tower.survey(data.walker, PIER_KEEP_OUT);
     const { pile } = this.tower;
     const bike = () => this.bike?.root.position ?? null;
     const others = () => [
@@ -989,10 +1020,14 @@ export class RideScene {
       ...(this.rock ? [this.rock.root.position] : []),
       ...(this.slimes?.objects.filter((o) => o.visible).map((o) => o.position) ?? []),
     ];
-    const goblin = await Goblin.load({ grid, pile, others, bike }, () => this.night);
+    const onDeliver = () => this.stall?.receive();
+    const world = { grid, pile, tunnel: TUNNEL, others, bike, onDeliver };
+    const goblin = await Goblin.load(world, () => this.night);
     if (!goblin || this.disposed) return;
     this.goblin = goblin;
-    this.scene.add(goblin.root);
+    const burrows = buildBurrows((x, z) => grid.heightAt(x, z));
+    this.scene.add(goblin.root, ...burrows);
+    this.things.push(...burrows.map((hole) => ({ id: 'burrow', parts: [hole] })));
   }
 
   /** 換天色：開始畫以後會演一段日落或日出，還沒開始（或減少動態效果）就直接換好 */
@@ -1257,9 +1292,9 @@ export class RideScene {
     return this.opts.island === HOME_ISLAND;
   }
 
-  /** 碼頭的小舖和吊飾架（只有本島有架子）：可以騎了才載，不拖慢進島；著色器編好才放進來 */
+  /** 碼頭的小舖、出租腳踏車和吊飾架（離島只有小舖）：可以騎了才載，不拖慢進島；著色器編好才放進來 */
   private async openPier(): Promise<void> {
-    const [rack, stall] = await Promise.all([
+    const [rack, stall, rental] = await Promise.all([
       this.isHome
         ? CharmRack.load().catch((err: unknown) => (console.warn('吊飾架沒來', err), null))
         : null,
@@ -1267,12 +1302,15 @@ export class RideScene {
         KokoStall.load(this.lantern, this.shopSpot, branchOf(this.opts.island)?.look ?? null).catch(
           (err: unknown) => (console.warn('吊飾小舖沒開', err), null),
         ),
+      this.isHome
+        ? loadRentalBikes().catch((err: unknown) => (console.warn('出租腳踏車沒來', err), null))
+        : null,
     ]);
     if (this.disposed) return;
     rack?.setPlates(this.plates);
     stall?.setLit(litOf(this.cycle.now));
     stall?.show(this.samples);
-    for (const o of [rack?.root, stall?.root]) {
+    for (const o of [rack?.root, stall?.root, rental]) {
       if (!o) continue;
       await this.renderer.compileAsync(o, this.camera, this.scene).catch(() => null);
       if (this.disposed) return;
@@ -1284,6 +1322,7 @@ export class RideScene {
     if (stall)
       this.things.push({ id: this.isHome ? 'koko_shop' : 'koko_branch', parts: stall.parts });
     if (rack) this.things.push({ id: 'charm_rack', parts: [rack.root] });
+    if (rental) this.things.push({ id: 'rental_bikes', parts: [rental] });
   }
 
   /** 鏡頭移到小舖的櫃檯前面，車子停著不動。小舖沒載到就回傳 false（改用不靠 3D 的畫面） */
@@ -1296,6 +1335,11 @@ export class RideScene {
     this.speed = 0;
     this.pedaling = { key: false, pointer: false, button: false };
     return true;
+  }
+
+  /** 等小舖到了再進去（從首頁點小舖直接過來的時候） */
+  whenPierOpen(): Promise<void> {
+    return this.pier;
   }
 
   leaveShop(): void {
@@ -1839,7 +1883,10 @@ export class RideScene {
     this.tower?.update(dt, animate, this.camera, this.opts.audio ?? (() => null), DRAGON_NEAR);
     this.bobBoat(t, animate);
     const eye = this.phase === 'photo' ? this.camera.position : null;
-    if (this.bike) this.slimes?.update(t, dt, this.bike.root.position, eye, animate);
+    if (this.bike)
+      this.slimes?.update(t, dt, this.bike.root.position, this.camera.position, eye, animate);
+    this.emotes.root.visible = !eye; // 不要拍進照片裡
+    this.emotes.update(dt, this.camera, animate);
     if (animate) this.treant?.update(dt);
     if (animate) this.walker?.update(dt);
     if (animate) this.goblin?.update(dt);
@@ -2318,11 +2365,7 @@ export class RideScene {
     const home = new Vector3(...at);
     // 開始畫之前就要放好：燈的數量一變，全部材質的著色器都得重編，騎到一半畫面會凍住
     if (data.cave) {
-      const parts = ['thing_mimic_cave', 'rock_cave_sill'];
-      this.cave = new CaveMood(
-        data.cave,
-        parts.map((name) => this.solids[0]?.getObjectByName(name)),
-      );
+      this.cave = new CaveMood(data.cave, this.solids[0]!);
       this.scene.add(this.cave.light);
     }
     void Mimic.load(home, new Vector3(facing[0], 0, facing[1])).then((mimic) => {
@@ -2362,7 +2405,9 @@ export class RideScene {
       ...(this.rock
         ? [{ kind: 'thing' as const, id: 'rock_monster', parts: [this.rock.root] }]
         : []),
-      ...(this.goblin ? [{ kind: 'thing' as const, id: 'goblin', parts: [this.goblin.root] }] : []),
+      ...(this.goblin && !this.goblin.hidden
+        ? [{ kind: 'thing' as const, id: 'goblin', parts: [this.goblin.root] }]
+        : []),
       ...(this.walker ? [{ kind: 'thing' as const, id: 'robot', parts: [this.walker.root] }] : []),
       ...(this.tower?.dragon
         ? [
@@ -2978,12 +3023,13 @@ export class RideScene {
     if (this.flight && this.phase === 'riding') this.flight.drag(dx, dy);
   }
 
-  /** 短短點一下，點在龍或小螃蟹身上嗎 */
+  /** 短短點一下，點在噗溜、龍或小螃蟹身上嗎 */
   private tapMonster(e: PointerEvent): void {
     const p = this.press;
     this.press = null;
     if (e.type !== 'pointerup' || p?.id !== e.pointerId || p.moved > CLICK_SLOP) return;
-    if (this.timer.getElapsed() - p.at > TAP_TIME || this.tapCrab(e) || !this.canFollow) return;
+    if (this.timer.getElapsed() - p.at > TAP_TIME) return;
+    if (this.tapSlime(e) || this.tapCrab(e) || !this.canFollow) return;
     const { left, top, width, height } = this.canvas.getBoundingClientRect();
     const at = this.tower!.spot(this.camera, width, height);
     if (!at) return;
@@ -2993,21 +3039,44 @@ export class RideScene {
 
   /** 點到附近的小螃蟹（或牠的牌子）：表演一下，牌子閃「請投幣」。有人騎著就是投過了 */
   private tapCrab(e: PointerEvent): boolean {
-    const { walker, camera } = this;
+    const { walker } = this;
     if (!walker || this.phase !== 'riding' || this.crabRide || this.flight) return false;
-    const at = walker.root.getWorldPosition(new Vector3());
-    at.y += CRAB_TAP.up;
-    const far = camera.position.distanceTo(at);
-    const p = at.project(camera);
-    if (far > CRAB_TAP.far || p.z > 1) return false;
-    const { left, top, width, height } = this.canvas.getBoundingClientRect();
-    const r = (CRAB_TAP.r * height) / 2 / Math.tan(MathUtils.degToRad(camera.fov / 2)) / far;
-    const x = ((p.x + 1) / 2) * width + left;
-    const y = ((1 - p.y) / 2) * height + top;
-    if (Math.hypot(x - e.clientX, y - e.clientY) > Math.max(r, TAP_REACH)) return false;
+    if (this.tapOff(e, walker.root, CRAB_TAP) > 1) return false;
     walker.poke();
     this.crabSign?.insertCoin();
     return true;
+  }
+
+  /** 點到噗溜：蹦一下，喊自己的名字。好幾隻擠在一起就算最靠近的那隻 */
+  private tapSlime(e: PointerEvent): boolean {
+    if (!this.slimes || this.phase !== 'riding' || this.flight || this.showcase) return false;
+    const floor = this.tower?.floor;
+    const [near] = this.slimes.awake
+      .map((root) => ({ root, off: this.tapOff(e, root, SLIME_TAP) }))
+      .filter(({ root, off }) => {
+        return off <= 1 && !floor?.hides(this.camera.position, root.position, SLIME_TAP.up * 2);
+      })
+      .sort((a, b) => a.off - b.off);
+    if (!near) return false;
+    this.slimes.poke(near.root);
+    this.emotes.say(this.puliu, near.root, SLIME_TAP.up * 2.4);
+    this.opts.onPuliu?.();
+    return true;
+  }
+
+  /** 點的地方離牠多遠：1 以內算點到，太遠或在鏡頭後面是無限大 */
+  private tapOff(e: PointerEvent, root: Object3D, tap: typeof CRAB_TAP): number {
+    const { camera } = this;
+    const at = root.getWorldPosition(new Vector3());
+    at.y += tap.up;
+    const far = camera.position.distanceTo(at);
+    const p = at.project(camera);
+    if (far > tap.far || p.z > 1) return Infinity;
+    const { left, top, width, height } = this.canvas.getBoundingClientRect();
+    const r = (tap.r * height) / 2 / Math.tan(MathUtils.degToRad(camera.fov / 2)) / far;
+    const x = ((p.x + 1) / 2) * width + left;
+    const y = ((1 - p.y) / 2) * height + top;
+    return Math.hypot(x - e.clientX, y - e.clientY) / Math.max(r, TAP_REACH);
   }
 
   /** 拍照、下車走路時：一根手指（滑鼠）拖曳轉頭，兩根手指捏合縮放 */
