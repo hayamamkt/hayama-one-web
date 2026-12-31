@@ -78,9 +78,9 @@ const GOBLIN_NOTICE: Notice = {
   date: '2027-01-01',
   text: {
     'zh-tw':
-      '🦴 島上搬來一隻戴紅兜帽的哥布林，眼睛圓、嘴巴大，整天到處亂晃。龍現在會把吃剩的魚骨頭往塔下丟，越堆越高，堆滿了牠就會跑去清掉。點牠一下，牠會嚇一大跳。',
-    en: '🦴 A goblin in a red hood has moved to the island, all round eyes and big grin, and it wanders about all day. The dragon now drops its leftover fishbones below the tower; once the pile is full, the goblin runs over to clear it. Give it a tap and it jumps out of its skin.',
-    ja: '🦴 島に赤いずきんのゴブリンが引っ越してきました。まんまるの目に大きな口で、一日じゅう島をうろうろ。竜が食べ残した魚の骨を塔の下に落とすようになり、山がいっぱいになると片づけに走ります。タップすると、とびあがって驚きます。',
+      '🦴 島上搬來一隻戴紅兜帽的哥布林，眼睛圓、嘴巴大，整天到處亂晃。龍現在會把吃剩的魚骨頭往塔下丟，越堆越高，堆滿了牠就全部扛走，鑽進塔邊的地道，從碼頭小舖旁邊冒出來，一把一把丟給摳摳。點牠一下，牠會嚇一大跳。',
+    en: '🦴 A goblin in a red hood has moved to the island, all round eyes and big grin, and it wanders about all day. The dragon now drops its leftover fishbones below the tower; once the pile is full, the goblin hauls it all down a tunnel by the tower, pops up beside the charm shop at the pier, and tosses the lot to Koko. Give it a tap and it jumps out of its skin.',
+    ja: '🦴 島に赤いずきんのゴブリンが引っ越してきました。まんまるの目に大きな口で、一日じゅう島をうろうろ。竜が食べ残した魚の骨を塔の下に落とすようになり、山がいっぱいになると全部かついで塔のそばの地下道へ。桟橋のチャーム屋さんの横から顔を出し、ココにぽいぽい投げて渡します。タップすると、とびあがって驚きます。',
   },
   link: ['ride', 'home'],
 };

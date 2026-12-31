@@ -17,6 +17,7 @@ import type { Look } from './look';
 import type { WalkerPath } from './walker';
 import { GOBLIN_OPEN } from '../../core/site/bone-store';
 import { BonePile } from './bone-pile';
+import { onBurrow } from './burrow';
 import { NavGrid, type NavIsland } from './nav-grid';
 import { eachTree, SkyFloor } from './sky-floor';
 import { DragonDay } from './sigiroll/dragon-day';
@@ -336,9 +337,9 @@ export class SigirollTower {
     return { x: ((p.x + 1) / 2) * w, y: ((1 - p.y) / 2) * h, r };
   }
 
-  /** 這個位置是窩嗎：草皮不長在這裡 */
+  /** 這個位置是窩、或哥布林的洞口嗎：草皮不長在這裡 */
   clears(x: number, z: number): boolean {
-    return Math.hypot(x - NEST.x, z - NEST.z) < NEST.r;
+    return Math.hypot(x - NEST.x, z - NEST.z) < NEST.r || (GOBLIN_OPEN && onBurrow(x, z));
   }
 
   setNight(night: boolean): void {

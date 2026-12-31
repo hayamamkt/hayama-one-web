@@ -5,7 +5,7 @@
 來源 tools/blender/assets/goblin_game_look.glb（沒有動畫；戰鬥用的武器、裝扮已經拿掉），輸出 public/models/mobs/goblin.glb。
 網站端的約定（goblin.ts）：
 - 原點在腳底、臉朝 +Z，多高都可以（網站會縮放）；名字以 Line 結尾的是描邊外殼
-- 動畫：idle、walk、run、scoop（彎腰撈一把，1.5 秒，0.8 秒時東西到手）、startle（嚇一跳，0.9 秒）、sleep
+- 動畫：idle、walk、run、scoop（彎腰撈一把，1.5 秒，0.8 秒時東西到手）、give（從背上抓一把往前丟，0.8 秒，0.4 秒時出手）、startle（嚇一跳，0.9 秒）、sleep
 - 空節點 Carry 在背上，網站把骨頭掛在這裡
 
 工具跟摳摳共用（build_koko.py）；座標一樣是 (x, y, z)：y 向上、z 向前，L 是角色的左手邊（+x）。
@@ -190,6 +190,17 @@ def scoop(t):
     return pose
 
 
+def give(t):
+    """手伸到背後抓一把，往前一甩"""
+    pose = stand(0)
+    back = hold(t, 0.0, 0.22, 0.27, 0.42)
+    throw = hold(t, 0.3, 0.42, 0.5, 0.8)
+    set_to(pose, back, Chest=(6, 0, 16), ArmR=(150, -28, 0), ForeR=(70, 0, 0), Head=(4, 0, -12))
+    set_to(pose, throw, Chest=(-18, 0, -14), ArmR=(92, -4, 0), ForeR=(8, 0, 0), Head=(14, 0, 10))
+    flat_feet(pose)
+    return pose
+
+
 def startle(t):
     """兩手舉高、耳朵豎直，再慢慢縮回來"""
     pose = stand(0)
@@ -216,7 +227,7 @@ def sleep(t):
 
 
 # idle 放最後：匯出時模型停在最後一段的姿勢，網站照這個姿勢量身高
-CLIPS = {"walk": (walk, 1.0), "run": (run, 0.6), "scoop": (scoop, 1.5), "startle": (startle, 0.9), "sleep": (sleep, 4.0),
+CLIPS = {"walk": (walk, 1.0), "run": (run, 0.6), "scoop": (scoop, 1.5), "give": (give, 0.8), "startle": (startle, 0.9), "sleep": (sleep, 4.0),
          "idle": (idle, 4.0)}
 
 

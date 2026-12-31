@@ -65,6 +65,7 @@ import { Sky } from '../../ride/three/sky';
 import { ANGER, KingVisit, Pokes } from './king-visit';
 import { Slime } from './slime';
 import { GOBLIN_OPEN } from '../../../core/site/bone-store';
+import { buildBurrows, TUNNEL } from '../../../shared/three/burrow';
 import { Goblin } from '../../../shared/three/goblin';
 import { Treant } from '../../../shared/three/treant';
 import { Walker, type WalkerPath } from '../../../shared/three/walker';
@@ -1046,10 +1047,11 @@ export class IslandScene {
     ]);
     const { pile } = this.tower;
     const others = () => [this.slime, this.kingHere].flatMap((m) => (m ? [m.root.position] : []));
-    const goblin = await Goblin.load({ grid, pile, others }, () => this.night);
+    const goblin = await Goblin.load({ grid, pile, tunnel: TUNNEL, others }, () => this.night);
     if (!goblin || this.disposed) return;
     this.goblin = goblin;
-    this.scene.add(goblin.root);
+    this.scene.add(goblin.root, ...buildBurrows((x, z) => grid.heightAt(x, z)));
+    this.renderer.shadowMap.needsUpdate = true;
   }
 
   private animate(t: number, dt: number): void {
@@ -1310,7 +1312,7 @@ export class IslandScene {
           if (!walker.poke()) this.emotes.show('snore', walker.root, 4.2);
         },
       });
-    if (goblin)
+    if (goblin && !goblin.hidden)
       list.push({
         root: goblin.root,
         height: 1.5,
