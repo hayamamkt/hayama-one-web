@@ -1,8 +1,11 @@
 import { Injectable, signal } from '@angular/core';
 import { CHARMS_PER_PLATE } from './charms';
 import { isFineInitials } from './initials';
+import type { Note, SentNote } from './mailbox';
 import { FRAME_COLORS, type Outfit, parseOutfit } from './outfit';
-import type { RideIsland } from './ride';
+import { isLive, PROJECT } from './live';
+import { HOME_ISLAND, type RideIsland } from './ride';
+import { type DataRequest, REQUEST_KINDS, type SentRequest } from './requests';
 import { ITEMS, PARTS } from './rider-kit';
 
 /**
@@ -11,7 +14,7 @@ import { ITEMS, PARTS } from './rider-kit';
  *
  * - 看：不用登入。資料庫連不上、免費額度用完都只是看不到別人，島照常玩，所以全部回傳空的、不丟錯誤
  * - 留：訪客自己按了同意才會匿名登入（沒有名字、沒有信箱），只能改自己的那一筆
- * - 清掉瀏覽紀錄、換手機就是新的訪客，舊的牌子改不到
+ * - 清掉瀏覽紀錄、換手機就是新的訪客，舊的牌子改不到；島民證綁了 Google 的才找得回來（resident.ts）
  */
 export interface Plate {
   /** 3 個英數字 */
@@ -22,6 +25,12 @@ export interface Plate {
   charms: readonly string[];
 }
 
+/** 島主找到的牌子 */
+export interface FoundPlate extends Plate {
+  readonly uid: string;
+  readonly at: number;
+}
+
 export interface Ghost {
   route: string;
   outfit: Outfit;
@@ -30,6 +39,8 @@ export interface Ghost {
 /** 一次掛幾塊牌子、出現幾個身影 */
 export const RACK_SIZE = 12;
 const GHOSTS = 3;
+/** 資料庫一次最多給幾筆（規則寫的） */
+const PAGE = 12;
 /** 資料庫收的秒數範圍（跟規則一樣，單位 0.1 秒） */
 const TIME_MIN = 400;
 const TIME_MAX = 36000;
@@ -37,12 +48,12 @@ const TIME_MAX = 36000;
 export const FASTEST = TIME_MIN / 10;
 
 /** Firebase 網頁設定本來就是公開的（hayama.one/__/firebase/init.json），擋人的是資料庫規則 */
-const PROJECT = 'hayama-one-alt';
 const KEY = 'AIzaSyAsWInVwR2eALZEbx0tvij8uv9hF339rvw';
 const DOCS = `projects/${PROJECT}/databases/(default)/documents`;
 const API = 'https://firestore.googleapis.com/v1';
-/** 正式網站；其他地方（預覽、自己的電腦）的資料放在 <島>-test，不會混進正式的島 */
-const LIVE = ['hayama.one', 'www.hayama.one', `${PROJECT}.web.app`, `${PROJECT}.firebaseapp.com`];
+const ACCOUNTS = 'https://identitytoolkit.googleapis.com/v1/accounts';
+/** 資料庫開放哪幾座島（跟規則的 openPlace 一樣） */
+const ISLANDS: readonly RideIsland[] = [HOME_ISLAND];
 
 const ACCOUNT_KEY = 'hayama.visitor';
 const MINE_KEY = 'hayama.visitor.plate';
@@ -54,13 +65,21 @@ type Value =
   | { stringValue: string }
   | { integerValue: string }
   | { doubleValue: number }
+  | { timestampValue: string }
+  | { referenceValue: string }
   | {
       arrayValue: { values?: Value[] };
     };
-type Fields = Record<string, Value>;
+export type Fields = Record<string, Value>;
 interface Account {
   uid: string;
   refresh: string;
+}
+interface SignedIn {
+  localId: string;
+  idToken: string;
+  refreshToken: string;
+  isNewUser?: boolean;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -119,12 +138,252 @@ export class Visitors {
     });
   }
 
+  /** 這台瀏覽器的訪客代號；還沒留過東西是 null，make 是沒有就登入一個 */
+  async me(make = false): Promise<string | null> {
+    return (readAccount() ?? (make ? await this.signUp() : null))?.uid ?? null;
+  }
+
+  // ---------------------------------------------------------------- 部屋的信箱（mailbox.ts）
+
+  /** 寄一封信給島主；day 是第幾天（mailDay），一人一天一封，寄出去就讀不到也改不了 */
+  async sendNote(island: RideIsland, day: number, note: Note): Promise<void> {
+    const { uid } = readAccount() ?? (await this.signUp());
+    const number = (n: number): Value => ({ integerValue: String(n) });
+    await this.write(`${this.home(island)}/letters/${uid}_${day}`, {
+      name: { stringValue: note.name },
+      where: number(note.where),
+      saw: number(note.saw),
+      felt: number(note.felt),
+    });
+  }
+
+  /** 訪客寄來的信，新的在前面；只有島主看得到（規則擋著，不是島主會丟錯誤） */
+  async notes(island: RideIsland): Promise<SentNote[]> {
+    const docs = await this.readAll(this.home(island), 'letters', 'DESCENDING');
+    return docs.map(({ name, fields }) => ({
+      id: idOf(name),
+      name: text(fields['name']),
+      where: whole(fields['where']),
+      saw: whole(fields['saw']),
+      felt: whole(fields['felt']),
+      at: Date.parse(when(fields['at'])),
+    }));
+  }
+
+  /** 島主丟掉一封信 */
+  dropNote(island: RideIsland, id: string): Promise<void> {
+    return this.commit([{ delete: `${this.home(island)}/letters/${id}` }]);
+  }
+
+  // ---------------------------------------------------------------- 刪資料（requests.ts）
+
+  /** 這台裝置留在島上的牌子和身影全部收回；沒留過東西就不做事 */
+  async takeBackHere(): Promise<void> {
+    if (!readAccount()) return;
+    await this.takeBackAll();
+    for (const island of ISLANDS) this.keepMine(island, null);
+  }
+
+  /** 送一份申請給島主；day 是第幾天（mailDay），一人一天一份 */
+  async sendRequest(day: number, r: DataRequest): Promise<void> {
+    const { uid } = readAccount() ?? (await this.signUp());
+    await this.write(`${DOCS}/${requestBox()}/${uid}_${day}`, {
+      kind: { stringValue: r.kind },
+      initials: { stringValue: r.initials },
+      note: { stringValue: r.note.trim() },
+      contact: { stringValue: r.contact.trim() },
+    });
+  }
+
+  /** 收到的申請，新的在前面；只有島主看得到 */
+  async requests(): Promise<SentRequest[]> {
+    const docs = await this.readAll(DOCS, requestBox(), 'DESCENDING');
+    return docs.map(({ name, fields }) => ({
+      id: idOf(name),
+      kind: REQUEST_KINDS.find((k) => k === text(fields['kind'])) ?? 'other',
+      initials: text(fields['initials']),
+      note: text(fields['note']),
+      contact: text(fields['contact']),
+      at: Date.parse(when(fields['at'])),
+    }));
+  }
+
+  /** 處理好了，申請也刪掉 */
+  dropRequest(id: string): Promise<void> {
+    return this.commit([{ delete: `${DOCS}/${requestBox()}/${id}` }]);
+  }
+
+  /** 用 3 個字元找牌子（島主幫人刪的時候用），最多 12 塊 */
+  async platesNamed(island: RideIsland, initials: string): Promise<FoundPlate[]> {
+    const rows = await post<{ document?: Doc }[]>(`${API}/${this.home(island)}:runQuery`, {
+      structuredQuery: {
+        from: [{ collectionId: 'plates' }],
+        where: {
+          fieldFilter: {
+            field: { fieldPath: 'initials' },
+            op: 'EQUAL',
+            value: { stringValue: initials },
+          },
+        },
+        limit: PAGE,
+      },
+    });
+    return rows.flatMap(({ document: d }) => {
+      const plate = d && readPlate(d.fields);
+      return plate ? [{ ...plate, uid: idOf(d.name), at: Date.parse(when(d.fields['at'])) }] : [];
+    });
+  }
+
+  /** 島主刪掉別人的牌子 */
+  dropPlate(island: RideIsland, uid: string): Promise<void> {
+    return this.commit([{ delete: this.path(island, 'plates', uid) }]);
+  }
+
+  /** 一次拿一頁，照時間拿到沒有為止 */
+  private async readAll(
+    parent: string,
+    collectionId: string,
+    direction: 'ASCENDING' | 'DESCENDING' = 'ASCENDING',
+  ): Promise<Doc[]> {
+    const token = await this.idToken();
+    const all: Doc[] = [];
+    let last: Doc | undefined;
+    do {
+      const rows = await post<{ document?: Doc }[]>(
+        `${API}/${parent}:runQuery`,
+        {
+          structuredQuery: {
+            from: [{ collectionId }],
+            orderBy: [
+              { field: { fieldPath: 'at' }, direction },
+              { field: { fieldPath: '__name__' }, direction },
+            ],
+            limit: PAGE,
+            ...(last && {
+              startAt: {
+                values: [last.fields['at'], { referenceValue: last.name }],
+                before: false,
+              },
+            }),
+          },
+        },
+        token,
+      );
+      const docs = rows.flatMap((r) => (r.document ? [r.document] : []));
+      all.push(...docs);
+      last = docs.length === PAGE ? docs.at(-1) : undefined;
+    } while (last);
+    return all;
+  }
+
   /** 收回自己留下的東西 */
   async takeBack(island: RideIsland, kind: Kind): Promise<void> {
     const account = readAccount();
     if (!account) return;
     await this.commit([{ delete: this.path(island, kind, account.uid) }]);
     if (kind === 'plates') this.keepMine(island, null);
+  }
+
+  // ---------------------------------------------------------------- 島民證（resident.ts）
+
+  /**
+   * 用 Google 登入（credential 是 Google 按鈕給的憑證）。
+   * - 這個 Google 帳號第一次來：綁在現在這位訪客身上，牌子、身影照舊
+   * - 來過：換成原本那位訪客；這台裝置剛剛掛的先收回來，免得碼頭上有兩塊，比較快的那塊再掛回去
+   */
+  async signInWithGoogle(credential: string): Promise<void> {
+    const before = readAccount();
+    const linked = before && (await this.link(credential));
+    if (linked) {
+      this.enter(linked);
+      return;
+    }
+    const r = await withGoogle(credential);
+    const mine = this.mine();
+    if (before && before.uid !== r.localId) {
+      await this.takeBackAll().catch((err) => console.warn('舊的牌子收不回來', err));
+    }
+    this.enter(r);
+    await this.recallPlates(mine);
+  }
+
+  /** 再登入一次，確認是同一個人；換了別的 Google 帳號就不算，現在這位照舊 */
+  async confirmGoogle(credential: string): Promise<boolean> {
+    const r = await withGoogle(credential);
+    if (r.localId !== readAccount()?.uid) {
+      // 按錯帳號，還順便幫它開了一個新的：刪掉，不留別人的資料
+      if (r.isNewUser) await post(`${ACCOUNTS}:delete?key=${KEY}`, { idToken: r.idToken });
+      return false;
+    }
+    this.enter(r);
+    return true;
+  }
+
+  /** 綁在現在這位訪客身上；這個 Google 帳號已經是別的訪客，或現在這位過期了，就是 null */
+  private async link(credential: string): Promise<SignedIn | null> {
+    try {
+      return await withGoogle(credential, await this.idToken());
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 400) return null;
+      throw err;
+    }
+  }
+
+  /** 找回掛過的牌子；local 是這台裝置剛剛的，比較快就更新上去 */
+  private async recallPlates(local: Partial<Record<RideIsland, Plate>>): Promise<void> {
+    const uid = readAccount()!.uid;
+    for (const island of ISLANDS) {
+      const doc = await this.read(this.path(island, 'plates', uid));
+      const cloud = doc && readPlate(doc);
+      this.keepMine(island, cloud);
+      const here = local[island];
+      if (here && (!cloud || here.seconds < cloud.seconds)) {
+        await this.savePlate(island, { ...here, initials: cloud?.initials ?? here.initials });
+      }
+    }
+  }
+
+  /** 島民證的存檔（只有本人讀得到）；沒存過、帳號已經在別台裝置註銷了是 null */
+  async readResident(): Promise<Fields | null> {
+    try {
+      return await this.read(this.residentPath());
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 400) return null;
+      throw err;
+    }
+  }
+
+  saveResident(fields: Fields): Promise<void> {
+    return this.write(this.residentPath(), fields);
+  }
+
+  /** 這台裝置不記得我了，存檔留著 */
+  signOut(): void {
+    this.token = null;
+    drop(ACCOUNT_KEY);
+    drop(MINE_KEY);
+    this.mine.set({});
+  }
+
+  /** 註銷：存檔、牌子、身影和登入的帳號全部刪掉（信寄出去就收不回來）。要剛登入過才刪得掉帳號（Firebase 的規定） */
+  async erase(): Promise<void> {
+    await this.commit([{ delete: this.residentPath() }]);
+    await this.takeBackAll();
+    await post(`${ACCOUNTS}:delete?key=${KEY}`, { idToken: await this.idToken() });
+    this.signOut();
+  }
+
+  private takeBackAll(): Promise<void> {
+    const uid = readAccount()!.uid;
+    return this.commit(
+      ISLANDS.flatMap((island) =>
+        (['plates', 'rides'] as const).map((kind) => ({ delete: this.path(island, kind, uid) })),
+      ),
+    );
+  }
+
+  private residentPath(): string {
+    return `${DOCS}/${isLive() ? 'residents' : 'residents-test'}/${readAccount()!.uid}`;
   }
 
   // ---------------------------------------------------------------- 看
@@ -187,16 +446,31 @@ export class Visitors {
     const { uid } = readAccount() ?? (await this.signUp());
     const wait = this.lastSave + SAVE_GAP - Date.now();
     if (wait > 0) await new Promise((done) => setTimeout(done, wait));
-    await this.commit([
+    await this.write(this.path(island, kind, uid), {
+      ...fields,
+      dice: { doubleValue: Math.random() }, // 會隨機抽
+    });
+    this.lastSave = Date.now();
+  }
+
+  /** 寫一筆，時間由資料庫蓋 */
+  private write(name: string, fields: Fields): Promise<void> {
+    return this.commit([
       {
-        update: {
-          name: this.path(island, kind, uid),
-          fields: { ...fields, dice: { doubleValue: Math.random() } },
-        },
+        update: { name, fields },
         updateTransforms: [{ fieldPath: 'at', setToServerValue: 'REQUEST_TIME' }],
       },
     ]);
-    this.lastSave = Date.now();
+  }
+
+  /** 讀一筆，沒有就是 null */
+  private async read(name: string): Promise<Fields | null> {
+    const [r] = await post<{ found?: Doc }[]>(
+      `${API}/${DOCS}:batchGet`,
+      { documents: [name] },
+      await this.idToken(),
+    );
+    return r?.found?.fields ?? null;
   }
 
   private async commit(writes: unknown[]): Promise<void> {
@@ -205,10 +479,13 @@ export class Visitors {
 
   /** 匿名登入：Firebase 發一個代號，記在瀏覽器裡 */
   private async signUp(): Promise<Account> {
-    const r = await post<{ localId: string; idToken: string; refreshToken: string }>(
-      `https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=${KEY}`,
-      { returnSecureToken: true },
+    return this.enter(
+      await post<SignedIn>(`${ACCOUNTS}:signUp?key=${KEY}`, { returnSecureToken: true }),
     );
+  }
+
+  /** 登入好了：記住是誰 */
+  private enter(r: SignedIn): Account {
     this.token = { value: r.idToken, until: Date.now() + 50 * 60_000 };
     const account = { uid: r.localId, refresh: r.refreshToken };
     write(ACCOUNT_KEY, account);
@@ -229,7 +506,7 @@ export class Visitors {
   }
 
   private home(island: RideIsland): string {
-    return `${DOCS}/islands/${LIVE.includes(location.hostname) ? island : `${island}-test`}`;
+    return `${DOCS}/islands/${isLive() ? island : `${island}-test`}`;
   }
 
   private path(island: RideIsland, kind: Kind, uid: string): string {
@@ -248,6 +525,28 @@ interface Doc {
   fields: Fields;
 }
 
+/** 刪資料的申請放哪裡 */
+const requestBox = (): string => (isLive() ? 'requests' : 'requests-test');
+
+/** 拿 Google 的憑證登入；給了 idToken 就綁在那位訪客身上 */
+const withGoogle = (credential: string, idToken?: string): Promise<SignedIn> =>
+  post<SignedIn>(`${ACCOUNTS}:signInWithIdp?key=${KEY}`, {
+    postBody: new URLSearchParams({ id_token: credential, providerId: 'google.com' }).toString(),
+    requestUri: location.origin,
+    returnSecureToken: true,
+    ...(idToken ? { idToken } : {}),
+  });
+
+/** 伺服器說不行；400 是這次的要求不對（例如這個 Google 帳號已經綁過了），不是網路的問題 */
+class ApiError extends Error {
+  constructor(
+    host: string,
+    readonly status: number,
+  ) {
+    super(`${host} ${status}`);
+  }
+}
+
 async function post<T>(url: string, body: unknown, token?: string): Promise<T> {
   const res = await fetch(url, {
     method: 'POST',
@@ -258,11 +557,17 @@ async function post<T>(url: string, body: unknown, token?: string): Promise<T> {
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(12_000),
   });
-  if (!res.ok) throw new Error(`${new URL(url).hostname} ${res.status}`);
+  if (!res.ok) throw new ApiError(new URL(url).hostname, res.status);
   return res.json() as Promise<T>;
 }
 
-const text = (v: Value | undefined): string => (v && 'stringValue' in v ? v.stringValue : '');
+export const text = (v: Value | undefined): string =>
+  v && 'stringValue' in v ? v.stringValue : '';
+
+const whole = (v: Value | undefined): number =>
+  v && 'integerValue' in v ? Number(v.integerValue) : -1;
+const when = (v: Value | undefined): string => (v && 'timestampValue' in v ? v.timestampValue : '');
+const idOf = (name: string): string => name.split('/').at(-1)!;
 
 /** 資料庫的一筆 → 牌子；格式怪怪的就不掛 */
 export function readPlate(f: Fields): Plate | null {
@@ -337,5 +642,13 @@ function write(key: string, value: unknown): void {
     localStorage.setItem(key, JSON.stringify(value));
   } catch {
     // 存不了就算了：這次頁面上還是有
+  }
+}
+
+function drop(key: string): void {
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    // 本來就存不了
   }
 }

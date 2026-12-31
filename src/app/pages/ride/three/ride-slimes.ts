@@ -1,19 +1,20 @@
 import { MathUtils, type Object3D, Vector3 } from 'three';
+import type { Footing } from '../../../shared/three/footing';
 import { fitHeight, loadMob } from '../../../shared/three/mob-loader';
 import type { Candidate } from './photo-facts';
 import type { RoadNet } from './road';
-import { SlimeKing } from './slime-king';
+import { type FloorAt, SlimeKing } from './slime-king';
 
 /**
  * 騎車時島上的史萊姆：隨機在路邊冒出來，跳來跳去逛一陣子，再縮回地底，換個地方出現。
  * 拍照時靠近的史萊姆會轉過來看鏡頭（入鏡加分，當主角也加分）。
  *
- * 會出現的地方：沿著路每隔一段，往路的左邊或右邊走幾步，看那裡的地面多高；
- * 地面跟路差太多（打到屋頂、掉進海裡）就不算。出現時挑離腳踏車不太遠、也不會貼在臉上的地方。
+ * 會出現的地方：沿著路每隔一段，往路的左邊或右邊走幾步，挑一塊站得下的地面（footing.ts）；
+ * 地面跟路差太多就不算。閒逛時也只往站得下的地方走。出現時挑離腳踏車不太遠、也不會貼在臉上的地方。
  *
  * 大量發生（rush）的時候：一次一大群，都擠在腳踏車附近，躲一下就又冒出來。
  * 大噗溜王（slime-king.ts）也只在這時候來，其他時間不會出現。牠出來遊行的時候，所有史萊姆（躲著的也冒出來）排成一列跟在牠後面；
- * 牠繞完島縮回去，大家就地解散，照舊閒逛。
+ * 牠繞完島縮回去，大家就地解散，待一下就縮回去，再到草地上冒出來。
  */
 
 /** 島上同時有幾隻（大量發生時幾隻）、多高（世界單位，1 大約 1.2 公尺） */
@@ -23,6 +24,10 @@ const HEIGHT = 1.1;
 /** 每隔多遠找一個可以出現的地方、離路邊幾步 */
 const STEP = 12;
 const SIDE = [3.5, 6.5];
+/** 每一處試幾個位置；身體的半徑、腳下最多斜多少（公尺） */
+const SPOTS = 8;
+const BODY = 0.5;
+const SLOPE = 0.45;
 /** 冒出來的地方：離腳踏車至少這麼遠、最多這麼遠（找不到就隨便） */
 const NEAR = 10;
 const FAR = 110;
@@ -30,9 +35,10 @@ const FAR = 110;
 const RUSH_NEAR = 4;
 const RUSH_FAR = 30;
 const RUSH_GAP = 3.5;
-/** 逛多久、躲多久（秒）；大量發生時躲一下就又冒出來 */
+/** 逛多久、躲多久、遊行解散後再待多久（秒）；大量發生時躲一下就又冒出來 */
 const STAY = [25, 50];
 const HIDE = [4, 14];
+const LINGER = [1, 6];
 const RUSH_HIDE = [1, 3];
 /** 冒出來、縮回去要幾秒；逛的時候離出生點最遠多遠、走多快 */
 const POP = 0.5;
@@ -70,6 +76,7 @@ export class RideSlimes {
     /** 史萊姆大量發生中 */
     readonly rush: boolean,
     private readonly king: SlimeKing | null,
+    private readonly footing: Footing,
   ) {
     this.scale = fitHeight(model, HEIGHT);
     for (let i = 0; i < (rush ? RUSH_COUNT : COUNT); i++) {
@@ -89,15 +96,20 @@ export class RideSlimes {
   }
 
   /** 找好可以出現的地方、載入模型。找不到地方（或模型載不到）就是 null，島上沒有史萊姆 */
-  static async load(net: RoadNet, heightAt: HeightAt, rush = false): Promise<RideSlimes | null> {
-    const spawns = findSpawns(net, heightAt, rush ? 2 : 1);
+  static async load(
+    net: RoadNet,
+    footing: Footing,
+    floor: FloorAt,
+    rush = false,
+  ): Promise<RideSlimes | null> {
+    const spawns = findSpawns(net, footing, rush ? 2 : 1);
     if (!spawns.length) return null;
     try {
       const [model, king] = await Promise.all([
         loadMob('slime'),
-        rush ? SlimeKing.load(net) : null, // 大噗溜王只在大量發生的時段來
+        rush ? SlimeKing.load(net, floor) : null, // 大噗溜王只在大量發生的時段來
       ]);
-      return new RideSlimes(model, spawns, rush, king);
+      return new RideSlimes(model, spawns, rush, king, footing);
     } catch (err) {
       console.warn('史萊姆載不到', err);
       return null;
@@ -117,7 +129,8 @@ export class RideSlimes {
     for (const s of this.slimes) {
       s.left -= dt;
       if (s.state === 'parade') {
-        if (!this.king?.marching) [s.state, s.left, s.home] = ['roam', rand(STAY), s.at.clone()];
+        // 解散：在路上跳一跳就縮回去，到草地上再冒出來
+        if (!this.king?.marching) [s.state, s.left, s.home] = ['roam', rand(LINGER), s.at.clone()];
         this.move(s, t, dt, eye, animate);
         continue;
       }
@@ -202,15 +215,19 @@ export class RideSlimes {
       }
     } else if (animate && s.state === 'roam' && !watching) {
       // 在出生點附近閒逛：走到目標就換一個
-      if (s.at.distanceTo(s.goal) < 0.2) {
+      if (Math.hypot(s.at.x - s.goal.x, s.at.z - s.goal.z) < 0.2) {
         const a = Math.random() * Math.PI * 2;
         const r = Math.random() * ROAM;
-        s.goal.set(s.home.x + Math.cos(a) * r, s.home.y, s.home.z + Math.sin(a) * r);
+        s.goal.set(s.home.x + Math.cos(a) * r, 0, s.home.z + Math.sin(a) * r);
+        if (!this.footing.clear(s.at, s.goal, BODY, SLOPE)) s.goal.copy(s.at); // 不能去，下一格再換
       }
-      const step = Math.min(SPEED * dt, s.at.distanceTo(s.goal));
-      const dir = s.goal.clone().sub(s.at).setY(0).normalize();
-      s.at.addScaledVector(dir, step);
-      s.heading = lerpAngle(s.heading, Math.atan2(dir.x, dir.z), 1 - Math.exp(-dt * 6));
+      const to = s.goal.clone().sub(s.at).setY(0);
+      const far = to.length();
+      if (far > 1e-3) {
+        s.at.addScaledVector(to, Math.min(SPEED * dt, far) / far);
+        s.at.y = this.footing.heightAt(s.at.x, s.at.z); // 上下坡跟著地面走
+        s.heading = lerpAngle(s.heading, Math.atan2(to.x, to.z), 1 - Math.exp(-dt * 6));
+      }
     }
     if (watching && s.state !== 'parade') {
       const face = Math.atan2(eye.x - s.at.x, eye.z - s.at.z);
@@ -229,27 +246,28 @@ export class RideSlimes {
   }
 }
 
-/** (x, z) 這裡最高的表面多高；什麼都沒有就是 -Infinity */
-export type HeightAt = (x: number, z: number) => number;
-
 /**
- * 沿著路找可以出現的地方；dense 是每段路兩邊各找幾個（大量發生時多找一些）。
+ * 沿著路找站得下的地方；dense 是每段路兩邊各找幾個（大量發生時多找一些）。
  * 石頭怪也用這裡找的地方（路邊的草地）
  */
-export function findSpawns(net: RoadNet, heightAt: HeightAt, dense: number): Vector3[] {
+export function findSpawns(net: RoadNet, footing: Footing, dense: number): Vector3[] {
   const out: Vector3[] = [];
   for (const edge of net.edges) {
     for (let s = STEP / 2 / dense; s < edge.length; s += STEP / dense) {
       const [x, y, z] = edge.at(s);
       const [nx, , nz] = edge.at(Math.min(edge.length, s + 0.5));
       const len = Math.hypot(nx - x, nz - z) || 1;
-      const side = Math.random() < 0.5 ? -1 : 1;
-      const d = MathUtils.lerp(SIDE[0], SIDE[1], Math.random()) * side;
-      // 路的方向轉 90 度就是路邊
-      const px = x + (-(nz - z) / len) * d;
-      const pz = z + ((nx - x) / len) * d;
-      const top = heightAt(px, pz);
-      if (Math.abs(top - y) <= 1.5) out.push(new Vector3(px, top, pz));
+      for (let i = 0; i < SPOTS; i++) {
+        const side = Math.random() < 0.5 ? -1 : 1;
+        const d = MathUtils.lerp(SIDE[0], SIDE[1], Math.random()) * side;
+        // 路的方向轉 90 度就是路邊
+        const px = x + (-(nz - z) / len) * d;
+        const pz = z + ((nx - x) / len) * d;
+        const top = footing.heightAt(px, pz);
+        if (Math.abs(top - y) > 1.5 || footing.seat(px, pz, BODY, SLOPE) === null) continue;
+        out.push(new Vector3(px, top, pz));
+        break;
+      }
     }
   }
   return out;

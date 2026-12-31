@@ -15,9 +15,10 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { I18n } from '../../core/i18n/i18n';
 import { Seo } from '../../core/seo/seo';
+import { CharmCase } from '../../core/site/charms';
 import { Photos } from '../../core/site/photos';
 import { commentLine } from '../../core/site/photo-lines';
-import { nameOf, type PhotoFacts, scorePhoto } from '../../core/site/photo-score';
+import { nameOf, scorePhoto } from '../../core/site/photo-score';
 import { ORIGIN } from '../../core/i18n/langs';
 import {
   bestRuns,
@@ -65,15 +66,21 @@ import type {
   RidePhase,
   Showcase,
   ShowcaseFocus,
+  Snap,
 } from './three/ride-scene';
 import { RideModes } from './modes/ride-modes';
 import { RideWish } from './wish/ride-wish';
 import { WalkStick } from './walk/walk-stick';
 import { RideRhythm } from './rhythm/ride-rhythm';
+import { MAILBOX_PARAM, Mailbox } from '../../core/site/mailbox';
+import { MailboxDoor } from '../../shared/mailbox/mailbox-door';
 import type { KokoTopic } from '../../core/site/koko-lines';
 import { type Ghost, type Plate, Visitors } from '../../core/site/visitors';
 import { LeaveGhost } from './ghost/leave-ghost';
+import { SHOP_PARAM } from '../../core/site/island';
+import { RESIDENT_PARAM, residentOpen, Residents } from '../../core/site/resident';
 import { RidePlate } from './plate/ride-plate';
+import { type CardClosed, ResidentCard } from './resident/resident-card';
 import { StaleNote } from '../../shared/stale-note';
 import type { StallSpots } from './three/koko-stall';
 import { CharmShop, type CharmStage } from './shop/charm-shop';
@@ -83,7 +90,7 @@ import { Daylight } from '../../core/site/daylight';
 import { stampOf } from '../../core/site/stamp';
 
 /**
- * 騎腳踏車：首頁點門口的腳踏車騎本島（/ride/home/），點小帆船出海去別的島。
+ * 騎腳踏車：首頁點碼頭的出租腳踏車騎本島（/ride/home/），點小帆船出海去別的島。
  * 整個畫面是 3D 場景，上面疊一層操作介面：左上回家、右上時速，下面是岔路的路牌、踩踏板按鈕，
  * 騎回碼頭時問要回家還是再騎一圈。3D 載好之前（和預渲染出來的 HTML）只看得到載入畫面。
  * 只能白天騎（首頁天黑了就不給牽車、不給出海），這裡沒有日夜切換。
@@ -96,9 +103,9 @@ import { stampOf } from '../../core/site/stamp';
  * 網址沒有指定島（/ride/，首頁的小帆船連到這裡）就是「出海」：瀏覽器抽一座跟上次不一樣的島，
  * 換成那座島的網址（不留在上一頁的紀錄裡）。抽的時候畫面跟載入中一樣，看起來就是船還在開。
  *
- * 星星挑戰：路上擺著星星，右上角是碼表和吃了幾顆，岔路的路牌標著那條路還有幾顆。吃完最後一顆就出成績，
+ * 星星挑戰：路上擺著星星，右上角是碼表和吃了幾顆，車子照固定的路線走，只管踩踏板。吃完最後一顆就出成績、自己騎回碼頭，
  * 比最佳紀錄（記在瀏覽器）；可以把成績做成挑戰連結丟給朋友，朋友打開 /ride/<島>/?challenge=…
- * 就開往同一座島，畫面上掛著要打敗的時間。還沒吃完就回到碼頭，可以掉頭繼續找或重新開始。
+ * 就開往同一座島，畫面上掛著要打敗的時間。掛好秒數牌，鏡頭會轉到吊飾架看自己那塊。
  *
  * 拍照（逛島）：車子停住時出現 📷，按下去鏡頭換成騎士的眼睛，可以轉一圈、抬頭低頭、拉近拉遠，
  * 但不能移動；想往前騎會先問「結束拍照嗎？」。按快門白光一閃，電腦幫照片打分數、講一句評語
@@ -110,7 +117,8 @@ import { stampOf } from '../../core/site/stamp';
  * 換裝（右上角 👕）：選男生女生，帽子、上衣、褲子、鞋子和車子各自挑款式、挑顏色，記在瀏覽器，下次出海還是這一身。
  *
  * 訪客：島上看得到別人騎過的身影（three/ghost-riders.ts）；騎回碼頭問要不要留下自己的（ghost/leave-ghost.ts）。
- * 車子停在碼頭可以進吊飾小舖，拿拍到怪物的照片換吊飾（shop/charm-shop.ts）；有成績就能掛秒數牌（plate/ride-plate.ts）。
+ * 車子停在碼頭可以進吊飾小舖，拿拍到怪物的照片換吊飾（shop/charm-shop.ts）；有成績就能掛秒數牌（plate/ride-plate.ts）；
+ * 換到第 3 個吊飾可以辦島民證（resident/resident-card.ts，還沒開放，網址加 ?resident 先試）。
  *
  * 音效（右上角 🔊）：跳上岸的車鈴、吃星星（一顆比一顆高）、選岔路、快門、明信片收進手帳、吃完全部星星的號角。
  */
@@ -134,8 +142,10 @@ import { stampOf } from '../../core/site/stamp';
     Wardrobe,
     RideWish,
     CharmShop,
+    MailboxDoor,
     RackMeter,
     RidePlate,
+    ResidentCard,
     StaleNote,
     LeaveGhost,
     DragonBar,
@@ -212,10 +222,18 @@ export class RidePage {
   protected readonly wishOpen = signal(false);
   /** 車子停在碼頭、可以進吊飾小舖；小舖、秒數牌的面板開著（同時只會開一個） */
   protected readonly nearShop = signal(false);
-  protected readonly panel = signal<'shop' | 'plate' | null>(null);
+  protected readonly panel = signal<'shop' | 'plate' | 'rack' | 'card' | null>(null);
+  /** 部屋的信箱；車子停在旁邊可以打開 */
+  protected readonly mailbox = inject(Mailbox);
+  protected readonly nearMail = signal(false);
+  /** 島民證開放辦理了沒、證件上的大頭照 */
+  protected readonly resident: boolean;
+  protected readonly portrait = signal<string | null>(null);
   /** 小舖的吊飾和摳摳在畫面上的哪裡；flatShop 是模型沒載到，改用小圖 */
   protected readonly spots = signal<StallSpots | null>(null);
   protected readonly flatShop = signal(false);
+  /** 從首頁點小舖直接過來的，還在等小舖擺好：先不換裝、不選玩法 */
+  protected readonly visiting = signal(false);
   /** 摳摳見面第一句說什麼 */
   protected readonly greet = signal<KokoTopic>('enter');
   /** 剛騎完的這一趟（路線＋穿搭）：問騎的人要不要把身影留在島上 */
@@ -282,8 +300,14 @@ export class RidePage {
   });
   private readonly ride = viewChild(Ride3d);
   private readonly photos = inject(Photos);
+  private readonly charmCase = inject(CharmCase);
+  /** 小舖屋簷下的吊飾：還沒拍到的只掛「？」卡片 */
+  protected readonly samples = computed(() =>
+    this.charmCase.states(this.photos.all().values(), this.island() ?? HOME_ISLAND),
+  );
   private readonly sfx = inject(Sfx);
   private readonly visitors = inject(Visitors);
+  private readonly residents = inject(Residents);
   private finishTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor() {
@@ -301,12 +325,14 @@ export class RidePage {
     const query = inject(ActivatedRoute).snapshot.queryParamMap;
     this.slimeRush = isSlimeRush(query.get(RUSH_PARAM));
     this.mode.set(this.challenge() ? 'challenge' : parseMode(query.get(MODE_PARAM)));
+    this.visiting.set(query.has(SHOP_PARAM) && this.island() === HOME_ISLAND);
     this.metering = query.has('fps');
     this.warm = rideMemory.has(rideMemory.key(this.island() ?? '', this.slimeRush));
     if (this.warm) {
       this.state.set('ready');
       this.phase.set('riding');
     }
+    this.resident = residentOpen(query.has(RESIDENT_PARAM));
     afterNextRender(() => {
       this.light.start();
       const island = this.island();
@@ -314,8 +340,10 @@ export class RidePage {
         this.done.set(rideProgress.done(island));
         this.bestTime.set(bestRuns.get(island));
         if (island !== HOME_ISLAND) lastIsland.set(island);
+        else this.mailbox.open(query.get(MAILBOX_PARAM));
         this.photos.markVisited(island);
-        void this.photos.load();
+        void this.photos.load().then(() => this.residents.arrive(this.photos.oldest()));
+        if (this.resident) void this.residents.refresh();
         return;
       }
       const next = pickIsland(lastIsland.get());
@@ -329,7 +357,15 @@ export class RidePage {
     inject(DestroyRef).onDestroy(ambience.start(this.ambienceMix()));
     effect(() => ambience.set(this.ambienceMix()));
     if (typeof matchMedia !== 'undefined') this.touch.set(matchMedia('(pointer: coarse)').matches);
-    effect(() => outfitMemory.set(this.outfit()));
+    effect(() => {
+      outfitMemory.set(this.outfit());
+      this.residents.wear(this.outfit());
+    });
+    // 換到第一個吊飾，摳摳隔天寄收據來
+    effect(() => {
+      if (this.mailbox.on() && this.charmCase.count(HOME_ISLAND))
+        untracked(() => this.mailbox.did('charm'));
+    });
     // 換裝面板開著的時候出發了（例如按 Enter）：面板收起來
     effect(() => {
       if (!this.canDress() && untracked(this.showcase)) this.showcase.set(null);
@@ -337,6 +373,7 @@ export class RidePage {
     // 一上島（腳踏車從船上下來）先換裝，換好了才選逛島或挑戰
     effect(() => {
       if (this.phase() !== 'riding' || !this.canDress() || this.dressed()) return;
+      if (this.visiting() || this.panel()) return;
       untracked(() => this.showcase() || this.toggleWardrobe());
     });
   }
@@ -348,7 +385,7 @@ export class RidePage {
     this.rhythm.set({ next: null, combo: 0, slip: false });
     const again = this.phase() === 'docked';
     this.mode.set(mode);
-    if (again) this.ride()?.rideAgain(true);
+    if (again) this.ride()?.rideAgain();
   }
 
   /** 完成一種玩法：記下來；本島兩種都完成了，小帆船就可以出海 */
@@ -433,10 +470,13 @@ export class RidePage {
     // 換裝面板開著的時候 Enter 不算（先換好衣服）
     if (this.briefing())
       return code === 'Enter' && !this.showcase() ? () => this.briefed.set(true) : () => {};
+    if (this.panel() === 'rack')
+      return code === 'Enter' || code === 'Escape' ? () => this.leaveRack() : () => {};
     if (this.wishOpen()) return code === 'Escape' ? () => this.wishOpen.set(false) : () => {};
     if (code === 'KeyR' && this.overhead()) return () => this.followDragon();
     if (code === 'KeyF' && this.plaza()) return () => this.togglePlaza();
     if (code === 'KeyG' && this.nearShop()) return () => this.openShop();
+    if (code === 'KeyG' && this.nearMail()) return () => this.openMail();
     if (code === 'KeyT' && this.seat()) return () => this.toggleSeat();
     if (code === 'KeyG' && this.plaza() === 'pool') return () => this.openWish();
     if (this.askLeave()) {
@@ -502,6 +542,7 @@ export class RidePage {
   protected onAloft(on: boolean): void {
     this.aloft.set(on);
     if (!on) return;
+    this.mailbox.did('flight');
     this.sfx.play('choose');
     this.rideSelfie.set(false);
   }
@@ -536,6 +577,7 @@ export class RidePage {
     const island = this.island();
     if (!island) return;
     if (this.home()) void this.showPlates();
+    if (this.visiting()) void this.visitShop();
     const ghosts = await this.visitors.ghosts(island);
     if (ghosts.length) this.ride()?.setGhosts(ghosts);
   }
@@ -555,6 +597,13 @@ export class RidePage {
     this.panel.set('shop');
   }
 
+  /** 從首頁直接過來逛小舖：擺好了就站到櫃檯前面，出來才換裝、選玩法 */
+  private async visitShop(): Promise<void> {
+    await this.ride()?.whenPierOpen();
+    this.openShop();
+    this.visiting.set(false);
+  }
+
   /** 離開小舖，鏡頭回到車子後面 */
   protected closeShop(): void {
     this.panel.set(null);
@@ -563,22 +612,59 @@ export class RidePage {
 
   /** 小舖換吊飾時，讓島上的摳摳真的掏出來（演到一半點畫面就跳過） */
   protected readonly stage: CharmStage = {
-    serve: (states) => this.ride()?.serveCharms(states),
     say: (away) => this.ride()?.kokoSays(away),
     give: (id, onSound) => this.ride()?.giveCharm(id, onSound) ?? Promise.resolve(),
     skip: () => this.ride()?.skipGive(),
+    slip: () => this.ride()?.kokoSlips(),
   };
+
+  private readonly mailDoor = viewChild(MailboxDoor);
+
+  protected openMail(): void {
+    this.sfx.play('choose');
+    this.mailDoor()?.show();
+  }
+
+  /** 從小舖開的牌子，看完要回小舖 */
+  private plateFromShop = false;
 
   protected openPlate(): void {
     this.finished.set(false);
+    this.plateFromShop = this.panel() === 'shop';
     this.panel.set('plate');
   }
 
-  /** 掛好牌子就回小舖，摳摳會講兩句（剛破紀錄講破紀錄的） */
+  /** 掛好牌子，鏡頭轉到吊飾架看自己那塊 */
   protected closePlate(hung: boolean): void {
     void this.showPlates();
-    if (!hung) return this.closeShop();
-    this.openShop(this.result()?.record ? 'record' : 'hang');
+    this.closeShop();
+    if (!hung) return;
+    if (this.ride()?.admirePlate(true)) this.panel.set('rack');
+    else this.leaveRack();
+  }
+
+  /** 看完牌子：剛才在小舖就回去，摳摳會講兩句（剛破紀錄講破紀錄的）；不然回到車子後面 */
+  protected leaveRack(): void {
+    this.ride()?.admirePlate(false);
+    this.panel.set(null);
+    if (this.plateFromShop) this.openShop(this.result()?.record ? 'record' : 'hang');
+  }
+
+  /** 辦島民證、看自己的證 */
+  protected openCard(): void {
+    this.portrait.set(this.ride()?.portrait() ?? null);
+    this.panel.set('card');
+  }
+
+  /** 收好證件；剛領的回小舖，摳摳會講一句。從 Google 帳號找回來的，穿搭、紀錄和牌子也換過來 */
+  protected closeCard({ issued, restored }: CardClosed): void {
+    if (restored) {
+      this.outfit.set(outfitMemory.get());
+      this.bestTime.set(bestRuns.get(HOME_ISLAND));
+    }
+    void this.showPlates();
+    if (!issued) return this.closeShop();
+    this.openShop('issued');
   }
 
   /** 坐下／起身 */
@@ -619,6 +705,7 @@ export class RidePage {
   protected onCrab(state: CrabState | null): void {
     this.crab.set(state);
     if (state === 'busy') this.rideSelfie.set(false);
+    if (state === 'on') this.mailbox.did('crab');
   }
 
   protected rideShutter(): void {
@@ -669,7 +756,7 @@ export class RidePage {
   }
 
   /** 按了快門：一閃、打分數、放進底片匣，畫面跳出評分卡 */
-  protected async onSnap({ photo, facts }: { photo: HTMLCanvasElement; facts: PhotoFacts }) {
+  protected async onSnap({ photo, facts }: Snap) {
     const island = this.island();
     if (!island) return;
     this.flash.update((n) => n + 1);
@@ -677,11 +764,8 @@ export class RidePage {
     const result = scorePhoto(facts);
     const main = result.main;
     const subject = main && nameOf(main);
-    // 拍到景點
-    for (const s of facts.subjects) {
-      if (s.area * s.visible < 0.004) continue;
-      if (s.kind === 'spot' && s.id) this.photos.markFound(island, s.id);
-    }
+    this.mailbox.shot(result.cast);
+    this.photos.markFound(island, result.found);
     try {
       const image = await toJpeg(photo);
       const taken = Date.now();
@@ -832,10 +916,10 @@ export class RidePage {
   }
 
   /** 從碼頭再出發：fresh 是重新開始，不然是掉頭繼續找星星 */
-  protected again(fresh = true): void {
+  protected again(): void {
     this.finished.set(false);
     this.unlocked.set(false);
-    this.ride()?.rideAgain(fresh);
+    this.ride()?.rideAgain();
   }
 
   /** 路牌上的箭頭：往左、往右，差不多直走 */

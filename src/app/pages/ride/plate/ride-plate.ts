@@ -12,10 +12,11 @@ import {
 } from '@angular/core';
 import { I18n } from '../../../core/i18n/i18n';
 import { CharmCase, CHARMS_PER_PLATE } from '../../../core/site/charms';
-import { DEFAULT_INITIALS, isFineInitials, isInitials, spin } from '../../../core/site/initials';
+import { DEFAULT_INITIALS, isFineInitials } from '../../../core/site/initials';
 import { formatTime, type RideIsland } from '../../../core/site/ride';
 import { FASTEST, Visitors } from '../../../core/site/visitors';
 import { CharmPic } from '../../../shared/charms/charm-pic';
+import { InitialsPicker } from '../../../shared/initials/initials-picker';
 
 /**
  * 秒數牌：最佳紀錄、像街機那樣選 3 個字元、挑最多 3 個吊飾，同意了才掛到碼頭。
@@ -23,7 +24,7 @@ import { CharmPic } from '../../../shared/charms/charm-pic';
  */
 @Component({
   selector: 'app-ride-plate',
-  imports: [CharmPic],
+  imports: [CharmPic, InitialsPicker],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './ride-plate.html',
   styleUrl: './ride-plate.css',
@@ -65,28 +66,6 @@ export class RidePlate {
     });
   }
 
-  protected turn(i: number, step: 1 | -1): void {
-    this.initials.update((s) => spin(s, i, step));
-    this.touched();
-  }
-
-  /** 電腦可以直接打字：打一個換一格 */
-  protected type(e: KeyboardEvent, i: number): void {
-    if (e.ctrlKey || e.metaKey || e.altKey) return;
-    if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
-      e.preventDefault();
-      return this.turn(i, e.key === 'ArrowUp' ? 1 : -1);
-    }
-    const s = this.initials();
-    const next = s.slice(0, i) + e.key.toUpperCase() + s.slice(i + 1);
-    if (e.key.length !== 1 || !isInitials(next)) return;
-    e.preventDefault();
-    this.initials.set(next);
-    this.touched();
-    const cells = this.dialog().nativeElement.querySelectorAll<HTMLElement>('.letter');
-    cells[i + 1]?.focus();
-  }
-
   protected toggle(id: string): void {
     const list = this.charms();
     if (list.includes(id)) this.charms.set(list.filter((c) => c !== id));
@@ -115,6 +94,7 @@ export class RidePlate {
     this.state.set('saving');
     try {
       await this.visitors.takeBack(this.island(), 'plates');
+      this.hung = false;
       this.state.set('removed');
     } catch (err) {
       console.warn('秒數牌收不回來', err);
@@ -130,7 +110,7 @@ export class RidePlate {
     this.closed.emit({ hung: this.hung });
   }
 
-  private touched(): void {
+  protected touched(): void {
     if (this.state() !== 'saving') this.state.set('edit');
   }
 }

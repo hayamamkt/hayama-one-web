@@ -26,32 +26,47 @@ export class TriGrid {
   /** 格子 → [第幾個模型、第幾個三角形, …] */
   private readonly cells = new Map<number, number[]>();
 
+  /** keep：只留碰得到這個範圍（x0～x1、z0～z1）的三角形；沒給就全部留 */
+  constructor(
+    private readonly keep?: (x0: number, x1: number, z0: number, z1: number) => boolean,
+  ) {}
+
   add(mesh: Mesh): void {
     mesh.updateWorldMatrix(true, false);
     const { index, attributes } = mesh.geometry;
     const pos = attributes['position']!;
     const count = Math.floor((index ? index.count : pos.count) / 3);
     const side = (mesh.material as Material).side;
+    const both = side === DoubleSide;
     // 鏡像過的模型、只畫背面的材質：三個點倒過來，正面才對
     const flip = mesh.matrixWorld.determinant() < 0 !== (side === BackSide);
     const v = new Float32Array(count * STRIDE);
     const p = new Vector3();
-    const id = this.batches.push({ v, both: side === DoubleSide }) - 1;
+    const id = this.batches.length;
+    let kept = 0;
     for (let t = 0; t < count; t++) {
       for (let c = 0; c < 3; c++) {
         const i = t * 3 + (flip ? 2 - c : c);
         p.fromBufferAttribute(pos, index ? index.getX(i) : i).applyMatrix4(mesh.matrixWorld);
-        p.toArray(v, t * STRIDE + c * 3);
+        p.toArray(v, kept * STRIDE + c * 3);
       }
-      this.file(id, t, v, t * STRIDE);
+      if (this.file(id, kept, v, kept * STRIDE)) kept++;
     }
+    if (kept) this.batches.push({ v: kept < count ? v.slice(0, kept * STRIDE) : v, both });
   }
 
-  private file(batch: number, t: number, v: Float32Array, o: number): void {
-    const x0 = cellOf(Math.min(v[o]!, v[o + 3]!, v[o + 6]!));
-    const x1 = cellOf(Math.max(v[o]!, v[o + 3]!, v[o + 6]!));
-    const z0 = cellOf(Math.min(v[o + 2]!, v[o + 5]!, v[o + 8]!));
-    const z1 = cellOf(Math.max(v[o + 2]!, v[o + 5]!, v[o + 8]!));
+  /** 登記到碰得到的格子裡；不用留的回傳 false */
+  private file(batch: number, t: number, v: Float32Array, o: number): boolean {
+    const [left, right] = [
+      Math.min(v[o]!, v[o + 3]!, v[o + 6]!),
+      Math.max(v[o]!, v[o + 3]!, v[o + 6]!),
+    ];
+    const [back, front] = [
+      Math.min(v[o + 2]!, v[o + 5]!, v[o + 8]!),
+      Math.max(v[o + 2]!, v[o + 5]!, v[o + 8]!),
+    ];
+    if (this.keep && !this.keep(left, right, back, front)) return false;
+    const [x0, x1, z0, z1] = [cellOf(left), cellOf(right), cellOf(back), cellOf(front)];
     for (let ix = x0; ix <= x1; ix++) {
       for (let iz = z0; iz <= z1; iz++) {
         const key = keyOf(ix, iz);
@@ -60,6 +75,7 @@ export class TriGrid {
         else this.cells.set(key, [batch, t]);
       }
     }
+    return true;
   }
 
   /** 從 origin 往 dir（單位向量）看，far 公尺以內第一個碰到的東西多遠；沒碰到就是 far */

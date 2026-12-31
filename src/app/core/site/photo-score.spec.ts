@@ -115,6 +115,8 @@ describe('scorePhoto', () => {
     for (const id of [
       'rock_monster',
       'treant',
+      'goblin',
+      'bone_pile',
       'sigiroll_dragon',
       'dragon_small',
       'dragon_big',

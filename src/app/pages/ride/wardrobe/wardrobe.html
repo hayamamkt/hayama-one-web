@@ -15,7 +15,7 @@
         [id]="'wardrobe-tab-' + t.id"
         aria-controls="wardrobe-panel"
         [attr.aria-selected]="now === t.id"
-        (click)="tab.set(t.id)"
+        (click)="open(t.id)"
       >
         <span aria-hidden="true">{{ t.icon }}</span>
         {{ w.tabs[t.id] }}
@@ -143,7 +143,12 @@
         @if (row.part === 'bottom' && bare()) {
           <p class="note">{{ w.noBottom }}</p>
         } @else {
-          <ng-container [ngTemplateOutlet]="chips" [ngTemplateOutletContext]="{ part: row.part }" />
+          @if (row.part !== 'hair') {
+            <ng-container
+              [ngTemplateOutlet]="chips"
+              [ngTemplateOutletContext]="{ part: row.part }"
+            />
+          }
           @if (row.color && showsColor(row)) {
             <section>
               <h3>{{ w.parts[row.color] }}</h3>
@@ -154,6 +159,27 @@
                 [value]="o.pick[row.color]"
                 (pick)="set(row.color, $event)"
               />
+            </section>
+          }
+          @if (row.part === 'hair') {
+            <section>
+              <h3>{{ w.parts.hair }}</h3>
+              <div class="cuts" role="group" [attr.aria-label]="w.parts.hair">
+                @for (name of w.items.hair; track $index) {
+                  <button
+                    type="button"
+                    [attr.aria-pressed]="o.pick.hair === $index"
+                    (click)="set('hair', $index)"
+                  >
+                    <span
+                      aria-hidden="true"
+                      [style.background-image]="hairSheet"
+                      [style.background-position]="hairPosition($index)"
+                    ></span>
+                    {{ name }}
+                  </button>
+                }
+              </div>
             </section>
           }
           @if (row.pattern) {

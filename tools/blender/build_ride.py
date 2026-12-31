@@ -29,6 +29,7 @@
 import pathlib, sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import bpy  # noqa: E402,F401（用 pip 裝的 bpy 要先載入，才找得到 mathutils）
 import ride_cape, ride_fuji, ride_sunflower  # noqa: E402
 
 BUILDS = {"fuji": ride_fuji.build, "cape": ride_cape.build, "sunflower": ride_sunflower.build}

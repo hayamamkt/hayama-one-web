@@ -6,29 +6,8 @@
   </header>
   <p class="desc">{{ p.desc }}</p>
 
-  <div class="plate" role="group" [attr.aria-label]="p.initials">
-    <div class="letters">
-      @for (i of [0, 1, 2]; track i) {
-        @let n = '' + (i + 1);
-        <div class="wheel">
-          <button type="button" [attr.aria-label]="p.up.replace('{n}', n)" (click)="turn(i, 1)">
-            ▲
-          </button>
-          <span
-            class="letter"
-            role="spinbutton"
-            tabindex="0"
-            [attr.aria-label]="p.initials + ' ' + n"
-            [attr.aria-valuetext]="initials()[i]"
-            (keydown)="type($event, i)"
-            >{{ initials()[i] }}</span
-          >
-          <button type="button" [attr.aria-label]="p.down.replace('{n}', n)" (click)="turn(i, -1)">
-            ▼
-          </button>
-        </div>
-      }
-    </div>
+  <div class="plate">
+    <app-initials-picker [(value)]="initials" (valueChange)="touched()" />
     <p class="time">{{ formatTime(time()) }}</p>
     <div class="hooks">
       @for (i of [0, 1, 2]; track i) {

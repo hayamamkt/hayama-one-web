@@ -26,13 +26,15 @@ export interface DragonDayOptions {
   win?: number;
   /** 某個位置的地面高度（海上是負的或 0）：龍飛過山時要離地面夠遠 */
   ground?: (x: number, z: number) => number;
+  /** 吃完丟骨頭：bone 已經放進場景，clink 出落地的聲音；不給就掉下去不見 */
+  onToss?: (bone: Object3D, clink: (at: Vector3, k: number) => void) => void;
   isNight?: () => boolean;
   sound?: Pick<DragonSound, 'play'>;
 }
 
 export type DragonErrand = 'loop' | 'hunt' | 'small' | 'big' | 'huge' | 'win' | 'lose';
 
-/** 龍的一天（六夏專案交接的程式，這邊加了 pose、doing、snore；要改動作去那邊改） */
+/** 龍的一天（六夏專案交接的程式，這邊加了 pose、doing、snore、onToss；要改動作去那邊改） */
 export class DragonDay {
   constructor(gltf: { scene: Group; animations: AnimationClip[] }, options: DragonDayOptions);
   readonly root: Group;

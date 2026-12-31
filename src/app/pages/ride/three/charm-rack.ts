@@ -16,7 +16,7 @@ import {
   Vector3,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { charmMaterial, type CharmModel, CHARMS, loadCharm, paint } from './charm-models';
+import { charmMaterial, type CharmModel, CHARMS, loadCharm, paint, specOf } from './charm-models';
 import { CharmSigns } from './charm-signs';
 
 /**
@@ -62,7 +62,7 @@ const BIKE_WIND = 1.1;
 /** 剛掛上去彈一下要幾秒 */
 const POP = 0.35;
 
-/** 一塊秒數牌。charms 是吊飾 id（charm-models.ts 的 CHARMS），最多 3 個；不認得的會略過 */
+/** 一塊秒數牌。charms 是吊飾 id（charm-models.ts 的 CHARMS），最多 3 個；載不到模型的會略過 */
 export interface RackPlate {
   initials: string;
   seconds: number;
@@ -95,11 +95,17 @@ export class CharmRack {
   readonly root = new Group();
   private readonly charms: Charm[] = [];
   private readonly signs: CharmSigns;
+  private plates: readonly RackPlate[] = [];
+  /** 另外去載過的吊飾，載不到也不再試 */
+  private readonly tried = new Set<string>();
   /** 上一格腳踏車在哪（架子的座標） */
   private lastBike: Vector3 | null = null;
   private readonly bikeAt = new Vector3();
 
-  private constructor(private readonly kinds: Kind[]) {
+  private constructor(
+    private readonly kinds: Kind[],
+    private readonly material: Material,
+  ) {
     this.root.name = 'charm_rack';
     this.root.position.copy(RACK_AT);
     this.root.rotation.y = RACK_FACING;
@@ -122,6 +128,7 @@ export class CharmRack {
   }
 
   static async load(): Promise<CharmRack> {
+    const material = charmMaterial();
     const models = await Promise.all(
       CHARMS.map((spec) =>
         loadCharm(spec).catch(
@@ -129,18 +136,8 @@ export class CharmRack {
         ),
       ),
     );
-    const material = charmMaterial();
-    const kinds = models
-      .filter((m) => !!m)
-      .map((model) => {
-        const meshes = [hangers(model.solid, material, `charm_${model.spec.id}`)];
-        if (model.skin) {
-          const { geometry, material: resin } = model.skin;
-          meshes.push(hangers(geometry, resin, `charm_${model.spec.id}_skin`));
-        }
-        return { model, meshes };
-      });
-    return new CharmRack(kinds);
+    const kinds = models.filter((m) => !!m).map((model) => kindOf(model, material));
+    return new CharmRack(kinds, material);
   }
 
   /**
@@ -148,7 +145,7 @@ export class CharmRack {
    * 騎過去第一眼就看到；沒給到的牌子是空白的。跟原本不一樣的吊飾會彈一下、晃幾秒
    */
   setPlates(plates: readonly RackPlate[]): void {
-    const shown = plates.slice(0, PLATES);
+    const shown = (this.plates = plates.slice(0, PLATES));
     this.signs.write(shown);
     const next = new Map<number, Kind>();
     shown.forEach((plate, p) => {
@@ -165,6 +162,23 @@ export class CharmRack {
       [c.age, c.tilt, c.roll, c.vTilt, c.vRoll] = [0, 0.35, 0.25, 0, 2];
     });
     this.pose();
+    void this.fetchExtras(shown);
+  }
+
+  /** 有人掛了 CHARMS 以外的吊飾：載來再掛一次。載不到就空著 */
+  private async fetchExtras(plates: readonly RackPlate[]): Promise<void> {
+    const known = (id: string) => this.kinds.some((k) => k.model.spec.id === id);
+    const id = plates.flatMap((p) => p.charms).find((c) => !known(c) && !this.tried.has(c));
+    if (!id) return;
+    this.tried.add(id);
+    const spec = await specOf(id).catch(() => null);
+    const model = spec && (await loadCharm(spec).catch(() => null));
+    if (model) {
+      const kind = kindOf(model, this.material);
+      this.kinds.push(kind);
+      this.root.add(...kind.meshes);
+    }
+    this.setPlates(this.plates);
   }
 
   /** 掛著的第 i 個吊飾（空的鉤子不算）；沒有就是 null */
@@ -187,6 +201,16 @@ export class CharmRack {
     this.root.updateWorldMatrix(true, false);
     this.root.localToWorld(look);
     this.root.localToWorld(pos);
+  }
+
+  /** 正對著第一塊牌子（自己的）：牌子連吊飾整塊看得到，旁邊露一點別人的 */
+  front(pos: Vector3, look: Vector3, aspect: number, fov: number): void {
+    const { x, y } = signs()[0]!;
+    const tan = Math.tan((fov * Math.PI) / 360);
+    const back = Math.max(FRONT_HALF_H / tan, FRONT_HALF_W / (tan * aspect));
+    this.root.updateWorldMatrix(true, false);
+    this.root.localToWorld(look.set(x, y - FRONT_DROP, PLATE_Z));
+    this.root.localToWorld(pos.set(x, y - FRONT_DROP + 0.1, PLATE_Z + back));
   }
 
   /** 每一格。bike 是腳踏車的位置，速度從兩格的距離算 */
@@ -240,6 +264,15 @@ export class CharmRack {
   }
 }
 
+function kindOf(model: CharmModel, material: Material): Kind {
+  const meshes = [hangers(model.solid, material, `charm_${model.spec.id}`)];
+  if (model.skin) {
+    const { geometry, material: resin } = model.skin;
+    meshes.push(hangers(geometry, resin, `charm_${model.spec.id}_skin`));
+  }
+  return { model, meshes };
+}
+
 /** 同一種吊飾，最多掛滿整架 */
 function hangers(geometry: BufferGeometry, material: Material, name: string): InstancedMesh {
   const mesh = new InstancedMesh(geometry, material, CHARM_SLOTS);
@@ -288,6 +321,11 @@ const PLATE_W = PLATE - 0.16;
 const PLATE_H = 0.35;
 const PLATE_UP = 0.225;
 const PLATE_Z = 0.12;
+
+/** 看自己那塊牌子的鏡頭：畫面中心比牌面低多少（把吊飾算進來）、上下左右各看多寬 */
+const FRONT_DROP = 0.35;
+const FRONT_HALF_H = 1.4;
+const FRONT_HALF_W = 1.4;
 
 function plateX(col: number): number {
   return (col - (COLS - 1) / 2) * PLATE;

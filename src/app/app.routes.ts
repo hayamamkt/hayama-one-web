@@ -8,16 +8,17 @@ import { IslandPage } from './pages/island/island';
 /** 還沒開放的離島 */
 const CLOSED_ISLANDS = SEA_ISLANDS.filter((island) => !isOpenIsland(island));
 
-/** 小帆船還沒營業時要導回首頁的路徑（相對於 /<lang>/） */
-const CLOSED_RIDE_PATHS = SEA_OPEN
-  ? []
-  : ['ride', ...CLOSED_ISLANDS.map((island) => `ride/${island}`)];
+/** 還沒開放、要導回首頁的路徑（相對於 /<lang>/）；/ride/ 是抽島的，一座離島都沒開就沒得抽 */
+const CLOSED_RIDE_PATHS = [
+  ...(SEA_OPEN ? [] : ['ride']),
+  ...CLOSED_ISLANDS.map((island) => `ride/${island}`),
+];
 
 /**
  * 網址結構：/<lang>/、/<lang>/games/<slug>/、/<lang>/works/（舊作展）、/<lang>/news/、/<lang>/news/<slug>/、/<lang>/ride/<島>/
  * （/<lang>/ride/ 是出海：瀏覽器在這裡抽一座島再換到那座島的網址）
  * 首頁直接載入，其餘頁面都是延遲載入。
- * 小帆船還沒營業（SEA_OPEN = false）時，/<lang>/ride/ 和離島的網址都導回首頁，只留本島。
+ * 還沒開放的離島（不在 OPEN_SEA 裡）網址導回首頁；一座都沒開時 /<lang>/ride/ 也是。
  */
 export const routes: Routes = [
   { path: '', pathMatch: 'full', redirectTo: DEFAULT_LANG },
@@ -63,6 +64,20 @@ export const routes: Routes = [
         path: 'works/island-growth',
         loadComponent: () =>
           import('./pages/island-growth/island-growth').then((m) => m.IslandGrowthPage),
+      },
+      {
+        // 島主的信件桌：看訪客寄來的信，不放任何連結
+        path: 'mailroom',
+        loadComponent: () => import('./pages/mailroom/mailroom').then((m) => m.MailroomPage),
+      },
+      {
+        path: 'delete-data',
+        loadComponent: () =>
+          import('./pages/delete-data/delete-data').then((m) => m.DeleteDataPage),
+      },
+      {
+        path: 'privacy',
+        loadComponent: () => import('./pages/privacy/privacy').then((m) => m.PrivacyPage),
       },
       {
         path: 'news',

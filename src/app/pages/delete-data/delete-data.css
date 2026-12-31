@@ -1,0 +1,92 @@
+article {
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 48px clamp(16px, 4vw, 40px) 88px;
+  line-height: 1.8;
+}
+h1 {
+  margin: 0 0 14px;
+  font-size: clamp(30px, 6vw, 44px);
+}
+h2 {
+  margin: 0 0 10px;
+  font-size: 21px;
+}
+p {
+  margin: 0 0 12px;
+}
+.lead {
+  font-size: 17px;
+}
+section {
+  margin: 36px 0;
+}
+form,
+label {
+  display: grid;
+  gap: 6px;
+}
+form {
+  gap: 20px;
+  margin-top: 20px;
+}
+label span {
+  font-weight: 800;
+}
+small,
+.keep {
+  color: rgb(var(--ink-rgb) / 0.7);
+  font-size: 14px;
+  line-height: 1.6;
+}
+/* 字小於 16px，iPhone 點進去會自己放大 */
+select,
+input,
+textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 46px;
+  padding: 10px 12px;
+  border: 1.5px solid rgb(var(--ink-rgb) / 0.4);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px;
+}
+textarea {
+  resize: vertical;
+}
+.initials {
+  width: 7em;
+  font-weight: 800;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+}
+button {
+  justify-self: start;
+  min-height: 46px;
+  padding: 0 24px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--siroll-500);
+  color: #fff;
+  font-size: 16px;
+  font-weight: 800;
+  cursor: pointer;
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.keep {
+  margin: 0;
+}
+.status {
+  min-height: 1.8em;
+  margin: 8px 0 0;
+  font-weight: 700;
+}
+form .status {
+  margin-top: -10px;
+}

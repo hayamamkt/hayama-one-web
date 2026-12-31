@@ -1,6 +1,7 @@
 // 換裝面板的四張大頭照：public/art/ride/riders/<girl|boy|woman|man>.webp
+// 還有髮型那一頁的小照片：public/art/ride/hair.webp（照 ITEMS.hair 的順序拼成一大張）
 // 用法：node tools/ride-kit/portraits.mjs（在專案根目錄；需要 Playwright 和 Chromium）
-// 換了模型、臉或預設造型（core/site/rider-kit.ts 的 LOOKS）就重拍一次。
+// 換了模型、臉、髮型或預設造型（core/site/rider-kit.ts 的 LOOKS）就重拍一次。
 import { build } from 'esbuild';
 import { createServer } from 'node:http';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -48,5 +49,8 @@ for (const id of RIDERS) {
   await writeFile(join(OUT, `${id}.webp`), Buffer.from(url.split(',')[1], 'base64'));
   console.log(`✓ ${id}.webp`);
 }
+const hair = await tab.evaluate(() => window.hair());
+await writeFile(join(ROOT, 'public/art/ride/hair.webp'), Buffer.from(hair.split(',')[1], 'base64'));
+console.log('✓ hair.webp');
 await browser.close();
 server.close();

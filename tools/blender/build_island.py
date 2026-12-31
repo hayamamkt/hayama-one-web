@@ -19,7 +19,8 @@
 建模工具在 kit.py，葉山的部屋在 room.py，Breakout Fever Forever 電玩館和機器人在 arcade.py，路網在 ride_kit.py。
 
 物件命名規則（Three.js 端靠名字辨識）：
-- bld_<id>       可以點的建築（id 與網站的 BuildingId 相同）；bld_bike 是門口那台腳踏車（騎腳踏車逛島）
+- bld_<id>       可以點的建築（id 與網站的 BuildingId 相同）；bld_bike 是門口那台葉山的腳踏車（點它算點到部屋）；
+                 小舖和出租腳踏車不在模型裡，由網站擺（src/app/pages/ride/three/pier-decor.ts）
 - bld_<id>_*     同一棟建築的其他部分（例如會轉的骰子）
 - anchor_<id>    標籤要掛的位置（空物件）
 - bld_boat       碼頭邊的小帆船：可以點（出海），也會上下晃
@@ -1912,7 +1913,7 @@ build_back_cave()
 build_cave_lid()
 
 anchors = {}
-RING = {"boat": 2.0, "bike": 1.2 * K, "breakout": 3.2 * K, "sigiroll": 2.3 * K, "lot": 3.0 * K, "blog": 3.0 * K,
+RING = {"boat": 2.0, "breakout": 3.2 * K, "sigiroll": 2.3 * K, "lot": 3.0 * K, "blog": 3.0 * K,
         "ninmei": 3.0 * K, "news": 1.6 * K, "works": 5.0 * K}  # 選取圈半徑
 bx, bz = SPOTS["breakout"]
 by = ground(bx, bz)
@@ -1933,7 +1934,6 @@ build_runway()
 bike, _ = room.build_bike(*BIKE, ground(*BIKE))
 bike.scale = bike.scale * K
 bike.rotation_euler.z = math.radians(70)  # 斜斜停著，從首頁的鏡頭看得到側面
-anchors["bike"] = (*BIKE, ground(*BIKE) + 1.5 * K)
 fx, fz = FIELD
 _, scarecrow_old = build_grown(build_field, fx, fz)
 scarecrow_at = grown(scarecrow_old, (fx, fz, ground(fx, fz)))
@@ -2634,8 +2634,7 @@ data = {
     "paths": [[[r2(x), r2(z)] for x, _, z in pts[::SIMPLE] + pts[-1:]] for pts in isl.road.values()],
     "plaza": {"x": PLAZA[0], "z": r2(PLAZA[1]), "r": PLAZA_R},
     "buildings": {k: {"x": r2(x), "z": r2(z), "y": r2(ground(x, z)), "r": RING[k]} for k, (x, z) in SPOTS.items()}
-    | {"bike": {"x": r2(BIKE[0]), "z": r2(BIKE[1]), "y": r2(ground(*BIKE)), "r": RING["bike"]},
-       "boat": {"x": r2(BOAT[0]), "z": r2(BOAT[1]), "y": 0.3, "r": RING["boat"]}},  # 船浮在海上，圈圈畫在水面
+    | {"boat": {"x": r2(BOAT[0]), "z": r2(BOAT[1]), "y": 0.3, "r": RING["boat"]}},  # 船浮在海上，圈圈畫在水面
     "anchors": {k: [r2(x), r2(y), r2(z)] for k, (x, z, y) in anchors.items()},
     "lamps": lamp_positions,
     "dock": [DOCK[0], DOCK[2]],
@@ -2645,6 +2644,7 @@ data = {
     "scale": K,
     "grass": grass_mask,
     "walker": walker_path,
+    "cave": {"at": [round(CAVE_E[0], 2), CAVE_Y, round(CAVE_E[1], 2)], "facing": [round(v, 3) for v in CAVE_FACING]},
     "fish": fish_path(),
 }
 (OUT_DIR / "island.json").write_text(json.dumps(data, ensure_ascii=False))

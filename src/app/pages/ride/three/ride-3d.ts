@@ -20,11 +20,11 @@ import { tryTwice, watchCanvas } from '../../../shared/three/canvas-care';
 import { Sfx } from '../../../shared/sfx/sfx';
 import type { Plate } from '../../../core/site/visitors';
 import type { GhostTrip } from './ghost-riders';
-import type { PhotoFacts } from '../../../core/site/photo-score';
 import { HOME_ISLAND, type RideIsland, type RideMode, rideModel } from '../../../core/site/ride';
 import { islandMemory } from '../../island/island-memory';
 import { rideMemory } from '../ride-memory';
-import type { SampleState, StallSpots } from './koko-stall';
+import type { SampleState } from '../../../core/site/charms';
+import type { StallSpots } from './koko-stall';
 import {
   type CrabState,
   type PlazaState,
@@ -34,6 +34,7 @@ import {
   type RidePhase,
   RideScene,
   type RideSceneOptions,
+  type Snap,
   type Showcase,
   type ShowcaseFocus,
 } from './ride-scene';
@@ -89,6 +90,11 @@ export class Ride3d {
 
   /** 可以跟著龍飛（看完說明、騎在車上） */
   readonly followable = input(false);
+  /** 小舖屋簷下的吊飾，哪些還沒拍到 */
+  readonly samples = input<Readonly<Record<string, SampleState>>>({});
+
+  /** 部屋的信箱有沒有沒拆的信；null 是信箱還沒開張 */
+  readonly mail = input<boolean | null>(null);
 
   readonly progress = output<number>();
   readonly phase = output<RidePhase>();
@@ -106,6 +112,8 @@ export class Ride3d {
   readonly seat = output<'can' | 'on' | null>();
   /** 車子停在碼頭，可以進吊飾小舖 */
   readonly shop = output<boolean>();
+  /** 車子停在部屋的信箱旁邊、離開了 */
+  readonly mailbox = output<boolean>();
   /** 站在小舖櫃檯前：吊飾和摳摳在畫面上的哪裡 */
   readonly stall = output<StallSpots | null>();
   /** 騎回碼頭：這一趟的路線 */
@@ -121,7 +129,7 @@ export class Ride3d {
   /** 挑戰模式的節奏 */
   readonly rhythm = output<Rhythm>();
   /** 按快門拍到的照片 */
-  readonly snap = output<{ photo: HTMLCanvasElement; facts: PhotoFacts }>();
+  readonly snap = output<Snap>();
   /** 龍就在附近，只是不在畫面裡（在畫面裡的時候，按鈕掛在牠身上） */
   readonly overhead = output<boolean>();
   /** 開始跟著龍飛、回到車子旁邊了 */
@@ -160,13 +168,14 @@ export class Ride3d {
       onPlaza: (state) => this.plaza.emit(state),
       onSeat: (state) => this.seat.emit(state),
       onShop: (near) => this.shop.emit(near),
+      onMailbox: (near) => this.mailbox.emit(near),
       onStall: (spots) => this.stall.emit(spots),
       onTrip: (route) => this.trip.emit(route),
       onWalkLearned: () => this.walkLearned.emit(),
       onAskLeave: (stray) => this.askLeave.emit(stray),
       onTurn: () => this.turn.emit(),
       onMimic: () => this.mimic.emit(),
-      onSnap: (photo, facts) => this.snap.emit({ photo, facts }),
+      onSnap: (shot) => this.snap.emit(shot),
       onRhythm: (r) => this.rhythm.emit(r),
       onDragon: (spot) => this.tag().place(spot),
       onOverhead: (near) => this.overhead.emit(near),
@@ -178,8 +187,11 @@ export class Ride3d {
       scene.setSparkle(sparkling(loadState(), today()));
       scene.setOutfit(this.outfit());
       scene.setTall(this.tall());
+      scene.setMail(this.mail());
       scene.setFollowable(this.followable());
       scene.setStallSign(i18n.t().ride.plaza.stall);
+      scene.setCrabCoin(i18n.t().ride.crab.coin);
+      scene.setSamples(this.samples());
       scene.setShowcase(this.showcase(), this.showcaseFocus());
     };
     /** 蓋一座新的，或接上留著的那座 */
@@ -268,8 +280,20 @@ export class Ride3d {
       this.scene?.setFollowable(on);
     });
     effect(() => {
+      const states = this.samples();
+      this.scene?.setSamples(states);
+    });
+    effect(() => {
       const words = i18n.t().ride.plaza.stall;
       this.scene?.setStallSign(words);
+    });
+    effect(() => {
+      const mail = this.mail();
+      this.scene?.setMail(mail);
+    });
+    effect(() => {
+      const coin = i18n.t().ride.crab.coin;
+      this.scene?.setCrabCoin(coin);
     });
     destroyRef.onDestroy(() => {
       this.gone = true;
@@ -298,16 +322,21 @@ export class Ride3d {
     return this.scene?.enterShop() ?? false;
   }
 
+  /** 碼頭的小舖擺好了（載不到也算） */
+  async whenPierOpen(): Promise<void> {
+    await this.scene?.whenPierOpen();
+  }
+
   leaveShop(): void {
     this.scene?.leaveShop();
   }
 
-  serveCharms(states: Readonly<Record<string, SampleState>>): void {
-    this.scene?.serveCharms(states);
-  }
-
   kokoSays(away: boolean): void {
     this.scene?.kokoSays(away);
+  }
+
+  kokoSlips(): void {
+    this.scene?.kokoSlips();
   }
 
   /** 摳摳掏出這種吊飾（該出聲的時候叫 onSound），演完才結束 */
@@ -319,7 +348,16 @@ export class Ride3d {
     this.scene?.skipGive();
   }
 
+  /** 島民證的大頭照（jpg 的 data 網址）；騎士還沒載好是 null */
+  portrait(): string | null {
+    return this.scene?.portrait()?.toDataURL('image/jpeg', 0.9) ?? null;
+  }
+
   /** 吊飾架上的牌子，第一塊是自己的 */
+  admirePlate(on: boolean): boolean {
+    return this.scene?.admirePlate(on) ?? false;
+  }
+
   setPlates(plates: readonly Plate[]): void {
     this.scene?.setPlates(plates);
   }
@@ -403,7 +441,7 @@ export class Ride3d {
   }
 
   /** 從碼頭再出發：fresh 是重新開始（星星擺回去），不然是繼續找 */
-  rideAgain(fresh = true): void {
-    this.scene?.rideAgain(fresh);
+  rideAgain(): void {
+    this.scene?.rideAgain();
   }
 }

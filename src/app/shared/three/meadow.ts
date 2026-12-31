@@ -21,6 +21,8 @@ export interface GrassMask {
   z0: number;
   size: number;
   hmax: number;
+  /** 草皮切成多大一塊（公尺）：島很大、草皮只鋪在路邊的離島用，看不到的塊就不用畫。沒給就是一整塊 */
+  tile?: number;
 }
 
 export interface MeadowOptions {

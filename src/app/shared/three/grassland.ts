@@ -24,7 +24,7 @@ export class Grassland {
     private readonly turf: Turf,
     private readonly meadows: Meadow[],
   ) {
-    this.meshes = [turf.mesh, ...meadows.map((m) => m.mesh)];
+    this.meshes = [...turf.meshes, ...meadows.map((m) => m.mesh)];
   }
 
   /** 沒有遮罩圖（出海的島）回傳 null */

@@ -38,14 +38,14 @@
           <button
             type="button"
             class="cover"
-            [class.unknown]="!seen"
+            [class.unvisited]="!seen"
             [style.--tint]="stamps[island].tint"
             [attr.aria-pressed]="open() === island"
             [disabled]="!seen"
             (click)="pick(island)"
           >
             <span class="stamp" aria-hidden="true">{{ stamps[island].icon }}</span>
-            <span>{{ seen ? r.islands[island] : '？？？' }}</span>
+            <span>{{ r.islands[island] }}</span>
           </button>
         }
       </nav>
@@ -76,14 +76,17 @@
             {{ j.fill.replace('{n}', '' + book().length).replace('{max}', '' + bookSize) }}
           </small>
         </h3>
-        <p class="spots">
-          <span class="label">{{ j.spots }}</span>
-          @for (s of spots(); track s.spot) {
-            <span class="spot" [class.found]="s.found">
-              {{ s.found ? '✓ ' + r.spots[s.spot] : s.hidden ? '？ ' + j.hidden : r.spots[s.spot] }}
-            </span>
-          }
-        </p>
+        @let got = found();
+        <details class="found" [class.none]="!got.length">
+          <summary [attr.tabindex]="got.length ? null : -1">
+            📷 {{ j.found }} <b>{{ got.length }} / {{ total() }}</b>
+          </summary>
+          <p>
+            @for (id of got; track id) {
+              <span>{{ castName(r, id) }}</span>
+            }
+          </p>
+        </details>
 
         <div #pagesList class="leaves">
           <ol class="pages">

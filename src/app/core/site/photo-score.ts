@@ -32,7 +32,7 @@ export type SubjectKind = 'spot' | 'slime' | 'chest' | 'mimic' | 'thing' | 'me';
  */
 export const THINGS = [
   'boat',
-  'bike',
+  'bike', // 部屋門口，葉山自己那台
   'sunflower', // 葉山的部屋旁邊那一圈
   'sunflower_field', // 向日葵田
   'dock',
@@ -42,6 +42,8 @@ export const THINGS = [
   'robot',
   'rock_monster',
   'treant',
+  'goblin',
+  'bone_pile', // 塔底下的魚骨堆
   'slime_king', // 也是史萊姆（kind 是 slime）：史萊姆的加分、稀有印章都算
   'sigiroll_dragon',
   'dragon_small', // 龍正在吃小魚、抓大魚、扛巨大魚、巨大魚逃走：各有名字和評語（主角是龍，id 看牠現在在做什麼）
@@ -56,6 +58,8 @@ export const THINGS = [
   'dice_fountain',
   'mimic_cave',
   'koko_shop',
+  'rental_bikes', // 小舖旁邊兩排借人騎的
+  'koko_branch', // 離島的分店
   'charm_rack', // 掛秒數牌的架子
   'dice_stall', // 廣場上沒人顧的骰子攤
   'butterfly',
@@ -232,11 +236,13 @@ export interface PhotoScore {
   main: Subject | null;
   /** 入鏡清單：主角排第一，再來是其他東西，最後是風景 */
   cast: CastMember[];
+  /** 照片裡認得出來的全部（入鏡清單只列前幾樣，這裡不漏）：照片書數拍到幾樣 */
+  found: string[];
   comment: CommentKey;
 }
 
 /** 看得到的面積比這個小，就當作沒拍到（遠方的一個點不算） */
-const SEEN = 0.004;
+export const SEEN = 0.004;
 /** 主角太小、剛好、太大的界線（佔照片面積的比例） */
 const TINY = 0.015;
 const GOOD_MIN = 0.06;
@@ -413,7 +419,7 @@ export function scorePhoto(facts: PhotoFacts): PhotoScore {
 
   // 入鏡清單；好幾種東西混在一起（例如史萊姆＋樹＋兩棟建築）是混搭
   const scenery = facts.scenery ? notable(facts.scenery) : [];
-  const cast = [...groups.map(member), ...scenery.map((id) => ({ id, n: 1 }))].slice(0, CAST_MAX);
+  const all = [...groups.map(member), ...scenery.map((id) => ({ id, n: 1 }))];
   const props = scenery.filter((v) => !BACKDROP.has(v)).length;
   if (groups.length >= MIX_SUBJECTS && groups.length + props >= MIX_ALL) add('mix', 5);
 
@@ -424,7 +430,8 @@ export function scorePhoto(facts: PhotoFacts): PhotoScore {
     stars: starsOf(score),
     notes,
     main,
-    cast,
+    cast: all.slice(0, CAST_MAX),
+    found: all.map((m) => m.id),
     comment: pickComment(notes, score, main),
   };
 }
@@ -534,7 +541,7 @@ export function viewOf(s: Scenery): View | null {
 }
 
 /** 照片裡有沒有夕陽、日出 */
-function goldenOf(s: Scenery): GoldenView | null {
+export function goldenOf(s: Scenery): GoldenView | null {
   return (['sunset', 'sunrise'] as const).find((v) => (s[v] ?? 0) >= ENOUGH[v]) ?? null;
 }
 

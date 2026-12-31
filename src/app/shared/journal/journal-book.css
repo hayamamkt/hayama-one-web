@@ -99,7 +99,7 @@ h2 {
   background: var(--tint);
   color: #fff;
 }
-.cover.unknown {
+.cover.unvisited {
   cursor: default;
   color: rgb(var(--ink-rgb) / 0.4);
 }
@@ -107,7 +107,7 @@ h2 {
   font-size: 20px;
 }
 /* 還沒去過的島：圖案變成剪影 */
-.unknown .stamp {
+.unvisited .stamp {
   filter: brightness(0);
   opacity: 0.25;
 }
@@ -145,25 +145,42 @@ h3 small {
 .fill.full {
   color: var(--siroll-500);
 }
-.spots {
+.found {
+  margin: 0 0 12px;
+  font-size: 13px;
+}
+.found summary {
+  width: fit-content;
+  font-weight: 700;
+  cursor: pointer;
+}
+.found b {
+  margin-left: 4px;
+  font-family: var(--font-latin);
+  font-size: 15px;
+}
+/* 什麼都還沒拍到：沒東西可以攤開 */
+.found.none summary {
+  list-style: none;
+  pointer-events: none;
+}
+.found.none summary::-webkit-details-marker {
+  display: none;
+}
+.found p {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  margin: 0 0 12px;
-  font-size: 12px;
+  max-height: 88px;
+  margin: 8px 0 0;
+  overflow-y: auto;
 }
-.spots .label {
-  font-weight: 800;
-}
-.spot {
+.found span {
   padding: 2px 8px;
   border-radius: 999px;
-  background: rgb(var(--ink-rgb) / 0.06);
-  color: rgb(var(--ink-rgb) / 0.5);
-}
-.spot.found {
   background: var(--siroll-100);
   color: var(--ink);
+  font-size: 12px;
   font-weight: 700;
 }
 

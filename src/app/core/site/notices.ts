@@ -1,5 +1,6 @@
 import type { NewsSummary } from '../content/news';
 import type { Lang } from '../i18n/langs';
+import { OPEN_SEA, type SeaIsland } from './ride';
 
 /**
  * 公告：島上的告示牌，一兩句話講最近的事（長文放最新消息 content/news/）。
@@ -19,7 +20,100 @@ export interface Notice {
   readonly link?: readonly string[];
 }
 
+/** 離島開放（加進 OPEN_SEA）那天一起貼出來，一次只貼新開的那座；日期到時候改成那一天 */
+const SEA_NOTICES: Readonly<Record<SeaIsland, Notice>> = {
+  fuji: {
+    id: 'sea-fuji',
+    date: '2026-12-30',
+    text: {
+      'zh-tw':
+        '🗻 小帆船開到富士山島了！環山公路、五合目的山路、湖邊的鳥居和五重塔，騎一圈慢慢看。碼頭有一間吊飾分店，店長說他跟摳摳不熟。',
+      en: '🗻 The little sailboat now goes to Mt. Fuji Island! Ride the road around the mountain, climb to the Fifth Station, and take in the lake, the torii and the five-story pagoda. There is a charm shop branch on the pier. The shopkeeper says they hardly know Koko.',
+      ja: '🗻 小さなヨットが富士山の島まで行くようになりました！山をめぐる道、五合目の山道、湖のほとりの鳥居と五重塔を、ゆっくり一周どうぞ。桟橋にはチャーム屋さんの支店も。店長は、ココのことはよく知らないそうです。',
+    },
+    link: ['ride', 'fuji'],
+  },
+  cape: {
+    id: 'sea-cape',
+    date: '2026-12-30',
+    text: {
+      'zh-tw':
+        '🗼 小帆船開到燈塔岬了！白色斷崖上有步道，岬角有會轉的燈塔，台地上還有羊。碼頭有一間吊飾分店，店長說他跟摳摳不熟。',
+      en: '🗼 The little sailboat now goes to Lighthouse Cape! There is a trail along the white cliffs, a lighthouse with a turning light, and sheep up on the plateau. There is a charm shop branch on the pier. The shopkeeper says they hardly know Koko.',
+      ja: '🗼 小さなヨットが灯台の岬まで行くようになりました！白い崖の上の小道、光が回る灯台、台地にはヒツジもいます。桟橋にはチャーム屋さんの支店も。店長は、ココのことはよく知らないそうです。',
+    },
+    link: ['ride', 'cape'],
+  },
+  sunflower: {
+    id: 'sea-sunflower',
+    date: '2026-12-30',
+    text: {
+      'zh-tw':
+        '🌻 小帆船開到向日葵島了！丘陵上一排排向日葵都朝著南邊，還有紅色穀倉和會轉的風車。碼頭有一間吊飾分店，店長說他跟摳摳不熟。',
+      en: '🌻 The little sailboat now goes to Sunflower Island! Rows of sunflowers all face south across the hills, with a red barn and a turning windmill. There is a charm shop branch on the pier. The shopkeeper says they hardly know Koko.',
+      ja: '🌻 小さなヨットがひまわりの島まで行くようになりました！丘に並ぶひまわりはみんな南向き。赤い納屋と、くるくる回る風車もあります。桟橋にはチャーム屋さんの支店も。店長は、ココのことはよく知らないそうです。',
+    },
+    link: ['ride', 'sunflower'],
+  },
+};
+
 export const NOTICES: readonly Notice[] = [
+  ...OPEN_SEA.map((island) => SEA_NOTICES[island]).reverse(),
+  {
+    id: 'rental-bikes',
+    date: '2026-12-31',
+    text: {
+      'zh-tw':
+        '🚲 碼頭的吊飾小舖旁邊多了兩排出租腳踏車，想騎車點它們就好。小舖也點得到了，一點就直接站到櫃檯前面。部屋門口那台是我自己的，拍照可以，不外借。',
+      en: '🚲 Two rows of rental bikes now stand beside the charm shop on the pier, so tap them when you want to ride. The shop can be tapped too, and takes you straight to the counter. The bike by my door is my own: photos are fine, loans are not.',
+      ja: '🚲 桟橋のチャーム屋さんの横に、レンタサイクルが 2 列並びました。乗りたいときはそこをタップしてください。お店もタップできて、そのままカウンターの前まで行けます。部屋の前の 1 台は私の自転車。写真はどうぞ、貸し出しはしていません。',
+    },
+    link: ['ride', 'home'],
+  },
+  {
+    id: 'wardrobe-hair',
+    date: '2026-12-31',
+    text: {
+      'zh-tw':
+        '💇 騎士的髮型從 10 種變成 30 種！公主切、狼尾、雙麻花辮、龐克頭，還有大到要先壓一下才戴得上安全帽的爆炸頭。衣櫃也多了浴衣、恐龍裝、披風和噗溜帽，搭一套去兜風吧。',
+      en: '💇 The rider’s hairstyles went from 10 to 30! Princess cut, wolf cut, twin braids, a mohawk, and an afro so big it needs a squash before the helmet fits. The wardrobe also has a yukata, a dino suit, a cape and a Puliu hat, so put together a look and go for a ride.',
+      ja: '💇 ライダーの髪型が 10 種類から 30 種類になりました！姫カット、ウルフ、三つ編みおさげ、モヒカン、それに一度押さえないとヘルメットが入らない特大アフロも。浴衣、恐竜スーツ、マント、プリウの帽子も増えたので、好きに組み合わせて走りに行きましょう。',
+    },
+    link: ['ride', 'home'],
+  },
+  {
+    id: 'star-lap',
+    date: '2026-12-31',
+    text: {
+      'zh-tw':
+        '⭐ 星星挑戰不用選岔路了！車子自己認路，一趟就能把星星全部吃完，專心左右腳踩踏板就好，節奏踩穩也比以前更快。吃完會自己騎回碼頭，掛上秒數牌還能湊近看看自己那一塊。',
+      en: '⭐ No more forks in the star challenge! The bike knows the way and one run passes every star, so all you do is pedal left and right, and a steady rhythm now takes you faster than before. When the last star is gone it rides itself back to the pier, and once your time plate is up you get a close look at it.',
+      ja: '⭐ スターチャレンジで分かれ道を選ばなくてよくなりました！道は自転車が知っていて、ひと走りで星を全部食べられます。あとは左右の足でこぐだけ。リズムが安定すると、前よりもっと速く走れます。食べ終わると自分で桟橋へ戻り、タイムの札を掛けると、自分の札を近くで見られます。',
+    },
+    link: ['ride', 'home'],
+  },
+  {
+    id: 'crab-sign',
+    date: '2026-12-31',
+    text: {
+      'zh-tw':
+        '🕹️ 電玩館的街機小螃蟹頭上多了一塊「1P」。點牠會跟你討投幣，坐上去就湊成 2P；晚上沒人陪，牌子會自己倒數「CONTINUE?」。',
+      en: '🕹️ The Arcade Crab now floats a 1P sign over its head. Poke it and it asks for a coin; hop on and you become 2P. At night, with nobody around, the sign counts down: CONTINUE?',
+      ja: '🕹️ アーケードのカニの頭の上に「1P」の札が浮かびました。つつくとコインをねだり、背中に乗ればあなたが 2P。だれもいない夜は、札がひとりで「CONTINUE?」と数えています。',
+    },
+    link: ['ride', 'home'],
+  },
+  {
+    id: 'goblin-cleaner',
+    date: '2026-12-30',
+    text: {
+      'zh-tw':
+        '🦴 島上搬來一隻戴紅兜帽的哥布林，眼睛圓、嘴巴大，整天到處亂晃。龍現在會把吃剩的魚骨頭往塔下丟，越堆越高，堆滿了牠就會跑去清掉。點牠一下，牠會嚇一大跳。',
+      en: '🦴 A goblin in a red hood has moved to the island, all round eyes and big grin, and it wanders about all day. The dragon now drops its leftover fishbones below the tower; once the pile is full, the goblin runs over to clear it. Give it a tap and it jumps out of its skin.',
+      ja: '🦴 島に赤いずきんのゴブリンが引っ越してきました。まんまるの目に大きな口で、一日じゅう島をうろうろ。竜が食べ残した魚の骨を塔の下に落とすようになり、山がいっぱいになると片づけに走ります。タップすると、とびあがって驚きます。',
+    },
+    link: ['ride', 'home'],
+  },
   {
     id: 'bugs',
     date: '2026-12-30',
@@ -285,9 +379,9 @@ export const NOTICES: readonly Notice[] = [
     id: 'sail-soon',
     date: '2026-12-14',
     text: {
-      'zh-tw': '⛵ 小帆船即將營業！離島還在整理，先牽門口的腳踏車在本島騎一圈吧。',
-      en: '⛵ The sailboat opens soon! The other islands are still being tidied up, so take the bike for a spin around the home island first.',
-      ja: '⛵ ヨット、まもなく営業！ほかの島は準備中なので、まずは玄関の自転車で本島をひとまわりしてね。',
+      'zh-tw': '⛵ 小帆船即將營業！離島還在整理，先到碼頭牽一台腳踏車，在本島騎一圈吧。',
+      en: '⛵ The sailboat opens soon! The other islands are still being tidied up, so grab a bike at the pier for a spin around the home island first.',
+      ja: '⛵ ヨット、まもなく営業！ほかの島は準備中なので、まずは桟橋の自転車で本島をひとまわりしてね。',
     },
   },
   {
@@ -323,9 +417,9 @@ export const NOTICES: readonly Notice[] = [
     id: 'home-island',
     date: '2026-12-11',
     text: {
-      'zh-tw': '🚲 本島放大四倍！門口的腳踏車借你騎，有「逛島」和「挑戰」兩種玩法。',
-      en: '🚲 The home island is four times bigger! Borrow the bike by the door and choose Explore or Challenge.',
-      ja: '🚲 本島が4倍に！玄関の自転車で「島めぐり」と「チャレンジ」の2つの遊び方ができます。',
+      'zh-tw': '🚲 本島放大四倍！腳踏車借你騎，有「逛島」和「挑戰」兩種玩法。',
+      en: '🚲 The home island is four times bigger! Borrow a bike and choose Explore or Challenge.',
+      ja: '🚲 本島が4倍に！自転車で「島めぐり」と「チャレンジ」の2つの遊び方ができます。',
     },
     link: ['ride', 'home'],
   },

@@ -19,6 +19,7 @@ import {
   TorusGeometry,
   Vector3,
 } from 'three';
+import { sealedC } from '../../../core/site/koko';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -109,7 +110,8 @@ export const CHARMS: readonly CharmSpec[] = [
       tail8: [-0.216, -0.056, 0.221, 0.949],
       tail9: [0.176, 0.003, -0.203, -0.963],
     },
-    hook: [-0.3, 0.78],
+    // 扣在頭後面的脖子上，臉才不會被擋住（換造型或姿勢要重找，neck5 那根骨頭附近最平）
+    hook: [0.24, -0.35],
     cap: 0.45,
     turn: 0.5,
     fine: /./,
@@ -149,6 +151,14 @@ export interface CharmModel {
   skin: { geometry: BufferGeometry; material: MeshPhongMaterial } | null;
   /** 身體中間離掛鉤多遠（近看時鏡頭對準這裡） */
   middle: number;
+}
+
+/** 這個 id 的吊飾怎麼做；不在 CHARMS 裡的另外放（見 core/site/sealed.ts），真的有人掛、有人拿起來才下載 */
+export async function specOf(id: string): Promise<CharmSpec | null> {
+  const known = CHARMS.find((c) => c.id === id);
+  if (known) return known;
+  const extra = await sealedC();
+  return extra.id === id ? extra : null;
 }
 
 export async function loadCharm(spec: CharmSpec): Promise<CharmModel> {

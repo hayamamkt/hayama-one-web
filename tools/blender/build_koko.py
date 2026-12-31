@@ -710,4 +710,5 @@ def main():
     print("KOKO BUILT", tris, "三角形", OUT.stat().st_size, "bytes")
 
 
-main()
+if __name__ == "__main__":  # build_goblin.py 借用上面捏形狀的工具
+    main()

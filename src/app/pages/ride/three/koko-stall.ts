@@ -4,7 +4,6 @@ import {
   Group,
   LoopOnce,
   LoopRepeat,
-  type Material,
   Mesh,
   type MeshLambertMaterial,
   MeshStandardMaterial,
@@ -15,8 +14,12 @@ import {
 } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { loadMob } from '../../../shared/three/mob-loader';
-import { SHOP_AT, SHOP_FACING, SHOP_SIZE } from './koko-spot';
+import type { Disguise } from '../../../core/site/koko-branch';
+import { KokoDisguise } from './koko-disguise';
+import { SHOP_SIZE, type ShopSpot } from './koko-spot';
 import { KOKO_OUTFITS } from './koko-outfits';
+import { secretCard } from './secret-card';
+import type { SampleState } from '../../../core/site/charms';
 import { charmMaterial, type CharmModel, CHARMS, loadCharm } from './charm-models';
 
 /**
@@ -24,6 +27,7 @@ import { charmMaterial, type CharmModel, CHARMS, loadCharm } from './charm-model
  *
  * 有人騎過來，摳摳就從櫃檯底下跳出來打招呼，之後待著、偶爾講兩句；屋簷下掛著六種吊飾的樣品，風吹會晃。
  * 真的換吊飾在小舖的面板裡（shop/charm-shop.ts），這裡只管島上看得到的樣子。
+ * 離島的分店是同一個攤子、同一隻，只是多了變裝（koko-disguise.ts）。
  */
 
 /** 多近跳出來打招呼、多遠算離開了（下次再來會再跳一次） */
@@ -52,11 +56,6 @@ const FRONT_TALL = { y: 1.42, z: 0.6, halfW: 1.3, halfH: 1.2 };
 const HEAD = new Vector3(0, 1.92, 0);
 const BODY = new Vector3(0, 1.15, 0);
 const HANG = 0.2;
-/** 還不能換的吊飾：只看得到影子 */
-const LOCKED = new MeshStandardMaterial({ color: '#4b403b', roughness: 1 });
-
-/** 屋簷下的吊飾：還沒拍到、可以換了、已經換過 */
-export type SampleState = 'locked' | 'ready' | 'got';
 /** 站在櫃檯前面時，東西在畫面上的哪裡（px） */
 export interface StallSpots {
   charms: Readonly<Record<string, readonly [x: number, y: number]>>;
@@ -74,10 +73,13 @@ export class KokoStall {
   readonly parts: Object3D[];
   private readonly mixer: AnimationMixer;
   private readonly actions: ReadonlyMap<string, AnimationAction>;
-  private readonly samples: { id: string; root: Group; own: Map<Mesh, Mesh['material']> }[] = [];
-  /** 有客人站在櫃檯前面時，每種吊飾的狀態；沒有客人是 null */
-  private guest: Readonly<Record<string, SampleState>> | null = null;
+  /** 屋簷下的六種：還沒拍到的只掛 card，看不到 charm */
+  private readonly samples: { id: string; root: Group; charm: Object3D; card: Object3D }[] = [];
+  private states: Readonly<Record<string, SampleState>> = {};
+  /** 有客人站在櫃檯前面 */
+  private guest = false;
   private away = false;
+  private readonly disguise: KokoDisguise | null;
   private readonly shades: MeshStandardMaterial[] = [];
   private current: AnimationAction | null = null;
   private greeted = false;
@@ -93,10 +95,12 @@ export class KokoStall {
     private readonly koko: Object3D,
     charms: readonly (CharmModel | null)[],
     private readonly lamp: PointLight,
+    spot: ShopSpot,
+    look: Disguise | null,
   ) {
     this.root.name = 'thing_koko_shop';
-    this.root.position.copy(SHOP_AT);
-    this.root.rotation.y = SHOP_FACING;
+    this.root.position.copy(spot.at);
+    this.root.rotation.y = spot.facing;
     this.root.scale.setScalar(SHOP_SIZE);
     shop.traverse((o) => {
       if (!(o instanceof Mesh)) return;
@@ -106,10 +110,10 @@ export class KokoStall {
       m.emissive.set('#ffe2a0');
       this.shades.push(m);
     });
-    const spot = shop.getObjectByName('KokoSpot');
-    if (spot) {
-      koko.position.copy(spot.position);
-      koko.scale.copy(spot.scale);
+    const seat = shop.getObjectByName('KokoSpot');
+    if (seat) {
+      koko.position.copy(seat.position);
+      koko.scale.copy(seat.scale);
     }
     const lampAt = shop.getObjectByName('LampSpot');
     this.root.updateWorldMatrix(false, false);
@@ -118,6 +122,7 @@ export class KokoStall {
     this.hand = koko.getObjectByName('Charm');
     this.hangSamples(shop, charms);
     dress(koko);
+    this.disguise = look && KokoDisguise.wear(koko, look);
     this.parts = [shop, koko];
     this.mixer = new AnimationMixer(koko);
     this.actions = new Map(koko.animations.map((c) => [c.name, this.mixer.clipAction(c)]));
@@ -128,17 +133,16 @@ export class KokoStall {
   /** 燈籠的光：開始畫之前就要放進場景。小舖晚一點才到，那時候才多一盞燈，全部材質都要重編 */
   static lantern(): PointLight {
     const light = new PointLight('#ffd08a', 0, 7, 1.6);
-    light.position.copy(SHOP_AT);
     return light;
   }
 
-  static async load(lamp: PointLight): Promise<KokoStall> {
+  static async load(lamp: PointLight, spot: ShopSpot, look: Disguise | null): Promise<KokoStall> {
     const [shop, koko, ...charms] = await Promise.all([
       new GLTFLoader().loadAsync('/models/koko_shop.glb').then((g) => g.scene),
       loadMob('koko'),
       ...CHARMS.map((spec) => loadCharm(spec).catch(() => null)),
     ]);
-    return new KokoStall(shop, koko, charms, lamp);
+    return new KokoStall(shop, koko, charms, lamp, spot, look);
   }
 
   /** 燈籠開幾成（白天 0、晚上 1） */
@@ -152,7 +156,7 @@ export class KokoStall {
     this.koko.visible = d < FAR;
     if (!this.koko.visible) return;
     this.samples.forEach(({ id, root }, i) => {
-      const ready = this.guest?.[id] === 'ready';
+      const ready = this.guest && this.states[id] === 'ready';
       root.rotation.z = Math.sin(t * (ready ? 3.4 : 1.4) + i * 1.7) * (ready ? 0.16 : 0.07);
     });
     const turn = (this.away ? Math.PI : 0) - this.koko.rotation.y;
@@ -168,6 +172,7 @@ export class KokoStall {
       this.play(++this.chats % TIDY_EVERY ? 'talk' : 'tidy');
     }
     this.mixer.update(dt);
+    this.disguise?.update(dt);
     this.handOver();
   }
 
@@ -191,19 +196,30 @@ export class KokoStall {
     done();
   }
 
-  /** 有客人站到櫃檯前面（或換到新的吊飾）：照狀態把吊飾畫成影子或原本的顏色。null 是客人走了 */
-  serve(guest: Readonly<Record<string, SampleState>> | null): void {
+  /** 有客人站到櫃檯前面、客人走了 */
+  serve(guest: boolean): void {
     this.guest = guest;
     if (!guest) this.away = false;
-    for (const { id, own } of this.samples)
-      for (const [mesh, material] of own)
-        mesh.material = guest?.[id] === 'locked' ? (LOCKED as Material) : material;
+  }
+
+  /** 每種吊飾的狀態；不知道的當作還沒拍到 */
+  show(states: Readonly<Record<string, SampleState>>): void {
+    this.states = states;
+    for (const { id, charm, card } of this.samples) {
+      charm.visible = (states[id] ?? 'locked') !== 'locked';
+      card.visible = !charm.visible;
+    }
   }
 
   /** 講一句話；away 是轉過去背對著客人 */
   say(away: boolean): void {
     this.away = away;
     if (!this.giving && !away) this.play('talk');
+  }
+
+  /** 分店店長的變裝掉下來 */
+  slip(): void {
+    this.disguise?.slip();
   }
 
   /** 站在櫃檯前面的鏡頭：照畫面的長寬比退到剛好看得到全部 */
@@ -277,6 +293,7 @@ export class KokoStall {
 
   private hangSamples(shop: Object3D, charms: readonly (CharmModel | null)[]): void {
     const material = charmMaterial();
+    const secret = secretCard();
     charms.forEach((charm, i) => {
       const hook = shop.getObjectByName(`Hook${i}`);
       if (!charm) return;
@@ -288,15 +305,14 @@ export class KokoStall {
       this.root.add(held);
       this.held.set(charm.spec.id, held);
       if (!hook) return;
-      sample.position.copy(hook.position);
-      sample.scale.setScalar(SAMPLE);
-      shop.add(sample);
-      const own = new Map<Mesh, Mesh['material']>();
-      sample.traverse((o) => {
-        if (o instanceof Mesh) own.set(o, o.material);
-      });
-      this.samples.push({ id: charm.spec.id, root: sample, own });
+      const card = secret.clone();
+      const root = new Group().add(sample, card);
+      root.position.copy(hook.position);
+      root.scale.setScalar(SAMPLE);
+      shop.add(root);
+      this.samples.push({ id: charm.spec.id, root, charm: sample, card });
     });
+    this.show(this.states);
   }
 }
 

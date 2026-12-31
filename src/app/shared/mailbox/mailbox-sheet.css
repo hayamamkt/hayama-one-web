@@ -1,0 +1,172 @@
+dialog {
+  width: min(480px, calc(100% - 20px));
+  max-height: calc(100% - 20px);
+  padding: 18px 20px 20px;
+  border: 0;
+  border-radius: 22px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 20px 60px rgb(0 0 0 / 0.3);
+  text-align: left;
+  overflow-y: auto;
+}
+dialog::backdrop {
+  background: rgb(16 24 34 / 0.55);
+}
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+h2,
+p {
+  margin: 0;
+}
+h2 {
+  font-size: 20px;
+  font-weight: 900;
+}
+button {
+  font: inherit;
+  cursor: pointer;
+}
+button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.x {
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink);
+  font-size: 24px;
+}
+.desc {
+  margin: 2px 0 14px;
+  color: rgb(var(--ink-rgb) / 0.75);
+  font-size: 14px;
+  line-height: 1.65;
+}
+.demo {
+  margin-bottom: 8px;
+  color: var(--link);
+  font-size: 13px;
+  font-weight: 800;
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 16px;
+}
+.row .desc {
+  margin: 0;
+}
+.pill {
+  min-height: 44px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 999px;
+  background: rgb(var(--ink-rgb) / 0.1);
+  color: var(--ink);
+  font-weight: 800;
+}
+.pill.primary {
+  background: var(--siroll-500);
+  color: #fff;
+}
+
+/* 一疊信封：深淺色都是牛皮紙的顏色，沒拆的亮一點、有紫色封蠟 */
+ul {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.envelope {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 10px 14px 10px 12px;
+  border: 0;
+  border-radius: 6px;
+  background: #d9c7a6;
+  color: var(--ink-fixed);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.2);
+  text-align: left;
+}
+.envelope.unread {
+  background: #f6e6c4;
+}
+.envelope:hover {
+  translate: 0 -2px;
+}
+.envelope app-sender-stamp {
+  flex: none;
+  scale: 0.86;
+}
+.envelope b {
+  flex: 1;
+  font-size: 17px;
+}
+.envelope small {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--siroll-600);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
+}
+app-letter-paper {
+  margin: 10px 2px 4px;
+}
+
+/* 寫信 */
+.sentence {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 17px;
+  font-weight: 800;
+}
+select,
+input {
+  min-height: 44px;
+  max-width: 100%;
+  padding: 0 12px;
+  border: 2px solid rgb(var(--ink-rgb) / 0.3);
+  border-radius: 12px;
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+  /* 小於 16px 的話，iPhone 點下去會把整頁放大 */
+  font-size: 16px;
+}
+label {
+  display: grid;
+  gap: 6px;
+  margin-top: 16px;
+  font-weight: 800;
+}
+input {
+  width: 100%;
+  box-sizing: border-box;
+}
+.status {
+  min-height: 1.6em;
+  margin-top: 10px;
+  font-weight: 700;
+  text-align: center;
+}
+.done {
+  padding: 26px 8px 10px;
+  font-size: 18px;
+  font-weight: 800;
+  text-align: center;
+}

@@ -10,11 +10,13 @@ import {
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import type { Look } from '../../../shared/three/look';
-import type { Outfit } from '../../../core/site/outfit';
+import { OwnShade } from '../../../shared/three/own-shade';
+import { needsExtra, type Outfit } from '../../../core/site/outfit';
 import {
   bikeFor,
   BIKES,
   type BikeModel,
+  extraKit,
   HEIGHTS,
   LOOKS,
   RIDE,
@@ -114,12 +116,15 @@ class Frame {
 export class Bike {
   /** 整台車（含騎士）：場景設定它的位置與方向 */
   readonly root = new Group();
+  /** 車身上的影子：每次畫之前要 update */
+  readonly shade = new OwnShade(this.root);
   /** 停車時往旁邊斜的那一層（繞著輪子著地的線轉） */
   private readonly tilt = new Group();
   /** 車頭燈：天黑才亮。開關由場景管（headlight） */
   readonly lamp = new SpotLight('#fff1c9', 0, 26, 0.55, 0.6, 1.4);
   private readonly loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   private readonly riders = new Map<RiderModel, Promise<Rider>>();
+  private readonly extras = new Set<RiderModel>();
   private readonly frames = new Map<BikeModel, Promise<Frame>>();
   private rider: Rider | null = null;
   private frame: Frame | null = null;
@@ -165,7 +170,7 @@ export class Bike {
     const ticket = ++this.dressing;
     const look = LOOKS[o.rider];
     const [rider, frame] = await Promise.all([
-      this.loadRider(look.model),
+      this.loadRider(look.model, needsExtra(o)),
       this.loadFrame(bikeFor(look.model)),
     ]);
     if (ticket !== this.dressing) return;
@@ -263,7 +268,22 @@ export class Bike {
     if (!this.lent) this.rider?.ride(crank, this.steer, s);
   }
 
-  private loadRider(model: RiderModel): Promise<Rider> {
+  /** extra：這一套有後來做的髮型或衣服，要多載一個檔；載不到就先穿別的，不擋著不讓騎 */
+  private async loadRider(model: RiderModel, extra: boolean): Promise<Rider> {
+    const [rider, more] = await Promise.all([
+      this.loadBase(model),
+      extra && !this.extras.has(model)
+        ? this.loader.loadAsync(extraKit(model)).catch(() => null)
+        : null,
+    ]);
+    if (more) {
+      this.extras.add(model);
+      rider.addExtra(more);
+    }
+    return rider;
+  }
+
+  private loadBase(model: RiderModel): Promise<Rider> {
     let p = this.riders.get(model);
     if (!p) {
       p = this.loader.loadAsync(`${KIT}/rider_${model}.glb`).then((gltf) => new Rider(gltf, model));
@@ -276,9 +296,11 @@ export class Bike {
   private loadFrame(model: BikeModel): Promise<Frame> {
     let p = this.frames.get(model);
     if (!p) {
-      p = this.loader
-        .loadAsync(`${KIT}/${model}.glb`)
-        .then((gltf) => new Frame(gltf.scene, model, this.look));
+      p = this.loader.loadAsync(`${KIT}/${model}.glb`).then((gltf) => {
+        const frame = new Frame(gltf.scene, model, this.look);
+        this.shade.adopt(frame.root);
+        return frame;
+      });
       p.catch(() => this.frames.delete(model));
       this.frames.set(model, p);
     }

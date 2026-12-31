@@ -1,0 +1,47 @@
+@let p = text();
+<app-page-shell>
+  <article>
+    <h1>{{ p.title }}</h1>
+    <p class="lead">{{ p.lead }}</p>
+    <p class="date">
+      {{ p.updated }} <time>{{ updated }}</time>
+    </p>
+
+    <ng-container *ngTemplateOutlet="section; context: { $implicit: p.local }" />
+    <ng-container *ngTemplateOutlet="section; context: { $implicit: p.shared }" />
+    <ng-container
+      *ngTemplateOutlet="
+        section;
+        context: { $implicit: p.resident, note: residentOpen ? null : p.residentSoon }
+      "
+    />
+    @if (mailboxOpen) {
+      <ng-container *ngTemplateOutlet="section; context: { $implicit: p.mailbox }" />
+    }
+    <ng-container *ngTemplateOutlet="section; context: { $implicit: p.services }" />
+    <ng-container *ngTemplateOutlet="section; context: { $implicit: p.remove }" />
+
+    <p class="contact">
+      <a [routerLink]="['/', i18n.lang(), 'delete-data']">{{ p.contact }}</a>
+    </p>
+  </article>
+</app-page-shell>
+
+<ng-template #section let-s let-note="note">
+  <section>
+    <h2>{{ s.title }}</h2>
+    @if (note) {
+      <p class="note">{{ note }}</p>
+    }
+    @for (line of s.text; track $index) {
+      <p>{{ line }}</p>
+    }
+    @if (s.list) {
+      <ul>
+        @for (item of s.list; track $index) {
+          <li>{{ item }}</li>
+        }
+      </ul>
+    }
+  </section>
+</ng-template>

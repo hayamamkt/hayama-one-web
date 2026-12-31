@@ -1,7 +1,15 @@
 import { en } from '../i18n/dict.en';
 import { ja } from '../i18n/dict.ja';
 import { zhTW } from '../i18n/dict.zh-tw';
-import { DEFAULT_OUTFIT, FRAME_COLORS, lookOf, noBottom, type Outfit, parseOutfit } from './outfit';
+import {
+  DEFAULT_OUTFIT,
+  FRAME_COLORS,
+  lookOf,
+  needsExtra,
+  noBottom,
+  type Outfit,
+  parseOutfit,
+} from './outfit';
 import { ITEMS, LOOKS, PARTS, RIDERS } from './rider-kit';
 
 describe('換裝', () => {
@@ -48,6 +56,12 @@ describe('換裝', () => {
     const dress = ITEMS.top.findIndex((t) => t.value === 'Top_Frock');
     expect(noBottom({ ...DEFAULT_OUTFIT.pick, top: dress })).toBe(true);
     expect(noBottom(DEFAULT_OUTFIT.pick)).toBe(false);
+  });
+
+  it('後來做的髮型、衣服：穿到了才要多載一個檔', () => {
+    expect(needsExtra(DEFAULT_OUTFIT)).toBe(false);
+    const hair = ITEMS.hair.findIndex((h) => h.extra);
+    expect(needsExtra({ ...DEFAULT_OUTFIT, pick: { ...DEFAULT_OUTFIT.pick, hair } })).toBe(true);
   });
 
   it('四個人的預設造型，每一項都挑得到', () => {
