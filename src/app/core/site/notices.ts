@@ -60,6 +60,17 @@ const SEA_NOTICES: Readonly<Record<SeaIsland, Notice>> = {
 export const NOTICES: readonly Notice[] = [
   ...OPEN_SEA.map((island) => SEA_NOTICES[island]).reverse(),
   {
+    id: 'puliu-voice',
+    date: '2026-12-31',
+    text: {
+      'zh-tw':
+        '🫧 點一下島上的噗溜，牠會蹦起來喊自己的名字：「噗溜！」首頁和騎車的路上都點得到。晚上牠睡著了，喊出來的是夢話。',
+      en: '🫧 Tap the Puliu on the island and it hops up and shouts its own name: “Puliu!” It works on the front page and along the road. At night it is fast asleep, so all you get is sleep talk.',
+      ja: '🫧 島のプリウをつつくと、ぴょんと跳ねて自分の名前を叫びます。「プリウ！」トップページでも、自転車で走る道ばたでもどうぞ。夜はぐっすりなので、出てくるのは寝言です。',
+    },
+    link: ['ride', 'home'],
+  },
+  {
     id: 'rental-bikes',
     date: '2026-12-31',
     text: {

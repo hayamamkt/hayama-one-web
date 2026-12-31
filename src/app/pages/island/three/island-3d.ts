@@ -100,6 +100,7 @@ export class Island3d {
       onView: (v) => this.view.emit(v),
       onDragon: (spot) => this.tag().place(spot),
       onAloft: (on) => this.aloft.emit(on),
+      onPuliu: (asleep) => sfx.play(asleep ? 'puliuAsleep' : 'puliu'),
     };
     const dress = (scene: IslandScene) => {
       scene.setHour(this.hour());
@@ -108,6 +109,7 @@ export class Island3d {
       scene.setMail(this.mail());
       scene.setStallSign(i18n.t().ride.plaza.stall);
       scene.setCrabCoin(i18n.t().ride.crab.coin);
+      scene.setPuliu(i18n.t().island.puliu);
     };
     /** 蓋一座新的，或接上留著的那座 */
     const open = async () => {
@@ -194,6 +196,10 @@ export class Island3d {
     effect(() => {
       const coin = i18n.t().ride.crab.coin;
       this.scene?.setCrabCoin(coin);
+    });
+    effect(() => {
+      const words = i18n.t().island.puliu;
+      this.scene?.setPuliu(words);
     });
     effect(() => {
       if (!this.depart()) return;

@@ -46,6 +46,9 @@ const ROAM = 2.5;
 const SPEED = 0.7;
 /** 拍照時多近的會轉過來看鏡頭 */
 const LOOK = 30;
+/** 被點到：蹦起來幾秒、多高 */
+const POKE_TIME = 0.8;
+const POKE_HOP = 0.9;
 /** 跟大噗溜王遊行：隊伍裡隔多遠、落後時最快多快追上 */
 const PARADE_GAP = 2;
 const CATCH_UP = 4;
@@ -64,6 +67,8 @@ interface Slime {
   heading: number;
   /** 跳的節奏錯開 */
   phase: number;
+  /** 被點到以後蹦起來，還剩幾秒 */
+  poked: number;
 }
 
 export class RideSlimes {
@@ -91,6 +96,7 @@ export class RideSlimes {
         goal: new Vector3(),
         heading: 0,
         phase: Math.random() * 10,
+        poked: 0,
       });
     }
   }
@@ -147,6 +153,17 @@ export class RideSlimes {
       }
       this.move(s, t, dt, eye, animate);
     }
+  }
+
+  /** 點得到的：完整冒出來的那幾隻 */
+  get awake(): Object3D[] {
+    return this.slimes.filter((s) => s.state === 'roam' || s.state === 'parade').map((s) => s.root);
+  }
+
+  /** 點了這一隻：蹦一下 */
+  poke(root: Object3D): void {
+    const s = this.slimes.find((o) => o.root === root);
+    if (s) s.poked = POKE_TIME;
   }
 
   /** 拍照時入鏡的候選：看得到的史萊姆（大噗溜王也是史萊姆，另外帶 id，有自己的名字和評語） */
@@ -236,7 +253,9 @@ export class RideSlimes {
 
     // 一跳一跳（看鏡頭時跳得比較開心）
     const beat = animate ? Math.abs(Math.sin(t * (watching ? 4.5 : 3.2) + s.phase)) : 0;
-    const hop = beat * (watching ? 0.5 : 0.3) * g;
+    s.poked = Math.max(0, s.poked - dt);
+    const leap = animate ? Math.sin((Math.PI * s.poked) / POKE_TIME) * POKE_HOP : 0;
+    const hop = Math.max(beat * (watching ? 0.5 : 0.3), leap) * g;
     s.root.position.set(s.at.x, s.at.y + hop - (1 - g) * HEIGHT, s.at.z);
     s.root.rotation.y = s.heading;
     const squash = 1 - beat;

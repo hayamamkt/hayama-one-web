@@ -40,6 +40,8 @@ export const en: Dict = {
     more: 'Dev logs are in News',
   },
   island: {
+    /** 點噗溜，牠會喊自己的名字；睡著的時候說夢話（畫在島上） */
+    puliu: { awake: 'Puliu!', asleep: 'Puliu… zz' },
     mood: 'Time on the island',
     day: 'Day',
     dusk: 'Sunset',
