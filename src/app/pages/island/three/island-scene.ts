@@ -63,6 +63,7 @@ import { HOME_SHOP, onPierFloor, PIER_KEEP_OUT, RENTAL } from '../../ride/three/
 import { Sky } from '../../ride/three/sky';
 import { ANGER, KingVisit, Pokes } from './king-visit';
 import { Slime } from './slime';
+import { GOBLIN_OPEN } from '../../../core/site/bone-store';
 import { Goblin } from '../../../shared/three/goblin';
 import { Treant } from '../../../shared/three/treant';
 import { Walker, type WalkerPath } from '../../../shared/three/walker';
@@ -510,7 +511,7 @@ export class IslandScene {
     });
     this.addMonsters(root, plants.scene, skin);
     this.addWalker(data);
-    void this.addGoblin(data);
+    if (GOBLIN_OPEN) void this.addGoblin(data);
     void this.addPierDecor();
     if (data.fish?.length) {
       this.fish = new RiverFish(data.fish, this.opts.reducedMotion);

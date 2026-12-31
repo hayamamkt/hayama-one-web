@@ -72,6 +72,7 @@ import { Bike } from './bike';
 import { Bugs } from './bugs/bugs';
 import { GhostRiders, type GhostTrip } from './ghost-riders';
 import { findSpawns, RideSlimes } from './ride-slimes';
+import { GOBLIN_OPEN } from '../../../core/site/bone-store';
 import { Goblin } from '../../../shared/three/goblin';
 import { Treant } from '../../../shared/three/treant';
 import { Walker } from '../../../shared/three/walker';
@@ -833,7 +834,7 @@ export class RideScene {
       this.scene.add(rock.root);
     });
     void this.tower?.addDragon(this.look, () => this.applyMood());
-    void this.addGoblin(data);
+    if (GOBLIN_OPEN) void this.addGoblin(data);
     this.bike = bike;
     if (this.outfit) void bike.setOutfit(this.outfit); // 載入途中又換過裝
     this.lapRoute = this.net.follow(STAR_LAPS[this.opts.island]);

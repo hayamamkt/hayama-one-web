@@ -15,6 +15,7 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import type { XZ } from './geometry';
 import type { Look } from './look';
 import type { WalkerPath } from './walker';
+import { GOBLIN_OPEN } from '../../core/site/bone-store';
 import { BonePile } from './bone-pile';
 import { NavGrid, type NavIsland } from './nav-grid';
 import { eachTree, SkyFloor } from './sky-floor';
@@ -183,7 +184,7 @@ export class SigirollTower {
     const [x, z] = [at.x + BONES.x, at.z + BONES.z];
     land.pile.at.set(x, land.groundAt(x, z), z);
     land.pile.root.position.copy(land.pile.at);
-    root.add(land.pile.root);
+    if (GOBLIN_OPEN) root.add(land.pile.root);
     return land;
   }
 
@@ -213,14 +214,14 @@ export class SigirollTower {
       ground: (x, z) => this.groundAt(x, z),
       isNight: () => this.night,
       sound: { play: (...args) => this.sound?.play(...args) },
-      onToss: (bone, clink) => this.pile.drop(bone, clink),
+      ...(GOBLIN_OPEN && { onToss: (bone, clink) => this.pile.drop(bone, clink) }),
     });
     day.root.name = 'thing_sigiroll_dragon';
     rename(day.root);
     look.adopt(day.root);
     this.root.add(day.root);
     const bone = gltf.scene.getObjectByName('dragon_fishbone');
-    if (bone) this.pile.stock(bone);
+    if (GOBLIN_OPEN && bone) this.pile.stock(bone);
     day.pose(false);
     this.height = standingHeight(day.root) || PERCHED[1];
     day.pose(this.night);
