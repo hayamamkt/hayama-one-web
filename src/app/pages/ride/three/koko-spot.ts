@@ -28,6 +28,13 @@ export const PIER_KEEP_OUT = [
   { x: RENTAL.at.x, z: RENTAL.at.z, r: 3 },
 ] as const;
 
+/** 碼頭一帶（木棧道、小舖、吊飾架、出租腳踏車）留給客人：噗溜不進來。往南一路到海 */
+const HARBOR = { west: -50, east: -27, north: 34 } as const;
+
+/** (x, z) 離碼頭一帶不到 room 公尺嗎 */
+export const nearHarbor = (x: number, z: number, room: number): boolean =>
+  x > HARBOR.west - room && x < HARBOR.east + room && z > HARBOR.north - room;
+
 function within(
   { at, facing }: ShopSpot,
   [halfW, halfD]: readonly [number, number],
