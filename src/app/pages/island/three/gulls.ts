@@ -2,7 +2,7 @@ import { Box3, MathUtils, type Object3D } from 'three';
 import { lerpAngle } from './angle';
 
 /**
- * 繞著島飛的海鷗。白天在天上兜圈子，遇到高的房子會先爬升、飛過去再降回來；
+ * 在島上空兜圈子的海鷗。白天在高山前面這一側盤旋，遇到高的房子會先爬升、飛過去再降回來；
  * 晚上飛回碼頭，一隻一隻停在木樁上休息，天亮再起飛。
  *
  * 模型：mob_gull 的頭朝 -Z，左右翅膀 mob_gull_wing_l / _r 的原點在肩膀。
@@ -22,7 +22,9 @@ interface Gull {
   root: Object3D;
   /** 左、右翅膀 */
   wings: Object3D[];
-  r: number;
+  /** 繞的圈：東西、南北半徑，高度 */
+  rx: number;
+  rz: number;
   y: number;
   speed: number;
   phase: number;
@@ -43,10 +45,15 @@ const PERCHES: [number, number, number][] = [
 const PERCH_Y = 0.85;
 /** 飛過房子時離屋頂多高 */
 const CLEARANCE = 1.4;
-/** 離房子多遠就開始爬升 */
-const CLIMB_FROM = 4.5;
+/** 離房子多遠就開始爬升：夠遠，才是慢慢飛高，不是原地往上跳 */
+const CLIMB_FROM = 14;
 /** 從天上飛回碼頭（或起飛）要幾秒 */
-const LAND_TIME = 4;
+const LAND_TIME = 6;
+/**
+ * 三個圈的中心和大小（公尺），一圈套一圈。只在島的南半邊：北邊是高山（最高近 50 公尺），
+ * 外圈和更高的地方是奧古斯都的路線（SigirollTower 的 LOOP）。改島或改龍的路線時要一起看
+ */
+const LOOPS = { x: 4, z: 19, rx: [28, 38, 48], rz: [18, 24, 30], y: [20.5, 20, 20] };
 /** 停著的時候翅膀收起來：往後轉貼著身體、尖端往下垂一點、看起來短一截 */
 const FOLD = { turn: Math.PI / 2, droop: 0.15, length: 0.55 };
 
@@ -63,10 +70,8 @@ export class Gulls {
    * @param model 島模型裡的 mob_gull（會複製成三隻）
    * @param dock 碼頭末端
    * @param blockers 會擋路的物件（房子、大樹），已經放進場景裡
-   * @param reach 島有多大（原本那座小島是 1）：繞圈的半徑跟著放大
-   * @param lift 建築放大幾倍：飛的高度跟著抬高
    */
-  constructor(model: Object3D, dock: XZ, blockers: Object3D[], reach = 1, lift = 1) {
+  constructor(model: Object3D, dock: XZ, blockers: Object3D[]) {
     this.obstacles = blockers.map((obj) => {
       const box = new Box3().setFromObject(obj);
       return { minX: box.min.x, maxX: box.max.x, minZ: box.min.z, maxZ: box.max.z, top: box.max.y };
@@ -78,8 +83,9 @@ export class Gulls {
         wings: ['l', 'r']
           .map((s) => root.getObjectByName(`mob_gull_wing_${s}`))
           .filter((w): w is Object3D => !!w),
-        r: (9 + i * 3.5) * reach,
-        y: (9 + i * 0.8) * lift,
+        rx: LOOPS.rx[i],
+        rz: LOOPS.rz[i],
+        y: LOOPS.y[i],
         speed: 0.22 - i * 0.04,
         phase: i * 2.1,
         perch: [dock[0] + dx, PERCH_Y, dock[1] + dz, yaw],
@@ -115,6 +121,9 @@ export class Gulls {
 
   private pose(t: number): void {
     const k = MathUtils.smootherstep(this.rest, 0, 1);
+    // 先飛到碼頭上空才降下來（起飛反過來），不會貼著樹梢橫越整座島
+    const over = MathUtils.smootherstep(this.rest, 0, 0.75);
+    const down = MathUtils.smootherstep(this.rest, 0.45, 1);
     const landing = Math.sin(Math.PI * this.rest); // 起降途中拍得最用力
     for (const g of this.gulls) {
       const a = t * g.speed + g.phase;
@@ -122,18 +131,18 @@ export class Gulls {
       const glide = Math.max(0, Math.sin(t * 0.5 + g.phase)) * (1 - landing);
       const flap = Math.sin(t * 7 + g.phase) * (1 - glide);
       const fly = {
-        x: Math.cos(a) * g.r,
+        x: LOOPS.x + Math.cos(a) * g.rx,
         y: g.y + Math.sin(t * 0.8 + g.phase) * 0.6 - flap * 0.05,
-        z: Math.sin(a) * g.r * 0.8,
-        yaw: Math.atan2(Math.sin(a), -0.8 * Math.cos(a)),
+        z: LOOPS.z + Math.sin(a) * g.rz,
+        yaw: Math.atan2(g.rx * Math.sin(a), -g.rz * Math.cos(a)),
       };
       const [px, py, pz, pyaw] = g.perch;
       // 停著的時候偶爾左右張望
       const look = pyaw + Math.sin(t * 0.3 + g.phase * 3) * 0.35;
 
-      const x = MathUtils.lerp(fly.x, px, k);
-      const z = MathUtils.lerp(fly.z, pz, k);
-      g.root.position.set(x, this.clear(x, z, MathUtils.lerp(fly.y, py, k)), z);
+      const x = MathUtils.lerp(fly.x, px, over);
+      const z = MathUtils.lerp(fly.z, pz, over);
+      g.root.position.set(x, this.clear(x, z, MathUtils.lerp(fly.y, py, down)), z);
       g.root.rotation.y = lerpAngle(fly.yaw, look, k);
       g.root.rotation.z = -0.25 * (1 - k); // 繞圈時往內側傾
       g.wings.forEach((w, i) => {
