@@ -42,6 +42,8 @@ def merge(rider, shapes, size, origin, morph=None):
         a, b, c = (p[faces[:, i]] for i in range(3))
         faces = faces[np.linalg.norm(np.cross(b - a, c - a), axis=1) > 1e-10]
         morphs = {"under_hat": np.concatenate([morph(s) for s in group]) * size} if morph else {}
+        if any(s.caped is not None for s in shapes):
+            morphs["under_cape"] = np.concatenate([np.zeros_like(s.points) if s.caped is None else s.caped for s in group]) * size
         out.append((zone, p * size + origin, faces, color, bone, weight, morphs))
     return out
 

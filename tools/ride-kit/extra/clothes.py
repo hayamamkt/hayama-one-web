@@ -55,6 +55,10 @@ class Body:
         used, faces = np.unique(faces, return_inverse=True)
         return Shape(points[used], faces.reshape(-1, 3), color[used], "fixed" if zone == "fixed" else zone, table[used])
 
+    def zones(self, name):
+        """一件衣服的每一種材質"""
+        return [self.borrow(name, zone) for zone in self.rider.mesh(name)]
+
     def weight(self, table, *names):
         """這幾根骨頭（名稱開頭）加起來多重"""
         return table[:, [i for i, b in enumerate(self.bones) if b.startswith(names)]].sum(1)
@@ -186,6 +190,27 @@ def split(shape, value):
     return halves
 
 
+def outermost(origin, ways, on):
+    """從 origin 往每個方向看出去，最外面那層布有多遠（沒碰到就用最近的方向補）"""
+    corners = np.concatenate([s.points[s.faces] for s in on]) - origin
+    a, u, v = corners[:, 0], corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0]
+    out = np.zeros(len(ways))
+    for i, d in enumerate(ways):
+        h = np.cross(d, v)
+        det = (u * h).sum(1)
+        ok = np.abs(det) > 1e-12
+        inv = np.where(ok, 1 / np.where(ok, det, 1), 0)
+        p = -(a * h).sum(1) * inv
+        q = np.cross(-a, u)
+        r = q @ d * inv
+        hit = ok & (p >= 0) & (r >= 0) & (p + r <= 1)
+        out[i] = np.where(hit, (v * q).sum(1) * inv, 0).max()
+    seen = out > 0
+    if not seen.all():
+        out[~seen] = out[seen][np.argmax(ways[~seen] @ ways[seen].T, 1)]
+    return out
+
+
 def _sorted(x, y):
     k = np.argsort(x)
     return x[k], y[k]
@@ -305,6 +330,8 @@ def dino(b):
     for i in (15, 21, 27, 33):
         r = np.interp(i / 39, [0, 0.25, 0.5, 0.75, 1], [0.085, 0.075, 0.054, 0.032, 0.006])
         spike(path[i] + [0, r * 0.75, -r * 0.45], (0, 1, -0.45), 0.044 - 0.0007 * i, None)
+    for s in (tail, *spikes):
+        s.caped = [0, b.y(0.8), b.center] - s.points  # 縮進身體裡
     return [suit, belly, *lines, tail, *spikes]
 
 
@@ -364,7 +391,7 @@ def party(b):
     """蓬蓬裙洋裝：泡泡袖、三層裙，腰後面一個大蝴蝶結"""
     top = b.borrow("Top_Frock", keep=lambda c, w: c[:, 1] > b.y(0.8))
     collar = b.borrow("Top_Frock", "fixed", inside=lambda lo, hi: lo[1] > b.y(0.25) and hi[0] - lo[0] > 0.03)
-    arm = b.weight(top.weights, "UpperArm")
+    flat = top.points
     for side in ("L", "R"):
         a, e = (b.rider.at[f"{n}.{side}"] - b.head for n in ("UpperArm", "LowerArm"))
         axis = (e - a) / np.linalg.norm(e - a)
@@ -372,6 +399,7 @@ def party(b):
         on = a + np.outer((top.points - a) @ axis, axis)
         k = 0.75 * np.sin(np.pi * np.clip((t + 0.1) / 0.75, 0, 1)) * b.weight(top.weights, f"UpperArm.{side}")
         top.points = on + (top.points - on) * (1 + k)[:, None]
+    top.caped = flat - top.points
     layers, lace = petticoat(b, 1.12, 1.17, b.y(1.24))
     layers.zone = "top"
     sash = b.band(b.y(0.74), b.y(0.86), [top, layers], CREAM, lift=0.006)
@@ -446,37 +474,79 @@ BOTTOMS = {"Bottom_Flare": flare, "Bottom_Balloon": balloon, "Bottom_Ripped": ri
 
 # ── 身上的小東西（顏色全部在頂點上，主色可以換） ─────────
 def cape(b):
-    """披風：披在肩膀上、從背後垂到大腿，邊緣一圈深色"""
-    rows, cols = 18, 21
-    top, low = b.y(0.02), b.y(1.2)
-    s = np.linspace(0, 1, rows)[:, None]
-    u = np.linspace(-1, 1, cols)[None]
-    arm = b.rider.at["UpperArm.L"][0]
-    # 橫切面是包住背的半圈：上面緊、繞到肩膀前面；往下放寬、攤平
-    a = u * np.radians(118 - 48 * step(0, 0.5, s))
-    wide = 0.075 + (arm + 0.1 - 0.075) * step(-0.05, 0.18, s) + 0.04 * step(0.3, 1, s)
-    deep = 0.09 + 0.075 * step(-0.03, 0.15, s) + 0.06 * step(0.2, 1, s)
-    fold = 1 + 0.06 * np.cos(u * 14) * step(0.2, 1, s)
-    x, z = wide * np.sin(a) * fold, b.center - deep * np.cos(a) * fold
-    y = top + (low - top) * s
-    p = np.stack([x, y * np.ones_like(u), z], -1).reshape(-1, 3)
+    """
+    披風：領口在胸前用扣子扣住，蓋過兩邊肩膀，從背後垂到大腿。
+    肩膀那一截量過每一件上衣（泡泡袖、恐龍的刺和尾巴太突出，披上時先收起來：Shape.caped），貼在最外面那件的外側，骨頭權重也跟著衣服走，手怎麼擺都蓋得住。
+    """
+    tops = [part for name in b.rider.nodes if name and name.startswith("Top_") for part in b.zones(name)]
+    tops += [s for make in TOPS.values() if make is not party for s in make(b) if isinstance(s.weights, np.ndarray)]
     main, trim = rgb("b8433a"), rgb("8d2f2b")
-    color = np.repeat(main[None], len(p), 0) * (0.93 + 0.07 * np.cos(u * 14) * np.ones_like(s)).reshape(-1, 1)
-    color[-cols:] = trim
-    t = s.repeat(cols, 1).ravel()
-    weights = {"Chest": 1 - step(0.25, 0.65, t), "Spine": step(0.25, 0.65, t) * (1 - step(0.6, 1, t)), "Hips": step(0.6, 1, t)}
-    sheet = Shape(p, grid(rows, cols, False), color, "fixed", weights)
-    chest = lambda q: {"Chest": np.ones(len(q))}
-    out = [sheet]
-    front = b.front(np.array([(0.0, b.y(0.2))]), [b.borrow("Top_Puffer")], 0.012)[0]
-    grid_ = p.reshape(rows, cols, 3)
-    for edge in (grid_[:4, 0], grid_[:4, -1]):
-        start = edge[1]
-        middle = (start + front) / 2 + [0, 0.006, 0.02]
-        out.append(dyed(lock([start, middle, front], [0.026, 0.02, 0.012], [0.007] * 3, (0, 0.6, 1), 9, 6, "fixed", 1.0, chest), main))
-    pin = dyed(ball(front, (0.017, 0.017, 0.009), 7, 12, "fixed", 1.0), YELLOW)
-    pin.weights = chest(pin.points)
-    return [*out, pin]
+    heart = np.array([0, b.y(0.36), b.center])  # 從胸口往外看出去，量衣服有多遠
+
+    # 肩膀：角度 0 是正後方，左右各繞到前面的扣子；越往前領口開得越低、布越窄
+    rows, cols = 11, 57
+    round_ = np.linspace(-1, 1, cols) * 177
+    side = np.abs(round_)
+    start = 30 + 34 * step(85, 177, side)
+    end = 96 - 20 * step(100, 177, side)
+    s = np.linspace(0, 1, rows)[:, None]
+    tilt, turn = np.radians(start + (end - start) * s), np.radians(np.broadcast_to(round_, (rows, cols)))
+    ways = np.stack([np.sin(tilt) * np.sin(turn), np.cos(tilt), -np.sin(tilt) * np.cos(turn)], -1)
+    far = outermost(heart, ways.reshape(-1, 3), tops).reshape(rows, cols)
+    for _ in range(4):  # 抹平，但不可以比衣服還裡面
+        soft = np.pad(far, 1, mode="edge")
+        soft = (soft[:-2, 1:-1] + soft[2:, 1:-1] + soft[1:-1, :-2] + soft[1:-1, 2:] + 2 * far) / 6
+        far = np.maximum(far, soft)
+    loose = 0.012 + 0.016 * step(30, 65, side) * step(165, 125, side)  # 肩頭留多一點，手往前伸時衣服會擠出皺褶
+    loose = loose + s ** 2 * (0.014 + 0.022 * step(25, 50, side)) * step(100, 80, side)  # 腋下後面再鼓一點，手往後擺時袖子有地方去
+    yoke = heart + ways * (far + loose)[..., None]
+    yoke_weights = b.follow(yoke.reshape(-1, 3), tops, 24)
+
+    def cloth(p, weights, folds, hem):
+        """一片布：folds 是每一點的明暗，hem 是哪幾點滾深色邊"""
+        color = main * folds.reshape(-1, 1)
+        color[hem.ravel()] = trim
+        return Shape(p.reshape(-1, 3), grid(*p.shape[:2], False), color, "fixed", weights)
+
+    hem = np.zeros((rows, cols), bool)
+    hem[-1, side > 88] = True
+    parts = [cloth(yoke, yoke_weights, 0.93 + 0.07 * s * np.cos(np.radians(round_) * 9)[None], hem)]
+
+    # 背後：接著肩膀的下緣往下垂，往背後收、往下放寬
+    hung = np.flatnonzero(side <= 92)
+    top, top_weights = yoke[-1, hung], yoke_weights.reshape(rows, cols, -1)[-1, hung]
+    u = round_[hung] / side[hung].max()
+    long = 20
+    s = np.linspace(0, 1, long)[:, None]
+    y = top[None, :, 1] + (b.y(1.2) - top[None, :, 1]) * s
+    back = -b.front(np.array([(0.0, k) for k in np.linspace(b.y(0.36), b.y(0.95), 8)]), tops, 0.032, back=True)[:, 2]
+    deep = back.max() + b.center + 0.075 * s
+    broad = np.abs(top[:, 0]).max() * (0.86 + 0.06 * s)
+    fold = 1 + 0.05 * np.cos(u * 14) * step(0.2, 1, s)
+    x = broad * np.sin(u * np.radians(80)) * fold
+    z = b.center - deep * np.cos(u * np.radians(72)) * fold
+    k = step(0, 0.42, s)
+    p = np.stack([top[None, :, 0] * (1 - k) + x * k, y, top[None, :, 2] * (1 - k) + z * k], -1)
+    p[..., 2] -= 0.03 * step(0.3, 0.6, np.abs(u)) * step(0, 0.15, s) * step(0.6, 0.3, s)  # 接著鼓下來
+    t = np.clip((b.y(0.36) - y) / (b.y(0.36) - b.y(1.2)), 0, 1)
+    spine = np.zeros((*t.shape, len(b.bones)))
+    for bone, w in (("Chest", 1 - step(0.05, 0.5, t)), ("Spine", step(0.05, 0.5, t) * (1 - step(0.4, 0.85, t))), ("Hips", step(0.4, 0.85, t))):
+        spine[..., b.bones.index(bone)] = w
+    drag = 0.7 * step(0.35, 0.85, np.abs(u))[None]  # 兩側跟著手臂走，走路往後擺時是手把布推開，不是穿出來
+    spine *= 1 - drag[..., None]
+    for bone, half in (("UpperArm.L", u > 0), ("UpperArm.R", u < 0)):
+        spine[..., b.bones.index(bone)] = drag * half
+    k = step(0, 0.4, s)[..., None]
+    weights = (top_weights[None] * (1 - k) + spine * k).reshape(-1, len(b.bones))
+    hem = np.zeros(p.shape[:2], bool)
+    hem[-1] = hem[:, 0] = hem[:, -1] = True
+    hem[0, 1:-1] = False
+    parts.append(cloth(p, weights, 0.93 + 0.07 * np.cos(np.radians(round_[hung]) * 9)[None] * np.ones_like(s), hem))
+
+    clasp = (yoke[rows // 2, 0] + yoke[rows // 2, -1]) / 2 + [0, 0, 0.004]
+    pin = dyed(ball(clasp, (0.021, 0.021, 0.010), 7, 12, "fixed", 1.0), YELLOW)
+    pin.weights = np.repeat((yoke_weights[(rows // 2) * cols] + yoke_weights[(rows // 2 + 1) * cols - 1])[None] / 2, len(pin.points), 0)
+    return [*parts, pin]
 
 
 def wings(b):
