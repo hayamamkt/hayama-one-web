@@ -322,6 +322,11 @@ export class Ride3d {
     return this.scene?.enterShop() ?? false;
   }
 
+  /** 碼頭的小舖擺好了（載不到也算） */
+  async whenPierOpen(): Promise<void> {
+    await this.scene?.whenPierOpen();
+  }
+
   leaveShop(): void {
     this.scene?.leaveShop();
   }

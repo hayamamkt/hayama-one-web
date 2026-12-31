@@ -62,7 +62,7 @@
           [style.--tall-x.%]="pos?.x ?? stillPins.tall[b.id].x"
           [style.--tall-y.%]="pos?.y ?? stillPins.tall[b.id].y"
           (sail)="sail()"
-          (need)="select('bike')"
+          (need)="select('rental')"
         />
       }
     }
@@ -173,7 +173,7 @@
           [night]="night()"
           [sailable]="sailable()"
           (sail)="sail()"
-          (need)="select('bike')"
+          (need)="select('rental')"
         />
       } @else {
         <a class="privacy" [routerLink]="['/', lang, 'privacy']">{{ t.nav.privacy }}</a>
@@ -208,7 +208,9 @@
         @switch (b.link.kind) {
           @case ('route') {
             <li>
-              <a [routerLink]="['/', lang, ...b.link.path]">{{ bc.label }}：{{ bc.title }}</a>
+              <a [routerLink]="['/', lang, ...b.link.path]" [queryParams]="b.link.query"
+                >{{ bc.label }}：{{ bc.title }}</a
+              >
             </li>
           }
           @case ('external') {

@@ -44,6 +44,7 @@ import { Sea } from '../../../shared/three/sea';
 import { Clouds } from '../../../shared/three/clouds';
 import { Breeze } from '../../../shared/three/breeze';
 import { DiceFountain } from '../../../shared/three/dice-fountain';
+import { CaveMood, type CaveMouth } from '../../../shared/three/cave-mood';
 import { Footing, realRocks } from '../../../shared/three/footing';
 import { Grassland } from '../../../shared/three/grassland';
 import { IslandSkin } from '../../../shared/three/island-skin';
@@ -58,7 +59,7 @@ import {
 import { type CameraPose, DragonFollow, poseOf } from '../../../shared/three/dragon-follow';
 import { CrabSign } from '../../../shared/three/crab-sign';
 import { Emotes } from '../../../shared/three/emotes';
-import { HOME_SHOP, onShopFloor } from '../../ride/three/koko-spot';
+import { HOME_SHOP, onPierFloor, PIER_KEEP_OUT, RENTAL } from '../../ride/three/koko-spot';
 import { Sky } from '../../ride/three/sky';
 import { ANGER, KingVisit, Pokes } from './king-visit';
 import { Slime } from './slime';
@@ -110,6 +111,14 @@ export interface IslandData {
   walker?: WalkerPath;
   /** 河裡的魚游的河段 [x, 水面高度, z, 水道半寬] */
   fish?: FishRiver;
+  /** 山背面的山洞：洞口和朝外的方向 */
+  cave?: CaveMouth;
+}
+
+/** 左下角的卡片：上緣離畫面底多高、右緣在哪（px） */
+export interface Cover {
+  height: number;
+  right: number;
 }
 
 /** 標籤位置：相對畫面的百分比 */
@@ -173,6 +182,13 @@ const FOCUS_BY_RING = 14;
 const FOCUS_MIN = 40;
 /** 直向畫面上面的標題和按鈕大約佔多高（畫面高度的比例）：看的中心往下讓一半 */
 const TOP_BAR = 0.14;
+/** 一開始鏡頭從哪個方向看島 */
+const HOME_VIEW = new Vector3(0, 30, 40);
+/** 剛上島時，牽車的地方離歡迎卡、畫面邊緣至少幾 px；最多為它挪畫面寬的幾成 */
+const PIER_ROOM = 70;
+const PIER_SHIFT = 0.24;
+/** 跟著龍飛時不用讓開卡片 */
+const NO_SHIFT = new Vector2();
 /** 鏡頭平移時，離最遠的建築再多留這麼遠（建築才點得到、看得到正中間） */
 const PAN_MARGIN = 4;
 /**
@@ -206,6 +222,17 @@ const REACH_MOUSE = 14;
 const REACH_TOUCH = 24;
 /** 雲：幾朵、離島中心多遠、多高、多大（都是島半徑的倍數） */
 const CLOUDS = { count: 14, inner: 1.2, outer: 1.7, low: 0.12, high: 0.3, size: 0.06 };
+
+/** 碼頭邊的東西不在島的模型裡（pier-decor.ts）：選取圈和標籤的位置寫在這裡 */
+const PIER_PLACES = {
+  buildings: {
+    shop: { x: HOME_SHOP.at.x, z: HOME_SHOP.at.z, y: 1.1, r: 2.8 },
+    rental: { x: RENTAL.at.x, z: RENTAL.at.z, y: RENTAL.at.y, r: 3.4 },
+  },
+  anchors: { shop: [-37, 3.6, 43.4], rental: [-45.6, 4, 34.9] },
+} as const;
+/** 部屋門口停的是我自己的腳踏車：點它算點到部屋 */
+const OWNERS: Readonly<Record<string, BuildingId>> = { bld_bike: 'blog' };
 
 /** 點得到的怪物：站在哪、多高（公尺）、被點到怎樣 */
 interface Pokable {
@@ -248,10 +275,15 @@ export class IslandScene {
   private viewAspect = 0;
   /** 看的點最多能離 home 多遠：至少原本的 PAN_LIMIT，而且每棟建築都要搆得到 */
   private panLimit = PAN_LIMIT;
-  /** 直向畫面底下被卡片蓋住幾 px（頁面告訴我們）；選到建築時，看的中心往上挪到卡片上面那塊的正中間。
-   * coverNow 每一格慢慢追上目標，鏡頭不會跳一下 */
-  private cover = 0;
-  private coverNow = 0;
+  /** 左下角的卡片蓋住哪裡（頁面告訴我們）。整個畫面往右、往上讓開幾 px：
+   * shift 每一格慢慢追上目標（shiftGoal），鏡頭不會跳一下 */
+  private cover: Cover = { height: 0, right: 0 };
+  private readonly shift = new Vector2();
+  private readonly shiftGoal = new Vector2();
+  /** 還沒選過任何建築：左下角是歡迎卡 */
+  private greeting = true;
+  /** 看整座島時鏡頭離中心多遠 */
+  private homeDistance = DISTANCE.min;
   private boatY = 0;
   /** 小帆船停在碼頭的位置和方向（出海開走之後，回到首頁要放回來） */
   private boatHome: { x: number; z: number; yaw: number } | null = null;
@@ -365,7 +397,7 @@ export class IslandScene {
       zoomSpeed: 0.8,
     });
     this.controls.target.copy(this.home);
-    this.camera.position.set(0, 30, 40).add(this.home);
+    this.camera.position.copy(HOME_VIEW).add(this.home);
     this.controls.addEventListener('change', () => this.clampTarget());
     this.controls.addEventListener('start', () => (this.flight = null));
 
@@ -412,6 +444,8 @@ export class IslandScene {
     ]);
     if (this.disposed) return (skin?.dispose(), data);
     this.skin = skin;
+    Object.assign(data.buildings, PIER_PLACES.buildings);
+    Object.assign(data.anchors, PIER_PLACES.anchors);
     this.data = data;
     this.fitIsland(data);
 
@@ -422,7 +456,7 @@ export class IslandScene {
     if (this.tower) data.anchors.sigiroll[1] += DRAGON_LABEL_UP;
     const ids = new Set<string>(BUILDINGS.map((b) => b.id));
     root.traverse((obj) => {
-      const id = /^bld_([a-z]+)/.exec(obj.name)?.[1];
+      const id = OWNERS[obj.name] ?? /^bld_([a-z]+)/.exec(obj.name)?.[1];
       if (id && ids.has(id)) obj.userData['building'] = id;
     });
     growSunflowers(root);
@@ -433,6 +467,7 @@ export class IslandScene {
     skin?.dressCliffs(this.breeze);
     this.breeze.adopt(root, plants.scene);
     this.look.lineUp(root, data.lamps);
+    if (data.cave) new CaveMood(data.cave, root); // 換好材質就好，洞裡一直是暗的
     this.scene.add(root, plants.scene);
     this.fountain = DiceFountain.install(root, plants.scene, data.paths);
     const fx = this.fountain;
@@ -442,7 +477,7 @@ export class IslandScene {
       data.grass,
       GRASS,
       this.breeze,
-      (x, z) => !!fx?.clears(x, z) || !!tower?.clears(x, z) || onShopFloor(HOME_SHOP, x, z),
+      (x, z) => !!fx?.clears(x, z) || !!tower?.clears(x, z) || onPierFloor(x, z),
     );
     if (this.disposed) return data;
     if (this.grassland) this.scene.add(...this.grassland.meshes);
@@ -608,16 +643,18 @@ export class IslandScene {
     this.tower?.setNight(night);
   }
 
-  /** 頁面底下被卡片蓋住幾 px（直向畫面才用得到） */
-  setCover(px: number): void {
-    this.cover = Math.max(0, px);
-    this.dirty = true;
+  /** 左下角的卡片蓋住哪裡 */
+  setCover(cover: Cover): void {
+    this.cover = cover;
+    this.aim();
   }
 
   /** 選了某棟：圈起來，鏡頭把它移到畫面正中間。null 是取消選取：收起圈圈，鏡頭留在原地 */
   setSelected(id: BuildingId | null): void {
     if (id === this.selected) return;
     this.selected = id;
+    if (id) this.greeting = false;
+    this.aim();
     this.land();
     if (!this.data) return; // 還沒載好：載好時會照 selected 放圈圈，鏡頭保持全景
     this.placeRing(id);
@@ -665,6 +702,8 @@ export class IslandScene {
     // 橫向能看到整座島；直向寬度不夠，退後一些、允許左右裁切
     const fit = (FIT_HALF * this.reach) / (Math.tan((FOV * Math.PI) / 360) * aspect);
     const distance = Math.min(DISTANCE.max * this.reach, Math.max(DISTANCE.min * this.reach, fit));
+    this.homeDistance = distance;
+    this.aim();
     this.applyViewOffset();
     this.controls.minDistance = 20;
     this.controls.maxDistance = distance * 1.25;
@@ -708,31 +747,58 @@ export class IslandScene {
   }
 
   /**
-   * 直向畫面：上面有標題和按鈕、下面有卡片，「正中間」是兩者之間那一塊的中間。
-   * 沒選建築時只讓開上面（看整座島，卡片只是歡迎詞）；選了建築，連卡片蓋住的部分也讓開
+   * 畫面往右、往上挪 shift 那麼多：直向畫面上面有標題和按鈕、下面有卡片，
+   * 「正中間」是兩者之間那一塊的中間
    */
   private applyViewOffset(): void {
     const { clientWidth: w, clientHeight: h } = this.canvas;
     if (!w || !h) return;
-    if (w >= h) {
-      this.camera.clearViewOffset();
-    } else {
-      this.camera.setViewOffset(w, h, 0, (this.coverNow - h * TOP_BAR) / 2, w, h);
-    }
+    const top = w < h ? (h * TOP_BAR) / 2 : 0;
+    const { x, y } = this.follow ? NO_SHIFT : this.shift;
+    if (x || y || top) this.camera.setViewOffset(w, h, -x, y - top, w, h);
+    else this.camera.clearViewOffset();
     this.camera.updateProjectionMatrix();
   }
 
-  /** coverNow 追上目標（選了建築才算卡片），有變就重新設 view offset；回傳有沒有變 */
-  private easeCover(dt: number): boolean {
-    const portrait = this.canvas.clientWidth < this.canvas.clientHeight;
-    const goal = portrait && this.selected ? this.cover : 0;
-    const gap = goal - this.coverNow;
-    if (Math.abs(gap) < 0.5) {
-      if (gap === 0) return false;
-      this.coverNow = goal;
-    } else {
-      this.coverNow += this.opts.reducedMotion ? gap : gap * Math.min(1, dt * 5);
-    }
+  /** 重新算該讓開多少（卡片高度、選到的建築、畫面大小變了） */
+  private aim(): void {
+    this.shiftGoal.copy(this.selected || !this.greeting ? this.roomForPick() : this.roomForPier());
+    this.dirty = true;
+  }
+
+  /** 選了建築：它在正中間，直向畫面往上讓開卡片 */
+  private roomForPick(): Vector2 {
+    const tall = this.canvas.clientWidth < this.canvas.clientHeight;
+    return new Vector2(0, tall && this.selected ? this.cover.height / 2 : 0);
+  }
+
+  /** 剛上島看整座島：牽車的地方在左下角，被歡迎卡蓋住就讓出來 */
+  private roomForPier(): Vector2 {
+    const { clientWidth: w, clientHeight: h } = this.canvas;
+    if (!w || !h) return new Vector2();
+    const tall = w < h;
+    const eye = new PerspectiveCamera(FOV, w / h);
+    eye.position.copy(HOME_VIEW).setLength(this.homeDistance).add(this.home);
+    eye.lookAt(this.home);
+    eye.updateMatrixWorld();
+    const at = RENTAL.at.clone().project(eye);
+    const x = ((at.x + 1) / 2) * w;
+    const y = ((1 - at.y) / 2) * h + (tall ? (h * TOP_BAR) / 2 : 0);
+    const low = y + PIER_ROOM - (h - this.cover.height);
+    if (low <= 0) return new Vector2();
+    const most = w * PIER_SHIFT;
+    if (tall) return new Vector2(MathUtils.clamp(PIER_ROOM / 2 - x, 0, most), Math.min(low, most));
+    return new Vector2(MathUtils.clamp(this.cover.right + PIER_ROOM - x, 0, most), 0);
+  }
+
+  /** shift 追上 shiftGoal，有變就重新設 view offset；回傳有沒有變 */
+  private easeShift(dt: number): boolean {
+    const gap = this.shiftGoal.clone().sub(this.shift);
+    if (gap.lengthSq() === 0) return false;
+    // 第一個畫面直接擺好
+    const jump = this.opts.reducedMotion || !this.frames || gap.length() < 0.5;
+    if (jump) this.shift.copy(this.shiftGoal);
+    else this.shift.addScaledVector(gap, Math.min(1, dt * 5));
     this.applyViewOffset();
     return true;
   }
@@ -754,7 +820,7 @@ export class IslandScene {
       if (f.t === 1) this.flight = null;
     }
     if (this.departure) this.sailAway(dt);
-    if (this.easeCover(dt)) this.dirty = true;
+    if (this.easeShift(dt)) this.dirty = true;
     const moved = !this.follow && this.controls.update();
 
     if (this.sky.update(dt)) this.applyMood();
@@ -907,7 +973,7 @@ export class IslandScene {
       root,
       plants,
       rocks.map((r) => r.at),
-    );
+    ).block(PIER_KEEP_OUT);
     void RockMonster.load(rocks, footing).then((rock) => {
       if (!rock || this.disposed) return;
       skin?.dressLikeRocks(rock.root);
@@ -916,10 +982,10 @@ export class IslandScene {
     });
   }
 
-  /** 碼頭的小舖、吊飾架和廣場的骰子攤：島先出來，這些晚一點到沒關係 */
+  /** 碼頭的小舖、出租腳踏車、吊飾架和廣場的骰子攤：島先出來，這些晚一點到沒關係 */
   private async addPierDecor(): Promise<void> {
     try {
-      const [{ loadPierDecor }, { DiceStall }] = await Promise.all([
+      const [{ loadPierDecor, PICK_BOX }, { DiceStall }] = await Promise.all([
         import('../../ride/three/pier-decor'),
         import('../../ride/three/dice-stall'),
       ]);
@@ -928,6 +994,7 @@ export class IslandScene {
       for (const o of decor) await this.renderer.compileAsync(o, this.camera, this.scene);
       if (this.disposed) return;
       this.scene.add(...decor);
+      for (const o of decor) o.traverse((box) => box.name === PICK_BOX && this.pickables.push(box));
       this.renderer.shadowMap.needsUpdate = true;
       this.dirty = true;
     } catch (err) {
@@ -961,6 +1028,7 @@ export class IslandScene {
     const [x, , z] = data.scarecrow;
     const grid = await this.tower.survey(data.walker, [
       { x, z, r: 1 },
+      ...PIER_KEEP_OUT,
       ...data.slimeWalk.map(([sx, sz]) => ({ x: sx, z: sz, r: 0.9 })),
     ]);
     const { pile } = this.tower;
@@ -1127,7 +1195,7 @@ export class IslandScene {
   private emitView(): void {
     if (!this.data) return;
     const p = this.camera.position;
-    const key = `${p.x.toFixed(2)},${p.y.toFixed(2)},${p.z.toFixed(2)},${this.canvas.clientWidth}x${this.canvas.clientHeight}`;
+    const key = `${p.x.toFixed(2)},${p.y.toFixed(2)},${p.z.toFixed(2)},${this.canvas.clientWidth}x${this.canvas.clientHeight},${this.shift.x.toFixed()},${this.shift.y.toFixed()}`;
     if (key === this.lastView) return;
     this.lastView = key;
 

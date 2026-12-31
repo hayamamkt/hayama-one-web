@@ -59,6 +59,7 @@ import {
   SigirollTower,
 } from '../../../shared/three/sigiroll-tower';
 import { type CameraPose, DragonFollow } from '../../../shared/three/dragon-follow';
+import { CaveMood } from '../../../shared/three/cave-mood';
 import { Footing, realRocks } from '../../../shared/three/footing';
 import { Grassland } from '../../../shared/three/grassland';
 import { tileInstances } from '../../../shared/three/instance-tiles';
@@ -82,13 +83,13 @@ import { CrabRide } from './crab-ride';
 import { type Bench, PLAZA_NEAR, PlazaWalk, type Trail } from './plaza-walk';
 import type { Plate } from '../../../core/site/visitors';
 import { DiceStall } from './dice-stall';
-import { HOME_SHOP, onShopFloor, type ShopSpot } from './koko-spot';
+import { HOME_SHOP, onPierFloor, onShopFloor, PIER_KEEP_OUT, type ShopSpot } from './koko-spot';
+import { loadRentalBikes } from './rental-bikes';
 import type { SampleState } from '../../../core/site/charms';
 import { KokoStall, type StallSpots } from './koko-stall';
 import { CharmRack } from './charm-rack';
 import { TriGrid } from './tri-grid';
 import { WalkCamera } from './walk-camera';
-import { CaveMood } from './cave-mood';
 import { Mimic } from './mimic';
 import { riderTint } from './rider';
 import { Sky } from './sky';
@@ -485,6 +486,8 @@ export class RideScene {
   /** 廣場上走路要繞開的東西（骰子攤） */
   private plazaBlocks: readonly Bench[] = [];
   private diceStall: DiceStall | null = null;
+  /** 碼頭的東西都擺好了（或載不到，放棄了） */
+  private pier: Promise<void> = Promise.resolve();
   private stallSign: readonly string[] = [];
   /** 小螃蟹頭上的牌子，和被點到時寫的字 */
   private crabSign: CrabSign | null = null;
@@ -758,12 +761,14 @@ export class RideScene {
     const fx = this.fountain;
     const tower = this.tower;
     const shop = this.shopSpot;
+    const paved = (x: number, z: number) =>
+      this.isHome ? onPierFloor(x, z) : !!shop && onShopFloor(shop, x, z);
     this.grassland = await Grassland.load(
       `${url}.grass.png`,
       data.grass,
       GRASS,
       this.breeze,
-      (x, z) => !!fx?.clears(x, z) || !!tower?.clears(x, z) || (!!shop && onShopFloor(shop, x, z)),
+      (x, z) => !!fx?.clears(x, z) || !!tower?.clears(x, z) || paved(x, z),
     );
     if (this.disposed) return;
     if (this.grassland) this.scene.add(...this.grassland.meshes);
@@ -785,6 +790,7 @@ export class RideScene {
     // 史萊姆：等路網和地形都好了才找得到出現的地方；慢一點載好也沒關係，先開始騎
     this.loadMimic(data);
     const footing = new Footing(root, plants.scene, this.terrain);
+    if (this.isHome) footing.block(PIER_KEEP_OUT);
     const floor = (x: number, z: number, near: number) => this.floorAt(x, z, near);
     void RideSlimes.load(this.net, footing, floor, this.opts.slimeRush).then((slimes) => {
       if (!slimes || this.disposed) return;
@@ -1022,7 +1028,7 @@ export class RideScene {
 
   /** 已經看得到島了，剩下的在背後慢慢準備：碼頭的小舖，還有拍照的量尺 */
   private async settle(): Promise<void> {
-    await this.openPier();
+    await (this.pier = this.openPier());
     if (!this.disposed) await this.meter.warm(this.camera, this.candidates());
   }
 
@@ -1041,7 +1047,7 @@ export class RideScene {
   /** 哥布林要知道哪裡走得過去；別的島民的地盤先圍起來，車子和冒出來的史萊姆遇到了再讓路 */
   private async addGoblin(data: RideData): Promise<void> {
     if (!this.tower) return;
-    const grid = await this.tower.survey(data.walker);
+    const grid = await this.tower.survey(data.walker, PIER_KEEP_OUT);
     const { pile } = this.tower;
     const bike = () => this.bike?.root.position ?? null;
     const others = () => [
@@ -1323,9 +1329,9 @@ export class RideScene {
     return this.opts.island === HOME_ISLAND;
   }
 
-  /** 碼頭的小舖和吊飾架（只有本島有架子）：可以騎了才載，不拖慢進島；著色器編好才放進來 */
+  /** 碼頭的小舖、出租腳踏車和吊飾架（離島只有小舖）：可以騎了才載，不拖慢進島；著色器編好才放進來 */
   private async openPier(): Promise<void> {
-    const [rack, stall] = await Promise.all([
+    const [rack, stall, rental] = await Promise.all([
       this.isHome
         ? CharmRack.load().catch((err: unknown) => (console.warn('吊飾架沒來', err), null))
         : null,
@@ -1333,12 +1339,15 @@ export class RideScene {
         KokoStall.load(this.lantern, this.shopSpot, branchOf(this.opts.island)?.look ?? null).catch(
           (err: unknown) => (console.warn('吊飾小舖沒開', err), null),
         ),
+      this.isHome
+        ? loadRentalBikes().catch((err: unknown) => (console.warn('出租腳踏車沒來', err), null))
+        : null,
     ]);
     if (this.disposed) return;
     rack?.setPlates(this.plates);
     stall?.setLit(litOf(this.cycle.now));
     stall?.show(this.samples);
-    for (const o of [rack?.root, stall?.root]) {
+    for (const o of [rack?.root, stall?.root, rental]) {
       if (!o) continue;
       await this.renderer.compileAsync(o, this.camera, this.scene).catch(() => null);
       if (this.disposed) return;
@@ -1350,6 +1359,7 @@ export class RideScene {
     if (stall)
       this.things.push({ id: this.isHome ? 'koko_shop' : 'koko_branch', parts: stall.parts });
     if (rack) this.things.push({ id: 'charm_rack', parts: [rack.root] });
+    if (rental) this.things.push({ id: 'rental_bikes', parts: [rental] });
   }
 
   /** 鏡頭移到小舖的櫃檯前面，車子停著不動。小舖沒載到就回傳 false（改用不靠 3D 的畫面） */
@@ -1362,6 +1372,11 @@ export class RideScene {
     this.speed = 0;
     this.pedaling = { key: false, pointer: false, button: false };
     return true;
+  }
+
+  /** 等小舖到了再進去（從首頁點小舖直接過來的時候） */
+  whenPierOpen(): Promise<void> {
+    return this.pier;
   }
 
   leaveShop(): void {
@@ -2385,11 +2400,7 @@ export class RideScene {
     const home = new Vector3(...at);
     // 開始畫之前就要放好：燈的數量一變，全部材質的著色器都得重編，騎到一半畫面會凍住
     if (data.cave) {
-      const parts = ['thing_mimic_cave', 'rock_cave_sill'];
-      this.cave = new CaveMood(
-        data.cave,
-        parts.map((name) => this.solids[0]?.getObjectByName(name)),
-      );
+      this.cave = new CaveMood(data.cave, this.solids[0]!);
       this.scene.add(this.cave.light);
     }
     void Mimic.load(home, new Vector3(facing[0], 0, facing[1])).then((mimic) => {

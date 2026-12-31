@@ -237,7 +237,9 @@
         </section>
       }
       @default {
-        @if (!mode()) {
+        @if (visiting()) {
+          <!-- 直接來逛小舖的：等小舖擺好 -->
+        } @else if (!mode()) {
           <app-ride-modes class="docked" aria-live="polite" (chosen)="chooseMode($event)" />
         } @else if (!briefed()) {
           <app-ride-guide

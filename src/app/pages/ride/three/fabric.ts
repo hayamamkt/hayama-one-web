@@ -20,7 +20,7 @@ import { drawPattern, TILE } from '../looks/pattern';
 const CLOTH = 0.085;
 
 /** 裙子：不分左右腿，整圈一起捲 */
-const SKIRT = /^(Top_|Bottom_(Pleat|Long|Tier))/;
+const SKIRT = /^(Top_|Bottom_(Pleat|Long|Tier|Tutu))/;
 
 /** 捲的軸：從哪個關節到哪個關節（沒寫 to 就是直直往上） */
 interface Roll {

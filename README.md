@@ -107,7 +107,8 @@ npm run island   # 需要 PATH 裡有 blender（4.x），以及 npm ci 裝好的
 
 ## 出海騎車
 
-先在本島騎：首頁葉山的部屋旁邊停著一台腳踏車，點它的「騎腳踏車」到 `/<lang>/ride/home/`，騎的就是首頁這座島（`build_island.py` 順便寫出路網 `public/models/ride/home.json`）。
+先在本島騎：首頁碼頭的小舖旁邊停著兩排出租腳踏車（`three/rental-bikes.ts`），點它們的「騎腳踏車」到 `/<lang>/ride/home/`，騎的就是首頁這座島（`build_island.py` 順便寫出路網 `public/models/ride/home.json`）。
+點小舖會到 `/<lang>/ride/home/?shop=1`：先站到櫃檯前面，出來才換裝、選玩法。葉山的部屋旁邊那台是葉山自己的腳踏車，只能拍照。
 本島有九個景點，主要一圈約 340 公尺、一直踩一分鐘左右；挑戰的路線約 700 公尺。上岸先選玩法：
 
 - 逛島：按住空白鍵（手機按住畫面）踩踏板，←→ 選岔路，到景點停下來拍明信片

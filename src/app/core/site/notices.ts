@@ -60,6 +60,28 @@ const SEA_NOTICES: Readonly<Record<SeaIsland, Notice>> = {
 export const NOTICES: readonly Notice[] = [
   ...OPEN_SEA.map((island) => SEA_NOTICES[island]).reverse(),
   {
+    id: 'rental-bikes',
+    date: '2026-12-31',
+    text: {
+      'zh-tw':
+        '🚲 碼頭的吊飾小舖旁邊多了兩排出租腳踏車，想騎車點它們就好。小舖也點得到了，一點就直接站到櫃檯前面。部屋門口那台是我自己的，拍照可以，不外借。',
+      en: '🚲 Two rows of rental bikes now stand beside the charm shop on the pier, so tap them when you want to ride. The shop can be tapped too, and takes you straight to the counter. The bike by my door is my own: photos are fine, loans are not.',
+      ja: '🚲 桟橋のチャーム屋さんの横に、レンタサイクルが 2 列並びました。乗りたいときはそこをタップしてください。お店もタップできて、そのままカウンターの前まで行けます。部屋の前の 1 台は私の自転車。写真はどうぞ、貸し出しはしていません。',
+    },
+    link: ['ride', 'home'],
+  },
+  {
+    id: 'wardrobe-hair',
+    date: '2026-12-31',
+    text: {
+      'zh-tw':
+        '💇 騎士的髮型從 10 種變成 30 種！公主切、狼尾、雙麻花辮、龐克頭，還有大到要先壓一下才戴得上安全帽的爆炸頭。衣櫃也多了浴衣、恐龍裝、披風和噗溜帽，搭一套去兜風吧。',
+      en: '💇 The rider’s hairstyles went from 10 to 30! Princess cut, wolf cut, twin braids, a mohawk, and an afro so big it needs a squash before the helmet fits. The wardrobe also has a yukata, a dino suit, a cape and a Puliu hat, so put together a look and go for a ride.',
+      ja: '💇 ライダーの髪型が 10 種類から 30 種類になりました！姫カット、ウルフ、三つ編みおさげ、モヒカン、それに一度押さえないとヘルメットが入らない特大アフロも。浴衣、恐竜スーツ、マント、プリウの帽子も増えたので、好きに組み合わせて走りに行きましょう。',
+    },
+    link: ['ride', 'home'],
+  },
+  {
     id: 'star-lap',
     date: '2026-12-31',
     text: {
@@ -357,9 +379,9 @@ export const NOTICES: readonly Notice[] = [
     id: 'sail-soon',
     date: '2026-12-14',
     text: {
-      'zh-tw': '⛵ 小帆船即將營業！離島還在整理，先牽門口的腳踏車在本島騎一圈吧。',
-      en: '⛵ The sailboat opens soon! The other islands are still being tidied up, so take the bike for a spin around the home island first.',
-      ja: '⛵ ヨット、まもなく営業！ほかの島は準備中なので、まずは玄関の自転車で本島をひとまわりしてね。',
+      'zh-tw': '⛵ 小帆船即將營業！離島還在整理，先到碼頭牽一台腳踏車，在本島騎一圈吧。',
+      en: '⛵ The sailboat opens soon! The other islands are still being tidied up, so grab a bike at the pier for a spin around the home island first.',
+      ja: '⛵ ヨット、まもなく営業！ほかの島は準備中なので、まずは桟橋の自転車で本島をひとまわりしてね。',
     },
   },
   {
@@ -395,9 +417,9 @@ export const NOTICES: readonly Notice[] = [
     id: 'home-island',
     date: '2026-12-11',
     text: {
-      'zh-tw': '🚲 本島放大四倍！門口的腳踏車借你騎，有「逛島」和「挑戰」兩種玩法。',
-      en: '🚲 The home island is four times bigger! Borrow the bike by the door and choose Explore or Challenge.',
-      ja: '🚲 本島が4倍に！玄関の自転車で「島めぐり」と「チャレンジ」の2つの遊び方ができます。',
+      'zh-tw': '🚲 本島放大四倍！腳踏車借你騎，有「逛島」和「挑戰」兩種玩法。',
+      en: '🚲 The home island is four times bigger! Borrow a bike and choose Explore or Challenge.',
+      ja: '🚲 本島が4倍に！自転車で「島めぐり」と「チャレンジ」の2つの遊び方ができます。',
     },
     link: ['ride', 'home'],
   },

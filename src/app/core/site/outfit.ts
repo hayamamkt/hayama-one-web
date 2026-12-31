@@ -42,6 +42,10 @@ export const faceImage = (rider: RiderId) => `/art/ride/riders/${rider}.webp`;
 export const noBottom = (pick: Outfit['pick']): boolean =>
   (RULES.noBottom as readonly string[]).includes(ITEMS.top[pick.top].value);
 
+/** 這一套裡有沒有後來做的髮型、衣服（放在另一個模型檔，挑了才下載） */
+export const needsExtra = ({ pick }: Outfit): boolean =>
+  PARTS.some((part) => ITEMS[part][pick[part]]?.extra);
+
 /**
  * 存起來的資料讀回來：缺的、亂掉的欄位用那個人的預設值補上。
  * 舊版（男生女生、三種上衣那時候）存的：女生換成女孩、男生換成男孩，車子的顏色和籃子留著

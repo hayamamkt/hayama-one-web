@@ -11,8 +11,16 @@ import {
 } from '@angular/core';
 import { I18n } from '../../../core/i18n/i18n';
 import { faceImage, FRAME_COLORS, lookOf, noBottom, type Outfit } from '../../../core/site/outfit';
-import { ITEMS, type Part, type Pattern, RIDERS, type RiderId } from '../../../core/site/rider-kit';
-import { eyesImage, mouthImage, patternCss } from '../looks/thumbs';
+import {
+  extraKit,
+  ITEMS,
+  LOOKS,
+  type Part,
+  type Pattern,
+  RIDERS,
+  type RiderId,
+} from '../../../core/site/rider-kit';
+import { eyesImage, HAIR_SHEET, hairPosition, mouthImage, patternCss } from '../looks/thumbs';
 
 /** 一排色票：按一下就換成那個顏色（value、pick 都是第幾個）。big 是花布，要大一點才看得清楚 */
 @Component({
@@ -180,6 +188,23 @@ export class Wardrobe {
     return this.outfit().pick[part];
   }
 
+  /** 髮型的小照片：一大張裡的第幾格 */
+  protected readonly hairSheet = HAIR_SHEET;
+  protected readonly hairPosition = hairPosition;
+
+  /** 換分頁。那一頁有後來做的款式，就先把模型檔抓下來，等一下按了馬上穿得到 */
+  protected open(tab: WardrobeTab): void {
+    this.tab.set(tab);
+    const part = this.rows[tab]?.part;
+    if (!part || !ITEMS[part].some((o) => o.extra)) return;
+    const file = extraKit(LOOKS[this.outfit().rider].model);
+    if (fetched.has(file)) return;
+    fetched.add(file);
+    fetch(file)
+      .then((r) => r.arrayBuffer())
+      .catch(() => fetched.delete(file));
+  }
+
   protected choose(rider: RiderId): void {
     if (rider !== this.outfit().rider) this.outfit.update((o) => lookOf(rider, o));
   }
@@ -192,5 +217,8 @@ export class Wardrobe {
     this.outfit.update((o) => ({ ...o, [key]: value }));
   }
 }
+
+/** 先抓過的模型檔 */
+const fetched = new Set<string>();
 
 const hexes = (part: Part): readonly string[] => ITEMS[part].map((o) => `#${o.value}`);
