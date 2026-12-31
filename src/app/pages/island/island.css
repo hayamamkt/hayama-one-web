@@ -161,7 +161,7 @@
   font-weight: 800;
 }
 
-/* 右上角：一排按鈕，下面依序是正在播的歌、小地圖 */
+/* 右上角：一排按鈕，下面是正在播的歌 */
 .controls {
   position: absolute;
   right: 20px;
@@ -172,7 +172,7 @@
   flex-direction: column;
   align-items: flex-end;
   gap: 10px;
-  /* 按鈕跟小地圖之間的空白不要擋住後面的島（剛好蓋到希戟羅之塔） */
+  /* 中間的空白不要擋住後面的島 */
   pointer-events: none;
 }
 
@@ -214,8 +214,13 @@
   color: var(--paper);
 }
 
+/* 右下角的小地圖：跟著視窗大小縮放，太矮的視窗也留得下來 */
 .minimap {
-  width: 190px;
+  position: absolute;
+  right: 20px;
+  bottom: 20px;
+  box-sizing: border-box;
+  width: clamp(110px, min(18vw, 30dvh), 300px);
   padding: 10px;
   border-radius: 18px;
   background: rgb(var(--paper-rgb) / 0.22);
@@ -357,10 +362,11 @@
   .pin:not([aria-pressed='true'])::after {
     display: none;
   }
-  /* 手機：按鈕直排在最右邊，小地圖放在它左邊，才不會蓋住塔頂的標籤 */
+  /* 卡片佔滿底下：小地圖疊在它上面（--card 是卡片上緣離底部多高） */
   .minimap {
-    grid-area: 1 / 1;
-    width: 84px;
+    right: 12px;
+    bottom: calc(var(--card, 0px) + 12px);
+    width: clamp(112px, 22vw, 200px);
     padding: 6px;
     border-radius: 14px;
   }
@@ -382,15 +388,6 @@
   .controls {
     right: 12px;
     top: 12px;
-    display: grid;
-    justify-items: end;
-    align-items: start;
-  }
-  .bar {
-    grid-area: 1 / 2;
-  }
-  app-now-playing {
-    grid-column: 1 / -1;
   }
 }
 
@@ -398,6 +395,7 @@
 .island.sailing .pins,
 .island.sailing .card,
 .island.sailing .controls,
+.island.sailing .minimap,
 .island.sailing .badge {
   opacity: 0;
   pointer-events: none;
@@ -408,6 +406,7 @@
 .island .pins,
 .island .card,
 .island .controls,
+.island .minimap,
 .island .badge {
   transition:
     opacity 0.4s,
@@ -416,6 +415,7 @@
 .island.flying .pins,
 .island.flying .card,
 .island.flying .controls,
+.island.flying .minimap,
 .island.flying .badge,
 .island.flying .still-note {
   opacity: 0;
