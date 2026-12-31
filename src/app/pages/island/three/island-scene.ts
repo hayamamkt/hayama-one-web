@@ -1275,7 +1275,8 @@ export class IslandScene {
         poke: () => {
           slime.poke(t);
           const { asleep } = slime;
-          this.emotes.say(asleep ? this.puliu.asleep : this.puliu.awake, slime.root, 1.2);
+          const words = asleep ? this.puliu.asleep : this.puliu.awake;
+          this.emotes.say(words, slime.root, asleep ? 1.2 : 1.35, asleep);
           this.opts.onPuliu(asleep);
           if (!asleep) this.annoy(this.pokes.add(t));
         },

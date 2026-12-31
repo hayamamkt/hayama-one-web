@@ -8,6 +8,7 @@ import {
   SRGBColorSpace,
   Vector3,
 } from 'three';
+import { puliuBubble } from './puliu-bubble';
 
 /** 怪物頭上冒出來的小圖：嚇一跳、一滴汗、生氣、打呼、不說話 */
 export type Emote = 'gasp' | 'sweat' | 'angry' | 'snore' | 'dots';
@@ -19,9 +20,8 @@ export interface PuliuWords {
 }
 
 const LIFE = 1.5;
-/** 字的畫布（像素）、比小圖高多少 */
-const WORD = { width: 512, height: 160, font: 112 };
-const WORD_TALL = 1.15;
+/** 對話泡泡多高：至少幾公尺、離鏡頭越遠越大（距離的比例） */
+const BUBBLE = { min: 0.62, byDistance: 0.028 };
 /** 離鏡頭越遠放得越大（距離的比例），全景也看得到；至少多大（公尺） */
 const BY_DISTANCE = 0.024;
 const MIN_SIZE = 0.8;
@@ -101,8 +101,8 @@ const DRAW: Record<Emote, (g: Pen) => void> = {
 
 interface Live {
   sprite: Sprite;
-  /** 寬、高是小圖的幾倍 */
-  shape: readonly [number, number];
+  /** 對話泡泡的寬是高的幾倍；小圖沒有 */
+  bubble?: number;
   on: Object3D;
   up: number;
   t: number;
@@ -116,14 +116,15 @@ export class Emotes {
 
   /** @param up 從怪物的原點往上多高（公尺） */
   show(kind: Emote, on: Object3D, up: number): void {
-    this.pop(this.look(kind, 128, 128, DRAW[kind]), [1, 1], on, up);
+    this.pop(this.look(kind, 128, 128, DRAW[kind]), on, up);
   }
 
-  /** 冒出一句話（一兩個字的那種） */
-  say(words: string, on: Object3D, up: number): void {
-    const { width, height } = WORD;
-    const look = this.look(`「${words}`, width, height, (g) => write(g, words));
-    this.pop(look, [(WORD_TALL * width) / height, WORD_TALL], on, up);
+  /** 講話：漫畫的對話泡泡，尾巴尖端在離原點 up 公尺的地方。asleep 是夢話 */
+  say(words: string, on: Object3D, up: number, asleep = false): void {
+    const { width, height, tip, draw } = puliuBubble(words, asleep);
+    const look = this.look(`${asleep}${words}`, width, height, draw);
+    look.toneMapped = false; // 紙要白的，白天才不會灰灰的
+    this.pop(look, on, up, width / height).center.set(...tip);
   }
 
   /** 全部收掉（離開這一頁） */
@@ -131,13 +132,14 @@ export class Emotes {
     this.drop(() => true);
   }
 
-  private pop(look: SpriteMaterial, shape: Live['shape'], on: Object3D, up: number): void {
+  private pop(look: SpriteMaterial, on: Object3D, up: number, bubble?: number): Sprite {
     this.drop((l) => l.on === on); // 一隻一次只冒一個，連點也不會疊成一串
     const sprite = new Sprite(look);
     sprite.renderOrder = 5;
     sprite.scale.setScalar(0.001);
     this.root.add(sprite);
-    this.live.push({ sprite, shape, on, up, t: 0 });
+    this.live.push({ sprite, bubble, on, up, t: 0 });
+    return sprite;
   }
 
   /** 有東西在冒就回傳 true（要重畫） */
@@ -147,13 +149,18 @@ export class Emotes {
       l.t += dt;
       l.on.getWorldPosition(AT);
       AT.y += l.up;
-      const size = Math.max(MIN_SIZE, camera.position.distanceTo(AT) * BY_DISTANCE);
+      const far = camera.position.distanceTo(AT);
       const pop = animate ? Math.min(1, l.t / 0.16) * Math.min(1, (LIFE - l.t) / 0.25) : 1;
-      const rise = animate ? 0.35 * Math.min(1, l.t / LIFE) : 0;
       l.sprite.position.copy(AT);
+      if (l.bubble) {
+        const tall = Math.max(BUBBLE.min, far * BUBBLE.byDistance) * Math.max(0.01, pop);
+        l.sprite.scale.set(tall * l.bubble, tall, 1);
+        continue;
+      }
+      const size = Math.max(MIN_SIZE, far * BY_DISTANCE);
+      const rise = animate ? 0.35 * Math.min(1, l.t / LIFE) : 0;
       l.sprite.position.y += size * (0.6 + rise);
-      const grown = size * Math.max(0.01, pop);
-      l.sprite.scale.set(grown * l.shape[0], grown * l.shape[1], 1);
+      l.sprite.scale.setScalar(size * Math.max(0.01, pop));
     }
     this.drop((l) => l.t >= LIFE);
     return true;
@@ -185,20 +192,6 @@ export class Emotes {
     }
     return m;
   }
-}
-
-/** 白字粗黑邊，跟小圖同一套；太長就縮小 */
-function write(g: Pen, words: string): void {
-  const { width, height, font } = WORD;
-  const face = (px: number) => `900 ${px}px 'Noto Sans TC', 'Noto Sans JP', system-ui, sans-serif`;
-  g.font = face(font);
-  g.font = face(font * Math.min(1, (width - 40) / g.measureText(words).width));
-  g.textAlign = 'center';
-  g.textBaseline = 'middle';
-  g.lineWidth = 24;
-  g.fillStyle = '#fff';
-  g.strokeText(words, width / 2, height / 2 + 4);
-  g.fillText(words, width / 2, height / 2 + 4);
 }
 
 const AT = new Vector3();
