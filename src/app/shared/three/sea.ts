@@ -9,6 +9,7 @@ import {
   Vector4,
 } from 'three';
 import { signedDistance, type XZ } from './geometry';
+import { MOUTH_GLSL, mouthUniforms, type RiverMouth } from './river-mouth';
 import { type Blend, mixColor, type PerHour, shineFrom, SUN } from './sky-cycle';
 
 /** 外海盡頭的顏色；太陽那一側染上的顏色、多明顯 */
@@ -352,8 +353,9 @@ export class Sea {
    * @param outline 海岸線
    * @param size 會動的海面有多大（正方形邊長，以原點為中心）
    * @param segments 每邊切幾格（約 0.4 一格浪才圓滑）
+   * @param mouth 河口的水邊（沒有河的島不用給）
    */
-  constructor(outline: XZ[], size: number, segments: number) {
+  constructor(outline: XZ[], size: number, segments: number, mouth?: RiverMouth) {
     const shared = {
       uTime: this.time,
       uLight: this.light,
@@ -390,6 +392,7 @@ export class Sea {
         uCaustic: this.caustic,
         uRampD: this.rampD,
         uRampC: this.rampC,
+        ...mouthUniforms(mouth),
       });
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', `#include <common>\n${SWELL_GLSL}`)
@@ -425,6 +428,7 @@ export class Sea {
           uniform float uCaustic;
           uniform float uRampD[${RAMP_STOPS}];
           uniform vec4 uRampC[${RAMP_STOPS}];
+          ${MOUTH_GLSL}
           varying float vDist;
           varying float vCrest;
           varying vec3 vSwellN;
@@ -456,6 +460,13 @@ export class Sea {
             }
             return c;
           }
+          // 離水邊多遠、在不在河口（浪花推不進河裡）、海水還剩幾成（往上游慢慢換成河水）。
+          // 河口的沙灘往島裡凹，照直直的海岸線算的話，海面會切出一條橫線，凹進去的地方沒有水
+          vec3 seaShore(float d, vec2 p) {
+            vec2 m = mouthShore(p);
+            if (m.y <= 0.0) return vec3(d, 0.0, 1.0);
+            return vec3(mix(d, m.x, m.y), smoothstep(0.3, 1.2, m.x - d) * m.y, smoothstep(-8.0, 0.0, d));
+          }
           // 泡沫的紋路：一團團的，不是一整片死白
           float seaLace(vec2 p) {
             float n = seaNoise(p * 2.2 + uTime * 0.15) * 0.6 + seaNoise(p * 5.3 - uTime * 0.1) * 0.4;
@@ -466,11 +477,13 @@ export class Sea {
         .replace(
           '#include <color_fragment>',
           `#include <color_fragment>
-          diffuseColor *= seaRamp(vDist);
+          vec3 shore = seaShore(vDist, vXZ);
+          float dist = shore.x;
+          diffuseColor *= seaRamp(dist);
           diffuseColor.rgb = seaWash(diffuseColor.rgb, vXZ);
           vec3 seaView = normalize(vWorld - cameraPosition);
           vec2 slope = seaDetail(vXZ);
-          float shallow = 1.0 - smoothstep(0.8, 5.0, vDist);
+          float shallow = 1.0 - smoothstep(0.8, 5.0, dist);
           // 浪的法線（世界座標，海面沒有轉）加上細波紋。淺水細波紋小一點，岸邊才不會毛毛的
           slope *= 1.0 - shallow * 0.6;
           vec3 seaN = normalize(vSwellN);
@@ -484,7 +497,7 @@ export class Sea {
           if (shallow > 0.0 && uCaustic > 0.0) {
             vec2 q = vXZ * 0.9 + slope * 3.0;
             float c = seaCell(q) * 0.6 + seaCell(q * 1.7 + 5.0) * 0.4;
-            float cs = shallow * smoothstep(0.5, 1.4, vDist) * uCaustic;
+            float cs = shallow * smoothstep(0.5, 1.4, dist) * uCaustic;
             // 先把淺水壓暗一點，亮紋才看得出來（不然淡淡的水色一加就白成一片）
             diffuseColor.rgb *= 1.0 - cs * 0.25;
             diffuseColor.rgb += c * cs * 0.45;
@@ -493,24 +506,25 @@ export class Sea {
 
           // 碎浪：一道道往岸上推，前緣利、後面拖著散開的泡沫，邊緣被雜訊打散
           float wob = (seaNoise(vXZ * 0.35 + uTime * 0.05) - 0.5) * 1.6;
-          float u = fract((vDist + wob) * 0.32 + uTime * 0.22);
+          float u = fract((dist + wob) * 0.32 + uTime * 0.22);
           // 前緣和拖尾在 u 回到 0 之前都要淡完：不然接縫那條線沿著三角形的邊走，會變成一排鋸齒
           float band = (smoothstep(0.86, 0.9, u) + smoothstep(0.72, 0.88, u) * 0.12) * (1.0 - smoothstep(0.9, 0.98, u));
           float lace = seaLace(vXZ);
-          float foam = band * lace * (1.0 - smoothstep(1.0, 3.5, vDist));
+          float foam = band * lace * (1.0 - smoothstep(1.0, 3.5, dist));
           // 岸邊的白邊：跟著潮水一進一退，每一段的節奏不太一樣
           float tide = 0.55 + 0.4 * sin(uTime * 0.9 + vXZ.x * 0.25 + vXZ.y * 0.2) + wob * 0.15;
-          float wash = 1.0 - smoothstep(tide - 0.3, tide, vDist);
-          float edge = 1.0 - smoothstep(tide - 0.08, tide, vDist) - (1.0 - smoothstep(tide - 0.25, tide - 0.14, vDist));
+          float wash = 1.0 - smoothstep(tide - 0.3, tide, dist);
+          float edge = 1.0 - smoothstep(tide - 0.08, tide, dist) - (1.0 - smoothstep(tide - 0.25, tide - 0.14, dist));
           foam = max(foam, wash * mix(0.55, 0.95, lace) + max(edge, 0.0) * 0.2);
+          foam *= 1.0 - shore.y;
           // 外海偶爾冒的白頭浪：只在浪頭最擠的地方，一小撮一小撮
-          foam = max(foam, smoothstep(0.8, 1.0, vCrest) * lace * lace * smoothstep(6.0, 10.0, vDist) * 0.5);
+          foam = max(foam, smoothstep(0.8, 1.0, vCrest) * lace * lace * smoothstep(6.0, 10.0, dist) * 0.5);
           foam = min(foam, 1.0);
           diffuseColor.rgb = mix(diffuseColor.rgb, uFoam, foam);
 
           // 離岸一段距離才開始有波光；月光那條路上特別多（跟外海同一套算法）
           float glade = seaShine(seaView, vec3(0.0, 1.0, 0.0), uLight, 40.0) * uGlade;
-          float rip = seaRipple(vXZ, uTime) * smoothstep(3.0, 8.0, vDist) * (uRippleAmount + glade * 2.0);
+          float rip = seaRipple(vXZ, uTime) * smoothstep(3.0, 8.0, dist) * (uRippleAmount + glade * 2.0);
           diffuseColor.rgb = mix(diffuseColor.rgb, uRipple, min(rip, 1.0) * (1.0 - foam));
           diffuseColor.a = max(diffuseColor.a, foam);
           // 斜看映出天色（泡沫不映）
@@ -518,7 +532,9 @@ export class Sea {
           diffuseColor.rgb = mix(diffuseColor.rgb, uSkyTint, fres * 0.6);
           diffuseColor.a = max(diffuseColor.a, fres);
           // 到海岸線之前淡成透明，水跟沙交界那條線才看不出來
-          diffuseColor.a *= smoothstep(-0.1, 0.35, vDist);`,
+          diffuseColor.a *= smoothstep(-0.1, 0.35, dist) * shore.z;
+          // 河的兩岸由河水貼著沙，海水離岸遠一點就淡掉，不然海面切到沙的鋸齒會從河水底下透出來
+          diffuseColor.a *= mix(1.0, smoothstep(0.4, 2.0, dist), shore.y);`,
         )
         .replace(
           '#include <normal_fragment_maps>',
@@ -529,7 +545,7 @@ export class Sea {
           '#include <emissivemap_fragment>',
           `#include <emissivemap_fragment>
           // 陽光、月光照在碎波上：一整片細細碎碎的閃光，離岸遠一點才有
-          float sparkle = seaSparkle(seaView, seaN, uLight, vXZ) * smoothstep(2.0, 6.0, vDist) * (1.0 - foam);
+          float sparkle = seaSparkle(seaView, seaN, uLight, vXZ) * smoothstep(2.0, 6.0, dist) * (1.0 - foam);
           totalEmissiveRadiance += uFoam * sparkle * uGlint * 3.0;
           // 晚上海水自己亮一點，泡沫不算（不然白浪像在發光）
           totalEmissiveRadiance += diffuseColor.rgb * uSelfLit * (1.0 - foam);

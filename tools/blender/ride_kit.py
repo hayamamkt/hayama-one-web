@@ -650,7 +650,7 @@ class Island:
                                  for k in range(n + 1) if k / n <= until]
 
     def write_json(self, name, outline, boat, lamps, scale=1, mimic=None, cave=None, scenery=None, scarecrow=None, grass=None,
-                   walker=None, fish=None, trails=None, shop=None):
+                   walker=None, fish=None, trails=None, shop=None, mouth=None):
         """網站要用的資料：海岸線（畫海）、路網（騎車）、船停的位置、會亮的燈、打卡點。
         scale 是路燈放大了幾倍（本島是 K）：網站照它算燈光照多遠，1 就不寫。
         mimic 是寶箱怪蹲的地方 (x, y, z, 朝向 x, 朝向 z)：島上不放寶箱模型，網站直接放寶箱怪。
@@ -658,6 +658,7 @@ class Island:
         scarecrow 是稻草人站的地方 (x, y, z)：網站放美術做的稻草人模型。
         grass 是草地遮罩圖（<島>.grass.png）蓋住的範圍和高度上限，見 build_island.py 的 build_grass_mask。
         fish 是河裡的魚游的河段 [[x, 水面高度, z, 水道半寬], ...]
+        mouth 是河口的水邊，見 build_island.py 的 river_mouth
         trails 是下車以後可以走的步道 [{half: 半寬, pts: [[x, y, z], ...]}, ...]
         shop 是離島的吊飾分店 {at: [x, y, z], facing: 轉角}
         walker 是街機小螃蟹繞圈的地方 {at: 圓心 [x, y, z], r: 半徑, park: 晚上停的位置 [x, z], post: 充電座 [x, z]}"""
@@ -687,6 +688,8 @@ class Island:
             data["walker"] = walker
         if fish:
             data["fish"] = fish
+        if mouth:
+            data["mouth"] = mouth
         if trails:
             data["trails"] = trails
         if shop:

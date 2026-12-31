@@ -3,6 +3,7 @@ import type { XZ } from '../../../shared/three/geometry';
 import type { GrassMask } from '../../../shared/three/meadow';
 import type { WalkerPath } from '../../../shared/three/walker';
 import type { FishRiver } from '../../../shared/three/river-fish';
+import type { RiverMouth } from '../../../shared/three/river-mouth';
 import type { RideIsland } from '../../../core/site/ride';
 import type { Trail } from './plaza-walk';
 
@@ -90,6 +91,8 @@ export interface RideData {
   trails?: Trail[];
   /** 河裡的魚游的河段 [x, 水面高度, z, 水道半寬] */
   fish?: FishRiver;
+  /** 河口的水邊（本島） */
+  mouth?: RiverMouth;
 }
 
 export const START_NODE = 'dock';

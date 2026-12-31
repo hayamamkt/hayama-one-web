@@ -731,6 +731,7 @@ export class RideScene {
     this.tower = SigirollTower.install(towers, root, plants.scene, data.outline);
     this.tower?.setNight(this.night);
     growSunflowers(root);
+    this.look.mouth = data.mouth;
     this.look.adopt(
       root,
       (mesh) => mesh.name !== 'terrain' && mesh.name !== 'lake' && castsShadow(mesh),
@@ -869,7 +870,7 @@ export class RideScene {
     // 會動的海面蓋住整座島再多一圈（約 1 一格）
     const reach = Math.max(...data.outline.map(([x, z]) => Math.max(Math.abs(x), Math.abs(z))));
     const size = Math.max(170, Math.ceil(2 * (reach + 20)));
-    this.sea = new Sea(data.outline, size, Math.ceil(size * 0.7));
+    this.sea = new Sea(data.outline, size, Math.ceil(size * 0.7), data.mouth);
     this.sea.seabed(root);
     this.outline = data.outline;
     this.scene.add(this.sea.surface, this.sea.floor);
