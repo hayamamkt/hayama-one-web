@@ -575,6 +575,19 @@ def dome(color, hem=0.245, radius=0.25, height=0.235, seams=0, rim=None):
     return dyed(s, color)
 
 
+def roomy(shapes, radius):
+    """帽子的斜後方撐大一點：原本那幾頂頭髮戴帽子時，左右斜後方最鼓（照它們量的，角度從頭頂中心往外看）"""
+    for s in shapes:
+        d = s.points - CENTER
+        far = np.linalg.norm(d, axis=1)
+        turn = np.degrees(np.arctan2(np.abs(d[:, 0]), -d[:, 2]))  # 0 是正後方
+        high = np.degrees(np.arcsin(d[:, 1] / np.maximum(far, 1e-9)))
+        hair = np.interp(high, [12, 20, 30, 45, 60, 80], [0.290, 0.274, 0.265, 0.262, 0.256, 0.244])
+        grow = np.maximum(hair - radius, 0) * np.exp(-(((turn - 38) / 30) ** 2))
+        s.points = CENTER + d * (1 + grow / radius)[:, None]
+    return shapes
+
+
 def catEars():
     """貓耳髮箍"""
     a = np.linspace(-1.25, 1.25, 20)
@@ -674,7 +687,7 @@ def topHat():
 def dinoHat():
     """恐龍帽：兩顆眼睛、一排刺、帽簷一圈小牙齒"""
     green = rgb("7fae6e")
-    out = [dome(green, 0.25)]
+    out = [dome(green, 0.25, 0.254, 0.246)]
     for side in (1, -1):
         eye = np.array([side * 0.088, 0.405, 0.135])
         out.append(dyed(ball(eye, (0.046,) * 3, 9, 12, "fixed", 1.0), green))
@@ -690,7 +703,7 @@ def dinoHat():
         a = np.radians(deg)
         at = np.array([0.247 * np.sin(a), 0.258, 0.004 + 0.247 * np.cos(a)])
         out.append(dyed(lock([at, at - [0, 0.036, 0]], [0.015, 0.002], [0.008, 0.002], (np.sin(a), 0, np.cos(a)), 4, 6, "fixed", 1.0), rgb("fdf8ee")))
-    return out
+    return roomy(out, 0.250)
 
 
 def puliuHat():
@@ -699,7 +712,7 @@ def puliuHat():
     body = dome(skin, 0.262, 0.262, 0.262)
     y = body.points[:, 1]
     body.shade = np.outer(0.78 + 0.22 * step(0.26, 0.42, y), skin)
-    out = [body, dyed(ring((0, 0.268, 0.004), (0, 1, 0), 0.258, 0.014, "fixed", 0.86, cols=36), skin)]
+    out = [body, dyed(ring((0, 0.268, 0.004), (0, 1, 0), 0.254, 0.018, "fixed", 0.86, cols=36), skin)]
 
     def on(x, high, push=0.0):
         """帽子表面、正面方向的一點和朝外的方向"""
@@ -721,7 +734,7 @@ def puliuHat():
         out.append(dyed(lock(a, [0.005, 0.005], [0.004, 0.004], (0, 0, 1), 8, 5, "fixed", 1.0), ink))
     dot(-0.42, 0.74, 0.030, 0.017, "ffffff", -0.001)
     dot(-0.27, 0.84, 0.012, 0.009, "ffffff", -0.001)
-    return out
+    return roomy(out, 0.262)
 
 
 HATS = {
