@@ -1,12 +1,13 @@
-import type { Hour } from '../../core/site/daylight';
-import { beamFrom, litOf, SkyCycle, SUN, sunDisc, turnedOn } from './sky-cycle';
+import { type Hour, HOURS } from '../../core/site/daylight';
+import { beamFrom, litOf, needsLamps, SkyCycle, SUN, sunDisc, turnedOn } from './sky-cycle';
 
 /** 一路演到停，記下經過哪些天色 */
 function play(cycle: SkyCycle): Hour[] {
   const seen: Hour[] = [];
+  let from = cycle.now.a;
   for (let i = 0; i < 1000 && cycle.update(0.1); i++) {
-    const { a, b } = cycle.now;
-    if (a === b) seen.push(a);
+    const { a } = cycle.now;
+    if (a !== from) seen.push((from = a));
   }
   return seen;
 }
@@ -26,6 +27,25 @@ describe('SkyCycle', () => {
     expect(cycle.now).toEqual({ a: 'dusk', b: 'dusk', k: 0 });
     cycle.set('day');
     expect(play(cycle)).toEqual(['day']);
+  });
+
+  it('從哪裡跳到哪裡都最多兩段，不會繞一整天', () => {
+    for (const from of HOURS)
+      for (const to of HOURS) {
+        const cycle = new SkyCycle();
+        cycle.set(from, true);
+        cycle.set(to);
+        const seen = play(cycle);
+        expect(seen.length).toBeLessThanOrEqual(2);
+        expect(cycle.now).toEqual({ a: to, b: to, k: 0 });
+      }
+  });
+
+  it('日出換夕陽路過白天，燈不會關掉又打開', () => {
+    const cycle = new SkyCycle();
+    cycle.set('dawn', true);
+    cycle.set('dusk');
+    while (cycle.update(0.1)) expect(needsLamps(cycle.now)).toBe(true);
   });
 
   it('變到一半反悔，原路退回去，不會跳一下', () => {

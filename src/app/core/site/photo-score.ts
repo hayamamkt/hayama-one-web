@@ -289,7 +289,7 @@ const BACKDROP = new Set<View>(['sunset', 'sunrise', 'sea', 'clouds', 'road', 'g
 const VIEW_POINTS = 30;
 /** 空拍加幾分：天上看什麼都小小的，主角大小很難拿分 */
 const ALOFT_POINTS = 15;
-/** 夕陽、日出一天只有一小時：當風景照拍分數高一點，當背景也加分 */
+/** 夕陽、日出要挑對天色又對著太陽：當風景照拍分數高一點，當背景也加分 */
 const GOLDEN_POINTS = 60;
 const GOLDEN_BONUS = 12;
 /** 鏡頭離太陽幾度以內算朝著它拍（再偏就只剩淡淡的天色） */

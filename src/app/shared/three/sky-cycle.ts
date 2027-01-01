@@ -15,8 +15,8 @@ export type PerHour<T> = Readonly<Record<Hour, T>>;
 const STEP_TIME = 6.5;
 
 /**
- * 天色的變化。四種天色排成一圈：白天 → 夕陽 → 夜晚 → 日出 → 白天。
- * 隔壁的直接變過去；對面的往前走，所以白天換夜晚會先經過夕陽，夜晚換白天會先經過日出
+ * 天色的變化。四種天色排成一圈：日出 → 白天 → 夕陽 → 夜晚 → 日出。
+ * 隔壁的直接變過去，往回也可以；對面的往前走，所以白天換夜晚會先經過夕陽，夜晚換白天會先經過日出
  */
 export class SkyCycle {
   private a: Hour = 'day';
@@ -59,6 +59,8 @@ export class SkyCycle {
     if (this.t >= 1) {
       this.a = this.b;
       this.t = 0;
+      // 還沒到就馬上接下一段。日出換夕陽只是路過白天，停下來會讓燈白白關掉又打開
+      if (this.a !== this.goal) this.b = next(this.a, this.goal);
     }
     return true;
   }

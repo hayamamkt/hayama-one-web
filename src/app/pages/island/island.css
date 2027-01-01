@@ -192,6 +192,20 @@
   flex-wrap: wrap;
   justify-content: flex-end;
 }
+/* 按鈕攤開成一排時（選單 820px 以下收成 ☰），留位置給左上角的網站名稱，放不下就換行 */
+@media (min-width: 821px) {
+  .controls {
+    max-width: calc(100% - 320px);
+  }
+  /* 公告鈕跟其他按鈕排在同一列，換行才不會落單 */
+  .bar {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+  .buttons {
+    display: contents;
+  }
+}
 .mood {
   display: flex;
   gap: 2px;
@@ -208,6 +222,7 @@
   color: var(--ink);
   font-weight: 700;
   font-size: 14px;
+  white-space: nowrap;
 }
 .mood button[aria-pressed='true'] {
   background: var(--ink);

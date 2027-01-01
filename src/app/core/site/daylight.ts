@@ -1,14 +1,14 @@
 import { computed, Injectable, signal } from '@angular/core';
 
-/** 島上的天色 */
-export const HOURS = ['day', 'dusk', 'night', 'dawn'] as const;
+/** 島上的天色，照一天的順序；按鈕也照這樣排 */
+export const HOURS = ['dawn', 'day', 'dusk', 'night'] as const;
 export type Hour = (typeof HOURS)[number];
-/** 傍晚和清晨：天色跟著訪客的時鐘 */
+/** 傍晚和清晨：時鐘到了，天色會自己換過去 */
 export type Golden = 'dusk' | 'dawn';
 
 /** 清晨、傍晚各一小時，從幾點開始（訪客自己的時鐘；5.5 是五點半）。取台灣一年日出、日落的中間 */
 export const GOLDEN_FROM: Readonly<Record<Golden, number>> = { dawn: 5.5, dusk: 17.5 };
-/** 網址加 `?sky=dusk`（day、dusk、night、dawn）：不管現在幾點，都看得到那個天色 */
+/** 網址加 `?sky=dusk`（dawn、day、dusk、night）：不管現在幾點，都看得到那個天色 */
 export const SKY_PARAM = 'sky';
 /** 多久看一次時鐘（毫秒） */
 const CLOCK_EVERY = 20_000;
@@ -27,47 +27,42 @@ export function parseSky(value: string | null): Hour | null {
 /**
  * 島上現在的天色，首頁和騎車頁共用（換頁也接得起來）。
  *
- * - 平常是白天，按鈕可以換成夜晚
- * - 訪客的時鐘真的到傍晚、清晨時，天色自己停在夕陽、日出；過了那段時間，傍晚接夜晚、清晨接白天
- * - 自己按過按鈕就聽按鈕的，不再跟著時鐘；按「夕陽」「日出」又會跟著時鐘走
+ * - 剛進來是白天；訪客的時鐘真的到傍晚、清晨時是夕陽、日出，過了那段時間，傍晚接夜晚、清晨接白天
+ * - 四種天色隨時都能按。按過就停在那裡，不再跟著時鐘
  */
 @Injectable({ providedIn: 'root' })
 export class Daylight {
   readonly hour = signal<Hour>('day');
-  /** 現在可以看夕陽還是日出（不是那個時間就是 null，按鈕不出現） */
-  readonly golden = signal<Golden | null>(null);
   readonly night = computed(() => this.hour() === 'night');
 
   private started = false;
+  /** 指定了天色（按過按鈕、網址寫了），不看時鐘 */
   private manual = false;
+  /** 上次看時鐘是清晨還是傍晚 */
+  private golden: Golden | null = null;
 
   /** 開始看時鐘。頁面在瀏覽器畫好之後呼叫（預渲染不知道訪客幾點），叫幾次都沒關係 */
   start(search = location.search): void {
     if (this.started) return;
     this.started = true;
     const asked = parseSky(new URLSearchParams(search).get(SKY_PARAM));
-    if (asked) {
-      this.hour.set(asked);
-      if (asked === 'dusk' || asked === 'dawn') this.golden.set(asked);
-      return; // 指定了天色就停在那裡，不看時鐘
-    }
+    if (asked) return this.choose(asked);
     this.look(new Date());
     setInterval(() => this.look(new Date()), CLOCK_EVERY);
   }
 
   /** 按了按鈕 */
   choose(hour: Hour): void {
-    this.manual = hour !== this.golden();
+    this.manual = true;
     this.hour.set(hour);
   }
 
   /** 看一眼時鐘：進入、離開傍晚和清晨時換天色 */
   look(time: Date): void {
-    const was = this.golden();
+    const was = this.golden;
     const now = goldenAt(time);
-    if (now === was) return;
-    this.golden.set(now);
-    if (this.manual) return;
+    if (this.manual || now === was) return;
+    this.golden = now;
     this.hour.set(now ?? (was === 'dusk' ? 'night' : 'day'));
   }
 }

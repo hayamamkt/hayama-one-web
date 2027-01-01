@@ -1,4 +1,4 @@
-import { Daylight, goldenAt, parseSky } from './daylight';
+import { Daylight, goldenAt, HOURS, parseSky } from './daylight';
 
 const at = (h: number, m = 0) => new Date(2026, 11, 30, h, m);
 
@@ -26,29 +26,28 @@ describe('天色', () => {
     expect(light.hour()).toBe('dusk');
     light.look(at(18, 30));
     expect(light.hour()).toBe('night');
-    expect(light.golden()).toBeNull();
     light.look(at(5, 40));
     expect(light.hour()).toBe('dawn');
     light.look(at(7));
     expect(light.hour()).toBe('day');
   });
 
-  it('自己按過就不跟時鐘；按「夕陽」又跟回去', () => {
-    const light = new Daylight();
-    light.look(at(17, 40));
-    light.choose('day');
-    light.look(at(17, 50));
-    expect(light.hour()).toBe('day');
-    light.choose('dusk');
-    light.look(at(19));
-    expect(light.hour()).toBe('night');
+  it('按過就停在那裡，不跟時鐘', () => {
+    for (const hour of HOURS) {
+      const light = new Daylight();
+      light.look(at(17, 40));
+      light.choose(hour);
+      light.look(at(19));
+      light.look(at(5, 40));
+      expect(light.hour()).toBe(hour);
+    }
   });
 
-  it('自己選了白天，傍晚到了也不換，但按鈕會出現', () => {
+  it('網址指定的天色進來就是那樣，之後還是可以按', () => {
     const light = new Daylight();
-    light.choose('day');
-    light.look(at(17, 40));
-    expect(light.hour()).toBe('day');
-    expect(light.golden()).toBe('dusk');
+    light.start('?sky=dawn');
+    expect(light.hour()).toBe('dawn');
+    light.choose('dusk');
+    expect(light.hour()).toBe('dusk');
   });
 });
