@@ -1,10 +1,12 @@
 import {
   type Camera,
   type Color,
+  Frustum,
   MathUtils,
+  Matrix4,
   Mesh,
-  type Material,
   type Object3D,
+  Sphere,
   Vector3,
 } from 'three';
 import { decodeRoute, routeAt, type RoutePoint } from '../../../core/site/route';
@@ -12,17 +14,18 @@ import type { Outfit } from '../../../core/site/outfit';
 import { Look } from '../../../shared/three/look';
 import { Bike } from './bike';
 import type { Place, RoadNet } from './road';
+import { Veil } from './veil';
 
 /**
  * 騎過的身影：別的訪客騎過的路線和穿搭，半透明的騎士照著再騎一次，騎完淡掉、從頭再來。
- * 靠近時舉手揮一揮。不投影、不擋路，也不會被當成照片的主角。
+ * 靠近時舉手揮一揮。半透明怎麼畫才不會看到裡面，見 veil.ts。不投影、不擋路，也不會被當成照片的主角。
  */
 export interface GhostTrip {
   route: string;
   outfit: Outfit;
 }
 
-const OPACITY = 0.42;
+const OPACITY = 0.74;
 /** 出現、消失各幾秒；騎完隔幾秒再出發 */
 const FADE = 2.5;
 const PAUSE = 6;
@@ -31,18 +34,21 @@ const HELLO = 12;
 const TOO_CLOSE = 3;
 /** 騎在路的旁邊一點，才不會跟玩家疊在一起（公尺） */
 const SIDE = 0.8;
-/** 多遠就不用擺姿勢（反正看不清楚） */
-const FAR = 90;
+/** 多遠開始淡掉、多遠就不畫（反正看不清楚） */
+const FAR = [70, 90] as const;
+/** 整個人加車的範圍（公尺）：沒進畫面就不畫，一個人有五十幾個零件 */
+const ROOM = 2.5;
 
 class GhostRider {
   readonly root: Object3D;
-  private readonly materials: Material[] = [];
+  private readonly veil: Veil;
   private readonly length: number;
   private t: number;
   private last: Vector3 | null = null;
   private yaw = 0;
   private hello = 0;
   private opacity = -1;
+  private readonly around = new Sphere(new Vector3(), ROOM);
 
   constructor(
     readonly bike: Bike,
@@ -54,19 +60,12 @@ class GhostRider {
     this.root.name = 'ghost';
     this.length = points.at(-1)!.t;
     this.t = this.length * start;
-    const seen = new Set<Material>();
-    this.root.traverse((o) => {
-      if (!(o instanceof Mesh)) return;
-      o.castShadow = o.receiveShadow = false;
-      o.renderOrder = 2;
-      for (const m of Array.isArray(o.material) ? o.material : [o.material]) seen.add(m);
-    });
-    this.materials = [...seen];
-    for (const m of this.materials) m.transparent = true;
+    this.veil = new Veil(this.root);
     this.fade(0);
+    this.root.visible = false;
   }
 
-  update(dt: number, clock: number, rider: Vector3, camera: Camera): void {
+  update(dt: number, clock: number, rider: Vector3, camera: Camera, view: Frustum): void {
     this.t += dt;
     if (this.t > this.length + PAUSE) {
       this.t = 0;
@@ -92,9 +91,12 @@ class GhostRider {
     this.fade(
       OPACITY *
         MathUtils.clamp(ends, 0, 1) *
-        MathUtils.smoothstep(eye, TOO_CLOSE - 1, TOO_CLOSE + 1),
+        MathUtils.smoothstep(eye, TOO_CLOSE - 1, TOO_CLOSE + 1) *
+        (1 - MathUtils.smoothstep(eye, ...FAR)),
     );
-    if (!this.root.visible || eye > FAR) return;
+    this.around.center.copy(pos).y += 1;
+    this.root.visible = this.opacity > 0.01 && view.intersectsSphere(this.around);
+    if (!this.root.visible) return;
     this.bike.setStand(MathUtils.clamp(1 - moved / Math.max(dt, 1e-3), 0, 1));
     this.bike.roll(moved, true);
     this.bike.tick(dt);
@@ -102,15 +104,23 @@ class GhostRider {
     if (this.hello > 0.02) this.bike.wave(this.hello, clock);
   }
 
+  setTint(tint: Color): void {
+    this.bike.setTint(tint);
+    this.veil.setTint(tint);
+  }
+
   private fade(opacity: number): void {
     if (Math.abs(opacity - this.opacity) < 0.005) return;
     this.opacity = opacity;
-    this.root.visible = opacity > 0.01;
-    for (const m of this.materials) m.opacity = opacity;
+    this.veil.setOpacity(opacity);
   }
 }
 
 export class GhostRiders {
+  /** 鏡頭看得到的範圍 */
+  private readonly view = new Frustum();
+  private readonly lens = new Matrix4();
+
   private constructor(private readonly riders: GhostRider[]) {}
 
   get objects(): Object3D[] {
@@ -150,10 +160,14 @@ export class GhostRiders {
   }
 
   setTint(tint: Color): void {
-    for (const r of this.riders) r.bike.setTint(tint);
+    for (const r of this.riders) r.setTint(tint);
   }
 
   update(dt: number, clock: number, rider: Vector3, camera: Camera): void {
-    for (const r of this.riders) r.update(dt, clock, rider, camera);
+    const { projectionMatrix, matrixWorldInverse } = camera;
+    this.view.setFromProjectionMatrix(
+      this.lens.multiplyMatrices(projectionMatrix, matrixWorldInverse),
+    );
+    for (const r of this.riders) r.update(dt, clock, rider, camera, this.view);
   }
 }
