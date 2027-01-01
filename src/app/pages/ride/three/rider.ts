@@ -35,7 +35,7 @@ import { drawFace, FACE_H, FACE_W, faceOf } from '../looks/face';
 import { Cloth, layCloth } from './fabric';
 import { Flutter } from './flutter';
 import { type Bones, reach } from './limb';
-import { SeatedSkirt, SKIRTS } from './seated-skirt';
+import { type Drape, type Seat, Skirt, SKIRTS } from './skirt';
 import type { Blend, PerHour } from '../../../shared/three/sky-cycle';
 
 /** 換裝時決定穿哪一件的部位（其他部位是顏色） */
@@ -68,6 +68,44 @@ export const SIT: Record<
 /** 披風：會飄，披上時鼓出來的衣服要先收起來 */
 const CAPE = 'Wear_Cape';
 export const SIT_HIP = 0.5;
+/** 腳踏車的椅墊和車架（騎士自己的座標，從模型量的）：騎車時裙子不能穿過去 */
+const SADDLE: Record<RiderModel, Seat> = {
+  kid: {
+    y: 0.43,
+    edge: -0.05,
+    frame: [
+      [0, 0.29],
+      [0.05, 0.31],
+      [0.1, 0.36],
+      [0.15, 0.45],
+      [0.2, 0.55],
+    ],
+  },
+  woman: {
+    y: 0.79,
+    edge: -0.1,
+    frame: [
+      [0, 0.48],
+      [0.1, 0.51],
+      [0.15, 0.55],
+      [0.2, 0.6],
+      [0.25, 0.7],
+    ],
+  },
+  man: {
+    y: 0.79,
+    edge: -0.1,
+    frame: [
+      [0, 0.48],
+      [0.1, 0.51],
+      [0.15, 0.55],
+      [0.2, 0.6],
+      [0.25, 0.7],
+    ],
+  },
+};
+/** 踩一圈分幾格算裙子的樣子，中間用混的 */
+const TURN_STEPS = 12;
 /** 走一輪前進多遠：身高（eye）的幾倍（量兩隻腳前後擺多開） */
 const STRIDE = 0.75;
 /** 揮手：右手的上臂、前臂往哪邊伸（騎士自己的座標，-x 是右手邊），前臂左右擺多大、一秒擺幾下 */
@@ -143,8 +181,10 @@ export class Rider {
   /** 程式另外擺過的骨頭（揮手、坐著時的腳），和動畫給的姿勢 */
   private bent: [Object3D, Quaternion][] = [];
   private readonly flutter = new Flutter();
-  /** 坐下來的裙子：坐下時才算；null 是沒穿裙子，undefined 是換過穿搭還沒算 */
-  private seated?: SeatedSkirt | null;
+  /** 現在穿的裙子：null 是沒穿，undefined 是換過穿搭還沒看 */
+  private skirt?: Skirt | null = null;
+  /** 裙子在每個姿勢的樣子：第一次擺到那個姿勢才算 */
+  private readonly drapes = new Map<string, Drape>();
   /** 下一次眨眼還有幾秒；正在閉眼的話是負的 */
   private blink = 2;
 
@@ -265,8 +305,9 @@ export class Rider {
 
   /** 換裝：照 outfit.pick 顯示衣服、上色、鋪花紋、畫臉、調變形和身形 */
   setOutfit(o: Outfit): void {
-    this.seated?.set(0);
-    this.seated = undefined;
+    this.skirt?.wear([]);
+    this.skirt = undefined;
+    this.drapes.clear();
     const opt = (part: Part) => ITEMS[part][o.pick[part]] ?? ITEMS[part][0];
     // 新髮型、新衣服萬一沒載到，先穿第一個選項，不要光著
     const worn = (part: Part) => {
@@ -386,8 +427,8 @@ export class Rider {
   /** 騎車的姿勢。crank：曲柄轉到幾弧度；steer：把手（正＝往左）；stand：停車撐地 0～1 */
   ride(crank: number, steer = 0, stand = 0): void {
     this.restBent();
-    this.seated?.set(0);
     const t = (((crank / (Math.PI * 2)) % 1) + 1) % 1;
+    this.skirtOnBike(t, stand);
     const turn = Math.max(-1, Math.min(1, steer / RIDE.steer));
     const w = {
       Ride: 1 - Math.abs(turn),
@@ -406,7 +447,7 @@ export class Rider {
   /** 下車用走的：這一格走了 distance 公尺，0 就是站著 */
   stroll(dt: number, distance: number): void {
     this.restBent();
-    this.seated?.set(0);
+    this.skirt?.wear([]);
     const { Idle, Walk } = this.act;
     this.pace += ((distance > 0 ? 1 : 0) - this.pace) * (1 - Math.exp(-dt * 12));
     Idle.time = (Idle.time + dt) % Idle.getClip().duration;
@@ -427,7 +468,8 @@ export class Rider {
   sit(clip: SitClip, time: number): void {
     this.restBent();
     for (const name of [...RIDE_CLIPS, ...FOOT_CLIPS]) this.act[name].setEffectiveWeight(0);
-    const skirt = this.seated === undefined ? (this.seated = this.skirt()) : this.seated;
+    const seat = { y: SIT_HIP, edge: SIT[this.model].edge };
+    const draped = this.drape('SitIdle', 0, seat);
     for (const name of SIT_CLIPS) this.act[name].setEffectiveWeight(name === clip ? 1 : 0);
     const a = this.act[clip];
     const length = a.getClip().duration;
@@ -436,30 +478,51 @@ export class Rider {
     // 手放在大腿上：腿比較粗的體型，手跟著墊高，才不會陷進腿裡
     const t = a.time / length;
     const down = clip === 'SitIdle' ? 1 : clip === 'SitDown' ? t : 1 - t;
-    skirt?.set(clip === 'SitIdle' ? 1 : 1 - this.sitAhead(clip, t) / SIT[this.model].slide);
+    const settled = clip === 'SitIdle' ? 1 : 1 - this.sitAhead(clip, t) / SIT[this.model].slide;
+    this.skirt?.wear([
+      [draped, settled],
+      [null, 1 - settled],
+    ]);
     const thick = Math.max(0, this.shaped.leg - 1) * THIGH * this.eye;
     this.lift(['UpperArm', 'LowerArm', 'Hand'], thick * down);
   }
 
-  /** 現在穿的裙子坐下來的樣子（沒穿裙子就是 null） */
-  private skirt(): SeatedSkirt | null {
+  /** 裙子在某個動作的某一刻的樣子（沒穿裙子就是 null）。會動到動作的權重，要在擺姿勢之前叫 */
+  private drape(clip: 'Ride' | 'RideStop' | 'SitIdle', time: number, seat: Seat): Drape | null {
+    if (this.skirt === undefined) this.skirt = this.findSkirt();
+    if (!this.skirt) return null;
+    const key = `${clip} ${time}`;
+    let drape = this.drapes.get(key);
+    if (!drape) {
+      for (const a of Object.values(this.act)) a.setEffectiveWeight(0);
+      this.act[clip].setEffectiveWeight(1).time = time;
+      this.mixer.update(0);
+      this.drapes.set(key, (drape = this.skirt.drape(seat)));
+    }
+    return drape;
+  }
+
+  private findSkirt(): Skirt | null {
     const worn = [...this.pieces].filter(([, o]) => o.visible);
     const skirt = worn.find(([n]) => SKIRTS.includes(n));
     if (!skirt) return null;
-    for (const clip of SIT_CLIPS) this.act[clip].setEffectiveWeight(clip === 'SitIdle' ? 1 : 0);
-    this.act.SitIdle.time = 0;
-    this.mixer.update(0);
     const isSkin = (m: SkinnedMesh) => (m.material as MeshBasicMaterial).name === 'outfit_skin';
     const shoes = worn.filter(([n]) => /^(Shoes|Socks)_/.test(n)).flatMap(([, o]) => meshesOf(o));
-    return new SeatedSkirt(
-      meshesOf(skirt[1]),
-      [...meshesOf(this.root, isSkin), ...shoes],
-      this.root,
-      {
-        y: SIT_HIP,
-        edge: SIT[this.model].edge,
-      },
-    );
+    return new Skirt(meshesOf(skirt[1]), [...meshesOf(this.root, isSkin), ...shoes], this.root);
+  }
+
+  /** 騎車時的裙子：踩到哪（t：一圈的幾成）就換成那一格的樣子，停車時慢慢換成停車的樣子 */
+  private skirtOnBike(t: number, stand: number): void {
+    if (this.skirt === null) return;
+    const seat = SADDLE[this.model];
+    const at = t * TURN_STEPS;
+    const k = Math.floor(at);
+    const step = (n: number) => this.drape('Ride', (n % TURN_STEPS) / TURN_STEPS, seat);
+    const mix: [Drape | null, number][] = [];
+    if (stand < 1)
+      mix.push([step(k), (1 - at + k) * (1 - stand)], [step(k + 1), (at - k) * (1 - stand)]);
+    if (stand > 0) mix.push([this.drape('RideStop', 0, seat), stand]);
+    this.skirt?.wear(mix);
   }
 
   /**
