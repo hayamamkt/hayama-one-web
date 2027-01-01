@@ -191,6 +191,7 @@ export class Ride3d {
       scene.setSparkle(sparkling(loadState(), today()));
       scene.setOutfit(this.outfit());
       scene.setTall(this.tall());
+      scene.setMailWord(i18n.t().mailbox.badge);
       scene.setMail(this.mail());
       scene.setFollowable(this.followable());
       scene.setStallSign(i18n.t().ride.plaza.stall);
@@ -291,6 +292,10 @@ export class Ride3d {
     effect(() => {
       const words = i18n.t().ride.plaza.stall;
       this.scene?.setStallSign(words);
+    });
+    effect(() => {
+      const word = i18n.t().mailbox.badge;
+      this.scene?.setMailWord(word);
     });
     effect(() => {
       const mail = this.mail();
