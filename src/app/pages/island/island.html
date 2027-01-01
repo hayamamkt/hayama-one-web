@@ -1,26 +1,29 @@
 @let t = i18n.t();
 @let lang = i18n.lang();
-<main class="island" [class.night]="night()" [class.sailing]="sailing()">
-  <div class="stage" [class.hidden]="mode() === '3d'">
-    <app-island-art class="art" aria-hidden="true" />
-  </div>
+<main class="island" [class.night]="night()" [class.sailing]="sailing()" [class.flying]="aloft()">
+  <!-- 島的照片：3D 載不起來、或載太久的時候先放這張 -->
+  <div class="stage" [class.on]="still()" [attr.data-sky]="light.hour()" aria-hidden="true"></div>
 
   @if (mode() !== 'failed') {
     @defer (on idle; when warm) {
       <app-island-3d
+        #three
         class="three"
         [class.on]="mode() === '3d'"
-        [night]="night()"
+        [hour]="light.hour()"
         [selected]="selectedId()"
         [cover]="cover()"
         [depart]="sailing()"
+        [mail]="mailbox.on() ? mailbox.unread() > 0 : null"
         (departed)="setOff()"
+        (aloft)="onAloft($event)"
         (pick)="select($event)"
         (anchors)="anchors.set($event)"
         (progress)="progress.set($event)"
         (view)="view.set($event)"
         (ready)="onReady($event)"
         (failed)="mode.set('failed')"
+        (lost)="onLost()"
       />
     }
   }
@@ -31,8 +34,10 @@
       <button
         type="button"
         class="pin"
-        [style.left.%]="pos.x"
-        [style.top.%]="pos.y"
+        [style.--x.%]="pos?.x ?? stillPins.wide[b.id].x"
+        [style.--y.%]="pos?.y ?? stillPins.wide[b.id].y"
+        [style.--tall-x.%]="pos?.x ?? stillPins.tall[b.id].x"
+        [style.--tall-y.%]="pos?.y ?? stillPins.tall[b.id].y"
         [attr.aria-pressed]="selectedId() === b.id"
         [attr.aria-controls]="'building-card'"
         (click)="select(b.id)"
@@ -40,6 +45,9 @@
         {{ t.island.buildings[b.id].label }}
         @if (b.id === 'news' && hasNews()) {
           <span class="pin-new">{{ t.notices.fresh }}</span>
+        }
+        @if (b.id === 'blog' && mailbox.unread()) {
+          <span class="pin-new">{{ t.mailbox.badge }}</span>
         }
       </button>
       <!-- 選到的建築：名稱底下直接出現入口按鈕，不用跑去左下角 -->
@@ -49,21 +57,36 @@
           [building]="b"
           [night]="night()"
           [sailable]="sailable()"
-          [style.--x.%]="pos.x"
-          [style.--y.%]="pos.y"
+          [style.--x.%]="pos?.x ?? stillPins.wide[b.id].x"
+          [style.--y.%]="pos?.y ?? stillPins.wide[b.id].y"
+          [style.--tall-x.%]="pos?.x ?? stillPins.tall[b.id].x"
+          [style.--tall-y.%]="pos?.y ?? stillPins.tall[b.id].y"
           (sail)="sail()"
-          (need)="select('bike')"
+          (need)="select('rental')"
         />
       }
     }
   </div>
+
+  @if (aloft()) {
+    <app-dragon-bar (leave)="leaveDragon()" />
+  }
+
+  @if (still()) {
+    <p class="still-note" role="status">
+      {{ mode() === 'failed' ? t.island.still.failed : t.island.still.slow }}
+      @if (mode() === 'failed') {
+        <button type="button" (click)="retry()">{{ t.island.still.retry }}</button>
+      }
+    </p>
+  }
 
   <header class="badge">
     <h1>{{ t.site.name }}</h1>
     <p class="domain">HAYAMA.ONE</p>
   </header>
 
-  <!-- 右上角：公告鈕＋按鈕一排（手機收成 ☰，公告鈕留在外面才看得到 N），下面是正在播的歌、小地圖 -->
+  <!-- 右上角：公告鈕＋按鈕一排（手機收成 ☰，公告鈕留在外面才看得到 N），下面是正在播的歌 -->
   <div class="controls">
     <div class="bar">
       <app-notices />
@@ -73,28 +96,34 @@
         <app-music-button round />
         <app-theme-button round />
         <div class="mood" role="group" [attr.aria-label]="t.island.mood">
-          <button type="button" [attr.aria-pressed]="!night()" (click)="night.set(false)">
-            {{ t.island.day }}
-          </button>
-          <button type="button" [attr.aria-pressed]="night()" (click)="night.set(true)">
-            {{ t.island.night }}
-          </button>
+          @for (h of hours(); track h) {
+            <button
+              type="button"
+              [attr.aria-pressed]="light.hour() === h"
+              (click)="light.choose(h)"
+            >
+              {{ t.island[h] }}
+            </button>
+          }
         </div>
         <app-lang-switch />
       </app-menu>
     </div>
     <app-now-playing />
-    @let m = map();
-    @if (m && mode() === '3d') {
-      <app-island-minimap
-        class="minimap"
-        [data]="m"
-        [view]="view()"
-        [selected]="selectedId()"
-        (pick)="select($event)"
-      />
-    }
   </div>
+
+  <!-- 右下角：小地圖。直向畫面的卡片佔滿底下，就疊在卡片上面，跟著它的高度上下 -->
+  @let m = map();
+  @if (m && mode() === '3d') {
+    <app-island-minimap
+      class="minimap"
+      [style.--card.px]="cover().height"
+      [data]="m"
+      [view]="view()"
+      [selected]="selectedId()"
+      (pick)="select($event)"
+    />
+  }
 
   @let b = selected();
   <!-- 卡片釘在左下角，高度隨內容變：上一棟／下一棟放在最底下那行，換建築、換語言都不會跑位 -->
@@ -147,8 +176,18 @@
           [night]="night()"
           [sailable]="sailable()"
           (sail)="sail()"
-          (need)="select('bike')"
+          (need)="select('rental')"
         />
+      } @else {
+        <a class="privacy" [routerLink]="['/', lang, 'privacy']">{{ t.nav.privacy }}</a>
+      }
+      @if (b?.id === 'blog' && mailbox.on()) {
+        <button type="button" class="mail" (click)="door()?.show()">
+          📮 {{ t.mailbox.open }}
+          @if (mailbox.unread(); as n) {
+            <b>{{ n }}</b>
+          }
+        </button>
       }
       <div class="stepper">
         <button type="button" (click)="step(-1)" [attr.aria-label]="t.island.prev">
@@ -161,6 +200,10 @@
     </div>
   </section>
 
+  @if (mailbox.on()) {
+    <app-mailbox-door #door />
+  }
+
   <nav class="sr-only" [attr.aria-label]="t.island.allPlaces">
     <ul>
       @for (b of buildings; track b.id) {
@@ -168,7 +211,9 @@
         @switch (b.link.kind) {
           @case ('route') {
             <li>
-              <a [routerLink]="['/', lang, ...b.link.path]">{{ bc.label }}：{{ bc.title }}</a>
+              <a [routerLink]="['/', lang, ...b.link.path]" [queryParams]="b.link.query"
+                >{{ bc.label }}：{{ bc.title }}</a
+              >
             </li>
           }
           @case ('external') {
@@ -182,5 +227,5 @@
   </nav>
 
   <!-- 3D 島載好之前先擋著；回到首頁時島已經在了（mode 一開始就是 3d），就不會出現 -->
-  <app-island-loading [class.done]="mode() !== 'svg'" [progress]="progress()" />
+  <app-island-loading [class.done]="mode() !== 'loading' || slow()" [progress]="progress()" />
 </main>

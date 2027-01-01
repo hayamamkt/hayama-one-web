@@ -117,6 +117,7 @@ export class PlazaWalk {
     private readonly area: PlazaArea,
     private readonly benches: readonly Bench[],
     private readonly trails: readonly Trail[],
+    private readonly blocks: readonly Bench[],
     private readonly land: Surroundings,
   ) {
     this.body = rider.root;
@@ -131,11 +132,12 @@ export class PlazaWalk {
     area: PlazaArea,
     benches: readonly Bench[] = [],
     trails: readonly Trail[] = [],
+    blocks: readonly Bench[] = [],
     land: Surroundings = NOWHERE,
   ): PlazaWalk | null {
     const rider = bike.lend();
     if (!rider) return null;
-    const walk = new PlazaWalk(rider, bike, area, benches, trails, land);
+    const walk = new PlazaWalk(rider, bike, area, benches, trails, blocks, land);
     scene.add(rider.root);
     rider.root.position.copy(walk.besideBike());
     walk.place(rider.root.position.x, rider.root.position.z);
@@ -170,6 +172,15 @@ export class PlazaWalk {
     const spot = this.besideBike();
     this.place(spot.x, spot.z);
     this.back = [spot];
+  }
+
+  /** 馬上回到車上（走到車旁邊了，或要換頁） */
+  abort(): void {
+    this.body.visible = true;
+    this.rider.ride(0, 0, 1);
+    this.body.position.copy(this.bike.root.position);
+    this.body.quaternion.copy(this.bike.root.quaternion);
+    this.bike.takeBack();
   }
 
   /** 每一格叫一次；回到腳踏車上了就回傳 true */
@@ -270,7 +281,9 @@ export class PlazaWalk {
     const { center, radius, keepOut, mouth, stop, halfWidth } = this.area;
     const d = Math.hypot(x - center.x, z - center.z);
     if (d < (loose ? keepOut - 0.5 : keepOut)) return false;
-    if (this.benches.some((b) => this.inBench(b, x, z, loose ? 0.03 : BODY))) return false;
+    const margin = loose ? 0.03 : BODY;
+    const hit = (b: Bench) => this.inBench(b, x, z, margin);
+    if (this.benches.some(hit) || this.blocks.some(hit)) return false;
     if (d <= radius - 0.3) return true;
     if (Math.hypot(x - stop.x, z - stop.z) < START_R) return true;
     const here = this.onTrail(x, z) ?? this.byBike(x, z);
@@ -374,13 +387,18 @@ export class PlazaWalk {
     return false;
   }
 
-  /** 人放在「坐的地方」前面 ahead 公尺 */
+  /** 人放在「坐的地方」前面 ahead 公尺。越坐下，臀部越對準椅面，腳一直踩在地上 */
   private putSeated(ahead: number): void {
+    const k = this.body.scale.y;
+    const down = 1 - ahead / (SIT[this.rider.model].slide * k);
+    /** 身高調過的人，臀部對準椅面時原點會比地面高或低這麼多 */
+    const off = SIT_HIP * (1 - k) * down;
     this.body.position.set(
       this.sitSpot.x + this.sitFace.x * ahead,
-      this.sitSpot.y,
+      this.sitSpot.y - SIT_HIP * (1 - k) + off,
       this.sitSpot.z + this.sitFace.z * ahead,
     );
+    if (this.rider.model !== 'kid') this.rider.liftFeet(-off); // 小孩坐著腳本來就懸空
   }
 
   /** 腳下的高度：廣場是鋪面，步道照地面，走道一路緩緩接到路邊 */
@@ -433,11 +451,7 @@ export class PlazaWalk {
     this.rider.stroll(dt, step);
     if (left - step < 0.05) route.shift();
     if (route.length > 0) return false;
-    // 到腳踏車旁邊了：跨上去
-    this.rider.ride(0, 0, 1);
-    this.body.position.copy(this.bike.root.position);
-    this.body.quaternion.copy(this.bike.root.quaternion);
-    this.bike.takeBack();
+    this.abort(); // 到腳踏車旁邊了：跨上去
     return true;
   }
 }

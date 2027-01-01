@@ -1,5 +1,13 @@
 import { Object3D } from 'three';
-import { type Candidate, overlap, SCENERY_CODE, sceneryOf, subject, tally } from './photo-facts';
+import {
+  type Candidate,
+  overlap,
+  SCENERY_CODE,
+  sceneryOf,
+  subject,
+  tally,
+  tile,
+} from './photo-facts';
 
 /**
  * 做一張假的 ID 圖：w × h 格，照片在正中間那一半（外圍是照片外面）。
@@ -141,5 +149,17 @@ describe('sceneryOf', () => {
     expect(s.buildings).toBeCloseTo(0.05);
     expect(s.sky).toBeCloseTo(0.325);
     expect(s.rocks).toBeUndefined();
+  });
+});
+
+describe('tile', () => {
+  it('從拼圖剪出其中一張（一排四張）', () => {
+    const [w, h] = [3, 2];
+    const sheet = new Uint8Array(w * 4 * h * 4 * 4);
+    // 第 5 張（從 0 數）在第二排第二格：每一格塗上自己在那張裡的順序
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++) sheet[((h + y) * w * 4 + w + x) * 4] = y * w + x + 1;
+    const reds = tile(sheet, 5, w, h).filter((_, i) => i % 4 === 0);
+    expect([...reds]).toEqual([1, 2, 3, 4, 5, 6]);
   });
 });

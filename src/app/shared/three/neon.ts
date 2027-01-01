@@ -19,7 +19,8 @@ interface Tube {
 export class Neon {
   private readonly tubes: Tube[] = [];
   private readonly time = { value: 0 };
-  private night = false;
+  /** 開幾成：白天 0、晚上 1 */
+  private lit = 0;
   private light: { obj: PointLight; seed: number; max: number } | null = null;
 
   /** 是霓虹材質就接手（設定發光顏色、裝上 shader），回傳有沒有接手 */
@@ -66,9 +67,9 @@ export class Neon {
     this.light = { obj: light, seed: seedOf(hex), max };
   }
 
-  setNight(night: boolean): void {
-    this.night = night;
-    for (const t of this.tubes) t.material.emissiveIntensity = night ? NIGHT_INTENSITY : 0;
+  setLit(lit: number): void {
+    this.lit = lit;
+    for (const t of this.tubes) t.material.emissiveIntensity = NIGHT_INTENSITY * lit;
     this.applyLight(1);
   }
 
@@ -80,7 +81,7 @@ export class Neon {
   }
 
   private applyLight(level: number): void {
-    if (this.light) this.light.obj.intensity = this.night ? this.light.max * level : 0;
+    if (this.light) this.light.obj.intensity = this.light.max * level * this.lit;
   }
 }
 

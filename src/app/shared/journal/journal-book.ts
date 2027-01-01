@@ -23,14 +23,16 @@ import {
   CHALLENGE_PARAM,
   challengeValue,
   formatTime,
-  HIDDEN_SPOTS,
+  HOME_ISLAND,
   isOpenIsland,
-  RIDE_ISLANDS,
-  RIDE_SPOTS,
+  OPEN_ISLANDS,
   RIDE_STAMPS,
   type RideIsland,
-  type RideSpot,
 } from '../../core/site/ride';
+import { castName } from '../../core/site/photo-lines';
+import { sightsOf } from '../../core/site/sights';
+import { CharmCase } from '../../core/site/charms';
+import { CharmPage } from '../charms/charm-page';
 import { ScoreSheet } from './score-sheet';
 import { PrintView } from './print';
 import { PrintEditor } from './print-editor';
@@ -38,15 +40,17 @@ import { PrintEditor } from './print-editor';
 /**
  * 照片書的本體：打開來的對話框。書本圓鈕在 journal.ts，第一次要用時才載入這裡（@defer）。
  *
- * 一座島一本（上面一排是書架，還沒去過的島是問號），一開始都是空白的。
- * 打開一本：上面是這座島拍到過的景點（隱藏景點沒拍到之前連名字都不說），
+ * 一座島一本（上面一排是書架，還沒去過的島顏色淡一點），一開始都是空白的。
+ * 沒開放的島整本收起來，也不說還有幾座；只剩一座島時連書架也不用擺。
+ * 打開一本：上面是這座島拍到幾樣、總共幾樣（sights.ts）；點開才列出拍到過的，沒拍到的不透露，
  * 中間是一頁頁貼好的照片（一頁兩張，最多 20 頁；沒滿的話最後總有空位），下面是底片匣：拍了還沒貼的照片和分數，可以貼上或丟掉。
  * 上下兩塊固定，只有中間的書頁會捲。
  * 點書裡的照片可以調整（print-editor.ts）、寄給朋友。
+ * 另一個分頁是這座島的吊飾（charm-page.ts）；拍到怪物、還沒換吊飾的照片，角落有個小吊飾記號。
  */
 @Component({
   selector: 'app-journal-book',
-  imports: [PrintView, PrintEditor, ScoreSheet],
+  imports: [PrintView, PrintEditor, ScoreSheet, CharmPage],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './journal-book.html',
   styleUrl: './journal-book.css',
@@ -60,13 +64,17 @@ export class JournalBook {
   /** 一打開就翻到哪座島（騎車頁就是正在騎的那座） */
   readonly island = input<RideIsland | null>(null);
 
-  protected readonly islands = RIDE_ISLANDS;
+  protected readonly islands = OPEN_ISLANDS;
   protected readonly stamps = RIDE_STAMPS;
   protected readonly formatTime = formatTime;
+  protected readonly castName = castName;
   protected readonly bookSize = BOOK_SIZE;
   protected readonly bookPages = BOOK_PAGES;
   /** 翻開的是哪一本 */
   protected readonly open = signal<RideIsland>('home');
+  /** 看照片還是看吊飾 */
+  protected readonly tab = signal<'photos' | 'charms'>('photos');
+  protected readonly charms = inject(CharmCase);
   /** 正在調整的照片（id） */
   protected readonly editing = signal<string | null>(null);
   /** 底片匣裡點開看評分的那張 */
@@ -96,15 +104,12 @@ export class JournalBook {
     const i = book.findIndex((p) => p.id === id);
     return i < 0 ? null : { photo: book[i], first: i === 0, last: i === book.length - 1 };
   });
-  protected readonly spots = computed(() => {
-    const island = this.open();
-    const found = this.photos.found()[island] ?? [];
-    return RIDE_SPOTS[island].map((spot: RideSpot) => ({
-      spot,
-      found: found.includes(spot),
-      hidden: HIDDEN_SPOTS.includes(spot),
-    }));
+  /** 這座島拍到過的，照清單的順序 */
+  protected readonly found = computed(() => {
+    const found = this.photos.found()[this.open()] ?? [];
+    return sightsOf(this.open()).filter((id) => found.includes(id));
   });
+  protected readonly total = computed(() => sightsOf(this.open()).length);
 
   /** 打開照片書（書本圓鈕呼叫） */
   show(): void {
@@ -114,7 +119,8 @@ export class JournalBook {
       typeof navigator.canShare === 'function' &&
         navigator.canShare({ files: [new File([''], 'test.jpg', { type: 'image/jpeg' })] }),
     );
-    this.open.set(this.island() ?? 'home');
+    const island = this.island();
+    this.open.set(island && isOpenIsland(island) ? island : HOME_ISLAND);
     this.editing.set(null);
     this.dialog().nativeElement.showModal();
   }

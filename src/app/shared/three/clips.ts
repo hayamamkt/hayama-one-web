@@ -36,6 +36,21 @@ export class Clips {
     this.current = next;
   }
 
+  has(name: string): boolean {
+    return this.actions.has(name);
+  }
+
+  /** 放一次，已經在放也從頭來 */
+  restart(name: string, fade = 0.15): void {
+    if (this.playing !== name) return this.play(name, false, fade);
+    this.current!.reset().setLoop(LoopOnce, 1).play();
+  }
+
+  /** 播放快慢（1 是原速） */
+  set speed(k: number) {
+    this.mixer.timeScale = k;
+  }
+
   update(dt: number): void {
     this.mixer.update(dt);
   }

@@ -1,0 +1,130 @@
+dialog {
+  width: min(420px, calc(100% - 20px));
+  max-height: calc(100% - 20px);
+  padding: 18px 20px 20px;
+  border: 0;
+  border-radius: 22px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 20px 60px rgb(0 0 0 / 0.3);
+  overflow-y: auto;
+}
+dialog::backdrop {
+  background: rgb(16 24 34 / 0.55);
+}
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+h2 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 900;
+}
+h3 {
+  margin: 14px 0 8px;
+  font-size: 15px;
+  font-weight: 800;
+}
+button {
+  font: inherit;
+  cursor: pointer;
+}
+button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.x {
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink);
+  font-size: 24px;
+}
+.desc {
+  margin: 0 0 12px;
+  color: rgb(var(--ink-rgb) / 0.7);
+  font-size: 14px;
+}
+
+/* 牌子本身是一塊木頭，深淺色都一樣 */
+.plate {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 10px 14px 6px;
+  border: 4px solid #6d4327;
+  border-radius: 14px;
+  background: #a8703f;
+  color: #fff6e0;
+}
+.time {
+  margin: 0;
+  font-family: var(--font-latin);
+  font-size: 26px;
+  font-weight: 900;
+}
+.hooks {
+  display: flex;
+  gap: 14px;
+}
+.hooks app-charm-pic {
+  width: 64px;
+}
+.hook {
+  display: grid;
+  justify-items: center;
+  width: 64px;
+  height: 64px;
+}
+.hook::before {
+  content: '';
+  width: 12px;
+  height: 12px;
+  border: 3px solid #f2b632;
+  border-top-color: transparent;
+  border-radius: 50%;
+}
+
+.pick {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(56px, 1fr));
+  gap: 8px;
+}
+.pick button {
+  padding: 4px;
+  border: 3px solid transparent;
+  border-radius: 12px;
+  background: #f3ead8;
+}
+.pick [aria-pressed='true'] {
+  border-color: var(--siroll-500);
+}
+.status {
+  min-height: 1.6em;
+  margin: 10px 0 6px;
+  font-weight: 700;
+  text-align: center;
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+.pill {
+  min-height: 44px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 999px;
+  background: rgb(var(--ink-rgb) / 0.08);
+  color: var(--ink);
+  font-weight: 800;
+}
+.pill.primary {
+  background: var(--siroll-500);
+  color: #fff;
+}

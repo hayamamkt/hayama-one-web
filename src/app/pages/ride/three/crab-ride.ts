@@ -1,6 +1,7 @@
 import { type Object3D, Quaternion, type Scene, Vector3 } from 'three';
 import type { Walker } from '../../../shared/three/walker';
 import type { Bike } from './bike';
+import { reach, turn } from './limb';
 import type { Rider } from './rider';
 
 /**
@@ -149,6 +150,14 @@ export class CrabRide {
     if (!this.seated) return;
     this.wantOff = true;
     this.walker.hold();
+  }
+
+  /** 不演了（換頁）：騎士馬上回到車上，小螃蟹接著繞圈 */
+  abort(): void {
+    this.standUp();
+    this.rider.ride(0, 0, 1);
+    this.walker.release();
+    this.bike.takeBack();
   }
 
   /** 小螃蟹更新過之後叫；騎士回到腳踏車上了就回傳 true */
@@ -309,7 +318,9 @@ export class CrabRide {
   /** 要往前坐多少，手才搆得到把手 */
   private scoot(): number {
     const [a, b, c] = this.limbs[0].bones.map((o) => o.getWorldPosition(new Vector3()));
-    const arm = (a.distanceTo(b) + b.distanceTo(c)) * 0.95;
+    // 身高調小的人照沒縮小的手臂算：再往前坐，臉就貼到把手上了，手伸直一點就好
+    const small = Math.min(1, this.body.scale.y);
+    const arm = ((a.distanceTo(b) + b.distanceTo(c)) * 0.95) / small;
     const to = this.goal(this.limbs[0]).sub(a);
     to.applyQuaternion(this.body.quaternion.clone().invert());
     const room = Math.sqrt(Math.max(0, arm * arm - to.x * to.x - to.y * to.y));
@@ -318,35 +329,3 @@ export class CrabRide {
 }
 
 const UP = new Vector3(0, 1, 0);
-
-/** 骨頭在世界座標裡多轉 q */
-function turn(bone: Object3D, q: Quaternion): void {
-  const parent = bone.parent!.getWorldQuaternion(new Quaternion());
-  bone.quaternion.premultiply(parent).premultiply(q).premultiply(parent.invert());
-  bone.updateMatrixWorld(true);
-}
-
-/** 兩節骨頭（上臂＋前臂、大腿＋小腿）伸到 goal；手肘、膝蓋照原本彎的方向彎，太遠就伸直 */
-export function reach([upper, lower, end]: Limb['bones'], goal: Vector3): void {
-  const at = (o: Object3D) => o.getWorldPosition(new Vector3());
-  const a = at(upper);
-  const b = at(lower);
-  const c = at(end);
-  const l1 = a.distanceTo(b);
-  const l2 = b.distanceTo(c);
-  const dir = goal.clone().sub(a);
-  const d = Math.min(Math.max(dir.length(), Math.abs(l1 - l2) + 1e-3), (l1 + l2) * 0.98);
-  dir.normalize();
-  const bend = b.clone().sub(a);
-  bend.addScaledVector(dir, -bend.dot(dir)).normalize();
-  const cos = Math.min(1, Math.max(-1, (l1 * l1 + d * d - l2 * l2) / (2 * l1 * d)));
-  const joint = dir
-    .clone()
-    .multiplyScalar(cos)
-    .addScaledVector(bend, Math.sqrt(1 - cos * cos));
-  const arc = (from: Vector3, to: Vector3) =>
-    new Quaternion().setFromUnitVectors(from.normalize(), to.normalize());
-  turn(upper, arc(b.clone().sub(a), joint));
-  const knee = at(lower);
-  turn(lower, arc(at(end).sub(knee), a.addScaledVector(dir, d).sub(knee)));
-}

@@ -8,6 +8,7 @@
  * - 構圖：主角落在三分線的交點最加分，正中間也還可以
  * - 被樹、牆擋住扣分；抬頭拍天空、低頭拍地板扣分；對著太陽拍（逆光）扣分
  * - 史萊姆亂入、一次拍到好幾個景點加分；好幾種東西混在一起（混搭）加分；拍到寶箱怪大加分
+ * - 跟著龍飛的時候拍（aloft）：加分，不扣低頭拍地板；評語講龍或空拍
  * - 自拍：騎士自己（me）當主角，被照片切到、塞滿畫面都不扣；後面還有景點、東西一起入鏡是合照，再加分
  * - 沒有主角（或主角小到看不見）但拍到一片海、樹、花、雲、石頭、沙灘、路、樓梯、路燈、草地：當風景照，評語講風景
  *
@@ -31,7 +32,7 @@ export type SubjectKind = 'spot' | 'slime' | 'chest' | 'mimic' | 'thing' | 'me';
  */
 export const THINGS = [
   'boat',
-  'bike',
+  'bike', // 部屋門口，葉山自己那台
   'sunflower', // 葉山的部屋旁邊那一圈
   'sunflower_field', // 向日葵田
   'dock',
@@ -41,6 +42,8 @@ export const THINGS = [
   'robot',
   'rock_monster',
   'treant',
+  'goblin',
+  'bone_pile', // 塔底下的魚骨堆
   'slime_king', // 也是史萊姆（kind 是 slime）：史萊姆的加分、稀有印章都算
   'sigiroll_dragon',
   'dragon_small', // 龍正在吃小魚、抓大魚、扛巨大魚、巨大魚逃走：各有名字和評語（主角是龍，id 看牠現在在做什麼）
@@ -54,8 +57,31 @@ export const THINGS = [
   'koi', // 河裡那隻金色的大錦鯉
   'dice_fountain',
   'mimic_cave',
+  'koko_shop',
+  'rental_bikes', // 小舖旁邊兩排借人騎的
+  'koko_branch', // 離島的分店
+  'charm_rack', // 掛秒數牌的架子
+  'dice_stall', // 廣場上沒人顧的骰子攤
+  'butterfly',
+  'butterfly_away', // 騎太快，蝴蝶全部飛走了
+  'bee',
+  'dragonfly',
+  'firefly',
+  'beetle', // 獨角仙：很少見，拍到蓋印章
 ] as const;
 export type Thing = (typeof THINGS)[number];
+
+/** 蟲：本來就很小，大小另外算（BUG_SIZE） */
+const BUGS: ReadonlySet<string | undefined> = new Set<Thing>([
+  'butterfly',
+  'butterfly_away',
+  'bee',
+  'dragonfly',
+  'firefly',
+  'beetle',
+]);
+/** 是不是蟲（東西的 id） */
+export const isBug = (id: string | undefined): boolean => BUGS.has(id);
 
 /** 一個入鏡的東西（座標都以照片為準，左上 0、右下 1） */
 export interface Subject {
@@ -75,6 +101,8 @@ export interface Subject {
   core?: number;
   /** 同一種東西合起來算時，有幾個（一片向日葵、一群史萊姆） */
   n?: number;
+  /** 正在發光（螢火蟲亮的那一刻） */
+  lit?: boolean;
 }
 
 /**
@@ -82,6 +110,8 @@ export interface Subject {
  * 排越前面的，一樣「夠多」時越優先講（近的、小的東西先講，大片的背景墊後）
  */
 export const VIEWS = [
+  'sunset',
+  'sunrise',
   'stairs',
   'lamps',
   'flowers',
@@ -94,6 +124,10 @@ export const VIEWS = [
   'grass',
 ] as const;
 export type View = (typeof VIEWS)[number];
+
+/** 夕陽、日出：天色對、又朝著太陽拍才有。面積是照片裡的天空和雲 */
+export type GoldenView = 'sunset' | 'sunrise';
+export const isGolden = (key: string): key is GoldenView => key === 'sunset' || key === 'sunrise';
 
 /** 風景的種類：上面那些，再加天空、建築（建築是景點，不當風景照講） */
 export type SceneryKind = View | 'sky' | 'buildings';
@@ -116,6 +150,8 @@ export interface PhotoFacts {
   best?: string[];
   /** 史萊姆大量發生中 */
   rush?: boolean;
+  /** 跟著龍飛、在天上拍的 */
+  aloft?: boolean;
 }
 
 /**
@@ -158,6 +194,10 @@ export type NoteKey =
   | 'mimic'
   | 'selfie'
   | 'twoShot'
+  | 'sneak'
+  | 'glow'
+  | 'beetle'
+  | 'aloft'
   | SpotTalk
   | View;
 
@@ -166,6 +206,8 @@ export type CommentKey =
   | 'mimic'
   | 'selfie'
   | 'selfieWith'
+  | 'dragonRide' // 跟著飛的時候拍龍
+  | 'aloft' // 跟著飛的時候拍別的：空拍
   | Thing
   | 'thing'
   | View
@@ -194,16 +236,28 @@ export interface PhotoScore {
   main: Subject | null;
   /** 入鏡清單：主角排第一，再來是其他東西，最後是風景 */
   cast: CastMember[];
+  /** 照片裡認得出來的全部（入鏡清單只列前幾樣，這裡不漏）：照片書數拍到幾樣 */
+  found: string[];
   comment: CommentKey;
 }
 
 /** 看得到的面積比這個小，就當作沒拍到（遠方的一個點不算） */
-const SEEN = 0.004;
+export const SEEN = 0.004;
 /** 主角太小、剛好、太大的界線（佔照片面積的比例） */
 const TINY = 0.015;
 const GOOD_MIN = 0.06;
 const GOOD_MAX = 0.4;
 const HUGE = 0.65;
+interface Sizes {
+  seen: number;
+  tiny: number;
+  good: number;
+}
+const SIZE: Sizes = { seen: SEEN, tiny: TINY, good: GOOD_MIN };
+/** 蟲很小：望遠拉到底、站在路邊，一隻蝴蝶也只佔照片的百分之二左右 */
+const BUG_SIZE: Sizes = { seen: 0.0012, tiny: 0.003, good: 0.014 };
+const sizesOf = (s: Subject): Sizes => (isBug(s.id) ? BUG_SIZE : SIZE);
+const isSeen = (s: Subject): boolean => s.area * s.visible >= sizesOf(s).seen;
 /** 被切掉多少以內還算整個在照片裡（全貌）；超過 CUT 開始扣分 */
 const WHOLE = 0.02;
 const CUT = 0.06;
@@ -212,6 +266,8 @@ const CUT = 0.06;
  * 好幾種都夠時，講「超過門檻最多倍」的那種
  */
 const ENOUGH: Record<View, number> = {
+  sunset: 0.12,
+  sunrise: 0.12,
   stairs: 0.05,
   lamps: 0.015,
   flowers: 0.03,
@@ -226,9 +282,16 @@ const ENOUGH: Record<View, number> = {
 /** 風景要多少才列進入鏡清單（門檻的幾成） */
 const NOTABLE = 0.4;
 /** 大片的背景：列進入鏡清單，但不算「混搭」 */
-const BACKDROP = new Set<View>(['sea', 'clouds', 'road', 'grass', 'beach']);
+const BACKDROP = new Set<View>(['sunset', 'sunrise', 'sea', 'clouds', 'road', 'grass', 'beach']);
 /** 風景照的分數（比好好拍景點低，但比什麼都沒拍到好） */
 const VIEW_POINTS = 30;
+/** 空拍加幾分：天上看什麼都小小的，主角大小很難拿分 */
+const ALOFT_POINTS = 15;
+/** 夕陽、日出一天只有一小時：當風景照拍分數高一點，當背景也加分 */
+const GOLDEN_POINTS = 60;
+const GOLDEN_BONUS = 12;
+/** 鏡頭離太陽幾度以內算朝著它拍（再偏就只剩淡淡的天色） */
+const GOLDEN_NEAR = 50;
 /** 混搭：入鏡清單裡至少幾樣（背景不算），其中至少幾樣是東西（不是風景） */
 const MIX_ALL = 3;
 const MIX_SUBJECTS = 2;
@@ -270,13 +333,19 @@ const STAR_POWER: Record<SubjectKind, number> = {
 };
 /** 大噗溜王後面永遠跟著一整排史萊姆，要夠搶戲才不會被跟班搶走主角 */
 const KING_POWER = 2.5;
+/** 蟲那麼小，拉近了對準牠就是要拍牠：放在照片中間時，搶得過後面一整棟房子 */
+const BUG_POWER = 20;
+/** 幾隻以上算一群 */
+const BUG_CROWD = 3;
+/** 獨角仙旁邊常常圍著一群發亮的螢火蟲，稀客優先 */
+const BEETLE_POWER = 60;
 
 export function scorePhoto(facts: PhotoFacts): PhotoScore {
-  const seen = facts.subjects.filter((s) => s.area * s.visible >= SEEN);
+  const seen = facts.subjects.filter(isSeen);
   // 同一種的合起來（一片向日葵、一群史萊姆），照搶戲程度排好
   // （一朵朵小到不算拍到，合起來的一片花田還是算）
   const groups = cluster(facts.subjects)
-    .filter((g) => g.subject.area * g.subject.visible >= SEEN)
+    .filter((g) => isSeen(g.subject))
     .sort((a, b) => b.presence - a.presence)
     .map((g) => g.subject);
   const biggest = groups[0] ?? null;
@@ -287,15 +356,16 @@ export function scorePhoto(facts: PhotoFacts): PhotoScore {
   const add = (key: NoteKey, points: number) => notes.push({ key, points: Math.round(points) });
 
   if (!main) {
-    if (view) add(view, VIEW_POINTS);
+    if (view) add(view, isGolden(view) ? GOLDEN_POINTS : VIEW_POINTS);
     else add('nothing', 15);
   } else {
     const selfie = main.kind === 'me';
     add('subject', 40);
     // 大小（自拍的臉大大的很正常，塞滿也不扣）
-    if (main.area < TINY) add('tiny', 0);
-    else if (selfie && main.area >= GOOD_MIN) add('size', 25);
-    else if (main.area < GOOD_MIN) add('small', 8 + (17 * (main.area - TINY)) / (GOOD_MIN - TINY));
+    const { tiny, good } = sizesOf(main);
+    if (main.area < tiny) add('tiny', 0);
+    else if (selfie && main.area >= good) add('size', 25);
+    else if (main.area < good) add('small', 8 + (17 * (main.area - tiny)) / (good - tiny));
     else if (main.area <= GOOD_MAX) add('size', 25);
     else if (main.area <= HUGE) add('size', 18);
     else add('huge', 8);
@@ -323,10 +393,18 @@ export function scorePhoto(facts: PhotoFacts): PhotoScore {
     }
   }
 
+  // 蟲：沒把牠嚇跑就加分；螢火蟲要等牠亮，獨角仙光是遇到就很難得
+  if (main && isBug(main.id) && main.id !== 'butterfly_away') add('sneak', 6);
+  if (main?.id === 'firefly' && main.lit) add('glow', 12);
+  if (groups.some((g) => g.id === 'beetle')) add('beetle', 12);
+
   // 角度、光線
   if (facts.pitch > 35) add('sky', -10);
-  else if (facts.pitch < -40) add('ground', -10);
-  if (facts.sun < 30) add('backlit', -10);
+  else if (facts.pitch < -40 && !facts.aloft) add('ground', -10); // 在天上拍，往下看才看得到島
+  // 夕陽、日出就是要對著太陽拍，不算逆光
+  const golden = facts.scenery && goldenOf(facts.scenery);
+  if (golden && main) add(golden, GOLDEN_BONUS);
+  if (facts.sun < 30 && !golden) add('backlit', -10);
 
   // 加分：史萊姆、好幾個景點、寶箱怪
   const slimes = seen.filter((s) => s.kind === 'slime');
@@ -334,12 +412,14 @@ export function scorePhoto(facts: PhotoFacts): PhotoScore {
   else if (slimes.length) add('cameo', 8);
   if (seen.filter((s) => s.kind === 'spot').length >= 2) add('crowd', 6);
   if (seen.some((s) => s.kind === 'mimic')) add('mimic', 25);
+  // 跟著龍飛的時候拍的
+  if (facts.aloft) add('aloft', ALOFT_POINTS);
   // 大量發生時拍到史萊姆：稀有印章
   if (facts.rush && slimes.length) add('rush', 10);
 
   // 入鏡清單；好幾種東西混在一起（例如史萊姆＋樹＋兩棟建築）是混搭
   const scenery = facts.scenery ? notable(facts.scenery) : [];
-  const cast = [...groups.map(member), ...scenery.map((id) => ({ id, n: 1 }))].slice(0, CAST_MAX);
+  const all = [...groups.map(member), ...scenery.map((id) => ({ id, n: 1 }))];
   const props = scenery.filter((v) => !BACKDROP.has(v)).length;
   if (groups.length >= MIX_SUBJECTS && groups.length + props >= MIX_ALL) add('mix', 5);
 
@@ -350,7 +430,8 @@ export function scorePhoto(facts: PhotoFacts): PhotoScore {
     stars: starsOf(score),
     notes,
     main,
-    cast,
+    cast: all.slice(0, CAST_MAX),
+    found: all.map((m) => m.id),
     comment: pickComment(notes, score, main),
   };
 }
@@ -358,16 +439,25 @@ export function scorePhoto(facts: PhotoFacts): PhotoScore {
 /** 0～100 分換成 0～5 顆星 */
 export const starsOf = (score: number): number => Math.max(0, Math.min(5, Math.ceil(score / 20)));
 
+function powerOf({ id, kind }: Subject): number {
+  if (id === 'beetle') return BEETLE_POWER;
+  if (isBug(id)) return BUG_POWER;
+  return id === 'slime_king' ? KING_POWER : STAR_POWER[kind];
+}
+
 /** 誰比較搶戲：看得到的大小 × 留在照片裡的比例 × 上鏡程度 × 擺得多中間 */
 function presence(s: Subject): number {
-  const power = s.id === 'slime_king' ? KING_POWER : STAR_POWER[s.kind];
+  const power = powerOf(s);
   return s.area * s.visible * (1 - s.cut) * power * (FOCUS_BASE + FOCUS_CORE * coreOf(s));
 }
 
 /** 主角只是配角：看得到的部分太小，或不大、又不在照片中間 */
 function isAside(s: Subject): boolean {
   const seen = s.area * s.visible;
-  return seen < TINY || (seen < GOOD_MIN && coreOf(s) < ASIDE_CORE);
+  const { tiny, good } = sizesOf(s);
+  // 一群蟲本來就散在整張照片裡，不用擠在中間
+  if (isBug(s.id) && (s.n ?? 1) >= BUG_CROWD) return seen < tiny;
+  return seen < tiny || (seen < good && coreOf(s) < ASIDE_CORE);
 }
 
 /** 看得到的部分有多少在照片中間；沒量的話，中心點在中間那塊就當全部在，不然當一點點 */
@@ -415,6 +505,7 @@ function merge(list: readonly Subject[]): Subject {
     visible: area ? Math.min(1, seen / area) : 0,
     core: avg(coreOf, bySeen),
     n: list.reduce((n, s) => n + (s.n ?? 1), 0),
+    ...(list.some((s) => s.lit) && { lit: true }),
   };
 }
 
@@ -435,6 +526,8 @@ function notable(s: Scenery): View[] {
 
 /** 這張風景照拍的是什麼：超過門檻最多倍的那種（一樣多時，VIEWS 排前面的先）；都不夠多就是 null */
 export function viewOf(s: Scenery): View | null {
+  const golden = goldenOf(s);
+  if (golden) return golden; // 夕陽、日出最難得，底下的海再大片也讓它
   let best: View | null = null;
   let most = 1;
   for (const v of VIEWS) {
@@ -447,6 +540,17 @@ export function viewOf(s: Scenery): View | null {
   return best;
 }
 
+/** 照片裡有沒有夕陽、日出 */
+export function goldenOf(s: Scenery): GoldenView | null {
+  return (['sunset', 'sunrise'] as const).find((v) => (s[v] ?? 0) >= ENOUGH[v]) ?? null;
+}
+
+/** 傍晚、清晨拍的照片：鏡頭朝著太陽（差 sun 度），天空和雲就算夕陽、日出 */
+export function withSun(scenery: Scenery, view: GoldenView, sun: number): Scenery {
+  if (sun > GOLDEN_NEAR) return scenery;
+  return { ...scenery, [view]: (scenery.sky ?? 0) + (scenery.clouds ?? 0) };
+}
+
 /** 是不是風景照的評語 */
 export const isView = (key: string): key is View => (VIEWS as readonly string[]).includes(key);
 
@@ -455,20 +559,25 @@ export const isBackdrop = (id: string): boolean => BACKDROP.has(id as View);
 
 /**
  * 照最值得講的事挑評語：
- * 寶箱怪 > 自拍（有合照講合照） > 風景照 > 沒拍到 > 太小 > 景點自己的話題（施工中、公布欄） > 主角是哪種東西（帆船、腳踏車、向日葵、碼頭） > 其他毛病 > 最佳拍照點 > 混搭 > 全貌 > 好幾棟一起 > 史萊姆亂入 > 照分數講好話
+ * 寶箱怪 > 自拍（有合照講合照） > 空拍（龍在抓魚就講抓魚，不然講跟飛或空拍） > 風景照 > 沒拍到 > 太小 > 景點自己的話題（施工中、公布欄） > 主角是哪種東西（帆船、腳踏車、向日葵、碼頭） > 夕陽、日出 > 其他毛病 > 最佳拍照點 > 混搭 > 全貌 > 好幾棟一起 > 史萊姆亂入 > 照分數講好話
  */
 function pickComment(notes: Note[], score: number, main: Subject | null): CommentKey {
   const has = (key: NoteKey) => notes.some((n) => n.key === key);
   if (has('mimic')) return 'mimic';
   if (main?.kind === 'me') return has('twoShot') ? 'selfieWith' : 'selfie';
+  if (has('aloft')) {
+    if (main?.id === 'sigiroll_dragon') return 'dragonRide';
+    return isThing(main?.id) && main.id.startsWith('dragon_') ? main.id : 'aloft';
+  }
   const view = notes.find((n) => isView(n.key));
-  if (view) return view.key as View;
+  if (view && !main) return view.key as View;
   if (has('nothing')) return 'nothing';
   if (has('tiny')) return 'tiny';
   const talk = notes.find((n) => TALKS.has(n.key));
   if (talk) return talk.key as SpotTalk;
   if (isThing(main?.id)) return main.id;
   if (main?.kind === 'thing') return 'thing';
+  if (view) return view.key as View; // 建築後面是夕陽、日出
   if (has('blocked')) return 'blocked';
   if (has('cut')) return 'cut';
   if (has('backlit')) return 'backlit';

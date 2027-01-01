@@ -12,11 +12,11 @@
 import bpy, math, random
 from mathutils import Vector, noise
 from common import hex_rgba
-from kit import blob, box, cyl, join, mat, mesh_obj, round_tree, set_origin, sphere, tube
+from kit import box, cyl, join, mat, mesh_obj, set_origin, sphere, tube
 from harbor import build_boat, build_dock
-from ride_kit import (COLORS, GRASS_FROM, LEVEL_GRASS, Island, Spacing, clear_scene, dock_for, ellipse, export,
-                      flat_water, flower_templates, grow, house, inland, mix, polar_coast, rock_templates, scatter,
-                      shore, smoothstep, template, tree_templates)
+from ride_green import Greenery, grass_mask, shop_spot
+from ride_kit import (COLORS, GRASS_FROM, LEVEL_GRASS, Island, clear_scene, dock_for, ellipse, export, flat_water,
+                      grow, house, inland, mix, polar_coast, rock_templates, shore, smoothstep, template)
 
 S = 4.3   # 第一版的島太小（一圈不到一分鐘），整座島的水平尺寸放大這麼多倍（一圈三分多鐘）；丘陵的高度另外調
 
@@ -202,15 +202,31 @@ def build_barn(x, z, y):
     return join(p, "barn")
 
 
-def sunflower_template():
-    """一朵向日葵（在原點，朝 +z）：之後用 scatter 種到花田裡"""
-    green, petal = mat("#5E9E55", rough=0.8), mat("#FFD23F", rough=0.55)
-    center = mat("#6B4426", rough=0.9)
-    p = [cyl(0, 0, 0, 0.035, 1.45, green, verts=5),
-         cyl(0, 0.02, 1.45, 0.3, 0.05, petal, verts=10, rot=(math.pi / 2, 0, 0)),
-         cyl(0, 0.06, 1.45, 0.14, 0.07, center, verts=8, rot=(math.pi / 2, 0, 0))]
-    for s in (-1, 1):  # 兩片葉子
-        p.append(sphere(0.16 * s, 0, 0.75, 0.17, green, scale=(1.0, 0.25, 0.45), rot=(0, s * 0.5, 0), seg=6))
+def sunflower_template(seed):
+    """一朵向日葵（在原點，朝 +z）：跟本島的（sunflower.ts）同一個樣子的省面版，兩圈尖花瓣、深褐花盤、四片葉子。
+    花田裡有幾千朵，一朵只用一百多個三角形；之後用 scatter 種下去"""
+    rnd = random.Random(seed)
+    stem, leaf = mat("#4F8F3A", rough=0.8), mat("#4E8B3A", rough=0.8)
+    top, r = 1.45, 0.34
+    p = [cyl(0, 0, 0, 0.032, top, stem, verts=4)]
+    for ring, (n, length, z, color) in enumerate(((11, r, 0.03, "#E8920F"), (11, r * 0.92, 0.055, "#FFBE22"))):
+        v, f = [], []
+        for k in range(n):
+            a = 2 * math.pi * (k + 0.5 * ring) / n + rnd.uniform(-0.08, 0.08)
+            c, s, w = math.cos(a), math.sin(a), 0.062
+            root, mid, tip = 0.1, length * 0.62, length * rnd.uniform(0.94, 1.08)
+            i = len(v)
+            v += [(root * c, z, top + root * s), (mid * c - w * s, z + 0.015, top + mid * s + w * c),
+                  (tip * c, z - 0.03, top + tip * s), (mid * c + w * s, z + 0.015, top + mid * s - w * c)]
+            f.append((i, i + 1, i + 2, i + 3))
+        p.append(mesh_obj(v, f, mat(color, "sunflower_petal" if ring else "sunflower_petal_back", rough=0.6)))
+    p.append(cyl(0, 0.03, top, 0.155, 0.05, mat("#5A3418", rough=0.95), r2=0.12, verts=9, rot=(math.pi / 2, 0, 0)))
+    for k, y in enumerate((0.45, 0.7, 0.92, 1.1)):  # 互生的葉子，越上面越小
+        a, size = 2.4 * k + rnd.uniform(-0.4, 0.4), 0.34 - 0.05 * k
+        c, s = math.cos(a), math.sin(a)
+        v = [(0.02 * c, 0.02 * s, y), (0.5 * size * c - 0.4 * size * s, 0.5 * size * s + 0.4 * size * c, y + 0.07),
+             (size * c, size * s, y - 0.03), (0.5 * size * c + 0.4 * size * s, 0.5 * size * s - 0.4 * size * c, y + 0.07)]
+        p.append(mesh_obj(v, [(0, 1, 2, 3)], leaf))
     return template(p)
 
 
@@ -222,6 +238,7 @@ def build():
     isl = Island(natural, coast_dist, DOCK, NODES, EDGES)
     isl.check()
     h = isl.height
+    shop = shop_spot(isl)
     isl.build_terrain(terrain_color(isl), ISLAND_R[0] * 1.15, ISLAND_R[1] * 1.18, step=1.4)
     isl.build_roads(trail="#C9A779")
     flat_water(ellipse(POND[0], POND[1], POND[2] * 1.12, POND[3] * 1.12, n=40), POND_Y)
@@ -243,9 +260,9 @@ def build():
 
     # 廣場邊的人家
     village = []
-    isl.blocked = [(*WINDMILL, 5.5), (BARN[0] + 1.5, BARN[1], 8.0), (*boat, 2.0)]
+    isl.blocked += [(*WINDMILL, 5.5), (BARN[0] + 1.5, BARN[1], 8.0), (*boat, 2.0)]
     for _ in range(40):
-        if len(isl.blocked) >= 3 + 10:
+        if len(isl.blocked) >= 5 + 10:
             break
         hx = random.uniform(-24, 24)
         hz = NODES["square"][1] + random.uniform(3.0, 18.0)
@@ -257,6 +274,7 @@ def build():
                          random.choice(["#FFF6EA", "#F7EBD3"]), random.choice(["#3E8E86", "#D9813A", "#4F86B8"]))
         isl.blocked.append((hx, hz, r + 0.8))
     join(village, "village")
+    bare = [(x, z, r - 0.9) for x, z, r in isl.blocked]  # 屋子底下不長草
 
     # 打卡點（明信片）：風車；從南邊低低地看花田（向日葵都朝南）；紅色穀倉
     isl.spot("windmill", (WINDMILL[0], wy + 6.0, WINDMILL[1]), WINDMILL, back=12.0, up=2.6, aim=0.5,
@@ -268,11 +286,11 @@ def build():
     def wet(x, z):
         return pond_e(x, z) < 1.4
 
-    room = Spacing()
-    plants = []
+    green = Greenery(isl, wet)
 
     # 向日葵：花田裡一排排種，每朵都朝南（偶爾歪一點）
-    sunflower = [sunflower_template()]
+    sunflower = [sunflower_template(seed) for seed in range(3)]
+    k = 0
     for cx, cz, hw, hd, rot in FIELDS:
         c, s = math.cos(rot), math.sin(rot)
         v = -hd + ROW / 2
@@ -282,9 +300,9 @@ def build():
                 ju, jv = u + random.uniform(-0.2, 0.2), v + random.uniform(-0.15, 0.15)
                 x, z = cx + ju * c + jv * s, cz - ju * s + jv * c
                 if isl.free(x, z, 0.1, wet, shore_gap=2.5) and random.random() < 0.93:
-                    plants.append((sunflower[0], x, z, h(x, z) - 0.05, random.uniform(0.95, 1.3),
-                                   random.uniform(-0.35, 0.35)))
-                    room.add(x, z, 0.3)
+                    green.put(sunflower[k % 3], x, z, random.uniform(0.95, 1.3), random.uniform(-0.35, 0.35), sink=0.05)
+                    green.room.add(x, z, 0.3)
+                    k += 1
                 u += 0.85
             v += ROW
 
@@ -295,43 +313,38 @@ def build():
         if len(hay) >= 24:
             break
         x, z = BARN[0] + random.uniform(-25, 25), BARN[1] + random.uniform(8, 32)
-        if isl.free(x, z, 0.8, wet) and room.ok(x, z, 1.4):
-            room.add(x, z, 1.0)
+        if isl.free(x, z, 0.8, wet) and green.room.ok(x, z, 1.4):
+            green.room.add(x, z, 1.0)
             hay.append(cyl(x, z, h(x, z) - 0.05, 0.55, 1.1, gold, verts=20, rot=(0, math.pi / 2, random.uniform(0, math.pi)),
                            bevel=0.06))
     join(hay, "hay")
 
-    # 樹：沿著海邊、池塘邊一圈，內陸零星幾棵；丘頂留給風車
-    rounds = tree_templates(6, lambda: round_tree(0, 0, 0, 1.0, ["#7CC07A", "#6DB46E", "#8CCB7F", "#5FA866"]))
+    # 樹：沿著海邊、池塘邊一圈，內陸零星幾棵；丘頂留給風車；沙灘邊幾叢棕櫚
     count = 0
     for _ in range(32000):
-        if count >= 1400:
+        if count >= 950:
             break
         x, z = random.uniform(-ISLAND_R[0], ISLAND_R[0]), random.uniform(-ISLAND_R[1], ISLAND_R[1])
-        y = h(x, z)
-        if y > 9.0 or not isl.free(x, z, 0.9, wet) or not room.ok(x, z, 1.2):
+        if h(x, z) > 9.0:
             continue
         edge = coast_dist(x, z) < 30 or pond_e(x, z) < 2.2
         grove = 0.5 + 0.5 * noise.noise(Vector((x * 0.03, z * 0.03, 4.0)))
         if random.random() < (0.8 if edge else 0.25) * grove:
-            room.add(x, z, 1.2)
-            plants.append((random.choice(rounds), x, z, y, random.uniform(0.85, 1.3), random.uniform(0, 6.3)))
-            count += 1
+            kind = "blossom" if random.random() < 0.05 else random.choice(("leafy", "birch", "birch"))
+            count += green.tree(kind, x, z, random.uniform(0.8, 1.3), gap=1.6)
+    green.palms(coast_r, DOCK, 70)
 
-    # 沙灘上的石頭、草地上的小花
+    # 沙灘上的石頭、路邊的灌木和花（花田裡不種）
     rocks = rock_templates(["#B9B4AA", "#A39E95"])
     for _ in range(120):
         a = random.uniform(0, 2 * math.pi)
         r = coast_r(a) + random.uniform(-2.5, 0.6)
         x, z = r * math.cos(a), r * math.sin(a)
         if abs(x - DOCK[0]) > 4 or z < 0:
-            plants.append((random.choice(rocks), x, z, h(x, z), random.uniform(0.3, 0.7), random.uniform(0, 6.3)))
-    flowers = flower_templates(["#FFE27A", "#FFFFFF", "#F7A1B5", "#FFB347"], height=0.3, r=0.075)
-    for _ in range(3000):
-        x, z = random.uniform(-ISLAND_R[0], ISLAND_R[0]), random.uniform(-ISLAND_R[1], ISLAND_R[1])
-        if isl.free(x, z, 0.05, wet) and not in_field(x, z, 0.8):
-            plants.append((random.choice(flowers), x, z, h(x, z), random.uniform(0.9, 1.3), random.uniform(0, 6.3)))
-    scatter(plants, "plant")
+            green.put(random.choice(rocks), x, z, random.uniform(0.3, 0.7))
+    green.meadow(280, 380, skip=lambda x, z: in_field(x, z, 0.8))
+    green.done()
 
     export("sunflower")
-    isl.write_json("sunflower", OUTLINE, boat, [dock_lamp])
+    isl.write_json("sunflower", OUTLINE, boat, [dock_lamp], shop=shop, scenery={"trees": green.trees},
+                   grass=grass_mask(isl, "sunflower", bare, lambda x, z: wet(x, z) or bool(in_field(x, z, 0.4))))

@@ -37,6 +37,8 @@ const CUES = {
   wake: [[0.05, 'yawn', 1], [1.8, 'flap', 0.9]],
 };
 const MOUTH = new Set(['call', 'smack', 'gulp', 'bite', 'bite_bone', 'burp', 'burp_huge', 'sigh', 'snore', 'yawn', 'grunt', 'oops', 'nope']); // 從嘴巴出來的
+const STILL = new Set(['hungry', 'eat', 'eat_huge', 'sulk']); // 待在塔上沒在飛的動作
+const TURN_OVER = 1.6; // 翻身幾秒
 const ONCE = new Set(['hungry', 'takeoff', 'grab', 'land_fish', 'heave', 'sulk', 'snack', 'hoist', 'land_huge', 'eat_huge', 'land', 'eat', 'settle', 'wake']);
 
 /** 小圖示（泡泡、Zzz、煙、水花）：用畫的，不用另外下載圖 */
@@ -70,14 +72,18 @@ export class DragonDay {
   /**
    * @param gltf  dragon.glb 讀進來的結果
    * @param o.perch / o.nest  塔頂、窩的空物件（sigiroll_tower_perch、sigiroll_nest_bed），要先放進場景
-   * @param o.center 繞島的圓心、o.radius 半徑、o.height 高度；o.sea 抓魚的海面位置（y＝水面），給很多個就隨機挑
+   * @param o.center 繞島的圓心、o.radius 半徑（[東西, 南北] 就是橢圓）、o.height 高度、o.turn 固定往哪邊繞（1 或 -1，不給就看起飛的方向）；
+   * @param o.approach 從塔的哪個方向飛回來（水平的單位向量），不給就是塔的正後方；
+   * @paramo.sea 抓魚的海面位置（y＝水面），給很多個就隨機挑
    * @param o.isNight () => 現在是不是晚上
    * @param o.fish 遇到 [小魚, 大魚, 巨大魚] 的比例、o.win 巨大魚抓得到的機率（0～1）
    * @param o.rest [最少, 最多] 蹲在塔上休息幾秒
+   * @param o.digest 吃過巨大魚，飽幾秒才再去抓魚；不給就是飽到睡一覺
+   * @param o.onToss (bone, clink) => 吃完丟骨頭時叫：bone 是已經放進場景的那根，clink(位置, 大小聲) 出落地的聲音；不給就掉下去不見
    * @param o.sound 聲音（dragon-sound.js 的 DragonSound）；不給就安靜
    */
   constructor(gltf, o) {
-    this.o = { radius: 60, height: 28, speed: 15, rest: [25, 60], fish: [0.5, 0.35, 0.15], win: 0.4, isNight: () => false, center: new THREE.Vector3(), ...o };
+    this.o = { radius: 60, height: 28, speed: 15, rest: [25, 60], digest: Infinity, fish: [0.5, 0.35, 0.15], win: 0.4, isNight: () => false, center: new THREE.Vector3(), ...o };
     this.job = null;
     this.root = new THREE.Group();
     this.root.rotation.order = 'YXZ';
@@ -103,7 +109,8 @@ export class DragonDay {
     this.held.add(this.giant);
     this.carry = { normal: this.fish, bone: this.bone };
     this.kind = FISH.small;
-    this.full = false; // 吃過巨大魚：睡一覺之前都不抓魚
+    this.full = false; // 吃過巨大魚：消化完（digest）或睡一覺之前都不抓魚
+    this.digest = 0;
     this.load = false; // 正被巨大魚拖在水面
     this.heavy = 0; // 拖得多重，0～1
     this.tired = 0; // 抬著巨大魚飛，0～1
@@ -117,6 +124,8 @@ export class DragonDay {
     this.mats = {};
     this.place(this.at(this.o.perch));
     this.want = null;
+    this.now = false;
+    this.rolling = 0;
     this.plan = this.o.isNight() ? this.startAsleep() : this.day();
     this.next();
   }
@@ -126,6 +135,7 @@ export class DragonDay {
     dt = Math.min(dt, 0.1);
     this.mixer.update(dt);
     this.t += dt;
+    if (this.full && (this.digest -= dt) <= 0) this.full = false;
     if (this.step.run?.(this.t, dt) === true || this.t >= (this.step.sec ?? Infinity)) this.next();
     this.cues();
     this.updateFx(dt);
@@ -147,8 +157,23 @@ export class DragonDay {
     this.step = this.plan.next().value;
     this.step.begin?.();
   }
-  /** 'loop' 繞島、'hunt' 抓魚（看運氣）、'small' 'big' 'huge' 指定哪種魚、'win' 'lose' 巨大魚抓到或逃走：蹲在塔上時馬上去做 */
-  ask(what) { this.want = what; }
+  /**
+   * 'loop' 繞島、'hunt' 抓魚（看運氣）、'small' 'big' 'huge' 指定哪種魚、'win' 'lose' 巨大魚抓到或逃走：蹲在塔上時馬上去做；null 是算了。
+   * now：抓魚前不演肚子餓，直接起飛
+   */
+  ask(what, now = false) { this.want = what; this.now = now; }
+  /** 現在在做什麼（照正在播的動作）：'perch' 蹲塔上、'sleep' 睡覺、'busy' 在塔上吃東西或嘆氣、'fly' 在飛 */
+  get doing() {
+    const name = this.cur?.getClip().name;
+    return name === 'perch' || name === 'sleep' ? name : STILL.has(name) ? 'busy' : 'fly';
+  }
+  /** 睡著被點到：翻個身、打呼大聲一點，不會醒 */
+  snore() {
+    if (this.doing !== 'sleep' || this.rolling > 0) return;
+    this.rolling = TURN_OVER;
+    this.noise('snore', 1.6, 0.92);
+    for (let k = 0; k < 3; k++) this.puff('z', this.mouth(), 1.1 + k * 0.35, 2.4 + k * 0.4, new THREE.Vector3(0.3 + k * 0.35, 1.1 + k * 0.3, 0.1), 0, 1.3);
+  }
 
   // ---- 劇本 ----
   *day() {
@@ -158,12 +183,13 @@ export class DragonDay {
       const sec = rand(...this.o.rest);
       yield { begin: () => this.play('perch', 0.5), run: (t) => t > sec || !!this.want || this.o.isNight() };
       if (this.o.isNight()) continue;
-      const want = this.want, hunt = want ? want !== 'loop' : hungry && !this.full;
+      const want = this.want, hunt = want ? want !== 'loop' : hungry && !this.full, now = this.now;
       this.want = null;
+      this.now = false;
       if (hunt && this.full) { this.say('full', 3); this.noise('nope'); continue; } // 叫牠去也不去
       hungry = !hunt;
-      if (hunt) { yield* this.hunt(want); this.job = null; }
-      else yield this.flight(this.loopPath(2 + (Math.random() < 0.5)), 'takeoff', 'land', this.at(this.o.perch).yaw);
+      if (hunt) { yield* this.hunt(want, now); this.job = null; }
+      else yield this.flight(this.loopPath(want ? 0 : Math.random() < 0.5 ? 1 : 0), 'takeoff', 'land', this.at(this.o.perch).yaw);
     }
   }
   /** 這次去哪裡抓魚：o.sea 可以是一個位置、很多位置（隨機挑，不連續挑同一個），或會回傳位置的函式 */
@@ -174,7 +200,7 @@ export class DragonDay {
     const rest = sea.length > 1 ? sea.filter((p) => p !== this.sea) : sea;
     return rest[Math.floor(Math.random() * rest.length)];
   }
-  *hunt(want) {
+  *hunt(want, now) {
     const { fish, win } = this.o, sum = fish[0] + fish[1] + fish[2], x = Math.random() * sum;
     const name = want in FISH ? want : want === 'win' || want === 'lose' ? 'huge' : x < fish[0] ? 'small' : x < fish[0] + fish[1] ? 'big' : 'huge';
     const won = want === 'win' || (want !== 'lose' && Math.random() < win);
@@ -185,7 +211,7 @@ export class DragonDay {
     this.bone = name === 'huge' ? this.parts[3] : this.carry.bone;
     this.parts.forEach((o, i) => (o.visible = i < 3));
     this.sea = this.spot();
-    yield { sec: 4, begin: () => { this.play('hungry', 0.3); this.say('fish', 3.4); } };
+    if (!now) yield { sec: 4, begin: () => { this.play('hungry', 0.3); this.say('fish', 3.4); } };
     if (name === 'small') { yield* this.snacks(); return; }
     const huge = name === 'huge', path = this.huntPath(), clip = !huge ? 'grab' : won ? 'hoist' : 'heave';
     let drip = 0, caught = false;
@@ -232,7 +258,7 @@ export class DragonDay {
         burp++;
       }
     } };
-    if (huge) this.full = true;
+    if (huge) { this.full = true; this.digest = this.o.digest; }
   }
   /** 小魚：在海上繞圈，一隻接一隻撈起來、拋進嘴裡，吃 3～7 隻才回塔 */
   *snacks() {
@@ -306,9 +332,15 @@ export class DragonDay {
   *sleep() {
     let z = 0;
     yield { begin: () => { this.play('sleep', 0.4); this.eyes.forEach((e) => (e.visible = false)); }, run: (t, dt) => {
+      if (this.rolling > 0) { // 翻身：往一邊滾過去再滾回來
+        this.rolling = Math.max(0, this.rolling - dt);
+        this.root.rotation.z = Math.sin((1 - this.rolling / TURN_OVER) * Math.PI * 2) * 0.16;
+      }
       if ((z -= dt) < 0) { z = 1.6; this.puff('z', this.mouth(), 0.9, 3, new THREE.Vector3(0.35, 0.9, 0.1), 0, 1.1); }
       return !this.o.isNight();
     } };
+    this.rolling = 0;
+    this.root.rotation.z = 0;
     this.eyes.forEach((e) => (e.visible = true));
     this.full = false; // 新的一天
     yield this.flight(this.homePath(this.at(this.o.nest), this.at(this.o.perch), true), 'wake', 'land', this.at(this.o.perch).yaw);
@@ -323,13 +355,17 @@ export class DragonDay {
   }
   place({ pos, yaw }) { this.root.position.copy(pos); this.root.rotation.set(0, yaw, 0); this.yaw = yaw; }
   out({ pos, fwd }, up = 4) { return [pos.clone(), pos.clone().addScaledVector(fwd, 9).addScaledVector(UP, up * 0.5), pos.clone().addScaledVector(fwd, 24).addScaledVector(UP, up * 1.6)]; }
+  /** 飛回塔上：從 o.approach 那邊進來，停下來時再轉向前面 */
+  dock(P) { return this.into(this.o.approach ? { pos: P.pos, fwd: this.o.approach.clone().negate() } : P); }
   into({ pos, fwd }) { return [pos.clone().addScaledVector(fwd, -30).addScaledVector(UP, 7), pos.clone().addScaledVector(fwd, -11).addScaledVector(UP, 3), pos.clone()]; } // 從塔後面飛回來，剛好面向前面
   ring(a, k = 0) {
-    const { center: c, radius: r, height: h } = this.o;
+    const { center: c, radius, height: h } = this.o, [rx, rz] = Array.isArray(radius) ? radius : [radius, radius];
+    const r = (rx * rz) / Math.hypot(rz * Math.sin(a), rx * Math.cos(a));
     return new THREE.Vector3(c.x + Math.sin(a) * r, h + Math.sin(k * 1.7) * 3, c.z + Math.cos(a) * r);
   }
-  /** 離開的方向比較順的那一邊：1 或 -1 */
+  /** 往哪邊繞：1 或 -1。沒指定就挑離開的方向比較順的那一邊 */
   spin(from) {
+    if (this.o.turn) return this.o.turn;
     const c = this.o.center, p1 = from.at(-1), p0 = from.at(-2), a = Math.atan2(p1.x - c.x, p1.z - c.z);
     return Math.sign((p1.x - p0.x) * Math.cos(a) - (p1.z - p0.z) * Math.sin(a)) || 1;
   }
@@ -340,7 +376,7 @@ export class DragonDay {
     let span = ((ang(to[0]) - a0) * dir) % TAU;
     if (span < 0) span += TAU;
     span += rounds * TAU;
-    const s = 0.7, e = span - 0.9, n = Math.max(0, Math.round((e - s) / 0.7));
+    const s = 0.7, e = span - 0.5, n = Math.max(0, Math.round((e - s) / 0.7));
     return Array.from({ length: e > s ? n + 1 : 0 }, (_, k) => this.ring(a0 + dir * (s + ((e - s) * k) / Math.max(n, 1)), k));
   }
   /** 穿過這些點的路線，再把急轉彎磨圓（越靠近頭尾磨得越少，才停得準） */
@@ -371,16 +407,16 @@ export class DragonDay {
     s.arcLengthDivisions = n * 6;
     return s;
   }
-  loopPath(rounds) { const P = this.at(this.o.perch), a = this.out(P), b = this.into(P); return this.curve([...a, ...this.around(a, b, rounds), ...b]); }
+  loopPath(rounds) { const P = this.at(this.o.perch), a = this.out(P), b = this.dock(P); return this.curve([...a, ...this.around(a, b, rounds), ...b]); }
   homePath(A, B, toTower = false) {
     const a = this.out(A, 6);
     // 回窩從開口那邊進去（後面有大石頭）
-    const b = toTower ? this.into(B) : this.into({ pos: B.pos, fwd: B.fwd.clone().negate() });
+    const b = toTower ? this.dock(B) : this.into({ pos: B.pos, fwd: B.fwd.clone().negate() });
     return this.curve([...a, ...this.around(a, b, 0), ...b]);
   }
   /** 去海面抓魚再回塔。snacks＝小魚幾隻：在 sea 外面的海上低低繞圈，每隔一段抓一隻 */
   huntPath(snacks = 0) {
-    const P = this.at(this.o.perch), a = this.out(P), b = this.into(P), { center } = this.o, sea = this.sea, GAP = 46;
+    const P = this.at(this.o.perch), a = this.out(P), b = this.dock(P), { center } = this.o, sea = this.sea, GAP = 46;
     const dir = this.spin(a), d = sea.clone().sub(center).setY(0).normalize(), side = new THREE.Vector3(d.z, 0, -d.x).multiplyScalar(dir);
     const pt = (f, s, y) => sea.clone().addScaledVector(d, f).addScaledVector(side, s).setY(sea.y + y);
     const go = [pt(-22, -46, 26), pt(-4, -22, 16)], up = [pt(-4, 22, 14), pt(-22, 46, 24)];
@@ -498,8 +534,10 @@ export class DragonDay {
   /** 把吃完的魚骨頭往塔下丟 */
   toss() {
     this.bone.visible = false;
+    const rate = this.fish === this.giant ? 0.75 : 1;
+    if (this.o.onToss) return this.o.onToss(this.loose(this.bone), (p, k) => this.noise('bones', k, rate, p)); // 塔底下有骨堆：交給它接著演
     const { fwd, pos } = this.at(this.o.perch);
-    this.fall(this.bone, fwd.clone().multiplyScalar(5).setY(6), pos.y - 11.3, 1, (p) => this.noise('bones', 1.6, this.fish === this.giant ? 0.75 : 1, p));
+    this.fall(this.bone, fwd.clone().multiplyScalar(5).setY(6), pos.y - 11.3, 1, (p) => this.noise('bones', 1.6, rate, p));
   }
   /** 複製一份手上的東西，放到場景裡同一個位置 */
   loose(obj) {

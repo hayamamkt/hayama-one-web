@@ -6,19 +6,42 @@ import {
   MeshStandardMaterial,
   type Object3D,
   PlaneGeometry,
-  Vector3,
   Vector4,
 } from 'three';
 import { signedDistance, type XZ } from './geometry';
+import { MOUTH_GLSL, mouthUniforms, type RiverMouth } from './river-mouth';
+import { type Blend, mixColor, type PerHour, shineFrom, SUN } from './sky-cycle';
+
+/** 外海盡頭的顏色；太陽那一側染上的顏色、多明顯 */
+export interface SeaTone {
+  far: Color;
+  wash: Color;
+  washed: number;
+}
+
+interface SeaLook {
+  ramp: readonly (readonly [number, string, number])[];
+  far: string;
+  sky: string;
+  foam: string;
+  caustic: number;
+  ripple: string;
+  rippleAmount: number;
+  glint: number;
+  glade: number;
+  selfLit: number;
+  wash: readonly [color: string, amount: number];
+}
 
 /**
  * 海的顏色。ramp：[離海岸線多遠, 顏色, 不透明度]。淺的地方半透明，看得到水底的沙；
  * 最外圈淡出，接上海底那一大片。far：更遠的外海，越遠越深，海才有層次（俯看的島拿它當背景和霧；
  * 出海騎車拿它接天空在地平線以下那半）。
  * sky：斜看海面時映出來的天色；
- * caustic：淺水沙底晃動的光紋多亮；ripple：外海一小撇一小撇的波光；glade：晚上月亮在海面拖出來的那條光
+ * caustic：淺水沙底晃動的光紋多亮；ripple：外海一小撇一小撇的波光；glade：晚上的月亮、貼著海的太陽在海面拖出來的那條光；
+ * wash：夕陽、日出那一側的海染上多少天光（另一側還是原本的顏色）
  */
-const SEA = {
+const SEA: PerHour<SeaLook> = {
   day: {
     ramp: [
       [0.6, '#ffffff', 0.9],
@@ -37,6 +60,27 @@ const SEA = {
     glint: 0.6,
     glade: 0,
     selfLit: 0,
+    wash: ['#ff8a4a', 0],
+  },
+  dusk: {
+    ramp: [
+      [0.6, '#ffe9d2', 0.9],
+      [1.3, '#f0cdb4', 0.55],
+      [4, '#c79fb0', 0.8],
+      [9, '#8d7fb4', 1],
+      [13, '#7a74b0', 1],
+      [17, '#7a74b0', 0],
+    ],
+    far: '#4d4f90',
+    sky: '#ffb48a',
+    foam: '#ffe9d8',
+    caustic: 0.25,
+    ripple: '#ffd09a',
+    rippleAmount: 0.4,
+    glint: 0.6,
+    glade: 1,
+    selfLit: 0.38,
+    wash: ['#ff8a4a', 0.62],
   },
   night: {
     ramp: [
@@ -57,20 +101,32 @@ const SEA = {
     glint: 0.5,
     glade: 1,
     selfLit: 0.95,
+    wash: ['#ff8a4a', 0],
   },
-} as const;
+  dawn: {
+    ramp: [
+      [0.6, '#fff4ec', 0.9],
+      [1.3, '#c6ebe2', 0.55],
+      [4, '#8fcfd8', 0.8],
+      [9, '#68aad0', 1],
+      [13, '#5a9ac6', 1],
+      [17, '#5a9ac6', 0],
+    ],
+    far: '#427cb0',
+    sky: '#ffd9d0',
+    foam: '#fff4ec',
+    caustic: 0.4,
+    ripple: '#ffe9cc',
+    rippleAmount: 0.4,
+    glint: 0.6,
+    glade: 0.8,
+    selfLit: 0.32,
+    wash: ['#ffb0b4', 0.45],
+  },
+};
 
-/** 顏色表有幾格（白天、晚上一樣多） */
+/** 顏色表有幾格（每種天色一樣多） */
 const RAMP_STOPS = SEA.day.ramp.length;
-
-/**
- * 晚上月亮的方向（從海面往月亮）：掛在島的後面，月光才會從畫面上方一路灑過來。
- * 場景晚上的平行光也要擺在這個方向，影子才會跟海上的月光對得起來
- */
-export const MOON = new Vector3(0.15, 0.55, -1).normalize();
-
-/** 白天太陽的方向：跟兩個場景的平行光（`SUN_DAY`、`SUN_OFFSET`）同一個方向 */
-const SUN = new Vector3(-16, 30, 14).normalize();
 
 /**
  * 海面和海底那一大片共用的著色器函式（兩邊的細波紋、波光要一模一樣才接得起來）。
@@ -92,6 +148,8 @@ const SEA_GLSL = `
   uniform float uHaze;
   uniform vec3 uSky;
   uniform float uSheen;
+  uniform vec3 uWashColor;
+  uniform float uWash;
   varying vec3 vWorld;
 
   float seaHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -124,6 +182,12 @@ const SEA_GLSL = `
     g += seaRipplet(p, vec2(-0.2, -0.98), 1.05, 0.008, px, warp * 0.7);
     g += seaRipplet(p, vec2(0.6, 0.8), 0.72, 0.005, px, warp2 * 0.8);
     return g;
+  }
+
+  // 太陽那一側的海染上天光，離岸越遠越明顯
+  vec3 seaWash(vec3 col, vec2 p) {
+    float side = dot(p, normalize(uLight.xz + 1e-4));
+    return mix(col, uWashColor, uWash * smoothstep(-60.0, 170.0, side));
   }
 
   float seaDash(vec2 p, float t, float cell) {
@@ -187,7 +251,7 @@ const FLOOR_GLSL = `
     float swell = sin(p.x * 0.05 + uTime * 0.05) * sin(p.y * 0.07 - uTime * 0.04);
     vec2 slope = seaDetail(p);
     vec3 seaN = normalize(vec3(-slope.x, 1.0, -slope.y));
-    vec3 col = mix(uNear, uFar, k) * (1.0 + swell * 0.06 + seaFacet(seaN, uLight));
+    vec3 col = seaWash(mix(uNear, uFar, k), p) * (1.0 + swell * 0.06 + seaFacet(seaN, uLight));
     // 月光：從鏡頭看過去，海面反射剛好對到月亮的地方最亮，波光也在那裡特別多
     float glade = seaShine(seaView, vec3(0.0, 1.0, 0.0), uLight, 40.0) * uGlade;
     col += uRipple * glade * 0.12;
@@ -236,6 +300,10 @@ const SWELL_GLSL = `
   }
 `;
 
+/** 外海平面多大（正方形邊長）；飛在天上時再放大幾倍 */
+const FLOOR_SIZE = 1200;
+const WIDE = 6;
+
 /**
  * 海：島附近一張細的網格，頂點跟著 Gerstner 浪起伏；更遠的地方交給海底那一大片、背景色和霧。
  * 海面的細波紋、天光、浪頭透光、淺水的光紋、碎浪和泡沫全在著色器裡算，不用任何貼圖。
@@ -269,6 +337,9 @@ export class Sea {
   /** 映在海平線附近的天光：顏色、多明顯（0 是沒有） */
   private readonly sky = { value: new Color() };
   private readonly sheen = { value: 0 };
+  /** 太陽那一側的海染上的顏色、多明顯 */
+  private readonly washColor = { value: new Color() };
+  private readonly wash = { value: 0 };
   /** 斜看海面時映出的天色、淺水光紋多亮 */
   private readonly skyTint = { value: new Color() };
   private readonly caustic = { value: 0 };
@@ -282,8 +353,9 @@ export class Sea {
    * @param outline 海岸線
    * @param size 會動的海面有多大（正方形邊長，以原點為中心）
    * @param segments 每邊切幾格（約 0.4 一格浪才圓滑）
+   * @param mouth 河口的水邊（沒有河的島不用給）
    */
-  constructor(outline: XZ[], size: number, segments: number) {
+  constructor(outline: XZ[], size: number, segments: number, mouth?: RiverMouth) {
     const shared = {
       uTime: this.time,
       uLight: this.light,
@@ -295,6 +367,8 @@ export class Sea {
       uHaze: this.haze,
       uSky: this.sky,
       uSheen: this.sheen,
+      uWashColor: this.washColor,
+      uWash: this.wash,
     };
 
     const geo = new PlaneGeometry(size, size, segments, segments).rotateX(-Math.PI / 2);
@@ -318,6 +392,7 @@ export class Sea {
         uCaustic: this.caustic,
         uRampD: this.rampD,
         uRampC: this.rampC,
+        ...mouthUniforms(mouth),
       });
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', `#include <common>\n${SWELL_GLSL}`)
@@ -353,6 +428,7 @@ export class Sea {
           uniform float uCaustic;
           uniform float uRampD[${RAMP_STOPS}];
           uniform vec4 uRampC[${RAMP_STOPS}];
+          ${MOUTH_GLSL}
           varying float vDist;
           varying float vCrest;
           varying vec3 vSwellN;
@@ -384,6 +460,13 @@ export class Sea {
             }
             return c;
           }
+          // 離水邊多遠、在不在河口（浪花推不進河裡）、海水還剩幾成（往上游慢慢換成河水）。
+          // 河口的沙灘往島裡凹，照直直的海岸線算的話，海面會切出一條橫線，凹進去的地方沒有水
+          vec3 seaShore(float d, vec2 p) {
+            vec2 m = mouthShore(p);
+            if (m.y <= 0.0) return vec3(d, 0.0, 1.0);
+            return vec3(mix(d, m.x, m.y), smoothstep(0.3, 1.2, m.x - d) * m.y, smoothstep(-8.0, 0.0, d));
+          }
           // 泡沫的紋路：一團團的，不是一整片死白
           float seaLace(vec2 p) {
             float n = seaNoise(p * 2.2 + uTime * 0.15) * 0.6 + seaNoise(p * 5.3 - uTime * 0.1) * 0.4;
@@ -394,10 +477,13 @@ export class Sea {
         .replace(
           '#include <color_fragment>',
           `#include <color_fragment>
-          diffuseColor *= seaRamp(vDist);
+          vec3 shore = seaShore(vDist, vXZ);
+          float dist = shore.x;
+          diffuseColor *= seaRamp(dist);
+          diffuseColor.rgb = seaWash(diffuseColor.rgb, vXZ);
           vec3 seaView = normalize(vWorld - cameraPosition);
           vec2 slope = seaDetail(vXZ);
-          float shallow = 1.0 - smoothstep(0.8, 5.0, vDist);
+          float shallow = 1.0 - smoothstep(0.8, 5.0, dist);
           // 浪的法線（世界座標，海面沒有轉）加上細波紋。淺水細波紋小一點，岸邊才不會毛毛的
           slope *= 1.0 - shallow * 0.6;
           vec3 seaN = normalize(vSwellN);
@@ -411,7 +497,7 @@ export class Sea {
           if (shallow > 0.0 && uCaustic > 0.0) {
             vec2 q = vXZ * 0.9 + slope * 3.0;
             float c = seaCell(q) * 0.6 + seaCell(q * 1.7 + 5.0) * 0.4;
-            float cs = shallow * smoothstep(0.5, 1.4, vDist) * uCaustic;
+            float cs = shallow * smoothstep(0.5, 1.4, dist) * uCaustic;
             // 先把淺水壓暗一點，亮紋才看得出來（不然淡淡的水色一加就白成一片）
             diffuseColor.rgb *= 1.0 - cs * 0.25;
             diffuseColor.rgb += c * cs * 0.45;
@@ -420,24 +506,25 @@ export class Sea {
 
           // 碎浪：一道道往岸上推，前緣利、後面拖著散開的泡沫，邊緣被雜訊打散
           float wob = (seaNoise(vXZ * 0.35 + uTime * 0.05) - 0.5) * 1.6;
-          float u = fract((vDist + wob) * 0.32 + uTime * 0.22);
+          float u = fract((dist + wob) * 0.32 + uTime * 0.22);
           // 前緣和拖尾在 u 回到 0 之前都要淡完：不然接縫那條線沿著三角形的邊走，會變成一排鋸齒
           float band = (smoothstep(0.86, 0.9, u) + smoothstep(0.72, 0.88, u) * 0.12) * (1.0 - smoothstep(0.9, 0.98, u));
           float lace = seaLace(vXZ);
-          float foam = band * lace * (1.0 - smoothstep(1.0, 3.5, vDist));
+          float foam = band * lace * (1.0 - smoothstep(1.0, 3.5, dist));
           // 岸邊的白邊：跟著潮水一進一退，每一段的節奏不太一樣
           float tide = 0.55 + 0.4 * sin(uTime * 0.9 + vXZ.x * 0.25 + vXZ.y * 0.2) + wob * 0.15;
-          float wash = 1.0 - smoothstep(tide - 0.3, tide, vDist);
-          float edge = 1.0 - smoothstep(tide - 0.08, tide, vDist) - (1.0 - smoothstep(tide - 0.25, tide - 0.14, vDist));
+          float wash = 1.0 - smoothstep(tide - 0.3, tide, dist);
+          float edge = 1.0 - smoothstep(tide - 0.08, tide, dist) - (1.0 - smoothstep(tide - 0.25, tide - 0.14, dist));
           foam = max(foam, wash * mix(0.55, 0.95, lace) + max(edge, 0.0) * 0.2);
+          foam *= 1.0 - shore.y;
           // 外海偶爾冒的白頭浪：只在浪頭最擠的地方，一小撮一小撮
-          foam = max(foam, smoothstep(0.8, 1.0, vCrest) * lace * lace * smoothstep(6.0, 10.0, vDist) * 0.5);
+          foam = max(foam, smoothstep(0.8, 1.0, vCrest) * lace * lace * smoothstep(6.0, 10.0, dist) * 0.5);
           foam = min(foam, 1.0);
           diffuseColor.rgb = mix(diffuseColor.rgb, uFoam, foam);
 
           // 離岸一段距離才開始有波光；月光那條路上特別多（跟外海同一套算法）
           float glade = seaShine(seaView, vec3(0.0, 1.0, 0.0), uLight, 40.0) * uGlade;
-          float rip = seaRipple(vXZ, uTime) * smoothstep(3.0, 8.0, vDist) * (uRippleAmount + glade * 2.0);
+          float rip = seaRipple(vXZ, uTime) * smoothstep(3.0, 8.0, dist) * (uRippleAmount + glade * 2.0);
           diffuseColor.rgb = mix(diffuseColor.rgb, uRipple, min(rip, 1.0) * (1.0 - foam));
           diffuseColor.a = max(diffuseColor.a, foam);
           // 斜看映出天色（泡沫不映）
@@ -445,7 +532,9 @@ export class Sea {
           diffuseColor.rgb = mix(diffuseColor.rgb, uSkyTint, fres * 0.6);
           diffuseColor.a = max(diffuseColor.a, fres);
           // 到海岸線之前淡成透明，水跟沙交界那條線才看不出來
-          diffuseColor.a *= smoothstep(-0.1, 0.35, vDist);`,
+          diffuseColor.a *= smoothstep(-0.1, 0.35, dist) * shore.z;
+          // 河的兩岸由河水貼著沙，海水離岸遠一點就淡掉，不然海面切到沙的鋸齒會從河水底下透出來
+          diffuseColor.a *= mix(1.0, smoothstep(0.4, 2.0, dist), shore.y);`,
         )
         .replace(
           '#include <normal_fragment_maps>',
@@ -456,7 +545,7 @@ export class Sea {
           '#include <emissivemap_fragment>',
           `#include <emissivemap_fragment>
           // 陽光、月光照在碎波上：一整片細細碎碎的閃光，離岸遠一點才有
-          float sparkle = seaSparkle(seaView, seaN, uLight, vXZ) * smoothstep(2.0, 6.0, vDist) * (1.0 - foam);
+          float sparkle = seaSparkle(seaView, seaN, uLight, vXZ) * smoothstep(2.0, 6.0, dist) * (1.0 - foam);
           totalEmissiveRadiance += uFoam * sparkle * uGlint * 3.0;
           // 晚上海水自己亮一點，泡沫不算（不然白浪像在發光）
           totalEmissiveRadiance += diffuseColor.rgb * uSelfLit * (1.0 - foam);
@@ -495,7 +584,10 @@ export class Sea {
           diffuseColor.rgb = seaFloor(vWorld);`,
         );
     };
-    this.floor = new Mesh(new PlaneGeometry(1200, 1200).rotateX(-Math.PI / 2), floorMaterial);
+    this.floor = new Mesh(
+      new PlaneGeometry(FLOOR_SIZE, FLOOR_SIZE).rotateX(-Math.PI / 2),
+      floorMaterial,
+    );
     this.floor.position.y = -3;
   }
 
@@ -555,31 +647,49 @@ export class Sea {
     this.sheen.value = sheen;
   }
 
+  /** 飛在天上看得遠：外海平面拉大，邊緣才不會露在海平線前面。回傳鏡頭要看得到多遠 */
+  widen(on: boolean): number {
+    const k = on ? WIDE : 1;
+    this.floor.scale.set(k, 1, k);
+    return (FLOOR_SIZE / 2) * k * Math.SQRT2;
+  }
+
   update(t: number): void {
     this.time.value = t;
   }
 
-  /** 依白天晚上重新上色。回傳外海最遠處的顏色，場景拿去當背景和霧 */
-  paint(night: boolean): { far: Color } {
-    const look = SEA[night ? 'night' : 'day'];
+  /** 照天色重新上色。回傳外海最遠處的顏色，場景拿去當背景和霧 */
+  paint(m: Blend): SeaTone {
+    const [a, b] = [SEA[m.a], SEA[m.b]];
+    const mix = (of: (look: SeaLook) => number) => of(a) + (of(b) - of(a)) * m.k;
     const c = new Color();
-    look.ramp.forEach(([d, hex, a], i) => {
-      this.rampD.value[i] = d;
-      c.set(hex);
-      this.rampC.value[i].set(c.r, c.g, c.b, a);
+    a.ramp.forEach(([d, hex, alpha], i) => {
+      const [toD, toHex, toAlpha] = b.ramp[i];
+      this.rampD.value[i] = d + (toD - d) * m.k;
+      mixColor(c, m, hex, toHex);
+      this.rampC.value[i].set(c.r, c.g, c.b, alpha + (toAlpha - alpha) * m.k);
     });
 
-    this.foam.value.set(look.foam);
-    this.glint.value = look.glint;
-    this.ripple.value.set(look.ripple);
-    this.rippleAmount.value = look.rippleAmount;
-    this.glade.value = look.glade;
-    this.selfLit.value = look.selfLit;
-    this.skyTint.value.set(look.sky);
-    this.caustic.value = look.caustic;
-    this.light.value.copy(night ? MOON : SUN);
-    this.near.value.set(look.ramp[RAMP_STOPS - 1][1]);
-    this.far.value.set(look.far);
-    return { far: this.far.value.clone() };
+    const { dir, dim } = shineFrom(m);
+    this.light.value.copy(dir);
+    mixColor(this.foam.value, m, a.foam, b.foam);
+    this.glint.value = mix((l) => l.glint) * dim;
+    mixColor(this.ripple.value, m, a.ripple, b.ripple);
+    this.rippleAmount.value = mix((l) => l.rippleAmount);
+    this.glade.value = mix((l) => l.glade) * dim;
+    this.selfLit.value = mix((l) => l.selfLit);
+    mixColor(this.skyTint.value, m, a.sky, b.sky);
+    // 太陽換月亮時方向會跳，跟著 dim 先淡掉
+    this.wash.value = mix((l) => l.wash[1]) * dim;
+    mixColor(this.washColor.value, m, a.wash[0], b.wash[0]);
+    this.caustic.value = mix((l) => l.caustic);
+    const last = RAMP_STOPS - 1;
+    mixColor(this.near.value, m, a.ramp[last][1], b.ramp[last][1]);
+    mixColor(this.far.value, m, a.far, b.far);
+    return {
+      far: this.far.value.clone(),
+      wash: this.washColor.value.clone(),
+      washed: this.wash.value,
+    };
   }
 }

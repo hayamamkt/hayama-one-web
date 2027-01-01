@@ -1,0 +1,44 @@
+article {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 48px clamp(16px, 4vw, 40px) 88px;
+  line-height: 1.85;
+}
+h1 {
+  margin: 0 0 14px;
+  font-size: clamp(30px, 6vw, 44px);
+}
+h2 {
+  margin: 0 0 10px;
+  font-size: 21px;
+}
+p {
+  margin: 0 0 12px;
+}
+.lead {
+  font-size: 17px;
+}
+.date {
+  color: rgb(var(--ink-rgb) / 0.65);
+  font-size: 14px;
+}
+section {
+  margin-top: 36px;
+}
+ul {
+  margin: 0;
+  padding-left: 1.3em;
+}
+li + li {
+  margin-top: 6px;
+}
+.note {
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: rgb(var(--ink-rgb) / 0.07);
+  font-weight: 700;
+}
+.contact {
+  margin-top: 40px;
+  font-weight: 700;
+}

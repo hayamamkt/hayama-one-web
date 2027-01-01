@@ -1,0 +1,368 @@
+/* 整個畫面都是攤子：對話框是透明的，只有泡泡、吊飾上的小標籤和底下那一條看得到 */
+dialog {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  overflow: hidden;
+}
+dialog::backdrop {
+  background: none;
+}
+button {
+  font: inherit;
+  cursor: pointer;
+}
+ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* 鏡頭還在路上、摳摳正在掏：都先收起來，只留離開 */
+.talk,
+.keeper,
+.charms,
+.tray {
+  transition: opacity 0.25s;
+}
+.moving :is(.talk, .keeper, .charms, .tray),
+.watching > * {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.x {
+  position: absolute;
+  z-index: 2;
+  top: max(14px, env(safe-area-inset-top));
+  left: max(14px, env(safe-area-inset-left));
+  min-height: 44px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 999px;
+  background: rgb(var(--paper-rgb) / 0.92);
+  color: var(--ink);
+  font-weight: 800;
+}
+
+/* 對話泡泡：尾巴指著摳摳的頭 */
+.talk {
+  --w: min(420px, 100vw - 24px);
+  position: absolute;
+  z-index: 1;
+  top: calc(var(--y) - 14px);
+  left: clamp(12px, calc(var(--x) - var(--w) / 2), calc(100vw - var(--w) - 12px));
+  display: flex;
+  justify-content: center;
+  width: var(--w);
+  translate: 0 -100%;
+}
+.bubble {
+  position: relative;
+  display: grid;
+  gap: 2px;
+  max-width: 100%;
+  padding: 10px 18px 12px;
+  border: 0;
+  border-radius: 20px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 6px 24px rgb(16 24 34 / 0.28);
+  text-align: left;
+  line-height: 1.5;
+}
+.bubble::after {
+  content: '';
+  position: absolute;
+  bottom: -9px;
+  left: 50%;
+  border: 10px solid transparent;
+  border-top-color: var(--paper);
+  border-bottom: 0;
+  translate: -50% 0;
+}
+.bubble b {
+  color: var(--link);
+  font-size: 13px;
+}
+
+.keeper {
+  position: absolute;
+  top: var(--y);
+  left: var(--x);
+  width: calc(var(--gap) * 2.6);
+  height: calc(var(--gap) * 3.4);
+  padding: 0;
+  border: 0;
+  border-radius: 40%;
+  background: none;
+  translate: -50% -50%;
+}
+
+.hole {
+  position: absolute;
+  top: var(--y);
+  left: var(--x);
+  width: calc(var(--gap) * 2);
+  height: calc(var(--gap) * 1.6);
+  padding: 0;
+  border: 0;
+  border-radius: 40%;
+  background: none;
+  translate: -50% -60%;
+}
+/* 站在洞口時離吊飾遠，先不能換 */
+.peeking .charms,
+.talk[hidden] {
+  display: none;
+}
+
+.charms li {
+  position: absolute;
+  top: var(--y);
+  left: var(--x);
+  width: var(--gap);
+  height: calc(var(--gap) * 1.7);
+  translate: -50% -56%;
+}
+.charms button {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 14px;
+  background: none;
+}
+.charms button:hover,
+.charms .on {
+  border-color: #fff;
+  background: rgb(255 255 255 / 0.22);
+}
+.tag {
+  position: absolute;
+  bottom: -4px;
+  left: 50%;
+  min-width: 22px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--done);
+  box-shadow: 0 0 0 1.5px #fff;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 22px;
+  white-space: nowrap;
+  translate: -50% 0;
+}
+.ready .tag {
+  background: var(--siroll-500);
+  box-shadow: none;
+}
+
+/* 底下一小條：提示、照片、換到的吊飾 */
+.tray {
+  position: absolute;
+  bottom: max(14px, env(safe-area-inset-bottom));
+  left: 50%;
+  box-sizing: border-box;
+  width: min(620px, 100vw - 24px);
+  padding: 12px 16px 14px;
+  border-radius: 20px;
+  background: rgb(var(--paper-rgb) / 0.94);
+  box-shadow: 0 6px 24px rgb(16 24 34 / 0.25);
+  translate: -50% 0;
+}
+.hint {
+  margin: 0 0 10px;
+  font-size: 14px;
+  line-height: 1.55;
+  text-align: center;
+}
+.asks {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+.pill {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 999px;
+  background: rgb(var(--ink-rgb) / 0.09);
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 800;
+}
+.pill.primary {
+  background: var(--siroll-500);
+  color: #fff;
+}
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 800;
+}
+.photos {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+}
+.photos li {
+  flex: none;
+}
+.photos button {
+  padding: 4px;
+  border: 0;
+  border-radius: 10px;
+  background: #fff;
+}
+.photos img {
+  display: block;
+  width: 126px;
+  aspect-ratio: 3 / 2;
+  object-fit: cover;
+  border-radius: 7px;
+}
+.fresh {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px 14px;
+}
+.fresh app-charm-pic {
+  width: 76px;
+}
+.fresh p {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 900;
+}
+:is(.x, .bubble, .keeper, .hole, .charms button, .pill, .photos button):focus-visible {
+  outline: 3px solid var(--siroll-500);
+  outline-offset: 2px;
+}
+
+/* 手機橫著拿：很矮，底下那條壓扁一點 */
+@media (max-height: 480px) {
+  .bubble {
+    padding: 6px 14px 8px;
+    font-size: 14px;
+  }
+  .tray {
+    padding: 8px 12px;
+  }
+  .hint {
+    display: none;
+  }
+  /* 一排就好，放不下就左右滑 */
+  .tray {
+    width: min(760px, 100vw - 24px);
+  }
+  .asks {
+    flex-wrap: nowrap;
+    justify-content: safe center;
+    overflow-x: auto;
+  }
+  .asks .pill {
+    flex: none;
+  }
+  .choosing {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .row {
+    display: contents;
+  }
+  .row .pill {
+    order: 1;
+  }
+  .photos {
+    flex: 1;
+  }
+  .photos img {
+    width: 84px;
+  }
+  .fresh app-charm-pic {
+    width: 48px;
+  }
+}
+
+/* 沒有 3D 的小舖：摳摳的大頭照、泡泡和六張小圖由上往下排 */
+.flat {
+  background: var(--paper);
+  overflow-y: auto;
+}
+.flat[open] {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 16px;
+}
+.flat :is(.talk, .keeper, .charms li, .tray) {
+  position: relative;
+  inset: auto;
+  translate: none;
+}
+.flat .bubble,
+.flat .tray {
+  background: rgb(var(--ink-rgb) / 0.07);
+  box-shadow: none;
+}
+.flat .bubble::after {
+  display: none;
+}
+.flat .keeper {
+  order: -1;
+  width: 130px;
+  height: 130px;
+}
+.flat .keeper img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.flat .charms {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 72px));
+  gap: 8px;
+  width: min(520px, 100vw - 24px);
+}
+.flat .charms li {
+  width: auto;
+  height: 84px;
+}
+.flat .charms button {
+  background: #f3ead8;
+}
+@media (max-width: 480px) {
+  .flat .charms {
+    grid-template-columns: repeat(3, 72px);
+    justify-content: center;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .talk,
+  .keeper,
+  .charms,
+  .tray {
+    transition: none;
+  }
+}

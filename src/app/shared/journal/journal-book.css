@@ -99,7 +99,7 @@ h2 {
   background: var(--tint);
   color: #fff;
 }
-.cover.unknown {
+.cover.unvisited {
   cursor: default;
   color: rgb(var(--ink-rgb) / 0.4);
 }
@@ -107,7 +107,7 @@ h2 {
   font-size: 20px;
 }
 /* 還沒去過的島：圖案變成剪影 */
-.unknown .stamp {
+.unvisited .stamp {
   filter: brightness(0);
   opacity: 0.25;
 }
@@ -145,26 +145,87 @@ h3 small {
 .fill.full {
   color: var(--siroll-500);
 }
-.spots {
+.found {
+  margin: 0 0 12px;
+  font-size: 13px;
+}
+.found summary {
+  width: fit-content;
+  font-weight: 700;
+  cursor: pointer;
+}
+.found b {
+  margin-left: 4px;
+  font-family: var(--font-latin);
+  font-size: 15px;
+}
+/* 什麼都還沒拍到：沒東西可以攤開 */
+.found.none summary {
+  list-style: none;
+  pointer-events: none;
+}
+.found.none summary::-webkit-details-marker {
+  display: none;
+}
+.found p {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  margin: 0 0 12px;
-  font-size: 12px;
+  max-height: 88px;
+  margin: 8px 0 0;
+  overflow-y: auto;
 }
-.spots .label {
-  font-weight: 800;
-}
-.spot {
+.found span {
   padding: 2px 8px;
   border-radius: 999px;
-  background: rgb(var(--ink-rgb) / 0.06);
-  color: rgb(var(--ink-rgb) / 0.5);
-}
-.spot.found {
   background: var(--siroll-100);
   color: var(--ink);
+  font-size: 12px;
   font-weight: 700;
+}
+
+/* 照片／吊飾兩個分頁 */
+.tabs {
+  display: flex;
+  gap: 6px;
+  border-bottom: 2px solid rgb(var(--ink-rgb) / 0.12);
+}
+.tabs button {
+  min-height: 40px;
+  padding: 0 18px;
+  border: 0;
+  border-bottom: 4px solid transparent;
+  margin-bottom: -2px;
+  background: none;
+  color: rgb(var(--ink-rgb) / 0.65);
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+}
+.tabs [aria-pressed='true'] {
+  border-color: var(--siroll-500);
+  color: var(--ink);
+}
+.journal > app-charm-page {
+  flex: 0 1 auto;
+  margin-top: 14px;
+}
+.shelf + .tabs {
+  margin-top: 14px;
+}
+/* 拍到怪物、還沒換吊飾的照片 */
+.swap {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--siroll-500);
+  font-size: 15px;
 }
 
 /* 中間的書：拆開來直接排進對話框，只有書頁那層吃掉剩下的高度 */
@@ -206,6 +267,7 @@ h3 small {
   box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.06);
 }
 .slot {
+  position: relative;
   display: block;
   padding: 0;
   border: 0;

@@ -1,11 +1,13 @@
 import {
   ACESFilmicToneMapping,
+  Color,
   CurvePath,
   DirectionalLight,
   Fog,
   HemisphereLight,
   LineCurve3,
   Material,
+  MathUtils,
   Mesh,
   MeshBasicMaterial,
   Object3D,
@@ -26,26 +28,50 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { BUILDINGS, type BuildingId } from '../../../core/site/island';
+import { MailFlag } from '../../../shared/three/mail-flag';
 import type { XZ } from '../../../shared/three/geometry';
 import { Gulls } from './gulls';
-import { castsShadow, LIGHT, Look } from '../../../shared/three/look';
+import type { Hour } from '../../../core/site/daylight';
+import { castsShadow, LAMP, Look } from '../../../shared/three/look';
+import { LightSwitch } from '../../../shared/three/light-switch';
+import { litOf, needsLamps, SkyCycle, SUN } from '../../../shared/three/sky-cycle';
+import { canvasAlive, discardCanvas, shrinkCanvas } from '../../../shared/three/canvas-care';
+import type { DiceStall } from '../../ride/three/dice-stall';
 import { Quality } from '../../../shared/three/quality';
 import { LampPool } from '../../../shared/three/lamp-pool';
 import { fitHeight, loadMob } from '../../../shared/three/mob-loader';
-import { MOON, Sea } from '../../../shared/three/sea';
+import type { RiverMouth } from '../../../shared/three/river-mouth';
+import { Sea } from '../../../shared/three/sea';
 import { Clouds } from '../../../shared/three/clouds';
 import { Breeze } from '../../../shared/three/breeze';
 import { DiceFountain } from '../../../shared/three/dice-fountain';
+import { CaveMood, type CaveMouth } from '../../../shared/three/cave-mood';
+import { Footing, realRocks } from '../../../shared/three/footing';
 import { Grassland } from '../../../shared/three/grassland';
 import { IslandSkin } from '../../../shared/three/island-skin';
 import { growSunflowers } from '../../../shared/three/sunflower';
 import type { GrassMask } from '../../../shared/three/meadow';
-import { type AudioOut, SigirollTower } from '../../../shared/three/sigiroll-tower';
+import {
+  type AudioOut,
+  type DragonSpot,
+  PERCHED_BOX,
+  SigirollTower,
+} from '../../../shared/three/sigiroll-tower';
+import { type CameraPose, DragonFollow, poseOf } from '../../../shared/three/dragon-follow';
+import { CrabSign } from '../../../shared/three/crab-sign';
+import { Emotes, type PuliuWords } from '../../../shared/three/emotes';
+import { HOME_SHOP, onPierFloor, PIER_KEEP_OUT, RENTAL } from '../../ride/three/koko-spot';
+import { Sky } from '../../ride/three/sky';
+import { ANGER, KingVisit, Pokes } from './king-visit';
 import { Slime } from './slime';
+import { GOBLIN_OPEN } from '../../../core/site/bone-store';
+import { BoneSacks } from '../../../shared/three/bone-sack';
+import { buildBurrows, TUNNEL } from '../../../shared/three/burrow';
+import { Goblin } from '../../../shared/three/goblin';
 import { Treant } from '../../../shared/three/treant';
 import { Walker, type WalkerPath } from '../../../shared/three/walker';
 import { type FishRiver, RiverFish } from '../../../shared/three/river-fish';
-import { RockMonster, rockSpots } from '../../../shared/three/rock-monster';
+import { RockMonster } from '../../../shared/three/rock-monster';
 import { Wind } from './wind';
 
 /**
@@ -89,6 +115,16 @@ export interface IslandData {
   walker?: WalkerPath;
   /** 河裡的魚游的河段 [x, 水面高度, z, 水道半寬] */
   fish?: FishRiver;
+  /** 河口的水邊 */
+  mouth?: RiverMouth;
+  /** 山背面的山洞：洞口和朝外的方向 */
+  cave?: CaveMouth;
+}
+
+/** 左下角的卡片：上緣離畫面底多高、右緣在哪（px） */
+export interface Cover {
+  height: number;
+  right: number;
 }
 
 /** 標籤位置：相對畫面的百分比 */
@@ -108,6 +144,12 @@ export interface IslandSceneHandlers {
   onPick: (id: BuildingId | null) => void;
   onAnchors: (anchors: Anchors) => void;
   onView: (view: View) => void;
+  /** 龍在畫面上的哪裡（每一格）；現在不能跟著飛、看不到牠是 null */
+  onDragon: (spot: DragonSpot | null) => void;
+  /** 開始跟著龍飛、飛回來看整座島了 */
+  onAloft: (aloft: boolean) => void;
+  /** 噗溜被點到，要喊一聲；asleep 是說夢話 */
+  onPuliu: (asleep: boolean) => void;
 }
 
 export interface IslandSceneOptions extends IslandSceneHandlers {
@@ -125,8 +167,10 @@ const GRASS = {
   meadow: { count: 60000, tile: 60, height: 0.3, width: 0.07 },
 };
 const FOV = 30;
-/** 白天太陽的位置（原本那座小島的尺寸，用的時候乘上 reach）；晚上的月亮見 placeSun */
-const SUN_DAY = new Vector3(-16, 30, 14);
+/** 鏡頭看得到多遠（公尺） */
+const FAR = 1800;
+/** 太陽、月亮離島中心多遠（原本那座小島的尺寸，用的時候乘上 reach） */
+const SUN_FAR = 36.8;
 
 /** 原本那座小島海岸最遠的 x：島放大幾倍（reach）跟它比 */
 const BASE_REACH = 18.2;
@@ -146,6 +190,13 @@ const FOCUS_BY_RING = 14;
 const FOCUS_MIN = 40;
 /** 直向畫面上面的標題和按鈕大約佔多高（畫面高度的比例）：看的中心往下讓一半 */
 const TOP_BAR = 0.14;
+/** 一開始鏡頭從哪個方向看島 */
+const HOME_VIEW = new Vector3(0, 30, 40);
+/** 剛上島時，牽車的地方離歡迎卡、畫面邊緣至少幾 px；最多為它挪畫面寬的幾成 */
+const PIER_ROOM = 70;
+const PIER_SHIFT = 0.24;
+/** 跟著龍飛時不用讓開卡片 */
+const NO_SHIFT = new Vector2();
 /** 鏡頭平移時，離最遠的建築再多留這麼遠（建築才點得到、看得到正中間） */
 const PAN_MARGIN = 4;
 /**
@@ -166,14 +217,43 @@ const IDLE_FPS = 30;
 const SHADOW_EVERY = 3;
 /** 畫面解析度最多是螢幕像素的幾倍：Retina 上 2 倍要畫 4 倍像素，1.5 倍肉眼幾乎分不出來 */
 const MAX_PIXEL_RATIO = 1.5;
+/** 跟著龍飛時的視角（度）；直向畫面放寬一點，左右才看得到翅膀 */
+const FLY_FOV = 50;
+const FLY_FOV_TALL = 62;
+/** 天上的霧（跟騎車頁一樣）、遠方花幾秒換過去 */
+const SKY_FOG = { near: 90, far: 420 };
+const SKY_FADE = 1.6;
+/** 按下到放開，手指（滑鼠）一路上移動不到幾 px 才算點，不然是在轉島 */
+const TAP_SLOP = 6;
+/** 怪物在全景裡很小：離牠幾 px 以內都算點到（滑鼠、手指） */
+const REACH_MOUSE = 14;
+const REACH_TOUCH = 24;
 /** 雲：幾朵、離島中心多遠、多高、多大（都是島半徑的倍數） */
 const CLOUDS = { count: 14, inner: 1.2, outer: 1.7, low: 0.12, high: 0.3, size: 0.06 };
+
+/** 碼頭邊的東西不在島的模型裡（pier-decor.ts）：選取圈和標籤的位置寫在這裡 */
+const PIER_PLACES = {
+  buildings: {
+    shop: { x: HOME_SHOP.at.x, z: HOME_SHOP.at.z, y: 1.1, r: 2.8 },
+    rental: { x: RENTAL.at.x, z: RENTAL.at.z, y: RENTAL.at.y, r: 3.4 },
+  },
+  anchors: { shop: [-37, 3.6, 43.4], rental: [-45.6, 4, 34.9] },
+} as const;
+/** 部屋門口停的是我自己的腳踏車：點它算點到部屋 */
+const OWNERS: Readonly<Record<string, BuildingId>> = { bld_bike: 'blog' };
+
+/** 點得到的怪物：站在哪、多高（公尺）、被點到怎樣 */
+interface Pokable {
+  root: Object3D;
+  height: number;
+  poke: () => void;
+}
 
 export class IslandScene {
   private readonly renderer: WebGLRenderer;
   private readonly scene = new Scene();
   private readonly quality = new Quality();
-  private readonly camera = new PerspectiveCamera(FOV, 1, 1, 1800);
+  private readonly camera = new PerspectiveCamera(FOV, 1, 1, FAR);
   private readonly controls: OrbitControls;
   private readonly timer = new Timer();
   private readonly raycaster = new Raycaster();
@@ -182,6 +262,7 @@ export class IslandScene {
   private readonly sun = new DirectionalLight();
   private lamps: LampPool | null = null;
   private neonLight: PointLight | null = null;
+  private readonly lights: LightSwitch;
   private readonly look = new Look();
   private sea: Sea | null = null;
   private clouds: Clouds | null = null;
@@ -198,12 +279,19 @@ export class IslandScene {
   private reach = 1;
   private scale = 1;
   private readonly home = new Vector3(0, HOME_Y, 0.4);
+  /** 看島的距離是照多寬的畫面算的 */
+  private viewAspect = 0;
   /** 看的點最多能離 home 多遠：至少原本的 PAN_LIMIT，而且每棟建築都要搆得到 */
   private panLimit = PAN_LIMIT;
-  /** 直向畫面底下被卡片蓋住幾 px（頁面告訴我們）；選到建築時，看的中心往上挪到卡片上面那塊的正中間。
-   * coverNow 每一格慢慢追上目標，鏡頭不會跳一下 */
-  private cover = 0;
-  private coverNow = 0;
+  /** 左下角的卡片蓋住哪裡（頁面告訴我們）。整個畫面往右、往上讓開幾 px：
+   * shift 每一格慢慢追上目標（shiftGoal），鏡頭不會跳一下 */
+  private cover: Cover = { height: 0, right: 0 };
+  private readonly shift = new Vector2();
+  private readonly shiftGoal = new Vector2();
+  /** 還沒選過任何建築：左下角是歡迎卡 */
+  private greeting = true;
+  /** 看整座島時鏡頭離中心多遠 */
+  private homeDistance = DISTANCE.min;
   private boatY = 0;
   /** 小帆船停在碼頭的位置和方向（出海開走之後，回到首頁要放回來） */
   private boatHome: { x: number; z: number; yaw: number } | null = null;
@@ -212,20 +300,31 @@ export class IslandScene {
   private slime: Slime | null = null;
   /** 西羅來的怪物：躲在大樹後面的小樹精、裝成石頭的石頭怪 */
   private treant: Treant | null = null;
+  private diceStall: DiceStall | null = null;
+  private stallSign: readonly string[] = [];
   private rock: RockMonster | null = null;
+  /** 到處亂走、幫龍清骨頭的哥布林 */
+  private goblin: Goblin | null = null;
   /** 電玩館前面繞圈的街機小螃蟹 */
   private walker: Walker | null = null;
+  /** 牠頭上的牌子，和被點到時寫的字 */
+  private crabSign: CrabSign | null = null;
+  private crabCoin = '';
+  private puliu: PuliuWords = { awake: '', asleep: '' };
   private fish: RiverFish | null = null;
   private gulls: Gulls | null = null;
   /** 廣場中央的噴水骰塔 */
   private fountain: DiceFountain | null = null;
   /** 希戟羅之塔和住在上面的龍 */
   private tower: SigirollTower | null = null;
+  private mail: MailFlag | null = null;
   private readonly wind = new Wind();
   private readonly breeze = new Breeze();
   private grassland: Grassland | null = null;
   private skin: IslandSkin | null = null;
 
+  private readonly sky = new SkyCycle();
+  /** 天黑了：島民回去睡覺、充電 */
   private night = false;
   private selected: BuildingId | null = null;
   /** 鏡頭飛到選到的建築：看的點從 from 到 to，離它的距離從 fromDist 拉近到 toDist */
@@ -242,13 +341,28 @@ export class IslandScene {
   private frames = 0;
   private lastView = '';
   private disposed = false;
-  private pointerDown: Vector2 | null = null;
+  /** 按著的手指（滑鼠）：從哪裡按下、一路上移動了多遠；同時有兩指就不算點 */
+  private press: { id: number; x: number; y: number; moved: number } | null = null;
+  private readonly fingers = new Set<number>();
+  /** 怪物被點到時頭上冒的小圖；連戳史萊姆幾下、大噗溜王 */
+  private readonly emotes = new Emotes();
+  private readonly pokes = new Pokes();
+  private king: Promise<KingVisit | null> | null = null;
+  private kingHere: KingVisit | null = null;
+  /** 跟著龍飛的鏡頭，和起飛前看島的角度（下車要回到這裡） */
+  private follow: DragonFollow | null = null;
+  private before: CameraPose | null = null;
+  /** 天上看得到的天空；遠方換成天上的樣子幾成（0 是看島） */
+  private readonly heaven = new Sky();
+  private aloft = 0;
+  /** 開始畫了：從這裡開始，燈要先在背景準備好才能開 */
+  private drawing = false;
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
     private opts: IslandSceneOptions,
   ) {
-    // WebGL 建不起來會在這裡丟例外，外殼接到就改用插畫版
+    // WebGL 建不起來會在這裡丟例外，外殼接到會再試一次，不行就放照片
     this.renderer = new WebGLRenderer({
       canvas,
       antialias: true,
@@ -262,7 +376,12 @@ export class IslandScene {
     this.renderer.shadowMap.type = PCFShadowMap;
     this.renderer.shadowMap.autoUpdate = false; // 由 tick 決定什麼時候重畫陰影
 
-    this.sun.position.copy(SUN_DAY);
+    this.lights = new LightSwitch(this.renderer, this.scene, this.camera, (on) => {
+      this.lamps?.show(on);
+      if (this.neonLight) this.neonLight.visible = on;
+    });
+
+    this.sun.position.copy(SUN).multiplyScalar(SUN_FAR);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
     this.sun.shadow.bias = -0.0006;
@@ -287,16 +406,20 @@ export class IslandScene {
       zoomSpeed: 0.8,
     });
     this.controls.target.copy(this.home);
-    this.camera.position.set(0, 30, 40).add(this.home);
+    this.camera.position.copy(HOME_VIEW).add(this.home);
     this.controls.addEventListener('change', () => this.clampTarget());
     this.controls.addEventListener('start', () => (this.flight = null));
 
     canvas.addEventListener('pointerdown', this.onPointerDown);
     canvas.addEventListener('pointerup', this.onPointerUp);
     canvas.addEventListener('pointermove', this.onPointerMove);
+    canvas.addEventListener('pointercancel', this.onPointerCancel);
+    canvas.addEventListener('wheel', this.onWheel, { passive: false });
+    this.heaven.mesh.visible = false;
+    this.scene.add(this.emotes.root, this.heaven.mesh);
   }
 
-  /** 載入模型與資料。完成前什麼都不畫，外殼會繼續顯示插畫版 */
+  /** 載入模型與資料。完成前什麼都不畫，外殼會擋著載入畫面 */
   async load(): Promise<IslandData> {
     const dataPromise = fetch(`${MODEL_URL}.json`).then((r) => {
       if (!r.ok) throw new Error(`island.json ${r.status}`);
@@ -330,6 +453,8 @@ export class IslandScene {
     ]);
     if (this.disposed) return (skin?.dispose(), data);
     this.skin = skin;
+    Object.assign(data.buildings, PIER_PLACES.buildings);
+    Object.assign(data.anchors, PIER_PLACES.anchors);
     this.data = data;
     this.fitIsland(data);
 
@@ -340,19 +465,21 @@ export class IslandScene {
     if (this.tower) data.anchors.sigiroll[1] += DRAGON_LABEL_UP;
     const ids = new Set<string>(BUILDINGS.map((b) => b.id));
     root.traverse((obj) => {
-      const id = /^bld_([a-z]+)/.exec(obj.name)?.[1];
+      const id = OWNERS[obj.name] ?? /^bld_([a-z]+)/.exec(obj.name)?.[1];
       if (id && ids.has(id)) obj.userData['building'] = id;
     });
     growSunflowers(root);
+    this.look.mouth = data.mouth;
     this.look.adopt(root, (mesh) => mesh.name !== 'terrain' && castsShadow(mesh));
     this.look.adopt(plants.scene);
     skin?.paveRoads(root);
     skin?.dressRocks(plants.scene);
     skin?.dressCliffs(this.breeze);
     this.breeze.adopt(root, plants.scene);
+    this.look.lineUp(root, data.lamps);
+    if (data.cave) new CaveMood(data.cave, root); // 換好材質就好，洞裡一直是暗的
     this.scene.add(root, plants.scene);
     this.fountain = DiceFountain.install(root, plants.scene, data.paths);
-    this.fountain?.setNight(this.night);
     const fx = this.fountain;
     const tower = this.tower;
     this.grassland = await Grassland.load(
@@ -360,13 +487,15 @@ export class IslandScene {
       data.grass,
       GRASS,
       this.breeze,
-      (x, z) => !!fx?.clears(x, z) || !!tower?.clears(x, z),
+      (x, z) => !!fx?.clears(x, z) || !!tower?.clears(x, z) || onPierFloor(x, z),
     );
     if (this.disposed) return data;
     if (this.grassland) this.scene.add(...this.grassland.meshes);
     this.pickables = [];
     root.traverse((obj) => {
-      if (obj instanceof Mesh && this.buildingOf(obj)) this.pickables.push(obj);
+      // 塔頂龍的盒子不算：點龍是跟著牠飛，點塔身才是塔
+      if (obj instanceof Mesh && obj.name !== PERCHED_BOX && this.buildingOf(obj))
+        this.pickables.push(obj);
     });
 
     this.mobs.dice = root.getObjectByName('bld_sigiroll_dice');
@@ -388,6 +517,8 @@ export class IslandScene {
     });
     this.addMonsters(root, plants.scene, skin);
     this.addWalker(data);
+    if (GOBLIN_OPEN) void this.addGoblin(data);
+    void this.addPierDecor();
     if (data.fish?.length) {
       this.fish = new RiverFish(data.fish, this.opts.reducedMotion);
       this.scene.add(...this.fish.roots);
@@ -406,7 +537,7 @@ export class IslandScene {
       // 海鷗要閃開的：房子（含頂上的骰子）和大樹。小帆船不算，海鷗晚上就停在它旁邊的木樁上
       root.updateWorldMatrix(false, true);
       const blockers = root.children.filter((o) => /^bld_(?!boat)|^bigtree$/.test(o.name));
-      this.gulls = new Gulls(gull, data.dock, blockers, this.reach, this.scale);
+      this.gulls = new Gulls(gull, data.dock, blockers);
       this.gulls.setNight(this.night, true);
       this.scene.add(...this.gulls.roots);
     }
@@ -423,7 +554,7 @@ export class IslandScene {
     this.scene.add(this.neonLight);
 
     const sea = Math.ceil(70 * this.reach);
-    this.sea = new Sea(data.outline, sea, Math.min(200, Math.ceil(125 * this.reach)));
+    this.sea = new Sea(data.outline, sea, Math.min(200, Math.ceil(125 * this.reach)), data.mouth);
     this.sea.seabed(root);
     this.scene.add(this.sea.surface, this.sea.floor);
     // 雲飄在島外的海上，從上面看下來不會擋到建築
@@ -443,13 +574,20 @@ export class IslandScene {
     this.applyQuality();
     this.resize();
     this.timer.connect(document);
+    this.drawing = true;
     this.renderer.setAnimationLoop(this.tick);
     return data;
   }
 
   /** 換頁離開首頁：停下來但不拆掉，回來時接回去就好，不用重新載入 */
   pause(): void {
+    this.land();
     this.renderer.setAnimationLoop(null);
+    shrinkCanvas(this.renderer, this.sun);
+  }
+
+  get alive(): boolean {
+    return canvasAlive(this.renderer);
   }
 
   /** 回到首頁：換上新的一組通知對象，重新開始畫，並馬上送出標籤位置 */
@@ -462,7 +600,9 @@ export class IslandScene {
     this.renderer.shadowMap.needsUpdate = true; // 小帆船放回碼頭了
     this.resize();
     this.emitView();
-    if (this.data) this.renderer.setAnimationLoop(this.tick);
+    if (!this.data) return;
+    this.tick(performance.now()); // 馬上畫一格，換頁的過場才不會先看到空的
+    this.renderer.setAnimationLoop(this.tick);
   }
 
   /**
@@ -472,6 +612,7 @@ export class IslandScene {
   depart(): Promise<void> {
     const boat = this.mobs.boat;
     if (!boat || !this.boatHome || this.opts.reducedMotion) return Promise.resolve();
+    this.land();
     this.placeRing(null);
     this.flight = null;
     this.controls.enabled = false;
@@ -481,26 +622,55 @@ export class IslandScene {
     });
   }
 
-  setNight(night: boolean): void {
+  /** 廣場骰子攤的牌子寫什麼，一行一句 */
+  setStallSign(words: readonly string[]): void {
+    this.stallSign = words;
+    this.diceStall?.write(words);
+    this.dirty = true;
+  }
+
+  /** 小螃蟹的牌子被點到時寫什麼（請投幣） */
+  setCrabCoin(text: string): void {
+    this.crabCoin = text;
+    this.crabSign?.setCoin(text);
+  }
+
+  /** 噗溜被點到喊什麼 */
+  setPuliu(words: PuliuWords): void {
+    this.puliu = words;
+  }
+
+  /** 換天色：載好以後會演一段日落或日出，還沒載好（或減少動態效果）就直接換好 */
+  setHour(hour: Hour): void {
+    const instant = !this.data || this.opts.reducedMotion;
+    this.sky.set(hour, instant);
+    this.setNight(hour === 'night');
+    if (instant) this.applyMood();
+  }
+
+  /** 島民的作息：天全黑才算晚上（傍晚、清晨還醒著），一按夜晚就開始往回走 */
+  private setNight(night: boolean): void {
     this.night = night;
     this.slime?.setNight(night);
     this.gulls?.setNight(night);
     this.walker?.setNight(night, this.opts.reducedMotion);
-    this.fountain?.setNight(night);
+    this.goblin?.setNight(night, this.opts.reducedMotion);
     this.tower?.setNight(night);
-    this.applyMood();
   }
 
-  /** 頁面底下被卡片蓋住幾 px（直向畫面才用得到） */
-  setCover(px: number): void {
-    this.cover = Math.max(0, px);
-    this.dirty = true;
+  /** 左下角的卡片蓋住哪裡 */
+  setCover(cover: Cover): void {
+    this.cover = cover;
+    this.aim();
   }
 
   /** 選了某棟：圈起來，鏡頭把它移到畫面正中間。null 是取消選取：收起圈圈，鏡頭留在原地 */
   setSelected(id: BuildingId | null): void {
     if (id === this.selected) return;
     this.selected = id;
+    if (id) this.greeting = false;
+    this.aim();
+    this.land();
     if (!this.data) return; // 還沒載好：載好時會照 selected 放圈圈，鏡頭保持全景
     this.placeRing(id);
     if (!id) return;
@@ -540,12 +710,15 @@ export class IslandScene {
   resize(): void {
     const { clientWidth: w, clientHeight: h } = this.canvas;
     if (!w || !h) return;
+    if (this.follow) return this.resizeAloft(w, h);
     const aspect = w / h;
     this.renderer.setSize(w, h, false);
-    this.camera.aspect = aspect;
+    this.camera.aspect = this.viewAspect = aspect;
     // 橫向能看到整座島；直向寬度不夠，退後一些、允許左右裁切
     const fit = (FIT_HALF * this.reach) / (Math.tan((FOV * Math.PI) / 360) * aspect);
     const distance = Math.min(DISTANCE.max * this.reach, Math.max(DISTANCE.min * this.reach, fit));
+    this.homeDistance = distance;
+    this.aim();
     this.applyViewOffset();
     this.controls.minDistance = 20;
     this.controls.maxDistance = distance * 1.25;
@@ -556,12 +729,22 @@ export class IslandScene {
     this.dirty = true;
   }
 
+  /** 跟著龍飛的時候轉了手機：先照新的大小飛，下車再重新算看島的距離 */
+  private resizeAloft(w: number, h: number): void {
+    this.renderer.setSize(w, h, false);
+    this.camera.aspect = w / h;
+    this.applyViewOffset();
+    this.dirty = true;
+  }
+
   dispose(): void {
     this.disposed = true;
     this.renderer.setAnimationLoop(null);
     this.canvas.removeEventListener('pointerdown', this.onPointerDown);
     this.canvas.removeEventListener('pointerup', this.onPointerUp);
     this.canvas.removeEventListener('pointermove', this.onPointerMove);
+    this.canvas.removeEventListener('pointercancel', this.onPointerCancel);
+    this.canvas.removeEventListener('wheel', this.onWheel);
     this.controls.dispose();
     const materials = new Set<Material>();
     this.scene.traverse((obj) => {
@@ -575,35 +758,62 @@ export class IslandScene {
     this.grassland?.dispose();
     this.skin?.dispose();
     this.timer.dispose();
-    this.renderer.dispose();
+    discardCanvas(this.renderer);
   }
 
   /**
-   * 直向畫面：上面有標題和按鈕、下面有卡片，「正中間」是兩者之間那一塊的中間。
-   * 沒選建築時只讓開上面（看整座島，卡片只是歡迎詞）；選了建築，連卡片蓋住的部分也讓開
+   * 畫面往右、往上挪 shift 那麼多：直向畫面上面有標題和按鈕、下面有卡片，
+   * 「正中間」是兩者之間那一塊的中間
    */
   private applyViewOffset(): void {
     const { clientWidth: w, clientHeight: h } = this.canvas;
     if (!w || !h) return;
-    if (w >= h) {
-      this.camera.clearViewOffset();
-    } else {
-      this.camera.setViewOffset(w, h, 0, (this.coverNow - h * TOP_BAR) / 2, w, h);
-    }
+    const top = w < h ? (h * TOP_BAR) / 2 : 0;
+    const { x, y } = this.follow ? NO_SHIFT : this.shift;
+    if (x || y || top) this.camera.setViewOffset(w, h, -x, y - top, w, h);
+    else this.camera.clearViewOffset();
     this.camera.updateProjectionMatrix();
   }
 
-  /** coverNow 追上目標（選了建築才算卡片），有變就重新設 view offset；回傳有沒有變 */
-  private easeCover(dt: number): boolean {
-    const portrait = this.canvas.clientWidth < this.canvas.clientHeight;
-    const goal = portrait && this.selected ? this.cover : 0;
-    const gap = goal - this.coverNow;
-    if (Math.abs(gap) < 0.5) {
-      if (gap === 0) return false;
-      this.coverNow = goal;
-    } else {
-      this.coverNow += this.opts.reducedMotion ? gap : gap * Math.min(1, dt * 5);
-    }
+  /** 重新算該讓開多少（卡片高度、選到的建築、畫面大小變了） */
+  private aim(): void {
+    this.shiftGoal.copy(this.selected || !this.greeting ? this.roomForPick() : this.roomForPier());
+    this.dirty = true;
+  }
+
+  /** 選了建築：它在正中間，直向畫面往上讓開卡片 */
+  private roomForPick(): Vector2 {
+    const tall = this.canvas.clientWidth < this.canvas.clientHeight;
+    return new Vector2(0, tall && this.selected ? this.cover.height / 2 : 0);
+  }
+
+  /** 剛上島看整座島：牽車的地方在左下角，被歡迎卡蓋住就讓出來 */
+  private roomForPier(): Vector2 {
+    const { clientWidth: w, clientHeight: h } = this.canvas;
+    if (!w || !h) return new Vector2();
+    const tall = w < h;
+    const eye = new PerspectiveCamera(FOV, w / h);
+    eye.position.copy(HOME_VIEW).setLength(this.homeDistance).add(this.home);
+    eye.lookAt(this.home);
+    eye.updateMatrixWorld();
+    const at = RENTAL.at.clone().project(eye);
+    const x = ((at.x + 1) / 2) * w;
+    const y = ((1 - at.y) / 2) * h + (tall ? (h * TOP_BAR) / 2 : 0);
+    const low = y + PIER_ROOM - (h - this.cover.height);
+    if (low <= 0) return new Vector2();
+    const most = w * PIER_SHIFT;
+    if (tall) return new Vector2(MathUtils.clamp(PIER_ROOM / 2 - x, 0, most), Math.min(low, most));
+    return new Vector2(MathUtils.clamp(this.cover.right + PIER_ROOM - x, 0, most), 0);
+  }
+
+  /** shift 追上 shiftGoal，有變就重新設 view offset；回傳有沒有變 */
+  private easeShift(dt: number): boolean {
+    const gap = this.shiftGoal.clone().sub(this.shift);
+    if (gap.lengthSq() === 0) return false;
+    // 第一個畫面直接擺好
+    const jump = this.opts.reducedMotion || !this.frames || gap.length() < 0.5;
+    if (jump) this.shift.copy(this.shiftGoal);
+    else this.shift.addScaledVector(gap, Math.min(1, dt * 5));
     this.applyViewOffset();
     return true;
   }
@@ -625,22 +835,27 @@ export class IslandScene {
       if (f.t === 1) this.flight = null;
     }
     if (this.departure) this.sailAway(dt);
-    if (this.easeCover(dt)) this.dirty = true;
-    const moved = this.controls.update();
-    const { x, z } = this.controls.target;
-    if (this.lamps?.follow(x, z)) this.dirty = true;
-    this.grassland?.follow(x, z);
+    if (this.easeShift(dt)) this.dirty = true;
+    const moved = !this.follow && this.controls.update();
 
+    if (this.sky.update(dt)) this.applyMood();
     const t = this.timer.getElapsed();
     if (animate) this.animate(t, dt);
     const audio = this.opts.audio ?? (() => null);
     if (this.tower?.update(dt, animate, this.camera, audio, DRAGON_NEAR)) this.dirty = true;
+    if (this.follow) this.fly(dt);
+    const { x, z } = this.follow?.target ?? this.controls.target;
+    if (this.lamps?.follow(x, z)) this.dirty = true;
+    this.grassland?.follow(x, z);
+    if (this.kingHere?.update(dt, this.camera.position, animate)) this.dirty = true;
+    if (this.emotes.update(dt, this.camera, animate)) this.dirty = true;
+    if (this.crabSign?.update(dt, this.camera, this.night, false, animate)) this.dirty = true;
     if (this.slime?.update(t, dt, animate)) this.dirty = true;
     if (this.gulls?.update(t, dt, animate)) this.dirty = true;
-    if (!(animate || moved || this.dirty)) return;
+    if (!(animate || moved || this.dirty || this.lights.busy)) return;
 
     // 鏡頭在動（拖曳、飛過去、出海）照螢幕更新率畫；沒在動只有小動畫，畫慢一點就好
-    const busy = moved || !!this.flight || !!this.departure;
+    const busy = moved || !!this.flight || !!this.departure || !!this.follow;
     if (!busy && time - this.lastFrame < 1000 / IDLE_FPS) return;
     this.lastFrame = time;
     // 陰影隔幾格才重畫；出海時船跑得快、減少動態效果時很少畫，都每格重畫
@@ -649,10 +864,83 @@ export class IslandScene {
       !!this.departure ||
       !animate;
     if (shadow) this.renderer.shadowMap.needsUpdate = true;
+    this.lights.step();
     this.renderer.render(this.scene, this.camera);
     this.dirty = false;
-    this.emitView();
+    this.emitDragon();
+    if (!this.follow) this.emitView();
   };
+
+  // ---------------------------------------------------------------- 跟著龍飛
+
+  /** 點了龍（或牠旁邊的「跟著龍飛」）：鏡頭飛過去跟著牠。現在不能跟就不動 */
+  followDragon(): void {
+    if (this.follow || this.departure || !this.tower?.canFollow) return;
+    this.flight = null;
+    this.before = poseOf(this.camera);
+    this.controls.enabled = false;
+    this.canvas.style.cursor = '';
+    this.follow = new DragonFollow(
+      this.camera,
+      this.tower,
+      this.camera.aspect < 1 ? FLY_FOV_TALL : FLY_FOV,
+    );
+    this.tower.follow(true);
+    this.camera.far = this.sea?.widen(true) ?? FAR;
+    this.camera.updateProjectionMatrix();
+    this.opts.onAloft(true);
+  }
+
+  /** 我要下車：飛回起飛前看島的角度 */
+  leaveDragon(): void {
+    if (!this.follow || this.follow.leaving) return;
+    this.tower?.follow(false);
+    this.follow.leave(this.before!);
+  }
+
+  private fly(dt: number): void {
+    this.dirty = true;
+    if (this.tower?.asleep) this.leaveDragon(); // 天黑了，龍回窩睡覺
+    const step = dt / SKY_FADE;
+    const aloft = MathUtils.clamp(this.aloft + (this.follow!.leaving ? -step : step), 0, 1);
+    if (aloft !== this.aloft) {
+      this.aloft = aloft;
+      this.paintDistance();
+    }
+    if (this.follow!.update(dt)) this.land();
+  }
+
+  /** 鏡頭馬上回到看島的角度（飛回來了，或要換頁、選建築） */
+  private land(): void {
+    if (!this.follow) return;
+    if (!this.follow.leaving) this.tower?.follow(false);
+    const { position, quaternion, fov } = this.before!;
+    this.follow = null;
+    this.aloft = 0;
+    this.sea?.widen(false);
+    this.camera.far = FAR;
+    this.paintDistance();
+    this.camera.position.copy(position);
+    this.camera.quaternion.copy(quaternion);
+    this.camera.fov = fov;
+    this.controls.enabled = true;
+    this.lastView = '';
+    this.resizeIfNeeded();
+    this.dirty = true;
+    this.opts.onAloft(false);
+  }
+
+  /** 飛的時候轉過手機、改過視窗大小：看島的距離重新算 */
+  private resizeIfNeeded(): void {
+    this.camera.updateProjectionMatrix();
+    if (Math.abs(this.camera.aspect - this.viewAspect) > 1e-3) this.resize();
+  }
+
+  private emitDragon(): void {
+    const { clientWidth: w, clientHeight: h } = this.canvas;
+    const can = !this.follow && !this.departure && !!this.tower?.canFollow;
+    this.opts.onDragon(can ? this.tower!.spot(this.camera, w, h) : null);
+  }
 
   /** 出海的每一格：沿著航線越開越快，船頭對著前進方向；鏡頭跟著船走一半的距離，船就慢慢變小 */
   private sailAway(dt: number): void {
@@ -695,7 +983,13 @@ export class IslandScene {
       this.treant = treant;
       this.scene.add(treant.root);
     });
-    void RockMonster.load(rockSpots(plants)).then((rock) => {
+    const rocks = realRocks(plants);
+    const footing = Footing.around(
+      root,
+      plants,
+      rocks.map((r) => r.at),
+    ).block(PIER_KEEP_OUT);
+    void RockMonster.load(rocks, footing).then((rock) => {
       if (!rock || this.disposed) return;
       skin?.dressLikeRocks(rock.root);
       this.rock = rock;
@@ -703,24 +997,72 @@ export class IslandScene {
     });
   }
 
-  /** 街機小螃蟹是電玩館的店員：點牠等於點電玩館 */
+  /** 碼頭的小舖、出租腳踏車、吊飾架和廣場的骰子攤：島先出來，這些晚一點到沒關係 */
+  private async addPierDecor(): Promise<void> {
+    try {
+      const [{ loadPierDecor, PICK_BOX }, { DiceStall }] = await Promise.all([
+        import('../../ride/three/pier-decor'),
+        import('../../ride/three/dice-stall'),
+      ]);
+      if (this.fountain) this.diceStall = new DiceStall(this.fountain.floor, this.stallSign);
+      const decor = await loadPierDecor(this.diceStall);
+      for (const o of decor) await this.renderer.compileAsync(o, this.camera, this.scene);
+      if (this.disposed) return;
+      this.scene.add(...decor);
+      for (const o of decor) o.traverse((box) => box.name === PICK_BOX && this.pickables.push(box));
+      this.renderer.shadowMap.needsUpdate = true;
+      this.dirty = true;
+    } catch (err) {
+      console.warn('碼頭的小舖沒來', err);
+    }
+  }
+
+  /** 部屋的信箱：有沒拆的信就豎旗子；null 是信箱還沒開張 */
+  setMail(mail: boolean | null): void {
+    if (mail === null) return;
+    if (!this.mail) this.scene.add((this.mail = new MailFlag()).root);
+    this.mail.set(mail);
+    this.dirty = true;
+  }
+
+  /** 街機小螃蟹是電玩館的店員；點牠會表演，要進電玩館點房子或名牌 */
   private addWalker(data: IslandData): void {
     void Walker.load(data.walker, this.night).then((walker) => {
       if (!walker || this.disposed) return;
-      walker.root.userData['building'] = 'breakout' satisfies BuildingId;
-      walker.root.traverse((obj) => {
-        if (obj instanceof Mesh) this.pickables.push(obj);
-      });
       walker.setNight(this.night, true); // 載入途中換過日夜
       this.walker = walker;
-      this.scene.add(...walker.objects);
+      this.crabSign = new CrabSign(walker.root, this.crabCoin);
+      this.scene.add(...walker.objects, this.crabSign.root);
+      this.dirty = true;
     });
+  }
+
+  /** 哥布林要知道哪裡走得過去；別的島民的地盤先圍起來，剩下的遇到了再讓路 */
+  private async addGoblin(data: IslandData): Promise<void> {
+    if (!this.tower) return;
+    const [x, , z] = data.scarecrow;
+    const grid = await this.tower.survey(data.walker, [
+      { x, z, r: 1 },
+      ...PIER_KEEP_OUT,
+      ...data.slimeWalk.map(([sx, sz]) => ({ x: sx, z: sz, r: 0.9 })),
+    ]);
+    const { pile } = this.tower;
+    const others = () => [this.slime, this.kingHere].flatMap((m) => (m ? [m.root.position] : []));
+    const height = (hx: number, hz: number) => grid.heightAt(hx, hz);
+    const sacks = new BoneSacks(TUNNEL.sacks, height);
+    const world = { grid, pile, tunnel: TUNNEL, sacks, others };
+    const goblin = await Goblin.load(world, () => this.night);
+    if (!goblin || this.disposed) return;
+    this.goblin = goblin;
+    this.scene.add(goblin.root, sacks.root, ...buildBurrows(height));
+    this.renderer.shadowMap.needsUpdate = true;
   }
 
   private animate(t: number, dt: number): void {
     this.sea?.update(t);
     this.treant?.update(dt);
     this.walker?.update(dt);
+    this.goblin?.update(dt);
     this.fish?.update(dt);
     this.fountain?.update(t, true);
     this.rock?.update(dt, this.camera.position);
@@ -772,29 +1114,38 @@ export class IslandScene {
     this.ring.geometry = new RingGeometry(b.r - 0.28, b.r, 48).rotateX(-Math.PI / 2);
   }
 
-  /**
-   * 白天太陽在島的左前方；晚上換成月亮，擺到島的後面（跟海上那條月光同一個方向），
-   * 影子才會往鏡頭這邊倒，不會出現「天上兩個月亮」
-   */
-  private placeSun(): void {
-    const day = SUN_DAY.clone().multiplyScalar(this.reach);
-    if (this.night) this.sun.position.copy(MOON).multiplyScalar(day.length());
-    else this.sun.position.copy(day);
-  }
-
+  /** 照現在的天色調燈光、海、雲、霧。換天色的那十幾秒每一格都會叫，不能在這裡換掉材質或霧 */
   private applyMood(): void {
-    this.placeSun();
-    this.look.apply(this.night, this.hemi, this.sun);
-    this.lamps?.setIntensity(LIGHT[this.night ? 'night' : 'day'].lamp);
-    if (this.neonLight) this.neonLight.visible = this.night; // 白天霓虹不亮，連算都不用算
-    this.clouds?.setNight(this.night);
-    this.renderer.shadowMap.needsUpdate = true;
+    const m = this.sky.now;
+    const lit = litOf(m);
+    this.look.apply(m, this.hemi, this.sun, SUN_FAR * this.reach);
+    this.lights.set(needsLamps(m), !this.drawing);
+    this.lamps?.setIntensity(LAMP, lit);
+    this.fountain?.setLit(lit);
+    this.clouds?.paint(m);
     if (this.sea) {
-      const deep = this.sea.paint(this.night).far;
-      this.scene.background = deep;
-      this.scene.fog = new Fog(deep.clone(), 90 * this.reach, 200 * this.reach);
+      const tone = this.sea.paint(m);
+      this.scene.background = tone.far;
+      this.scene.fog ??= new Fog(0, 90 * this.reach, 200 * this.reach);
+      this.heaven.paint(m, tone);
+      this.paintDistance();
     }
     this.dirty = true;
+  }
+
+  /**
+   * 遠方：看整座島時四周都是深海；跟著龍飛會看到海平線，換成騎車頁那片天空和霧。
+   * aloft 是換了幾成，霧和遠海慢慢換；天空在海平線上面，看島的角度看不到，直接出現就好
+   */
+  private paintDistance(): void {
+    const fog = this.scene.fog as Fog;
+    const w = this.aloft;
+    const { heaven, reach } = this;
+    heaven.mesh.visible = w > 0;
+    fog.color.copy(this.scene.background as Color).lerp(heaven.fog, w);
+    fog.near = MathUtils.lerp(90 * reach, SKY_FOG.near, w);
+    fog.far = MathUtils.lerp(200 * reach, SKY_FOG.far, w);
+    this.sea?.setDistance(MathUtils.lerp(1, heaven.haze, w), heaven.glow, heaven.sheen * w);
   }
 
   // ---------------------------------------------------------------- 鏡頭
@@ -834,7 +1185,7 @@ export class IslandScene {
       this.camera.position.copy(this.home).add(offset.multiplyScalar(this.reach));
     }
     const r = this.reach;
-    this.placeSun();
+    this.sun.position.copy(SUN).multiplyScalar(SUN_FAR * r);
     Object.assign(this.sun.shadow.camera, {
       left: -22 * r,
       right: 22 * r,
@@ -863,7 +1214,7 @@ export class IslandScene {
   private emitView(): void {
     if (!this.data) return;
     const p = this.camera.position;
-    const key = `${p.x.toFixed(2)},${p.y.toFixed(2)},${p.z.toFixed(2)},${this.canvas.clientWidth}x${this.canvas.clientHeight}`;
+    const key = `${p.x.toFixed(2)},${p.y.toFixed(2)},${p.z.toFixed(2)},${this.canvas.clientWidth}x${this.canvas.clientHeight},${this.shift.x.toFixed()},${this.shift.y.toFixed()}`;
     if (key === this.lastView) return;
     this.lastView = key;
 
@@ -881,35 +1232,172 @@ export class IslandScene {
   // ---------------------------------------------------------------- 點選
 
   private readonly onPointerDown = (e: PointerEvent): void => {
-    this.pointerDown = new Vector2(e.clientX, e.clientY);
+    this.fingers.add(e.pointerId);
+    this.press =
+      this.fingers.size === 1 ? { id: e.pointerId, x: e.clientX, y: e.clientY, moved: 0 } : null;
   };
 
   private readonly onPointerUp = (e: PointerEvent): void => {
-    const start = this.pointerDown;
-    this.pointerDown = null;
-    if (!start || start.distanceTo(new Vector2(e.clientX, e.clientY)) > 6) return; // 是拖曳，不是點
-    const hit = this.hit(e);
-    if (hit === 'slime') this.slime?.poke(this.timer.getElapsed());
-    else this.opts.onPick(hit);
+    this.trace(e);
+    const press = this.press;
+    this.onPointerCancel(e);
+    if (press?.id !== e.pointerId || press.moved > TAP_SLOP || this.follow) return; // 在轉島，不是點
+    const monster = this.monsterAt(e);
+    if (monster) return monster.poke();
+    this.opts.onPick(this.hit(e)?.id ?? null);
+  };
+
+  private readonly onPointerCancel = (e: PointerEvent): void => {
+    this.fingers.delete(e.pointerId);
+    this.press = null;
   };
 
   private readonly onPointerMove = (e: PointerEvent): void => {
-    if (e.buttons || e.pointerType !== 'mouse') return;
-    this.canvas.style.cursor = this.hit(e) ? 'pointer' : '';
+    this.trace(e);
+    if (e.buttons || e.pointerType !== 'mouse' || this.follow) return;
+    this.canvas.style.cursor = this.monsterAt(e) || this.hit(e) ? 'pointer' : '';
   };
 
-  /** 滑鼠底下是哪棟建築，或是史萊姆 */
-  private hit(e: PointerEvent): BuildingId | 'slime' | null {
+  /** 記下手指離按下的地方最遠到過多遠（拖出去又拖回來也算拖）；跟著龍飛時拖曳是繞著龍看 */
+  private trace(e: PointerEvent): void {
+    const p = this.press;
+    if (p?.id !== e.pointerId) return;
+    p.moved = Math.max(p.moved, Math.hypot(e.clientX - p.x, e.clientY - p.y));
+    if (!this.follow) return;
+    this.follow.drag(e.clientX - p.x, e.clientY - p.y);
+    [p.x, p.y] = [e.clientX, e.clientY];
+  }
+
+  private readonly onWheel = (e: WheelEvent): void => {
+    if (!this.follow) return;
+    e.preventDefault();
+    this.follow.zoom(-Math.sign(e.deltaY));
+  };
+
+  /** 點得到的怪物 */
+  private pokables(): Pokable[] {
+    const { slime, rock, treant, walker, goblin, tower } = this;
+    const t = this.timer.getElapsed();
+    const list: Pokable[] = [];
+    if (slime)
+      list.push({
+        root: slime.root,
+        height: 1.4,
+        poke: () => {
+          slime.poke(t);
+          const { asleep } = slime;
+          const words = asleep ? this.puliu.asleep : this.puliu.awake;
+          this.emotes.say(words, slime.root, asleep ? 1.2 : 1.35, asleep);
+          this.opts.onPuliu(asleep);
+          if (!asleep) this.annoy(this.pokes.add(t));
+        },
+      });
+    if (rock)
+      list.push({
+        root: rock.root,
+        height: 2,
+        poke: () => this.emotes.show(rock.poke() ? 'sweat' : 'dots', rock.root, 1.8),
+      });
+    if (treant)
+      list.push({
+        root: treant.root,
+        height: 2.2,
+        poke: () => {
+          if (!this.opts.reducedMotion) treant.poke(this.camera.position);
+          this.emotes.show('gasp', treant.root, 2.2);
+        },
+      });
+    if (walker)
+      list.push({
+        root: walker.root,
+        height: 3.4, // 連頭上的牌子
+        poke: () => {
+          this.crabSign?.insertCoin();
+          if (!walker.poke()) this.emotes.show('snore', walker.root, 4.2);
+        },
+      });
+    if (goblin && !goblin.hidden)
+      list.push({
+        root: goblin.root,
+        height: 1.5,
+        poke: () => {
+          if (goblin.asleep) this.emotes.show('snore', goblin.root, 1);
+          else this.emotes.show('gasp', goblin.root, 1.7);
+          if (!this.opts.reducedMotion) goblin.poke(this.camera.position);
+        },
+      });
+    if (tower?.dragon)
+      list.push({
+        root: tower.dragon,
+        height: tower.pose.height,
+        poke: () => {
+          if (tower.canFollow) this.followDragon();
+          else if (tower.asleep) tower.snore();
+          else if (this.night) this.emotes.show('dots', tower.dragon!, tower.pose.height);
+          else this.emotes.show('gasp', tower.dragon!, tower.pose.height);
+        },
+      });
+    return list;
+  }
+
+  /** 滑鼠（手指）底下的怪物。全景裡牠們很小，差幾 px 也算；被山或房子擋住的不算 */
+  private monsterAt(e: PointerEvent): Pokable | null {
+    const floor = this.tower?.floor;
+    const { left, top, width: w, height: h } = this.canvas.getBoundingClientRect();
+    const reach = e.pointerType === 'mouse' ? REACH_MOUSE : REACH_TOUCH;
+    const eye = this.camera.position;
+    const px = h / 2 / Math.tan((this.camera.fov * Math.PI) / 360);
+    const at = new Vector3();
+    let best: { m: Pokable; k: number; dist: number; direct: boolean } | null = null;
+    for (const m of this.pokables()) {
+      m.root.getWorldPosition(at);
+      at.y += m.height / 2;
+      const dist = eye.distanceTo(at);
+      const r = (m.height * 0.6 * px) / dist;
+      const p = at.clone().project(this.camera);
+      if (p.z > 1) continue;
+      const d = Math.hypot(
+        ((p.x + 1) / 2) * w + left - e.clientX,
+        ((1 - p.y) / 2) * h + top - e.clientY,
+      );
+      const k = d / Math.max(r, reach);
+      if (k > 1 || (best && k > best.k)) continue;
+      if (floor?.hides(eye, at, m.height)) continue;
+      best = { m, k, dist, direct: d <= r };
+    }
+    if (!best) return null;
+    // 點在建築上：怪物真的站在它前面才算點到怪物
+    const house = this.hit(e);
+    return house && (!best.direct || house.distance < best.dist - best.m.height) ? null : best.m;
+  }
+
+  /** 史萊姆被連戳：第二下先把大噗溜王叫起來準備，第五下牠就來了 */
+  private annoy(times: number): void {
+    if (times < 2 || !this.slime || this.kingHere?.here) return;
+    this.king ??= KingVisit.load(this.slime, this.emotes).then(async (king) => {
+      if (!king || this.disposed) return null;
+      king.root.visible = true; // 藏著的不會編著色器
+      await this.renderer.compileAsync(king.root, this.camera, this.scene).catch(() => null);
+      king.root.visible = false;
+      this.scene.add(king.root);
+      return (this.kingHere = king);
+    });
+    if (times < ANGER) return;
+    this.pokes.reset();
+    void this.king.then((king) => !this.night && king?.come());
+  }
+
+  /** 滑鼠底下是哪棟建築、離鏡頭多遠 */
+  private hit(e: PointerEvent): { id: BuildingId; distance: number } | null {
     const rect = this.canvas.getBoundingClientRect();
     const ndc = new Vector2(
       ((e.clientX - rect.left) / rect.width) * 2 - 1,
       -((e.clientY - rect.top) / rect.height) * 2 + 1,
     );
     this.raycaster.setFromCamera(ndc, this.camera);
-    const targets = this.slime ? [...this.pickables, this.slime.root] : this.pickables;
-    const [first] = this.raycaster.intersectObjects(targets, true);
-    if (!first) return null;
-    return this.slime?.owns(first.object) ? 'slime' : this.buildingOf(first.object);
+    const [first] = this.raycaster.intersectObjects(this.pickables, true);
+    const id = first && this.buildingOf(first.object);
+    return id ? { id, distance: first.distance } : null;
   }
 
   private buildingOf(obj: Object3D | null): BuildingId | null {

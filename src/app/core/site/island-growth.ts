@@ -278,9 +278,25 @@ export const ISLAND_GROWTH: readonly Growth[] = [
       ja: '海辺の壁が岩に',
     },
     desc: {
-      'zh-tw': '海邊的綠色直牆換成岩石，三棟建築腳下鋪了草皮，向日葵田變大，河裡也有魚了。廣場多了一條通往陳列館的小路。',
+      'zh-tw':
+        '海邊的綠色直牆換成岩石，三棟建築腳下鋪了草皮，向日葵田變大，河裡也有魚了。廣場多了一條通往陳列館的小路。',
       en: 'The green walls by the sea are now rock, turf covers the ground around three buildings, the sunflower field is bigger, and there are fish in the river. A footpath now links the plaza and the museum.',
       ja: '海辺の緑の壁が岩になり、三つの建物の足もとに芝生が生え、ひまわり畑が広くなり、川には魚もいます。広場から展示館への小道もできました。',
+    },
+  },
+  {
+    image: '22-charm-shop',
+    date: '2027-01-01',
+    title: {
+      'zh-tw': '碼頭開了一間吊飾小舖',
+      en: 'A charm shop opens at the pier',
+      ja: '桟橋にチャームのお店',
+    },
+    desc: {
+      'zh-tw':
+        '看左下角：摳摳的小舖旁邊停了兩排出租腳踏車，路的另一邊是掛秒數牌的架子。電玩館前面的小螃蟹頂著「1P」在等人投幣。',
+      en: 'Look at the bottom left: two rows of rental bikes beside Koko’s shop, and the rack for ride times across the road. Outside the arcade, the crab wears a 1P sign and waits for a coin.',
+      ja: '左下を見てください。ココのお店の横にレンタサイクルが 2 列、道の向かいがタイムの札を掛けるラックです。ゲームセンターの前では、カニが「1P」の札をのせてコインを待っています。',
     },
   },
 ];

@@ -31,129 +31,166 @@
     </header>
     <p class="desc">{{ j.desc }}</p>
 
-    <nav class="shelf" [attr.aria-label]="j.title">
-      @for (island of islands; track island) {
-        @let seen = known(island);
-        <button
-          type="button"
-          class="cover"
-          [class.unknown]="!seen"
-          [style.--tint]="stamps[island].tint"
-          [attr.aria-pressed]="open() === island"
-          [disabled]="!seen"
-          (click)="pick(island)"
-        >
-          <span class="stamp" aria-hidden="true">{{ stamps[island].icon }}</span>
-          <span>{{ seen ? r.islands[island] : '？？？' }}</span>
-        </button>
-      }
-    </nav>
+    @if (islands.length > 1) {
+      <nav class="shelf" [attr.aria-label]="j.title">
+        @for (island of islands; track island) {
+          @let seen = known(island);
+          <button
+            type="button"
+            class="cover"
+            [class.unvisited]="!seen"
+            [style.--tint]="stamps[island].tint"
+            [attr.aria-pressed]="open() === island"
+            [disabled]="!seen"
+            (click)="pick(island)"
+          >
+            <span class="stamp" aria-hidden="true">{{ stamps[island].icon }}</span>
+            <span>{{ r.islands[island] }}</span>
+          </button>
+        }
+      </nav>
+    }
 
     @let island = open();
-    <section class="book">
-      <h3>
-        {{ r.islands[island] }}
-        @let lap = best()[island];
-        @if (lap) {
-          <small class="best">⏱ {{ r.timer.journalBest.replace('{time}', formatTime(lap)) }}</small>
-        }
-        <small class="fill" [class.full]="full()">
-          {{ j.fill.replace('{n}', '' + book().length).replace('{max}', '' + bookSize) }}
-        </small>
-      </h3>
-      <p class="spots">
-        <span class="label">{{ j.spots }}</span>
-        @for (s of spots(); track s.spot) {
-          <span class="spot" [class.found]="s.found">
-            {{ s.found ? '✓ ' + r.spots[s.spot] : s.hidden ? '？ ' + j.hidden : r.spots[s.spot] }}
-          </span>
-        }
-      </p>
+    <div class="tabs" role="group" [attr.aria-label]="j.title">
+      <button type="button" [attr.aria-pressed]="tab() === 'photos'" (click)="tab.set('photos')">
+        {{ r.charms.tabPhotos }}
+      </button>
+      <button type="button" [attr.aria-pressed]="tab() === 'charms'" (click)="tab.set('charms')">
+        {{ r.charms.tabCharms }}
+      </button>
+    </div>
+    @if (tab() === 'charms') {
+      <app-charm-page [island]="island" />
+    } @else {
+      <section class="book">
+        <h3>
+          {{ r.islands[island] }}
+          @let lap = best()[island];
+          @if (lap) {
+            <small class="best"
+              >⏱ {{ r.timer.journalBest.replace('{time}', formatTime(lap)) }}</small
+            >
+          }
+          <small class="fill" [class.full]="full()">
+            {{ j.fill.replace('{n}', '' + book().length).replace('{max}', '' + bookSize) }}
+          </small>
+        </h3>
+        @let got = found();
+        <details class="found" [class.none]="!got.length">
+          <summary [attr.tabindex]="got.length ? null : -1">
+            📷 {{ j.found }} <b>{{ got.length }} / {{ total() }}</b>
+          </summary>
+          <p>
+            @for (id of got; track id) {
+              <span>{{ castName(r, id) }}</span>
+            }
+          </p>
+        </details>
 
-      <div #pagesList class="leaves">
-        <ol class="pages">
-          @for (page of pages(); track $index) {
-            <li class="page">
-              @for (photo of page; track $index) {
-                @if (photo) {
+        <div #pagesList class="leaves">
+          <ol class="pages">
+            @for (page of pages(); track $index) {
+              <li class="page">
+                @for (photo of page; track $index) {
+                  @if (photo) {
+                    <button
+                      type="button"
+                      class="slot"
+                      [attr.aria-label]="j.edit"
+                      (click)="editing.set(photo.id)"
+                    >
+                      <app-print
+                        [url]="photo.url"
+                        [print]="photo.book!"
+                        [stamp]="photo.stamp"
+                        [taken]="photo.taken"
+                      />
+                      @if (charms.tradable(photo).length) {
+                        <span
+                          class="swap"
+                          role="img"
+                          [attr.aria-label]="r.charms.tradable"
+                          [title]="r.charms.tradable"
+                          >🎐</span
+                        >
+                      }
+                    </button>
+                  } @else {
+                    <span class="slot empty">{{ j.empty }}</span>
+                  }
+                }
+                <small class="no">
+                  {{ j.page.replace('{n}', '' + ($index + 1)).replace('{max}', '' + bookPages) }}
+                </small>
+              </li>
+            }
+          </ol>
+        </div>
+      </section>
+
+      <section class="roll">
+        <h3>
+          🎞 {{ j.roll }} <small>{{ roll().length }}</small>
+        </h3>
+        @if (roll().length) {
+          @if (full()) {
+            <p class="desc full-hint">{{ j.fullHint }}</p>
+          }
+          <ul>
+            @for (photo of roll(); track photo.id) {
+              <li>
+                <button
+                  type="button"
+                  class="peek"
+                  [attr.aria-label]="j.peek"
+                  [attr.aria-pressed]="peek() === photo.id"
+                  (click)="peek.set(peek() === photo.id ? null : photo.id)"
+                >
+                  <img [src]="photo.url" alt="" />
+                </button>
+                @if (photo.score !== null) {
+                  <b class="badge">{{ photo.score }}</b>
+                }
+                @if (charms.tradable(photo).length) {
+                  <span
+                    class="swap"
+                    role="img"
+                    [attr.aria-label]="r.charms.tradable"
+                    [title]="r.charms.tradable"
+                    >🎐</span
+                  >
+                }
+                <div class="acts">
                   <button
                     type="button"
-                    class="slot"
-                    [attr.aria-label]="j.edit"
-                    (click)="editing.set(photo.id)"
+                    class="mini primary"
+                    [disabled]="full()"
+                    (click)="paste(photo)"
                   >
-                    <app-print
-                      [url]="photo.url"
-                      [print]="photo.book!"
-                      [stamp]="photo.stamp"
-                      [taken]="photo.taken"
-                    />
+                    {{ full() ? j.full : j.paste }}
                   </button>
-                } @else {
-                  <span class="slot empty">{{ j.empty }}</span>
-                }
-              }
-              <small class="no">
-                {{ j.page.replace('{n}', '' + ($index + 1)).replace('{max}', '' + bookPages) }}
-              </small>
-            </li>
-          }
-        </ol>
-      </div>
-    </section>
-
-    <section class="roll">
-      <h3>
-        🎞 {{ j.roll }} <small>{{ roll().length }}</small>
-      </h3>
-      @if (roll().length) {
-        @if (full()) {
-          <p class="desc full-hint">{{ j.fullHint }}</p>
-        }
-        <ul>
+                  <button
+                    type="button"
+                    class="mini"
+                    [attr.aria-label]="j.discard"
+                    (click)="discard(photo)"
+                  >
+                    🗑
+                  </button>
+                </div>
+              </li>
+            }
+          </ul>
           @for (photo of roll(); track photo.id) {
-            <li>
-              <button
-                type="button"
-                class="peek"
-                [attr.aria-label]="j.peek"
-                [attr.aria-pressed]="peek() === photo.id"
-                (click)="peek.set(peek() === photo.id ? null : photo.id)"
-              >
-                <img [src]="photo.url" alt="" />
-              </button>
-              @if (photo.score !== null) {
-                <b class="badge">{{ photo.score }}</b>
-              }
-              <div class="acts">
-                <button
-                  type="button"
-                  class="mini primary"
-                  [disabled]="full()"
-                  (click)="paste(photo)"
-                >
-                  {{ full() ? j.full : j.paste }}
-                </button>
-                <button
-                  type="button"
-                  class="mini"
-                  [attr.aria-label]="j.discard"
-                  (click)="discard(photo)"
-                >
-                  🗑
-                </button>
-              </div>
-            </li>
+            @if (peek() === photo.id) {
+              <app-score-sheet class="sheet" [photo]="photo" fixed />
+            }
           }
-        </ul>
-        @for (photo of roll(); track photo.id) {
-          @if (peek() === photo.id) {
-            <app-score-sheet class="sheet" [photo]="photo" fixed />
-          }
+        } @else {
+          <p class="desc">{{ j.rollEmpty }}</p>
         }
-      } @else {
-        <p class="desc">{{ j.rollEmpty }}</p>
-      }
-    </section>
+      </section>
+    }
   }
 </dialog>

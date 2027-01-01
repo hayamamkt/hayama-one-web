@@ -1,0 +1,136 @@
+@let r = i18n.t().ride.resident;
+@let card = residents.card();
+<dialog #dialog [attr.aria-label]="r.title" (close)="done()">
+  <header>
+    <h2>{{ r.title }}</h2>
+    <button type="button" class="x" [attr.aria-label]="r.close" (click)="close()">×</button>
+  </header>
+  @if (!card) {
+    <p class="desc">{{ r.desc }}</p>
+  }
+
+  <div class="card" [class.back]="back()">
+    <section class="side" [inert]="back()">
+      <p class="band">
+        <b>{{ r.title }}</b><span>HAYAMA.ONE</span>
+      </p>
+      <img class="face" [src]="face()" [alt]="r.photo" />
+      <div class="info">
+        @if (editing() && !residents.plated()) {
+          <app-initials-picker [(value)]="draft" />
+        } @else {
+          <p class="initials">{{ residents.initials() ?? draft() }}</p>
+        }
+        <p class="since">
+          <small>{{ r.since }}</small>{{ date() }}
+        </p>
+      </div>
+      <p class="office">{{ r.office }}</p>
+      @if (card && !editing()) {
+        <span class="seal" aria-hidden="true">{{ r.seal }}</span>
+      }
+    </section>
+    <section class="side reverse" [inert]="!back()">
+      <p class="band">
+        <b>{{ r.stamps }}</b><span>{{ box.owned().length }}</span>
+      </p>
+      @if (box.owned().length) {
+        <ul>
+          @for (id of box.owned(); track id) {
+            <li><app-charm-pic [charm]="id" /></li>
+          }
+        </ul>
+      } @else {
+        <p class="empty">{{ r.noStamps }}</p>
+      }
+    </section>
+  </div>
+
+  <div class="row">
+    @if (editing()) {
+      <button type="button" class="pill primary" [disabled]="!fine()" (click)="issue()">
+        {{ card ? r.save : r.issue }}
+      </button>
+    } @else {
+      <button type="button" class="pill primary" (click)="back.set(!back())">
+        🔄 {{ r.flip }}
+      </button>
+      @if (!residents.plated()) {
+        <button type="button" class="pill" (click)="back.set(false); editing.set(true)">
+          {{ r.edit }}
+        </button>
+      }
+    }
+  </div>
+
+  <p class="status" role="status">
+    @if (!fine()) {
+      {{ i18n.t().ride.plate.bad }}
+    } @else {
+      @switch (status()) {
+        @case ('working') {
+          {{ r.working }}
+        }
+        @case ('found') {
+          {{ r.found }}
+        }
+        @case ('bound') {
+          {{ r.bound }}
+        }
+        @case ('failed') {
+          {{ r.failed }}
+        }
+        @case ('other') {
+          {{ r.other }}
+        }
+        @case ('cancelled') {
+          {{ r.cancelled }}
+        }
+      }
+    }
+  </p>
+
+  @if (!residents.linked() || leaving()) {
+    <section class="login">
+      @if (leaving()) {
+        <h3>{{ r.cancel }}</h3>
+        <p>{{ residents.linked() ? r.cancelNote : r.cancelLocal }}</p>
+      } @else {
+        <h3>{{ card ? r.keep : r.again }}</h3>
+        <p>{{ card ? r.local : r.recall }}</p>
+        <p class="fine-print">
+          {{ r.stored }} {{ r.google }}
+          <a [href]="'/' + i18n.lang() + '/privacy/'" target="_blank">{{ i18n.t().nav.privacy }}</a>
+        </p>
+      }
+      @if (leaving() && !residents.linked()) {
+        <button type="button" class="pill" (click)="cancel()">{{ r.confirm }}</button>
+      } @else if (!canLogin) {
+        <p class="fine-print">{{ r.soon }}</p>
+      } @else if (inApp()) {
+        <p>{{ r.inApp }}</p>
+      } @else {
+        <div #login class="google"></div>
+      }
+      @if (leaving()) {
+        <button type="button" class="pill" (click)="leaving.set(false)">{{ r.stay }}</button>
+      }
+    </section>
+  } @else {
+    <p class="desc center">{{ r.linked }}</p>
+  }
+
+  @if (card && !leaving()) {
+    <details>
+      <summary>{{ residents.linked() ? r.manage : r.cancel }}</summary>
+      @if (residents.linked()) {
+        <p>{{ r.signOutNote }}</p>
+        <button type="button" class="pill" (click)="signOut()">{{ r.signOut }}</button>
+      }
+      <p>{{ residents.linked() ? r.cancelNote : r.cancelLocal }}</p>
+      <button type="button" class="pill" (click)="status.set('idle'); leaving.set(true)">
+        {{ r.cancel }}
+      </button>
+    </details>
+  }
+</dialog>

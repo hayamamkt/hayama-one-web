@@ -10,20 +10,27 @@ export type RideIsland = (typeof RIDE_ISLANDS)[number];
 /** 本島：門口牽腳踏車就能騎，不用搭船 */
 export const HOME_ISLAND = 'home' satisfies RideIsland;
 
-/**
- * 小帆船營業了沒。false：離島全部先關起來，只開放本島的腳踏車——
- * 首頁的小帆船寫「即將營業」、騎車頁不給出海的按鈕、直接打離島或 /ride/ 的網址都導回首頁。
- * 離島整理好了，改成 true 就全部打開
- */
-export const SEA_OPEN: boolean = false;
-
-/** 搭小帆船出海才到得了的島（出海時從這裡面抽） */
+/** 搭小帆船出海才到得了的島 */
+export type SeaIsland = Exclude<RideIsland, 'home'>;
 export const SEA_ISLANDS = RIDE_ISLANDS.filter(
-  (island): island is Exclude<RideIsland, 'home'> => island !== HOME_ISLAND,
+  (island): island is SeaIsland => island !== HOME_ISLAND,
 );
 
-/** 這座島現在去得了嗎：本島隨時都能騎，離島要等小帆船營業 */
-export const isOpenIsland = (island: RideIsland): boolean => SEA_OPEN || island === HOME_ISLAND;
+/**
+ * 已經開放的離島，出一座加一座（例如 ['fuji']）。沒列在這裡的，照片書、出海抽島、公告都不會提到，
+ * 直接打網址會導回首頁；加進來，那座島的公告（notices.ts 的 SEA_NOTICES）會一起貼出來
+ */
+export const OPEN_SEA: readonly SeaIsland[] = [];
+
+/** 小帆船營業了沒：一座離島都還沒開，首頁的小帆船就寫「即將營業」，騎車頁也不給出海的按鈕 */
+export const SEA_OPEN = OPEN_SEA.length > 0;
+
+/** 這座島現在去得了嗎：本島隨時都能騎，離島要看開放了沒 */
+export const isOpenIsland = (island: RideIsland): boolean =>
+  island === HOME_ISLAND || OPEN_SEA.includes(island);
+
+/** 現在去得了的島：照片書只擺這幾本，沒開放的先收起來（照片還留在瀏覽器裡） */
+export const OPEN_ISLANDS = RIDE_ISLANDS.filter(isOpenIsland);
 
 /** 每座島的模型放在哪（不含副檔名；另外還有 .plants.glb） */
 export const rideModel = (island: RideIsland): string =>
@@ -34,17 +41,7 @@ export const rideModel = (island: RideIsland): string =>
  * 名稱在字典的 ride.spots；兩邊的 id 要一樣（road.spec.ts 會檢查）
  */
 export const RIDE_SPOTS = {
-  home: [
-    'room',
-    'plaza',
-    'hangar',
-    'arcade',
-    'tower',
-    'lot',
-    'board',
-    'scarecrow',
-    'works',
-  ],
+  home: ['room', 'plaza', 'hangar', 'arcade', 'tower', 'lot', 'board', 'scarecrow', 'works'],
   fuji: ['torii', 'pagoda', 'lake_torii', 'station'],
   cape: ['lighthouse', 'cliff', 'village'],
   sunflower: ['windmill', 'field', 'barn'],
@@ -60,19 +57,20 @@ export const RIDE_STAMPS: Record<RideIsland, { icon: string; tint: string }> = {
 
 export type RideSpot = (typeof RIDE_SPOTS)[RideIsland][number];
 
-/** 隱藏景點：手帳裡沒拍到之前連名字都是問號（高山島搬走了山洞裡的寶箱，目前沒有隱藏景點） */
-export const HIDDEN_SPOTS: readonly RideSpot[] = [];
-
 export const isRideIsland = (s: string | undefined | null): s is RideIsland =>
   (RIDE_ISLANDS as readonly string[]).includes(s ?? '');
 
 /**
- * 出海：從海上的島隨便抽一座，但不要跟上一次一樣（只有一座島時就只能是它）。
- * random 可以換掉，測試才抽得準
+ * 出海：從開放的離島隨便抽一座，但不要跟上一次一樣（只有一座島時就只能是它）。
+ * random、open 可以換掉，測試才抽得準
  */
-export function pickIsland(last: string | null, random = Math.random): RideIsland {
-  const pool = SEA_ISLANDS.filter((island) => island !== last);
-  const from = pool.length ? pool : SEA_ISLANDS;
+export function pickIsland(
+  last: string | null,
+  random = Math.random,
+  open: readonly SeaIsland[] = OPEN_SEA,
+): SeaIsland {
+  const pool = open.filter((island) => island !== last);
+  const from = pool.length ? pool : open;
   return from[Math.min(from.length - 1, Math.floor(random() * from.length))];
 }
 

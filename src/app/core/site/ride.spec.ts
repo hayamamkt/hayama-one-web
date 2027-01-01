@@ -5,26 +5,32 @@ import {
   HOME_ISLAND,
   isOpenIsland,
   isQuietKey,
+  OPEN_SEA,
   parseChallenge,
   parseMode,
   pickIsland,
   RIDE_ISLANDS,
   rideProgress,
   SEA_ISLANDS,
-  SEA_OPEN,
 } from './ride';
 
 describe('pickIsland', () => {
   it('不會連續兩次抽到同一座島', () => {
     for (const last of RIDE_ISLANDS) {
       for (const r of [0, 0.3, 0.6, 0.99]) {
-        expect(pickIsland(last, () => r)).not.toBe(last);
+        expect(pickIsland(last, () => r, SEA_ISLANDS)).not.toBe(last);
       }
     }
   });
 
-  it('海上的每座島都抽得到，不會抽到本島', () => {
-    const seen = new Set([0, 0.2, 0.4, 0.6, 0.8, 0.99].map((r) => pickIsland(null, () => r)));
+  it('只開一座島：每次都是它', () => {
+    for (const last of [null, 'fuji']) expect(pickIsland(last, () => 0.5, ['fuji'])).toBe('fuji');
+  });
+
+  it('開放的每座島都抽得到，不會抽到本島', () => {
+    const seen = new Set<string>(
+      [0, 0.2, 0.4, 0.6, 0.8, 0.99].map((r) => pickIsland(null, () => r, SEA_ISLANDS)),
+    );
     expect([...seen].sort()).toEqual([...SEA_ISLANDS].sort());
     expect(seen.has(HOME_ISLAND)).toBe(false);
   });
@@ -49,9 +55,9 @@ describe('兩種玩法和出海', () => {
     expect(canSail()).toBe(true);
   });
 
-  it('小帆船還沒營業：只有本島去得了；營業了每座島都去得了', () => {
+  it('本島隨時去得了；離島開放一座才去得了一座', () => {
     expect(isOpenIsland(HOME_ISLAND)).toBe(true);
-    for (const island of SEA_ISLANDS) expect(isOpenIsland(island)).toBe(SEA_OPEN);
+    for (const island of SEA_ISLANDS) expect(isOpenIsland(island)).toBe(OPEN_SEA.includes(island));
   });
 
   it('別的島完成了不算本島', () => {

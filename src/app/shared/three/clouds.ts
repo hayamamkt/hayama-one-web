@@ -7,6 +7,7 @@ import {
   MeshStandardMaterial,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { type Blend, mixColor, type PerHour } from './sky-cycle';
 
 /** 雲擺在哪：繞著島中心的一圈（離中心多遠、多高），每朵多大 */
 export interface CloudRing {
@@ -18,9 +19,13 @@ export interface CloudRing {
   size: number;
 }
 
-/** 白天白白的、晚上是帶點藍的灰（自己微微發光，才不會黑成一團） */
-const DAY = { color: '#ffffff', glow: '#ffffff', glowI: 0.28 };
-const NIGHT = { color: '#9aa8d4', glow: '#4a5a96', glowI: 0.6 };
+/** 白天白白的、傍晚橘裡帶紫、清晨粉粉的、晚上是帶點藍的灰（自己微微發光，才不會黑成一團） */
+const TINT: PerHour<{ color: string; glow: string; glowI: number }> = {
+  day: { color: '#ffffff', glow: '#ffffff', glowI: 0.28 },
+  dusk: { color: '#ffc3a0', glow: '#d9657f', glowI: 0.45 },
+  night: { color: '#9aa8d4', glow: '#4a5a96', glowI: 0.6 },
+  dawn: { color: '#ffe2d8', glow: '#e8a0b4', glowI: 0.42 },
+};
 /** 整圈雲繞著島飄一圈要幾秒（很慢，不盯著看不出來在動） */
 const LAP = 1500;
 /** 每朵雲自己上下浮動多少（大小的比例）、多快 */
@@ -72,7 +77,7 @@ export class Clouds {
       this.root.add(mesh);
       this.puffs.push({ mesh, y, phase: between(0, Math.PI * 2) });
     }
-    this.setNight(false);
+    this.paint({ a: 'day', b: 'day', k: 0 });
   }
 
   /** 每一格：整圈慢慢轉，每朵輕輕上下 */
@@ -82,11 +87,12 @@ export class Clouds {
       p.mesh.position.y = p.y + Math.sin(t * BOB_SPEED + p.phase) * this.bob;
   }
 
-  setNight(night: boolean): void {
-    const l = night ? NIGHT : DAY;
-    this.material.color.set(l.color);
-    this.material.emissive.set(l.glow);
-    this.material.emissiveIntensity = l.glowI;
+  /** 照天色上色 */
+  paint(m: Blend): void {
+    const [a, b] = [TINT[m.a], TINT[m.b]];
+    mixColor(this.material.color, m, a.color, b.color);
+    mixColor(this.material.emissive, m, a.glow, b.glow);
+    this.material.emissiveIntensity = a.glowI + (b.glowI - a.glowI) * m.k;
   }
 
   /** 淡入淡出（出海時的霧裡看不到雲） */

@@ -13,7 +13,7 @@ Angular 22，全站預渲染成靜態檔，部署在 Firebase Hosting。
 | `npm run sync-blog` | 從 blog.hayama.one 的 RSS 產生「有新文章」預告 |
 | `npm run translate` | 用 Claude 產生英文、日文翻譯草稿（需要 `ANTHROPIC_API_KEY`） |
 | `npm run island` / `npm run ride` | 重新產生首頁的島／出海騎車的島與腳踏車（需要 Blender，見下面） |
-| `npm run art` | 重新產生島嶼插畫（需要 Python 3） |
+| `npm run art` | 重新產生希戟羅地圖的插畫（需要 Python 3） |
 | `python3 tools/art/favicon.py` | 重新產生網站圖示 h y / m:o（需要 fonttools、Pillow 和 JetBrains Mono 字體） |
 
 ## 資料夾
@@ -21,7 +21,7 @@ Angular 22，全站預渲染成靜態檔，部署在 Firebase Hosting。
 ```
 content/news/<slug>/index.zh-tw.md   新聞原文（必備），index.en.md / index.ja.md 是翻譯
 scripts/                             內容管線：同步部落格、翻譯、建置 JSON / RSS / sitemap
-tools/art/                           低多邊形插畫產生器、網站圖示（favicon.py）
+tools/art/                           希戟羅地圖的插畫、島的照片（island-still.mjs）、網站圖示（favicon.py）
 src/app/core/                        語言、字典、SEO、內容讀取、網站資料
 src/app/pages/                       島嶼首頁、遊戲頁、新聞、出海騎車、404
 src/app/shared/                      頁面外框、語言切換、遊戲試玩框；three/ 是兩座島共用的 3D 工具
@@ -48,6 +48,7 @@ npm run island   # 需要 PATH 裡有 blender（4.x），以及 npm ci 裝好的
 - `tools/blender/harbor.py`：碼頭與小帆船，兩座島共用；圓樹、松樹在 `kit.py`
 - `tools/blender/arcade.py`：Breakout Fever Forever 電玩館。兩層的賽博龐克小樓，重點是誇張招牌：直立的 FEVER、FOREVER 細條、打磚塊遊戲畫面、BREAKOUT 橫招牌和 24H。前面繞圈的四腳機器人「街機小螃蟹」是另外的模型（`public/models/mobs/walker.glb`，動作在 `shared/three/walker.ts`，騎士坐上去在 `pages/ride/three/crab-ride.ts`），繞圈的地方是 `build_island.py` 的 `WALKER_PATH`
   - 霓虹燈管用 `kit.neon(色碼)`：模型裡是淡淡的玻璃管顏色，材質名稱 `neon_<色碼>` 告訴網站晚上要點成什麼顏色
+- `tools/sfx/puliu-voice.py`：噗溜喊「噗溜」的聲音（`public/sfx/`），用語音模型 [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M)（Apache 2.0，聲音 zf_xiaoni，可商用、可散布）念過再加工，不是真人錄音
 - `tools/blender/usn.py`：島上的樹、灌木、草、花和沙灘的棕櫚樹用 Quaternius 的 [Ultimate Stylized Nature](https://quaternius.com/packs/ultimatestylizednature.html)（CC0，可商用、不用標示）。素材太大不進 git：
   - 下載整包，把裡面的 `Blends/`、`Textures/` 兩個資料夾放到 `tools/blender/assets/usn/`（已在 `.gitignore`）
   - 沒放的話 `build_island.py` 會印警告，改種程式生成的圓樹、松樹
@@ -83,14 +84,14 @@ npm run island   # 需要 PATH 裡有 blender（4.x），以及 npm ci 裝好的
 - 風（`three/wind.ts`）：向日葵（`sunflower_<n>`，花頭是子物件）隨陣風搖擺、點頭，稻草人和大樹跟著輕晃
 - `src/app/pages/island/three/island-scene.ts`：純 Three.js。透視鏡頭、暖色日光與陰影、海、夜晚路燈；點建築後鏡頭把它移到畫面正中間
   - 海：四道不同方向的浪疊在一起、離岸越遠浪越大（法線跟著浪算，陽光會在浪上閃）；靠岸有一條條往沙灘推的白浪，岸邊白邊跟著潮水進退，外海零星閃著陽光
-  - 海鷗 `mob_gull`：翅膀 `mob_gull_wing_l/r` 是子物件、原點在肩膀，拍幾下、滑翔一陣。網站上（`three/gulls.ts`）複製成三隻繞島飛，靠近房子或大樹會先爬升到屋頂以上；晚上飛回碼頭末端的木樁上收起翅膀休息
-- `island-3d.ts`：Angular 外殼，用 `@defer (on idle)` 延遲載入，只在瀏覽器執行。載好的場景換頁時只暫停不拆掉，回首頁直接接回去（狀態記在 `island-memory.ts`），不會先閃一下插畫
+  - 海鷗 `mob_gull`：翅膀 `mob_gull_wing_l/r` 是子物件、原點在肩膀，拍幾下、滑翔一陣。網站上（`three/gulls.ts`）複製成三隻，在島的南半邊兜圈子（`LOOPS`；北邊是高山，外圈是龍的路線，改島或改龍的路線要一起看），靠近房子或大樹會先爬升到屋頂以上；晚上飛回碼頭末端的木樁上收起翅膀休息
+- `island-3d.ts`：Angular 外殼，用 `@defer (on idle)` 延遲載入，只在瀏覽器執行。載好的場景換頁時只暫停不拆掉，回首頁直接接回去（狀態記在 `island-memory.ts`）。騎車頁的本島也一樣（`ride-memory.ts`；`RideScene` 的 `pause()`、`resume()`），回來從碼頭重新出發。所以 `RideScene` 加了新的「正在做什麼」的狀態，要記得在 `unwind()` 收起來。手機把畫布收走時的處理在 `shared/three/canvas-care.ts`
 - 右上角的按鈕（手帳、音樂、日夜、語言；騎車頁是換裝、手帳、音效、音樂）包在 `shared/menu/menu.ts` 裡：寬螢幕攤開一排，640px 以下收成一顆 ☰。選單只在再按 ☰、點外面、按 Esc 時收起（手帳的 `<dialog>` 在選單裡，收起來會連手帳一起不見）；要順手收的按鈕由頁面呼叫 `close()`，像換裝
 - `island-minimap.ts`：右上角按鈕下面的小地圖，畫出島形與鏡頭正看著的方向，點圓點等於點建築
 - 換頁過場（`src/app/core/page-transition.ts`，樣式在 `styles.css`）：用 View Transitions API，新頁面從剛剛點的地方畫圓展開；只換語言、或 `prefers-reduced-motion` 時跳過
-- 預渲染與 3D 載入前顯示 SVG 插畫（`tools/art/`）；不支援 WebGL 或模型載入失敗時一直使用 SVG
+- 3D 島載不起來（試兩次）、載超過 20 秒、或沒有 JavaScript 時，放島的照片：`public/art/island/<天色>-<wide|tall>.webp`，用到才下載。島的樣子改了要重拍：`tools/art/island-still.mjs`（用法寫在開頭），標籤位置 `island-still.ts` 會一起產生
 - `prefers-reduced-motion` 時關閉海浪、島民動畫、霓虹閃爍與鏡頭飛行
-- 改建築位置：`build_island.py` 的 `SPOTS`（佔地大小在 `FOOTPRINTS`），以及 SVG 版的 `src/app/core/site/island.ts`、`tools/art/hub.py`
+- 改建築位置：`build_island.py` 的 `SPOTS`（佔地大小在 `FOOTPRINTS`），再重拍島的照片（見上面）
   - 田、稻草人在 `GARDENS`，一樣會檢查，樹和路燈也會避開
   - 建模時會檢查每棟建築是否完整坐在同一層地上、離河、山腳和沙灘至少 1.2；太靠邊會直接報錯
 
@@ -99,13 +100,20 @@ npm run island   # 需要 PATH 裡有 blender（4.x），以及 npm ci 裝好的
 首頁和騎車頁會量每秒真的畫幾格，太慢就自動降畫質（解析度、草、陰影），規則和每一級的內容在 `src/app/shared/three/quality.ts`。
 網址加 `?quality=0`（原本的畫面）～`3`（最低）可以固定在某一級，改完畫面用它看舊手機會看到的樣子。
 
+天色有四種：白天、夕陽、夜晚、日出（`core/site/daylight.ts` 管時鐘，`shared/three/sky-cycle.ts` 管怎麼變）。訪客的時鐘在清晨 5:30～6:30、傍晚 17:30～18:30 時，天色會停在日出、夕陽。
+網址加 `?bones=0`～`5` 可以指定塔底下的骨頭堆到第幾層（5 是滿的，哥布林馬上會來清，走地道送去小舖）。
+
+網址加 `?sky=dusk`（`day`、`dusk`、`night`、`dawn`）可以不管幾點直接看那個天色，首頁和騎車頁都有用。
+燈的開關一律交給 `shared/three/light-switch.ts`：看得到的燈多一盞，全部材質都要重編，直接打開畫面會凍住。
+
 ## 出海騎車
 
-先在本島騎：首頁葉山的部屋旁邊停著一台腳踏車，點它的「騎腳踏車」到 `/<lang>/ride/home/`，騎的就是首頁這座島（`build_island.py` 順便寫出路網 `public/models/ride/home.json`）。
-本島有九個景點，主要一圈約 340 公尺、一直踩一分鐘左右。上岸先選玩法：
+先在本島騎：首頁碼頭的小舖旁邊停著兩排出租腳踏車（`three/rental-bikes.ts`），點它們的「騎腳踏車」到 `/<lang>/ride/home/`，騎的就是首頁這座島（`build_island.py` 順便寫出路網 `public/models/ride/home.json`）。
+點小舖會到 `/<lang>/ride/home/?shop=1`：先站到櫃檯前面，出來才換裝、選玩法。葉山的部屋旁邊那台是葉山自己的腳踏車，只能拍照。
+本島有九個景點，主要一圈約 340 公尺、一直踩一分鐘左右；挑戰的路線約 700 公尺。上岸先選玩法：
 
 - 逛島：按住空白鍵（手機按住畫面）踩踏板，←→ 選岔路，到景點停下來拍明信片
-- 挑戰：路上擺滿星星，左右腳輪流踩（A／← 和 D／→），節奏越穩越快、踩錯腳會打滑；1 2 3 選岔路
+- 挑戰：路上擺滿星星，左右腳輪流踩（A／← 和 D／→），節奏越穩越快、踩錯腳會打滑。不用選岔路，車子照 `road.ts` 的 `STAR_LAPS` 走，一趟經過每段路；吃完自己騎回碼頭，掛好秒數牌鏡頭會轉去看
 
 本島「逛島騎回碼頭」和「挑戰吃完全部星星」都做過一次（記在 localStorage 的 `hayama.ride.done`），小帆船才能出海；之前點小帆船只會看到「請先逛完本島」和兩個勾勾。
 晚上腳踏車和小帆船都鎖著（天黑了，白天再來騎），騎車頁永遠是白天。
@@ -130,12 +138,14 @@ blender -b --factory-startup --python tools/blender/build_ride.py -- cape   # �
 
 - `tools/blender/build_ride.py`：入口，依參數建某幾座島
   - `ride_kit.py`：每座島共用的工具（海岸線、路網、地形網格、路面、湖、小房子、匯出）。路的高度沿路平滑、坡度限制在 `MAX_GRADE`，地形再削平或填到路面高度
-  - `ride_fuji.py`、`ride_cape.py`、`ride_sunflower.py`：每座島的地形、路網、地標、植物，產出 `<島>.glb`、`<島>.plants.glb` 和 `<島>.json`。島的大小用每支開頭的 `K`／`S` 調（只放大水平尺寸），改了記得重算一圈要多久
+  - `ride_fuji.py`、`ride_cape.py`、`ride_sunflower.py`：每座島的地形、路網、地標、植物，產出 `<島>.glb`、`<島>.plants.glb`、`<島>.grass.png` 和 `<島>.json`。島的大小用每支開頭的 `K`／`S` 調（只放大水平尺寸），改了記得重算一圈要多久
   - 樹、花、石頭、羊、向日葵這種一模一樣的東西，用 `template()` 做一個樣板、`scatter()` 撒成共用同一份網格的分身（物件名 `inst_*`），另外匯出成 `<島>.plants.glb`，gltfpack 用 `-mi` 轉成 GPU instancing（網站讀成 `InstancedMesh`）。其餘物件要保留名字（`-kn`），但 `-kn` 會讓 `-mi` 失效，所以才分兩個檔
   - 路網 `<島>.json`：`nodes` 是路口（`dock` 是起點也是終點，碼頭一律在島的南邊），`edges` 是兩個路口之間的路，沿路每 0.5 一點 `[x, y, z]`
   - 名字是 `spin_<軸>_…` 的物件（風車葉片、燈塔的燈）網站會讓它繞自己原點的那個軸一直轉
   - 名字是 `thing_<名字>` 的物件（同一種好幾個就 `thing_<名字>_<編號>`），拍照時會被認出來當主角（`ride-scene.ts` 的 `findThings`）。字典還沒有它的評語就用通用的那組；要給它專屬的，把名字加進 `photo-score.ts` 的 `THINGS`，字典的 `ride.score.subjects`、`ride.score.comments` 各補一個名字、三句評語
+  - 可以拍的蟲在 `src/app/pages/ride/three/bugs/`：每一種只養一群，待在離騎士最近的「家」（從現成的花、向日葵、河、橋、樹挑，`bug-homes.ts`），島改版後會自己重新找。騎多快會嚇到牠寫在各自的 `nerves`；蟲很小，評分另外用 `photo-score.ts` 的 `BUG_SIZE`、`BUG_POWER`
   - 打卡點（明信片）用 `Island.spot()` 加：給地標要入鏡的點和路上大概的位置，算出打卡點、鏡頭位置、看的方向，寫進 `<島>.json` 的 `spots`；預設會讓視線上不種樹（要在種樹之前呼叫），遠遠拍的可以給比較小的 `fov`
+  - `ride_green.py`、`usn_seeds.py`：離島的樹、花、灌木直接從本島的 `island.plants.glb` 借（不需要素材包），離路遠的換省面版；草皮只鋪路兩邊 17 公尺，切成一塊塊（json 的 `grass.tile`）。摳摳分店的位置也在這裡算（json 的 `shop`）
   - 新增一座島：寫一支 `ride_<島>.py`（照著現有的三支）、加進 `build_ride.py` 的 `BUILDS`；網站這邊把名稱加進 `src/app/core/site/ride.ts` 的 `RIDE_ISLANDS`、字典的 `ride.islands`（新的路名加進 `ride.roads` 和 `road.ts` 的 `RoadName`）、`scripts/lib/site.mjs` 的 `STATIC_PAGES`，還有 `road.spec.ts` 的島清單；打卡點的 id 加進 `RIDE_SPOTS`、名稱加進字典的 `ride.spots`、郵票加進 `RIDE_STAMPS`
 - `src/app/pages/ride/three/road.ts`：路網的邏輯（在路上的哪裡、到路口能往哪去、左右怎麼排），有單元測試，用每座島真的路網資料測（碼頭只有一條路、沒有死路、至少一個岔路、坡度）
 - 路牌手指一碰到就選（`pointerdown`）：一根手指按住踩踏板時再點別的地方，手機瀏覽器會當成多點觸控手勢、不送 click
@@ -149,8 +159,8 @@ blender -b --factory-startup --python tools/blender/build_ride.py -- cape   # �
 
 ### 計時挑戰
 
-- 一圈從腳踏車開始動算起，騎回碼頭停好為止（路口不能掉頭，所以一定是真的繞一圈）。用場景自己的時間計（每格最多算 0.1 秒），裝置卡的時候車子走得慢、時間也算得少
-- 右上角碼表；騎回碼頭顯示這一圈、最佳紀錄或「新紀錄！」。每座島的最佳紀錄記在瀏覽器（`bestLaps`，`src/app/core/site/ride.ts`）
+- 從腳踏車開始動算起，吃完最後一顆星星為止。用場景自己的時間計（每格最多算 0.1 秒），裝置卡的時候車子走得慢、時間也算得少
+- 右上角碼表；吃完星星顯示這一趟、最佳紀錄或「新紀錄！」。每座島的最佳紀錄記在瀏覽器（`bestRuns`，`src/app/core/site/ride.ts`）
 - 「丟挑戰給朋友」：分享（或複製）`/<lang>/ride/<島>/?challenge=<0.1 秒為單位>`。朋友打開就開往同一座島，出航時寫著要打敗的時間，碼表旁邊掛著目標，回到碼頭說贏了還是差幾秒。亂打的參數當作沒有挑戰（`parseChallenge`，有單元測試）
 - 手帳裡每座島標著最佳紀錄；從手帳寄明信片時，網址順便變成挑戰連結
 
@@ -159,7 +169,18 @@ blender -b --factory-startup --python tools/blender/build_ride.py -- cape   # �
 - 每座島有幾個打卡點（富士山 4 個、燈塔岬和向日葵島各 3 個）。騎到打卡點，`RideScene` 那一格改從打卡點的鏡頭畫，馬上把畫面裁成 3:2 的照片交給頁面；畫面白光一閃，左下角跳出小明信片
 - `src/app/pages/ride/postcard.ts`：照片合成明信片（米白卡片、郵票、郵戳、地點與島名、HAYAMA.ONE），存成 JPEG
 - `src/app/core/site/postcards.ts`：訪客自己的旅行手帳，存在瀏覽器的 IndexedDB（照片放 localStorage 太大），一個打卡點只留最新的一張；去過哪些島記在 localStorage。不會上傳到任何地方
-- `src/app/shared/journal/`：📔 按鈕和手帳對話框，首頁和騎車頁都有。每座島一頁，沒拍到的是問號，沒去過的島連名字都是問號。點明信片放大，「寄給朋友」用系統的分享選單（附上那座島的網址），不支援分享檔案的瀏覽器改成存檔
+- `src/app/shared/journal/`：📔 按鈕和手帳對話框，首頁和騎車頁都有。每座島一頁，沒拍到的是問號，還沒開放的島整本不顯示，也不留問號（照片留著，把島加進 `ride.ts` 的 `OPEN_SEA` 就回來；一次開一座，公告也只貼那一座）。點明信片放大，「寄給朋友」用系統的分享選單（附上那座島的網址），不支援分享檔案的瀏覽器改成存檔
+
+### 訪客：身影、吊飾、秒數牌
+
+- 存什麼：騎過的路線和穿搭（身影）、秒數牌（3 個字元、秒數、最多 3 個吊飾）放 Firestore，每人各一份，只能改自己的；照片和換到的吊飾只在訪客自己的瀏覽器。留在島上之前都會先問
+- `src/app/core/site/visitors.ts`：讀寫資料庫，沒用 Firebase SDK，直接打 REST。正式站用 `islands/home`，預覽和本機用 `islands/home-test`，不會混在一起。連不上或免費額度用完就當作沒有別人，島照常玩
+- 資料庫規則和測試在 `tools/firestore/`；改規則要到 Firebase 後台重新發布，合併不會自動套用
+- `route.ts`（路線怎麼記）、`initials.ts`（3 個字元、擋不雅的組合，清單要跟規則一致）、`charms.ts`（有哪些吊飾；加新的就多寫一筆，圖放 `public/art/ride/charms/`）
+- 畫面：`pages/ride/shop/`（吊飾小舖）、`plate/`（秒數牌）、`ghost/`（要不要留下身影）、`three/ghost-riders.ts`（半透明的騎士，靠近會揮手）
+- 碼頭：右邊是吊飾架（`three/charm-rack.ts`，牌子的字在 `charm-signs.ts`、吊飾在 `charm-models.ts`），左邊是小舖和摳摳（`three/koko-stall.ts`）。都是騎車頁載好之後才放進來。進小舖時鏡頭移到櫃檯前（`enterShop`），場景把吊飾和摳摳在畫面上的位置交給 `charm-shop`，疊上看不見的按鈕；兌換時鏡頭再湊近，摳摳掏出換到的那一種。模型沒載到就用小圖（`flat`）。衣服照訪客那邊的星期幾換（`three/koko-outfits.ts`）。離島的分店是同一個攤子，店長的名字和台詞在 `core/site/koko-branch.ts`、變裝在 `three/koko-disguise.ts`；離島沒有吊飾架
+- 圖：吊飾小圖 `node tools/charms/portraits.mjs`、摳摳大頭照 `node tools/koko/portraits.mjs`，模型或顏色改了就重拍
+- 量順不順：騎車頁網址加 `?fps=1`，可以切空架子、掛滿、真的資料
 
 ## 網址
 

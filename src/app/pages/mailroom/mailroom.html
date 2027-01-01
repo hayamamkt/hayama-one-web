@@ -1,0 +1,112 @@
+<app-page-shell>
+  <div class="desk">
+    <h1>島主的信件桌</h1>
+    @if (demo) {
+      <p class="hint">試看：這些是假的信，加上你剛剛試寄的那封，不會碰到資料庫。</p>
+    }
+    <button type="button" class="primary" [disabled]="state() === 'reading'" (click)="open()">
+      {{ state() === 'done' ? '再看一次' : '打開信箱' }}
+    </button>
+
+    <p role="status">
+      @switch (state()) {
+        @case ('reading') {
+          拿信中…
+        }
+        @case ('done') {
+          信 {{ notes().length }} 封，刪資料的申請 {{ requests().length }} 份，新的在前面。
+        }
+        @case ('locked') {
+          這台瀏覽器還不是島主。請到 Firebase 後台的 Firestore，在 judges 集合加一份文件，文件 ID
+          貼上這串代號，欄位隨便加一個，再按一次「打開信箱」：
+        }
+        @case ('failed') {
+          資料庫沒有回應，等一下再試。
+        }
+      }
+      @if (dropFailed()) {
+        這個動作沒成功，等一下再試。
+      }
+    </p>
+    @if (state() === 'locked') {
+      <code>{{ uid() }}</code>
+    }
+
+    @if (requests().length) {
+      <h2>請我刪資料的</h2>
+      <ul>
+        @for (r of requests(); track r.id) {
+          <li>
+            <p class="from">
+              <b>{{ kinds[r.kind] }}</b>
+              @if (r.initials) {
+                <code>{{ r.initials }}</code>
+              }
+              <time>{{ r.at | date: 'M/d HH:mm' }}</time>
+            </p>
+            <p class="text note">{{ r.note || '（沒寫說明）' }}</p>
+            @if (r.contact) {
+              <p class="from">聯絡：{{ r.contact }}</p>
+            }
+            @if (r.initials) {
+              <button type="button" (click)="find(r)">找這塊牌子</button>
+            }
+            @if (found(); as f) {
+              @if (f.id === r.id) {
+                @for (p of f.plates; track p.uid) {
+                  <div class="ask">
+                    {{ p.initials }}・{{ p.seconds }} 秒・{{ p.at | date: 'M/d HH:mm' }}
+                    @if (asking() === p.uid) {
+                      <button type="button" class="sure" (click)="takeDown(p.uid)">確定刪掉</button>
+                      <button type="button" (click)="asking.set(null)">留著</button>
+                    } @else {
+                      <button type="button" (click)="asking.set(p.uid)">刪掉</button>
+                    }
+                  </div>
+                } @empty {
+                  <p>碼頭上沒有這三個字元的牌子。</p>
+                }
+              }
+            }
+            <div class="ask">
+              @if (asking() === r.id) {
+                <button type="button" class="sure" (click)="finish(r.id)">確定，刪掉申請</button>
+                <button type="button" (click)="asking.set(null)">還沒</button>
+              } @else {
+                <button type="button" (click)="asking.set(r.id)">處理好了</button>
+              }
+            </div>
+          </li>
+        }
+      </ul>
+      @if (notes().length) {
+        <h2>寄來的信</h2>
+      }
+    }
+
+    <ul>
+      @for (n of notes(); track n.id) {
+        <li>
+          <p class="text">{{ sentenceOf(n) }}</p>
+          <p class="from">
+            <b>{{ n.name }}</b>
+            <time>{{ n.at | date: 'M/d HH:mm' }}</time>
+            @if (n.at > seen() && !demo) {
+              <small>新</small>
+            }
+          </p>
+          @if (asking() === n.id) {
+            <div class="ask">
+              <button type="button" class="sure" (click)="drop(n.id)">確定丟掉</button>
+              <button type="button" (click)="asking.set(null)">留著</button>
+            </div>
+          } @else {
+            <div class="ask">
+              <button type="button" (click)="asking.set(n.id)">丟掉</button>
+            </div>
+          }
+        </li>
+      }
+    </ul>
+  </div>
+</app-page-shell>

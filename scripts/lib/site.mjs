@@ -2,6 +2,7 @@
 // 前端那份在 src/app/core/i18n/langs.ts，兩邊要保持一致。
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { RIDE_ISLANDS, isOpenIsland } from '../../src/app/core/site/ride.ts';
 
 export const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 export const CONTENT_DIR = join(ROOT, 'content');
@@ -34,11 +35,10 @@ export const STATIC_PAGES = [
   'works/early',
   'works/island-growth',
   'news',
-  // 出海騎車的每座島（清單在 src/app/core/site/ride.ts；ride/ 本身是抽島的跳板，不放）
-  'ride/home',
-  'ride/fuji',
-  'ride/cape',
-  'ride/sunflower',
+  'privacy',
+  'delete-data',
+  // 能騎車的島：本島和已經開放的離島（ride/ 本身是抽島的跳板，不放）
+  ...RIDE_ISLANDS.filter(isOpenIsland).map((island) => `ride/${island}`),
 ];
 
 export const pageUrl = (lang, path) => `${ORIGIN}/${lang}/${path ? `${path}/` : ''}`;

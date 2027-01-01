@@ -1,7 +1,8 @@
-import type { Stamp } from './slime-rush';
+import type { Stamp } from './stamp';
 import { computed, Injectable, signal } from '@angular/core';
 import type { CastMember, CommentKey, Note } from './photo-score';
-import { isRideIsland, RIDE_SPOTS, type RideIsland, type RideSpot } from './ride';
+import { isOpenIsland, isRideIsland, type RideIsland } from './ride';
+import { type Sight, sightsOf } from './sights';
 
 /**
  * 訪客的照片書：騎腳踏車拍的照片，存在訪客自己的瀏覽器（IndexedDB，照片放 localStorage 太大），
@@ -29,7 +30,7 @@ export interface Photo {
   subject: string | null;
   /** 入鏡清單（照片裡認得出來的東西和風景）；以前存的照片沒有，是空的 */
   cast: CastMember[];
-  /** 蓋在照片上的印章（史萊姆大量發生時拍到史萊姆）；沒有是 null，以前存的照片也沒有這一欄 */
+  /** 蓋在照片上的印章（稀有的事：史萊姆大量發生、夕陽、日出）；沒有是 null，以前存的照片也沒有這一欄 */
   stamp: Stamp | null;
   /** 照片本身是橫的（3:2）還是直的（2:3）；以前存的照片都是橫的 */
   shape: Shape;
@@ -103,10 +104,12 @@ export class Photos {
   readonly all = signal<ReadonlyMap<string, Photo>>(new Map());
   /** 去過的島（照片書的封面不再是問號） */
   readonly visited = signal<ReadonlySet<RideIsland>>(new Set());
-  /** 每座島拍到過哪些景點（照片丟掉也還算拍到過） */
-  readonly found = signal<Partial<Record<RideIsland, RideSpot[]>>>({});
-  /** 貼在書裡的照片有幾張 */
-  readonly pasted = computed(() => [...this.all().values()].filter((p) => p.book).length);
+  /** 每座島拍到過哪些東西（照片丟掉也還算拍到過） */
+  readonly found = signal<Partial<Record<RideIsland, Sight[]>>>({});
+  /** 貼在書裡的照片有幾張（還沒開放的島先不算） */
+  readonly pasted = computed(
+    () => [...this.all().values()].filter((p) => p.book && isOpenIsland(p.island)).length,
+  );
 
   private db: Promise<IDBDatabase | null> | null = null;
   private loading: Promise<void> | null = null;
@@ -202,12 +205,18 @@ export class Photos {
     save(VISITED_KEY, [...next]);
   }
 
-  /** 拍到了這座島的景點 */
-  markFound(island: RideIsland, spot: string): void {
-    if (!(RIDE_SPOTS[island] as readonly string[]).includes(spot)) return;
+  /** 最早那張照片什麼時候拍的；一張都沒有是 null */
+  oldest(): number | null {
+    const taken = [...this.all().values()].map((p) => p.taken);
+    return taken.length ? Math.min(...taken) : null;
+  }
+
+  /** 拍到了這座島的這些東西（清單上沒有的不算） */
+  markFound(island: RideIsland, ids: readonly string[]): void {
     const list = this.found()[island] ?? [];
-    if (list.includes(spot as RideSpot)) return;
-    const next = { ...this.found(), [island]: [...list, spot as RideSpot] };
+    const fresh = sightsOf(island).filter((s) => ids.includes(s) && !list.includes(s));
+    if (!fresh.length) return;
+    const next = { ...this.found(), [island]: [...list, ...fresh] };
     this.found.set(next);
     save(FOUND_KEY, next);
   }
@@ -244,10 +253,11 @@ export class Photos {
         book: p.book && tidyPrint(p.book),
         url: URL.createObjectURL(p.image),
       });
-      // 以前的明信片：那個景點算拍到過
-      if (p.score === null && p.subject) this.markFound(p.island, p.subject);
     }
     this.all.set(next);
+    // 以前的照片、明信片：主角和入鏡的東西都算拍到過
+    for (const { island, subject, cast } of next.values())
+      this.markFound(island, [...(subject ? [subject] : []), ...cast.map((m) => m.id)]);
   }
 
   private open(): Promise<IDBDatabase | null> {
@@ -319,15 +329,14 @@ function readVisited(): Set<RideIsland> {
   }
 }
 
-function readFound(): Partial<Record<RideIsland, RideSpot[]>> {
+function readFound(): Partial<Record<RideIsland, Sight[]>> {
   try {
     const data: unknown = JSON.parse(localStorage.getItem(FOUND_KEY) ?? '{}');
     if (!data || typeof data !== 'object') return {};
-    const out: Partial<Record<RideIsland, RideSpot[]>> = {};
+    const out: Partial<Record<RideIsland, Sight[]>> = {};
     for (const [island, spots] of Object.entries(data)) {
       if (!isRideIsland(island) || !Array.isArray(spots)) continue;
-      const known = RIDE_SPOTS[island] as readonly string[];
-      out[island] = spots.filter((s): s is RideSpot => known.includes(s));
+      out[island] = sightsOf(island).filter((s) => spots.includes(s));
     }
     return out;
   } catch {
@@ -336,11 +345,11 @@ function readFound(): Partial<Record<RideIsland, RideSpot[]>> {
 }
 
 function mergeFound(
-  a: Partial<Record<RideIsland, RideSpot[]>>,
-  b: Partial<Record<RideIsland, RideSpot[]>>,
-): Partial<Record<RideIsland, RideSpot[]>> {
+  a: Partial<Record<RideIsland, Sight[]>>,
+  b: Partial<Record<RideIsland, Sight[]>>,
+): Partial<Record<RideIsland, Sight[]>> {
   const out = { ...a };
-  for (const [island, spots] of Object.entries(b) as [RideIsland, RideSpot[]][]) {
+  for (const [island, spots] of Object.entries(b) as [RideIsland, Sight[]][]) {
     out[island] = [...new Set([...(out[island] ?? []), ...spots])];
   }
   return out;

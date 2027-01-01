@@ -13,6 +13,11 @@
   background: #132f4c;
 }
 
+/* 站在小舖前面：騎車的按鈕都收起來，只看攤子 */
+.shopping > :not(app-ride-3d, app-charm-shop, app-ride-plate, app-stale-note) {
+  visibility: hidden;
+}
+
 .three {
   position: absolute;
   inset: 0;
@@ -375,10 +380,15 @@
   bottom: max(64px, env(safe-area-inset-bottom));
   translate: -50% 0;
   display: flex;
+  flex-wrap: wrap; /* 四顆都出來時，放不下就換一排，字不要折 */
+  justify-content: center;
   align-items: center;
   gap: 12px;
+  width: max-content;
+  max-width: calc(100vw - 40px);
 }
 .snaps > * {
+  white-space: nowrap;
   animation: pop 0.3s ease-out;
 }
 .snaps .pill[aria-pressed='true'] {
@@ -420,6 +430,7 @@
     left: auto;
     right: 20px;
     bottom: 132px;
+    justify-content: flex-end;
     translate: none;
   }
 }
@@ -429,7 +440,7 @@
   }
 }
 
-/* 星星挑戰：吃了幾顆（吃完變金色）、路牌上的星星數、吃完時上方的成績卡 */
+/* 星星挑戰：吃了幾顆（吃完變金色）、吃完時上方的成績卡 */
 .star-count b {
   min-width: auto;
   font-size: 20px;
@@ -438,15 +449,7 @@
   background: #ffe9a8;
   color: var(--ink-fixed);
 }
-.sign small {
-  margin-left: 6px;
-  font-size: 13px;
-  opacity: 0.9;
-}
-.docked .left {
-  font-weight: 800;
-}
-/* 上方是岔路的路牌，成績卡放左邊中間；手機放在踏板按鈕上面 */
+/* 成績卡放左邊中間；手機放在踏板按鈕上面 */
 .finish {
   position: absolute;
   left: 20px;
@@ -527,18 +530,6 @@
   margin: 12px 0 0;
   font-size: 14px;
   font-weight: 700;
-}
-
-/* 挑戰：路牌上的數字鍵 */
-.sign kbd {
-  display: inline-grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  margin-right: 4px;
-  border-radius: 6px;
-  background: rgb(255 255 255 / 0.25);
-  font: 800 13px var(--font-latin);
 }
 
 /* 觸控的挑戰：左腳、煞車、右腳排一排 */

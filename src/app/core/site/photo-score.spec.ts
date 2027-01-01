@@ -1,4 +1,12 @@
-import { type PhotoFacts, pickLine, scorePhoto, starsOf, type Subject } from './photo-score';
+import {
+  type PhotoFacts,
+  pickLine,
+  scorePhoto,
+  starsOf,
+  type Subject,
+  withSun,
+} from './photo-score';
+import { stampOf } from './stamp';
 
 /** 一個剛剛好的景點：大小適中、落在左上的三分點、沒被擋住 */
 const spot = (over: Partial<Subject> = {}): Subject => ({
@@ -107,6 +115,8 @@ describe('scorePhoto', () => {
     for (const id of [
       'rock_monster',
       'treant',
+      'goblin',
+      'bone_pile',
       'sigiroll_dragon',
       'dragon_small',
       'dragon_big',
@@ -116,6 +126,15 @@ describe('scorePhoto', () => {
     ]) {
       expect(scorePhoto(shot([spot({ kind: 'thing', id })])).comment).toBe(id);
     }
+  });
+
+  it('跟著龍飛的時候拍：加分，往下拍不算拍地板；評語講龍、抓魚，或空拍', () => {
+    const dragon = (id: string) => shot([spot({ kind: 'thing', id })], { aloft: true });
+    expect(keys(shot([spot()], { aloft: true, pitch: -60 }))).toContain('aloft');
+    expect(keys(shot([spot()], { aloft: true, pitch: -60 }))).not.toContain('ground');
+    expect(scorePhoto(shot([spot()], { aloft: true })).comment).toBe('aloft');
+    expect(scorePhoto(dragon('sigiroll_dragon')).comment).toBe('dragonRide');
+    expect(scorePhoto(dragon('dragon_big')).comment).toBe('dragon_big');
   });
 
   it('主角是大噗溜王：有自己的評語，也照樣算史萊姆（稀有印章）', () => {
@@ -348,5 +367,98 @@ describe('入鏡清單、混搭', () => {
   it('兩樣東西只有海、草地當背景：不算混搭', () => {
     const r = scorePhoto(shot([spot(), slime], { scenery: { sea: 0.5, grass: 0.5 } }));
     expect(r.notes.map((n) => n.key)).not.toContain('mix');
+  });
+});
+
+describe('夕陽、日出', () => {
+  const evening = { sky: 0.4, clouds: 0.05, sea: 0.4 };
+
+  it('朝著太陽拍才算；只拍天空和海是風景照，評語講夕陽，分數比一般風景高', () => {
+    expect(withSun(evening, 'sunset', 90).sunset).toBeUndefined();
+    const scenery = withSun(evening, 'sunset', 10);
+    const r = scorePhoto(shot([], { scenery, sun: 10 }));
+    expect(r.comment).toBe('sunset');
+    expect(r.cast[0].id).toBe('sunset');
+    expect(r.notes.map((n) => n.key)).not.toContain('backlit');
+    expect(r.score).toBeGreaterThan(scorePhoto(shot([], { scenery: evening })).score);
+    expect(stampOf(r.notes)).toBe('sunset');
+  });
+
+  it('建築後面是日出：主角還是建築，多加分，評語講日出', () => {
+    const scenery = withSun(evening, 'sunrise', 20);
+    const r = scorePhoto(shot([spot({ cut: 0.2 })], { scenery, sun: 20 }));
+    expect(r.main?.id).toBe('room');
+    expect(r.comment).toBe('sunrise');
+    expect(stampOf(r.notes)).toBe('sunrise');
+  });
+
+  it('東西當主角時照樣講那個東西；天空只露一點點不算', () => {
+    const boat = spot({ kind: 'thing', id: 'boat' });
+    const scenery = withSun(evening, 'sunset', 20);
+    expect(scorePhoto(shot([boat], { scenery, sun: 20 })).comment).toBe('boat');
+    const peek = withSun({ sky: 0.05 }, 'sunset', 20);
+    expect(stampOf(scorePhoto(shot([boat], { scenery: peek })).notes)).toBeNull();
+  });
+
+  describe('蟲', () => {
+    const bug = (id: string, over: Partial<Subject> = {}) =>
+      spot({ kind: 'thing', id, area: 0.016, x: 0.5, y: 0.5, core: 1, ...over });
+    const house = spot({ area: 0.7, cut: 0.3, x: 0.5, y: 0.5, core: 0.12 });
+
+    it('對準一隻小小的蝴蝶，後面整棟房子也搶不走主角，大小也算剛好', () => {
+      const r = scorePhoto(shot([house, bug('butterfly')]));
+      expect(r.main?.id).toBe('butterfly');
+      expect(r.comment).toBe('butterfly');
+      expect(r.notes.map((n) => n.key)).toEqual(expect.arrayContaining(['size', 'sneak']));
+    });
+
+    it('本來就在拍房子，角落飛過一隻蝴蝶不會變成主角，但列進入鏡清單', () => {
+      const r = scorePhoto(shot([spot(), bug('butterfly', { area: 0.004, x: 0.9, core: 0 })]));
+      expect(r.main?.id).toBe('room');
+      expect(r.cast.map((m) => m.id)).toContain('butterfly');
+    });
+
+    it('拍向日葵的時候，旁邊的蜜蜂不搶戲；拉近對準蜜蜂才換牠當主角', () => {
+      const flower = bug('sunflower', { area: 0.2, core: 0.7 });
+      expect(scorePhoto(shot([flower, bug('bee', { area: 0.003 })])).main?.id).toBe('sunflower');
+      expect(scorePhoto(shot([flower, bug('bee', { area: 0.02 })])).main?.id).toBe('bee');
+    });
+
+    it('蝴蝶被嚇跑：評語講牠飛走了，沒有「沒嚇到牠」的加分', () => {
+      const r = scorePhoto(shot([bug('butterfly_away')]));
+      expect(r.comment).toBe('butterfly_away');
+      expect(r.notes.map((n) => n.key)).not.toContain('sneak');
+      expect(r.score).toBeLessThan(scorePhoto(shot([bug('butterfly')])).score);
+    });
+
+    it('螢火蟲亮的那一刻拍才加分', () => {
+      const dark = scorePhoto(shot([bug('firefly'), bug('firefly')]));
+      const lit = scorePhoto(shot([bug('firefly', { lit: true }), bug('firefly', { lit: true })]));
+      expect(lit.notes.map((n) => n.key)).toContain('glow');
+      expect(dark.notes.map((n) => n.key)).not.toContain('glow');
+      expect(lit.score).toBeGreaterThan(dark.score);
+    });
+
+    it('獨角仙蓋印章，旁邊圍著螢火蟲也一樣是主角；史萊姆大量發生的印章優先', () => {
+      const beetle = bug('beetle');
+      const flies = Array.from({ length: 6 }, () => bug('firefly', { area: 0.006, lit: true }));
+      const r = scorePhoto(shot([beetle, ...flies]));
+      expect(r.main?.id).toBe('beetle');
+      expect(stampOf(r.notes)).toBe('beetle');
+      const slime = spot({ kind: 'slime', id: undefined });
+      expect(stampOf(scorePhoto(shot([beetle, slime], { rush: true })).notes)).toBe('slimeRush');
+    });
+
+    it('一群螢火蟲散在樹林裡，主角還是螢火蟲，不是風景照', () => {
+      const flies = [0.1, 0.4, 0.6, 0.9].map((x) => bug('firefly', { area: 0.0015, x, core: 0 }));
+      const facts = shot(flies, { scenery: { trees: 0.5 } });
+      expect(scorePhoto(facts).main?.id).toBe('firefly');
+      const one = shot(flies.slice(0, 1), { scenery: { trees: 0.5 } });
+      expect(scorePhoto(one).comment).toBe('trees');
+    });
+
+    it('遠到只剩一個點就不算拍到', () => {
+      expect(scorePhoto(shot([bug('bee', { area: 0.0008 })])).main).toBeNull();
+    });
   });
 });

@@ -374,6 +374,7 @@ class Island:
                         (x, self.nearest_road(x, z, 2)[1] + lift, z, 1.0, 4.5, 0.0, 0.0, 0.0))
         self.deg = {nid: sum(1 for e in self.edges if nid in (e[1], e[2])) for nid in self.nodes}
         self.blocked = []  # 種樹時要避開的圓 (x, z, 半徑)：房子、地標
+        self.pads = []     # 整平的圓 (x, z, 半徑, 高度)：離島的分店（ride_green.py 的 shop_spot）
         self.spots = []    # 打卡點（明信片），見 spot()
         self.line_gaps = []  # 邊線留開口的地方 (x, z, 半徑)，見 edge_lines()
 
@@ -422,6 +423,11 @@ class Island:
                             best = (1.0 - smoothstep((dc - flat) / blend), py + gr * ((x - px) * tx + (z - pz) * tz), dc)
             if best and best[0] >= w_old:
                 h = base + (best[1] - base) * best[0] * self.road_fill(x, z)
+        for px, pz, r, py in self.pads:
+            # 路面底下不動，不然整平的地會蓋到路上
+            h += (py - h) * (1 - smoothstep((math.hypot(x - px, z - pz) - r) / 2.5)) * smoothstep((d - 1.7) / 0.9)
+        if self.pads and d < 1.9 and not self.on_dock(x, z):  # 沙灘接草地的那個坡，別讓地拱到路面上
+            h = min(h, ry + ROAD_LIFT - TERRAIN_GAP - 0.12)
         if self.on_dock(x, z):  # 碼頭底下的沙挖低一點，木板才不會被沙埋掉
             h = min(h, DOCK_Y - 0.2)
         return h
@@ -457,6 +463,7 @@ class Island:
         xs = [-hx + c * step for c in range(nx)]
         zs = [cz - hz + r * step for r in range(nz)]
         hs = [[self.height(x, z) for x in xs] for z in zs]
+        self.terrain_heights = (hx, hz, step, hs)  # 草皮要貼著網格長（ride_green.py 的 grass_mask）
         mesh = bpy.data.meshes.new("terrain")
         bm = bmesh.new()
         grid = [[bm.verts.new(B(xs[c], zs[r], hs[r][c])) for c in range(nx)] for r in range(nz)]
@@ -643,7 +650,7 @@ class Island:
                                  for k in range(n + 1) if k / n <= until]
 
     def write_json(self, name, outline, boat, lamps, scale=1, mimic=None, cave=None, scenery=None, scarecrow=None, grass=None,
-                   walker=None, fish=None, trails=None):
+                   walker=None, fish=None, trails=None, shop=None, mouth=None):
         """網站要用的資料：海岸線（畫海）、路網（騎車）、船停的位置、會亮的燈、打卡點。
         scale 是路燈放大了幾倍（本島是 K）：網站照它算燈光照多遠，1 就不寫。
         mimic 是寶箱怪蹲的地方 (x, y, z, 朝向 x, 朝向 z)：島上不放寶箱模型，網站直接放寶箱怪。
@@ -651,7 +658,9 @@ class Island:
         scarecrow 是稻草人站的地方 (x, y, z)：網站放美術做的稻草人模型。
         grass 是草地遮罩圖（<島>.grass.png）蓋住的範圍和高度上限，見 build_island.py 的 build_grass_mask。
         fish 是河裡的魚游的河段 [[x, 水面高度, z, 水道半寬], ...]
+        mouth 是河口的水邊，見 build_island.py 的 river_mouth
         trails 是下車以後可以走的步道 [{half: 半寬, pts: [[x, y, z], ...]}, ...]
+        shop 是離島的吊飾分店 {at: [x, y, z], facing: 轉角}
         walker 是街機小螃蟹繞圈的地方 {at: 圓心 [x, y, z], r: 半徑, park: 晚上停的位置 [x, z], post: 充電座 [x, z]}"""
         r2 = lambda v: round(v, 2)
         data = {
@@ -679,8 +688,12 @@ class Island:
             data["walker"] = walker
         if fish:
             data["fish"] = fish
+        if mouth:
+            data["mouth"] = mouth
         if trails:
             data["trails"] = trails
+        if shop:
+            data["shop"] = shop
         if scenery:
             data["scenery"] = {k: [[r2(v) for v in row] for row in rows] for k, rows in scenery.items()}
         (OUT_DIR / f"{name}.json").write_text(json.dumps(data, ensure_ascii=False))

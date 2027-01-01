@@ -18,10 +18,20 @@ import { loadMob } from './mob-loader';
  * 模型（/models/mobs/walker.glb）帶 idle、walk、to_wheels、roll_free、to_feet 五段會用到的動畫；
  * roll_free 的輪子不會自己轉，照走了多遠轉（起步、煞車、倒車才不會打滑）。
  * 白天：idle → walk → to_wheels → roll → brake → to_feet → idle。
+ * 被點到（poke）：在腳和輪子之間換一次、用輪子原地轉一圈（spin），再接著做原本的事；充電睡著時只會抖一下。
  * 晚上：to_wheels → roll（到 GATE 停）→ park → to_feet → charge；天亮：leave → walk。變形的時候站在原地
  */
 type State =
-  'idle' | 'walk' | 'to_wheels' | 'roll' | 'brake' | 'to_feet' | 'park' | 'charge' | 'leave';
+  | 'idle'
+  | 'walk'
+  | 'to_wheels'
+  | 'roll'
+  | 'brake'
+  | 'to_feet'
+  | 'park'
+  | 'charge'
+  | 'leave'
+  | 'spin';
 
 /** 在哪裡繞圈、晚上停哪裡（<島>.json 的 walker） */
 export interface WalkerPath {
@@ -42,6 +52,7 @@ const CLIP: Partial<Record<State, string>> = {
   to_feet: 'to_feet',
   charge: 'idle',
   leave: 'walk',
+  spin: 'roll_free',
 };
 const ONCE = new Set<State>(['to_wheels', 'to_feet']);
 
@@ -60,6 +71,9 @@ const FOR = { idle: [4, 8], walk: [8, 14], roll: [8, 14] } as const;
 /** 圈圈上離充電座最近的角度：在這裡離開圈圈倒車 */
 const GATE = -Math.PI / 2;
 const TURN = Math.PI * 2;
+/** 被點到：原地轉一圈幾秒、輪子轉多快；睡著時抖幾秒 */
+const SPIN = { time: 1.3, wheel: 9 };
+const SHIVER = 0.9;
 
 export class Walker {
   private readonly clips: Clips;
@@ -81,6 +95,12 @@ export class Walker {
   private charging = 0;
   /** 有人要上下車：停下來站好等 */
   private held = false;
+  /** 被點到、還沒表演；轉了多少（弧度）、轉完接著做什麼 */
+  private trick = false;
+  private turned = 0;
+  private after: State = 'roll';
+  /** 睡著被點到：還要抖幾秒 */
+  private shiver = 0;
 
   constructor(
     readonly root: Object3D,
@@ -139,6 +159,16 @@ export class Walker {
     if (this.state === 'idle') this.left = 0;
   }
 
+  /** 被點到：換腳或換輪子、轉一圈（true）；充電睡著了只抖一下（false） */
+  poke(): boolean {
+    if (this.state === 'charge') {
+      this.shiver = SHIVER;
+      return false;
+    }
+    if (!this.night) this.trick = true; // 趕著回去充電時不表演
+    return true;
+  }
+
   /** 停好了，可以上下車 */
   get waiting(): boolean {
     return this.held && (this.state === 'idle' || this.state === 'charge');
@@ -156,19 +186,21 @@ export class Walker {
     switch (this.state) {
       case 'idle':
         if (this.held) break;
-        if (this.night) this.go('to_wheels');
+        if (this.night || this.trick) this.go('to_wheels');
         else if (this.left <= 0) this.go('walk');
         break;
       case 'walk':
         this.speed = WALK;
         if (this.held) this.go('idle');
-        else if (this.night || this.left <= 0) this.go('to_wheels');
+        else if (this.night || this.trick || this.left <= 0) this.go('to_wheels');
         break;
       case 'to_wheels':
-        if (done) this.go(this.held ? 'to_feet' : 'roll');
+        if (!done) break;
+        if (this.trick) this.twirl('roll');
+        else this.go(this.held ? 'to_feet' : 'roll');
         break;
       case 'roll':
-        if (this.held) this.go('brake');
+        if (this.held || this.trick) this.go('brake');
         else if (this.night) this.rollHome(dt);
         else {
           this.speed = Math.min(ROLL, this.speed + ACCEL * dt);
@@ -177,10 +209,18 @@ export class Walker {
         break;
       case 'brake':
         this.speed = Math.max(0, this.speed - ACCEL * dt);
-        if (this.speed === 0) this.go('to_feet');
+        if (this.speed > 0) break;
+        if (this.trick) this.twirl('to_feet');
+        else this.go('to_feet');
         break;
       case 'to_feet':
         if (done) this.go(this.backed === null ? 'idle' : 'charge');
+        break;
+      case 'spin':
+        this.turned = Math.min(TURN, this.turned + (TURN / SPIN.time) * dt);
+        if (this.turned < TURN) break;
+        this.turned = 0;
+        this.go(this.held ? 'to_feet' : this.after);
         break;
       case 'park': {
         const rest = (this.lane.getLength() - (this.backed ?? 0)) / SCALE;
@@ -200,8 +240,17 @@ export class Walker {
         }
         break;
     }
+    this.shiver = Math.max(0, this.shiver - dt);
     this.move(dt);
     this.glow(dt);
+  }
+
+  /** 原地轉一圈，轉完接著 after */
+  private twirl(after: State): void {
+    this.trick = false;
+    this.turned = 0;
+    this.after = after;
+    this.go('spin');
   }
 
   /** 滑到 GATE 剛好停住。太近煞不住就再繞一圈 */
@@ -246,6 +295,7 @@ export class Walker {
       this.backed = Math.min(Math.max(to, 0), this.lane.getLength());
     }
     if (reversing) this.spin -= step / WHEEL;
+    else if (this.state === 'spin') this.spin += SPIN.wheel * dt;
     else if (this.state === 'roll' || this.state === 'brake') this.spin += step / WHEEL;
     // 其他動畫會把輪子轉回 0，每一格都蓋掉，換動作時輪子才不會跳一下
     for (const wheel of this.wheels) wheel.rotation.x = this.spin;
@@ -265,6 +315,8 @@ export class Walker {
       const back = this.lane.getTangentAt(k);
       rotation.y = Math.atan2(-back.x, -back.z);
     }
+    rotation.y += (this.turned / TURN) ** 2 * (3 - (2 * this.turned) / TURN) * TURN;
+    if (this.shiver > 0) rotation.y += Math.sin(this.shiver * 28) * 0.05 * (this.shiver / SHIVER);
   }
 
   /** 充電時眼睛和充電座的燈慢慢一明一暗 */

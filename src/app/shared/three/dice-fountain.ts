@@ -146,7 +146,7 @@ export class DiceFountain {
     }),
   );
   private spin = 0;
-  private night = false;
+  private lit = 0;
   private bloomK = 0;
   private bloomWant = 0;
   private bloomShown = -1;
@@ -234,15 +234,21 @@ export class DiceFountain {
     return fountain;
   }
 
+  /** 廣場鋪面的中心（世界座標） */
+  get floor(): Vector3 {
+    return this.at.clone().setY(this.at.y + 0.14);
+  }
+
   /** 這個位置（世界座標）在廣場上嗎：草皮不長在這裡（走道上的草，建模時就在 island.grass.png 避開了） */
   clears(x: number, z: number): boolean {
     return Math.hypot(x - this.at.x, z - this.at.z) < PLAZA_RADIUS + 0.6;
   }
 
-  /** 白天晚上：晚上骰子和洞口會亮 */
-  setNight(night: boolean): void {
-    this.night = night;
-    for (const g of this.glowMaterials) g.material.emissiveIntensity = night ? g.night : g.day;
+  /** 燈開幾成（白天 0、晚上 1）：天黑了骰子和洞口會亮 */
+  setLit(lit: number): void {
+    this.lit = lit;
+    for (const g of this.glowMaterials)
+      g.material.emissiveIntensity = g.day + (g.night - g.day) * lit;
   }
 
   /** 每一格：水柱、漣漪、飄著轉的 D20、許願的動畫。animate 是 false（減少動態）就停在好看的一格 */
@@ -378,7 +384,7 @@ export class DiceFountain {
         });
       }
       this.root.add(tower);
-      this.setNight(this.night);
+      this.setLit(this.lit);
     } catch (e) {
       console.warn('骰塔模型載入失敗', e);
     }
@@ -483,7 +489,7 @@ export class DiceFountain {
   /** 可以走的範圍：廣場，加上從廣場邊通到路邊（腳踏車停的地方）的走道。石板鋪在島的模型裡 */
   private walkArea(stop: Vector3): PlazaArea {
     const dir = stop.clone().sub(this.at).setY(0).normalize();
-    const surfaceY = this.at.y + 0.14;
+    const surfaceY = this.floor.y;
     return {
       center: this.at.clone(),
       radius: PLAZA_RADIUS,
@@ -676,7 +682,12 @@ export class DiceFountain {
         const jitter = hash(i * 7 + row * 131);
         const x = cx + Math.cos(a) * (r + (jitter - 0.5) * 0.3);
         const z = cz + Math.sin(a) * (r + (jitter - 0.5) * 0.3);
-        if (nearRoad(x, z, roads) || onWalk(x - cx, z - cz, walk) || (z < cz && Math.abs(x - cx) < STAIRS_HALF)) continue;
+        if (
+          nearRoad(x, z, roads) ||
+          onWalk(x - cx, z - cz, walk) ||
+          (z < cz && Math.abs(x - cx) < STAIRS_HALF)
+        )
+          continue;
         spots.push({ x: x - cx, z: z - cz, s: 0.8 + hash(i * 3 + row) * 0.6 });
       }
     }

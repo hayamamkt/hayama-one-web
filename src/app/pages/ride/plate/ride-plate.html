@@ -1,0 +1,79 @@
+@let p = i18n.t().ride.plate;
+<dialog #dialog [attr.aria-label]="p.title" (close)="done()">
+  <header>
+    <h2>{{ p.title }}</h2>
+    <button type="button" class="x" [attr.aria-label]="p.close" (click)="close()">×</button>
+  </header>
+  <p class="desc">{{ p.desc }}</p>
+
+  <div class="plate">
+    <app-initials-picker [(value)]="initials" (valueChange)="touched()" />
+    <p class="time">{{ formatTime(time()) }}</p>
+    <div class="hooks">
+      @for (i of [0, 1, 2]; track i) {
+        @let id = charms()[i];
+        @if (id) {
+          <app-charm-pic [charm]="id" />
+        } @else {
+          <span class="hook" aria-hidden="true"></span>
+        }
+      }
+    </div>
+  </div>
+
+  <h3>{{ p.charms.replace('{max}', '' + max) }}</h3>
+  @if (box.owned().length) {
+    <div class="pick">
+      @for (id of box.owned(); track id) {
+        <button
+          type="button"
+          [attr.aria-pressed]="charms().includes(id)"
+          [disabled]="!charms().includes(id) && charms().length >= max"
+          (click)="toggle(id)"
+        >
+          <app-charm-pic [charm]="id" />
+        </button>
+      }
+    </div>
+  } @else {
+    <p class="desc">{{ p.none }}</p>
+  }
+
+  <p class="status" role="status">
+    @if (tooFast()) {
+      {{ p.fast }}
+    } @else if (!fine()) {
+      {{ p.bad }}
+    } @else {
+      @switch (state()) {
+        @case ('saving') {
+          {{ p.saving }}
+        }
+        @case ('saved') {
+          {{ p.saved }}
+        }
+        @case ('failed') {
+          {{ p.failed }}
+        }
+        @case ('removed') {
+          {{ p.removed }}
+        }
+      }
+    }
+  </p>
+  <div class="row">
+    <button
+      type="button"
+      class="pill primary"
+      [disabled]="!fine() || tooFast() || state() === 'saving'"
+      (click)="hang()"
+    >
+      {{ mine() ? p.update : p.hang }}
+    </button>
+    @if (mine()) {
+      <button type="button" class="pill" [disabled]="state() === 'saving'" (click)="remove()">
+        {{ p.remove }}
+      </button>
+    }
+  </div>
+</dialog>

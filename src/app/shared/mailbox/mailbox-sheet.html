@@ -1,0 +1,104 @@
+@let m = i18n.t().mailbox;
+<dialog #dialog [attr.aria-label]="m.title" (click)="backdrop($event)">
+  <header>
+    <h2>📮 {{ m.title }}</h2>
+    <button type="button" class="x" [attr.aria-label]="m.close" (click)="close()">×</button>
+  </header>
+
+  @switch (view()) {
+    @case ('letter') {
+      @if (opened(); as mail) {
+        <app-letter-paper [letter]="letterById(mail.id)" />
+      }
+      <div class="row">
+        <button type="button" class="pill" (click)="view.set('list')">← {{ m.list }}</button>
+      </div>
+    }
+    @case ('write') {
+      @if (box.demo()) {
+        <p class="demo">{{ m.demo }}</p>
+      }
+      @if (state() === 'sent') {
+        <p class="done" role="status">{{ m.sent }}</p>
+        <div class="row">
+          <button type="button" class="pill" (click)="view.set('list')">← {{ m.list }}</button>
+          <button type="button" class="pill primary" (click)="readReply()">💧 {{ m.reply }}</button>
+        </div>
+      } @else {
+        <p class="desc">{{ m.writeDesc }}</p>
+        <form (submit)="send($event)">
+          <p class="sentence">
+            @for (b of blanks; track b) {
+              @if (frame()[$index]; as words) {
+                <span>{{ words }}</span>
+              }
+              <select [attr.aria-label]="m.pick[b]" (change)="pick(b, $event)">
+                <option value="-1" disabled [selected]="picks()[b] === -1">
+                  {{ m.pick[b] }}
+                </option>
+                @for (p of phrases[b]; track $index) {
+                  <option [value]="$index" [selected]="picks()[b] === $index">
+                    {{ p[i18n.lang()] }}
+                  </option>
+                }
+              </select>
+            }
+          </p>
+          <label>
+            <span>{{ m.name }}</span>
+            <input
+              type="text"
+              autocomplete="off"
+              [attr.maxlength]="nameMax"
+              [placeholder]="m.nameHint.replace('{n}', '' + nameMax)"
+              [value]="name()"
+              (input)="rename($event)"
+            />
+          </label>
+          <p class="status" role="status">
+            @if (state() === 'busy') {
+              {{ m.sending }}
+            } @else if (state() === 'failed') {
+              {{ m.failed }}
+            }
+          </p>
+          <div class="row">
+            <button type="button" class="pill" (click)="view.set('list')">← {{ m.list }}</button>
+            <button type="submit" class="pill primary" [disabled]="!ready() || state() === 'busy'">
+              {{ m.send }}
+            </button>
+          </div>
+        </form>
+      }
+    }
+    @default {
+      <p class="desc">{{ m.desc }}</p>
+      <ul>
+        @for (mail of box.mail(); track mail.key) {
+          @let from = letterById(mail.id).from;
+          <li>
+            <button
+              type="button"
+              class="envelope"
+              [class.unread]="mail.unread"
+              (click)="read(mail)"
+            >
+              <app-sender-stamp [from]="from" />
+              <b>{{ nameOf(from) }}</b>
+              @if (mail.unread) {
+                <small>{{ m.unread }}</small>
+              }
+            </button>
+          </li>
+        }
+      </ul>
+      <div class="row">
+        @if (box.sentToday()) {
+          <p class="desc">{{ m.today }}</p>
+        } @else {
+          <button type="button" class="pill primary" (click)="write()">✏️ {{ m.write }}</button>
+        }
+      </div>
+    }
+  }
+</dialog>

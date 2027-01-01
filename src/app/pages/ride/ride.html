@@ -1,21 +1,28 @@
 @let t = i18n.t();
 @let r = t.ride;
 @let lang = i18n.lang();
-<main class="ride" [class.night]="night()" [class.dressing]="!!showcase()">
+<main
+  class="ride"
+  [class.night]="night()"
+  [class.dressing]="!!showcase()"
+  [class.shopping]="panel() && panel() !== 'rack'"
+>
   @let current = island();
   @if (current && state() !== 'failed') {
-    @defer (on idle) {
+    @defer (on idle; when warm) {
       <app-ride-3d
         class="three"
         [class.on]="state() === 'ready'"
         [island]="current"
         [mode]="mode()"
-        [night]="night()"
+        [hour]="light.hour()"
         [slimeRush]="slimeRush"
         [tall]="tall()"
         [outfit]="outfit()"
         [showcase]="showcase()"
         [showcaseFocus]="showcaseFocus()"
+        [followable]="briefed() && onBike()"
+        [samples]="samples()"
         (progress)="progress.set($event)"
         (phase)="onPhase($event)"
         (fork)="onFork($event)"
@@ -24,6 +31,12 @@
         (crab)="onCrab($event)"
         (plaza)="onPlaza($event)"
         (seat)="onSeat($event)"
+        [mail]="mailbox.on() ? mailbox.unread() > 0 : null"
+        (shop)="nearShop.set($event)"
+        (pier)="parked.set($event)"
+        (mailbox)="nearMail.set($event)"
+        (stall)="spots.set($event)"
+        (trip)="onTrip($event)"
         (walkLearned)="walkHint.set(false)"
         (askLeave)="wantLeave($event)"
         (turn)="turnCamera()"
@@ -32,8 +45,10 @@
         (lap)="onLap($event)"
         (stars)="onStars($event)"
         (rhythm)="rhythm.set($event)"
+        (overhead)="overhead.set($event)"
+        (aloft)="onAloft($event)"
         (surroundings)="surroundings.set($event)"
-        (ready)="state.set('ready')"
+        (ready)="onReady()"
         (failed)="state.set('failed')"
       />
     }
@@ -56,7 +71,7 @@
     <div class="bar">
       <app-notices />
       <app-menu #menu class="buttons">
-        @if (canDress() || showcase()) {
+        @if ((canDress() && !atPier()) || showcase()) {
           <button
             round
             type="button"
@@ -104,8 +119,19 @@
     <app-now-playing />
   </div>
 
+  @if (metering && state() === 'ready') {
+    @defer (on immediate) {
+      <app-rack-meter (plates)="showPlates($event)" />
+    }
+  }
+
   @if (showcase()) {
     <app-wardrobe [(outfit)]="outfit" [(tab)]="wardrobeTab" (closed)="closeWardrobe()" />
+  } @else if (panel() === 'rack') {
+    <div class="bottom">
+      <p class="note">{{ r.plate.admire }}</p>
+      <button type="button" class="pill primary" (click)="leaveRack()">{{ r.plate.seen }}</button>
+    </div>
   } @else if (state() === 'ready') {
     @switch (phase()) {
       @case ('sailing') {
@@ -125,6 +151,7 @@
           [asking]="askLeave()"
           [tall]="tall()"
           [selfie]="selfie()"
+          [aloft]="aloft()"
           (turn)="turnCamera()"
           (flip)="toggleSelfie()"
           (shutter)="shutter()"
@@ -144,7 +171,6 @@
             <p class="lap">{{ r.docked.toured }}</p>
           }
           @let res = result();
-          @let left = stars().total - stars().got;
           @if (res) {
             <div class="result">
               <p class="lap">
@@ -168,8 +194,8 @@
               }
             </div>
           }
-          @if (!res && left > 0) {
-            <p class="left">⭐ {{ r.timer.left.replace('{n}', '' + left) }}</p>
+          @if (trip(); as ghost) {
+            <app-leave-ghost [island]="current!" [ghost]="ghost" />
           }
           <p>{{ home() ? r.docked.homeDesc : r.docked.desc }}</p>
           <div class="actions">
@@ -178,16 +204,7 @@
             } @else {
               <a class="pill primary" [routerLink]="['/', lang]">{{ r.docked.home }} ⛵</a>
             }
-            @if (mode() === 'challenge' && !res && left > 0) {
-              <button type="button" class="pill" (click)="again(false)">
-                {{ r.docked.keep }} ⭐
-              </button>
-              <button type="button" class="pill" (click)="again(true)">
-                {{ r.docked.restart }} 🔄
-              </button>
-            } @else {
-              <button type="button" class="pill" (click)="again()">{{ r.docked.again }} 🚲</button>
-            }
+            <button type="button" class="pill" (click)="again()">{{ r.docked.again }} 🚲</button>
             @if (mode() === 'challenge') {
               <button type="button" class="pill" (click)="chooseMode('tour')">
                 {{ r.modes.switchTour }} 🌿
@@ -203,7 +220,13 @@
               <!-- 小帆船要等白天才出海 -->
               <a class="pill" [routerLink]="['/', lang, 'ride']">{{ r.docked.sail }} ⛵</a>
             }
+            <button type="button" class="pill" (click)="openShop()">{{ r.charms.shop }} 🎐</button>
             @if (res) {
+              @if (home()) {
+                <button type="button" class="pill" (click)="openPlate()">
+                  {{ r.plate.title }} ⏱
+                </button>
+              }
               <button type="button" class="pill" (click)="sendChallenge(res.seconds)">
                 {{ r.timer.challenge }} 🏁
               </button>
@@ -215,7 +238,9 @@
         </section>
       }
       @default {
-        @if (!mode()) {
+        @if (visiting()) {
+          <!-- 直接來逛小舖的：等小舖擺好 -->
+        } @else if (!mode()) {
           <app-ride-modes class="docked" aria-live="polite" (chosen)="chooseMode($event)" />
         } @else if (!briefed()) {
           <app-ride-guide
@@ -241,13 +266,7 @@
                     (pointerdown)="choose($index)"
                     (click)="choose($index)"
                   >
-                    @if (mode() === 'challenge' && !touch()) {
-                      <kbd>{{ $index + 1 }}</kbd>
-                    }
                     {{ arrow(o.turn) }} {{ r.roads[o.name] }}
-                    @if (o.stars) {
-                      <small>⭐{{ o.stars }}</small>
-                    }
                   </button>
                 }
               </div>
@@ -277,7 +296,12 @@
                 </p>
               }
               <div class="actions">
-                <button type="button" class="pill primary" (click)="sendChallenge(res.seconds)">
+                @if (home()) {
+                  <button type="button" class="pill primary" (click)="openPlate()">
+                    {{ r.plate.title }} ⏱
+                  </button>
+                }
+                <button type="button" class="pill" (click)="sendChallenge(res.seconds)">
                   {{ r.timer.challenge }} 🏁
                 </button>
                 <button type="button" class="pill" (click)="finished.set(false)">
@@ -297,12 +321,35 @@
               (closed)="wishOpen.set(false)"
             />
           }
+          @if (aloft()) {
+            <app-dragon-bar [camera]="true" (photo)="enterPhoto()" (leave)="leaveDragon()" />
+          }
           <!-- 逛島：停下來拍照（📷）、邊騎邊自拍（🤳，自拍時多一個快門） -->
-          @if (mode() === 'tour') {
+          @if (mode() === 'tour' && !aloft()) {
             <div class="snaps" [class.selfie]="rideSelfie()" [class.walking]="walking()">
               @if (canPhoto()) {
                 <button type="button" class="pill" (click)="enterPhoto()">
                   📷 {{ r.photo.open }} <kbd class="key">C</kbd>
+                </button>
+              }
+              @if (overhead()) {
+                <button type="button" class="pill" (click)="followDragon()">
+                  🐉 {{ i18n.t().dragon.follow }} <kbd class="key">R</kbd>
+                </button>
+              }
+              @if (nearShop()) {
+                <button type="button" class="pill" (click)="openShop()">
+                  🎐 {{ r.charms.shop }} <kbd class="key">G</kbd>
+                </button>
+              }
+              @if (atPier()) {
+                <button type="button" class="pill" (click)="toggleWardrobe()">
+                  👕 {{ r.wardrobe.open }} <kbd class="key">O</kbd>
+                </button>
+              }
+              @if (nearMail()) {
+                <button type="button" class="pill" (click)="openMail()">
+                  📮 {{ t.mailbox.open }} <kbd class="key">G</kbd>
                 </button>
               }
               @if (plaza(); as p) {
@@ -352,7 +399,8 @@
               }
             </div>
           }
-          @if (mode() === 'challenge') {
+          <!-- 吃完星星就收起來：車子自己騎回碼頭，位置也讓給成績卡 -->
+          @if (mode() === 'challenge' && !res) {
             <app-ride-rhythm [rhythm]="rhythm()" />
             @if (touch()) {
               <div class="pads feet">
@@ -410,6 +458,46 @@
         }
       }
     }
+  }
+
+  <!-- 小舖和秒數牌先下載好放著：等到要開才下載，網站中途換新版就抓不到了 -->
+  @if (current && state() === 'ready') {
+    @defer (when panel(); prefetch on immediate) {
+      @if (panel() === 'shop') {
+        <app-charm-shop
+          [island]="current"
+          [greet]="greet()"
+          [stage]="stage"
+          [spots]="spots()"
+          [flat]="flatShop()"
+          [canHang]="home() && !!bestTime()"
+          [resident]="resident"
+          (card)="openCard()"
+          (plate)="openPlate()"
+          (closed)="panel() === 'shop' && closeShop()"
+        />
+      }
+      @if (panel() === 'card') {
+        <app-resident-card [photo]="portrait()" (closed)="closeCard($event)" />
+      }
+      @if (bestTime(); as seconds) {
+        @if (panel() === 'plate') {
+          <app-ride-plate
+            [island]="current"
+            [seconds]="seconds"
+            (closed)="closePlate($event.hung)"
+          />
+        }
+      }
+    } @error {
+      @if (panel()) {
+        <app-stale-note (closed)="closeShop()" />
+      }
+    }
+  }
+
+  @if (mailbox.on()) {
+    <app-mailbox-door />
   }
 
   @if (state() === 'loading') {

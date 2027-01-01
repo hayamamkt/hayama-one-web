@@ -61,6 +61,13 @@ describe('許願', () => {
     expect(loadState(storage)).toEqual(emptyState());
   });
 
+  it('摳摳的帳本：丟一次記一顆；以前沒記帳的，用籤簿的張數當起點', () => {
+    const s = recordWish(emptyState(), '2026-12-25', 'peace', 1);
+    expect(recordWish(s, '2026-12-26', 'peace', 1).dice).toBe(2);
+    const old = { ...s, book: { peace: [0, 2], luck: [3] }, dice: undefined };
+    expect(loadState({ getItem: () => JSON.stringify(old) }).dice).toBe(3);
+  });
+
   it('日期是本地的 YYYY-MM-DD；骰子在 1～20', () => {
     expect(today(new Date(2026, 11, 5))).toBe('2026-12-05');
     expect(rollD20(() => 0)).toBe(1);

@@ -1,12 +1,23 @@
-import { Group, Mesh, type MeshStandardMaterial, type Object3D, SpotLight, Vector3 } from 'three';
+import {
+  Color,
+  Group,
+  Mesh,
+  type MeshStandardMaterial,
+  type Object3D,
+  SpotLight,
+  Vector3,
+} from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import type { Look } from '../../../shared/three/look';
-import type { Outfit } from '../../../core/site/outfit';
+import { OwnShade } from '../../../shared/three/own-shade';
+import { needsExtra, type Outfit } from '../../../core/site/outfit';
 import {
   bikeFor,
   BIKES,
   type BikeModel,
+  extraKit,
+  HEIGHTS,
   LOOKS,
   RIDE,
   type RiderModel,
@@ -20,6 +31,8 @@ const STEER_AXIS = new Vector3(...RIDE.steerAxis).normalize();
 /** 一台車（小台或大台）：模型和會動的零件 */
 class Frame {
   readonly root: Object3D;
+  /** 照騎士的身高放大縮小幾倍；下面的數字都是沒縮放時的，要用就乘上它 */
+  size = 1;
   readonly wheelRadius: number;
   readonly metresPerTurn: number;
   /** 前後輪距（公尺）：轉彎時把手要轉多少 */
@@ -81,6 +94,8 @@ class Frame {
   dress(o: Outfit): void {
     for (const m of new Set(this.paint)) m.color.set(o.frame);
     for (const b of this.basket) b.visible = o.basket;
+    this.size = HEIGHTS[o.pick.height] ?? 1;
+    this.root.scale.setScalar(this.size);
   }
 
   pose(wheel: number, crank: number, steer: number): void {
@@ -101,18 +116,21 @@ class Frame {
 export class Bike {
   /** 整台車（含騎士）：場景設定它的位置與方向 */
   readonly root = new Group();
+  /** 車身上的影子：每次畫之前要 update */
+  readonly shade = new OwnShade(this.root);
   /** 停車時往旁邊斜的那一層（繞著輪子著地的線轉） */
   private readonly tilt = new Group();
-  /** 車頭燈：晚上才亮 */
+  /** 車頭燈：天黑才亮。開關由場景管（headlight） */
   readonly lamp = new SpotLight('#fff1c9', 0, 26, 0.55, 0.6, 1.4);
   private readonly loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   private readonly riders = new Map<RiderModel, Promise<Rider>>();
+  private readonly extras = new Set<RiderModel>();
   private readonly frames = new Map<BikeModel, Promise<Frame>>();
   private rider: Rider | null = null;
   private frame: Frame | null = null;
   /** 換裝的順序號碼：載入途中又換了，就只穿最後那一套 */
   private dressing = 0;
-  private night = false;
+  private tint = new Color(1, 1, 1);
   private wheel = 0;
   private crank = 0;
   private steer = 0;
@@ -125,7 +143,7 @@ export class Bike {
 
   private constructor(private readonly look: Look) {
     this.root.add(this.tilt);
-    this.lamp.visible = false; // 晚上才開（setNight）
+    this.lamp.visible = false;
     this.lamp.target.position.set(0, 0, 8);
     this.tilt.add(this.lamp, this.lamp.target);
   }
@@ -147,12 +165,12 @@ export class Bike {
     return this.rider?.eye ?? 1.4;
   }
 
-  /** 換裝：換了人就換模型（小孩騎小台、大人騎大台），再換衣服、臉、車子的顏色和籃子 */
+  /** 換裝：換了人就換模型（小孩騎小台、大人騎大台），再換衣服、臉、身形、車子的尺寸、顏色和籃子 */
   async setOutfit(o: Outfit): Promise<void> {
     const ticket = ++this.dressing;
     const look = LOOKS[o.rider];
     const [rider, frame] = await Promise.all([
-      this.loadRider(look.model),
+      this.loadRider(look.model, needsExtra(o)),
       this.loadFrame(bikeFor(look.model)),
     ]);
     if (ticket !== this.dressing) return;
@@ -160,17 +178,16 @@ export class Bike {
       if (this.frame) this.tilt.remove(this.frame.root);
       this.frame = frame;
       this.tilt.add(frame.root);
-      this.lamp.position.copy(frame.lampAt);
     }
     if (rider !== this.rider) {
       if (this.rider) this.tilt.remove(this.rider.root);
       this.rider = rider;
       this.tilt.add(rider.root);
-      rider.setNight(this.night);
+      rider.setTint(this.tint);
     }
     rider.setOutfit(o);
-    void rider.setFace(`${KIT}/faces/${look.face}.png`);
     frame.dress(o);
+    this.lamp.position.copy(frame.lampAt).multiplyScalar(frame.size);
     this.pose();
   }
 
@@ -198,8 +215,9 @@ export class Bike {
   /** 往前騎了 distance：輪子跟著轉；有踩踏板時曲柄也轉，滑行時曲柄停著（飛輪） */
   roll(distance: number, pedaling: boolean): void {
     if (!this.frame) return;
-    this.wheel += distance / this.frame.wheelRadius;
-    if (pedaling) this.crank += (distance / this.frame.metresPerTurn) * Math.PI * 2;
+    this.wheel += distance / (this.frame.wheelRadius * this.frame.size);
+    if (pedaling)
+      this.crank += (distance / (this.frame.metresPerTurn * this.frame.size)) * Math.PI * 2;
     this.pose();
   }
 
@@ -215,25 +233,30 @@ export class Bike {
     this.pose();
   }
 
-  /** 每一格叫一次：把手慢慢轉到該轉的角度、騎士眨眼 */
-  tick(dt: number): void {
+  /** 每一格叫一次：把手慢慢轉到該轉的角度、騎士眨眼、披風飄（animate 是 false 就不飄） */
+  tick(dt: number, animate = true): void {
     const frame = this.frame;
     if (!frame) return;
     const want =
-      clamp(Math.atan(frame.wheelbase * this.turn), -RIDE.steer, RIDE.steer) * (1 - this.stand);
+      clamp(Math.atan(frame.wheelbase * frame.size * this.turn), -RIDE.steer, RIDE.steer) *
+      (1 - this.stand);
     const next = this.steer + (want - this.steer) * (1 - Math.exp(-dt * 6));
     if (Math.abs(next - this.steer) > 1e-4) {
       this.steer = next;
       this.pose();
     }
-    this.rider?.update(dt);
+    this.rider?.update(dt, animate);
   }
 
-  setNight(night: boolean): void {
-    this.night = night;
-    this.lamp.intensity = night ? 18 : 0;
-    this.lamp.visible = night; // 白天車燈不亮，連算都不用算
-    this.rider?.setNight(night);
+  /** 騎士舉手揮一揮（別人的身影擦身而過時）：每一格最後叫 */
+  wave(k: number, t: number): void {
+    this.rider?.wave(k, t);
+  }
+
+  /** 騎士不吃光，照天色染一層 */
+  setTint(tint: Color): void {
+    this.tint.copy(tint);
+    this.rider?.setTint(tint);
   }
 
   private pose(): void {
@@ -245,7 +268,22 @@ export class Bike {
     if (!this.lent) this.rider?.ride(crank, this.steer, s);
   }
 
-  private loadRider(model: RiderModel): Promise<Rider> {
+  /** extra：這一套有後來做的髮型或衣服，要多載一個檔；載不到就先穿別的，不擋著不讓騎 */
+  private async loadRider(model: RiderModel, extra: boolean): Promise<Rider> {
+    const [rider, more] = await Promise.all([
+      this.loadBase(model),
+      extra && !this.extras.has(model)
+        ? this.loader.loadAsync(extraKit(model)).catch(() => null)
+        : null,
+    ]);
+    if (more) {
+      this.extras.add(model);
+      rider.addExtra(more);
+    }
+    return rider;
+  }
+
+  private loadBase(model: RiderModel): Promise<Rider> {
     let p = this.riders.get(model);
     if (!p) {
       p = this.loader.loadAsync(`${KIT}/rider_${model}.glb`).then((gltf) => new Rider(gltf, model));
@@ -258,9 +296,11 @@ export class Bike {
   private loadFrame(model: BikeModel): Promise<Frame> {
     let p = this.frames.get(model);
     if (!p) {
-      p = this.loader
-        .loadAsync(`${KIT}/${model}.glb`)
-        .then((gltf) => new Frame(gltf.scene, model, this.look));
+      p = this.loader.loadAsync(`${KIT}/${model}.glb`).then((gltf) => {
+        const frame = new Frame(gltf.scene, model, this.look);
+        this.shade.adopt(frame.root);
+        return frame;
+      });
       p.catch(() => this.frames.delete(model));
       this.frames.set(model, p);
     }

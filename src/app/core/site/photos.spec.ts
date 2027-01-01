@@ -1,4 +1,5 @@
 import { BOOK_SIZE, freshPrint, Photos, tidyPrint } from './photos';
+import { isOpenIsland, type RideIsland } from './ride';
 
 describe('照片書裡的一張', () => {
   it('剛貼上去：橫的、沒放大、稍微歪一點', () => {
@@ -33,9 +34,9 @@ describe('照片書貼滿了', () => {
     URL.createObjectURL = () => 'blob:test';
     try {
       const photos = new Photos();
-      const shot = (taken: number) =>
+      const shot = (taken: number, island: RideIsland = 'home') =>
         photos.add({
-          island: 'home',
+          island,
           taken,
           image: new Blob(),
           score: 50,
@@ -58,6 +59,12 @@ describe('照片書貼滿了', () => {
       await photos.unpaste(photos.book('home')[0].id);
       await photos.paste(extra.id);
       expect(photos.all().get(extra.id)?.book).not.toBeNull();
+
+      // 還沒開放的島：照片留著，但不算進「貼了幾張」
+      const away = await shot(BOOK_SIZE + 1, 'fuji');
+      await photos.paste(away.id);
+      expect(photos.all().get(away.id)?.book).not.toBeNull();
+      expect(photos.pasted()).toBe(BOOK_SIZE + (isOpenIsland('fuji') ? 1 : 0));
     } finally {
       URL.createObjectURL = make;
     }

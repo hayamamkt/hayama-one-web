@@ -1,0 +1,160 @@
+@let c = i18n.t().ride.charms;
+@let lang = i18n.lang();
+@let at = spots();
+<dialog
+  #dialog
+  [attr.aria-label]="c.shop"
+  [class.flat]="flat()"
+  [class.moving]="!flat() && !at"
+  [class.watching]="watching()"
+  [class.peeking]="peeking()"
+  (click)="skip()"
+  (cancel)="escape($event)"
+  (close)="closed.emit()"
+>
+  <button type="button" class="x" (click)="leave()">
+    <span aria-hidden="true">←</span> {{ c.close }}
+  </button>
+
+  <div
+    class="talk"
+    [hidden]="!line()"
+    [style.--x.px]="at?.head?.[0]"
+    [style.--y.px]="at?.head?.[1]"
+  >
+    <button type="button" class="bubble" (click)="talk()">
+      <b>{{ branch()?.name?.[lang] ?? c.keeper }}</b>
+      <span aria-live="polite">{{ line() }}</span>
+    </button>
+  </div>
+
+  <!-- 摳摳：有模型時是疊在牠身上看不見的按鈕，沒有就放大頭照 -->
+  <button
+    type="button"
+    class="keeper"
+    [style.--x.px]="at?.body?.[0]"
+    [style.--y.px]="at?.body?.[1]"
+    [style.--gap.px]="at?.gap"
+    [attr.aria-label]="branch() ? asks.talk[lang] : c.talk"
+    [title]="branch() ? asks.talk[lang] : c.talk"
+    (click)="talk()"
+  >
+    @if (flat()) {
+      <img [src]="'/art/ride/koko/' + day + '-' + face() + '.webp'" alt="" />
+    }
+  </button>
+
+  @if (at?.hole; as hole) {
+    <button
+      type="button"
+      class="hole"
+      [style.--x.px]="hole[0]"
+      [style.--y.px]="hole[1]"
+      [style.--gap.px]="at?.gap"
+      [attr.aria-label]="peeking() ? c.askHole : c.hole"
+      (click)="peeking() ? askHole() : peek()"
+    ></button>
+  }
+
+  <ul class="charms" [style.--gap.px]="at?.gap">
+    @for (charm of charms(); track charm.id) {
+      @let state = states()[charm.id];
+      <li [style.--x.px]="at?.charms?.[charm.id]?.[0]" [style.--y.px]="at?.charms?.[charm.id]?.[1]">
+        <button
+          type="button"
+          [class]="state"
+          [class.on]="picked()?.id === charm.id"
+          [attr.aria-label]="
+            (state === 'locked' ? c.unknown : charm.name[lang]) +
+            (state === 'ready' ? ' · ' + c.tradable : '')
+          "
+          (click)="pick(charm)"
+        >
+          @if (flat()) {
+            <app-charm-pic [charm]="charm.id" [secret]="state === 'locked'" />
+          }
+          @if (state !== 'locked') {
+            <span class="tag" aria-hidden="true">{{ state === 'ready' ? c.trade : '✓' }}</span>
+          }
+        </button>
+      </li>
+    }
+  </ul>
+
+  <section class="tray" [class.choosing]="picked() && !fresh()">
+    @if (peeking()) {
+      <div class="asks">
+        <button type="button" class="pill primary" (click)="askHole()">{{ c.askHole }}</button>
+        <button type="button" class="pill" (click)="unpeek()">{{ c.counter }}</button>
+      </div>
+    } @else if (fresh(); as f) {
+      <div class="fresh" role="status">
+        <app-charm-pic [charm]="f.id" />
+        <p>{{ c.got.replace('{name}', f.name) }}</p>
+        <button type="button" class="pill primary" (click)="next()">{{ c.again }}</button>
+      </div>
+    } @else if (offering()) {
+      <p class="hint">{{ i18n.t().ride.resident.offer }}</p>
+      <div class="asks">
+        <button type="button" class="pill primary" (click)="card.emit()">
+          🪪 {{ i18n.t().ride.resident.apply }}
+        </button>
+        <button type="button" class="pill" (click)="pass()">
+          {{ i18n.t().ride.resident.later }}
+        </button>
+      </div>
+    } @else if (picked(); as p) {
+      <div class="row">
+        <h3>{{ c.pick.replace('{name}', p.name[lang]) }}</h3>
+        <button type="button" class="pill" (click)="picked.set(null)">{{ c.cancel }}</button>
+      </div>
+      <ul class="photos">
+        @for (o of choices(); track o.photo.id) {
+          <li>
+            <button type="button" (click)="$event.stopPropagation(); trade(o)">
+              <img [src]="o.photo.url" [alt]="c.trade" />
+            </button>
+          </li>
+        }
+      </ul>
+    } @else {
+      <p class="hint">{{ offers().length ? c.choose : complete() ? c.all : c.nothing }}</p>
+      <div class="asks">
+        @if (branch()) {
+          <button type="button" class="pill" (click)="accuse()">{{ asks.askWho[lang] }}</button>
+          <button type="button" class="pill" (click)="answer('early')">
+            {{ asks.askEarly[lang] }}
+          </button>
+          <button type="button" class="pill" (click)="answer('why')">
+            {{ asks.askWhy[lang] }}
+          </button>
+        } @else {
+          <button type="button" class="pill" (click)="why()">{{ c.why }}</button>
+          <button type="button" class="pill" (click)="frame()">{{ c.frame }}</button>
+          <button type="button" class="pill" (click)="askDice()">{{ c.dice }}</button>
+          @if (at?.hole) {
+            <button type="button" class="pill" (click)="peek()">🕳️ {{ c.hole }}</button>
+          }
+          @if (gifted()) {
+            <button type="button" class="pill" (click)="catchOut()">{{ b()!.ask[lang] }}</button>
+            @if (caught()) {
+              <button type="button" class="pill" (click)="catchOut(true)">
+                {{ b()!.askOnes[lang] }}
+              </button>
+            }
+          }
+          @if (resident()) {
+            <button type="button" class="pill" (click)="card.emit()">
+              🪪 {{ residents.card() ? i18n.t().ride.resident.mine : i18n.t().ride.resident.enter }}
+            </button>
+          }
+          @if (canHang()) {
+            <button type="button" class="pill primary" (click)="plate.emit()">
+              ⏱ {{ c.plate }}
+            </button>
+          }
+        }
+      </div>
+    }
+  </section>
+</dialog>

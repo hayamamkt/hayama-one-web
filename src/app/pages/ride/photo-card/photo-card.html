@@ -30,6 +30,9 @@
     }
   </ul>
   <p class="line">「{{ sh.line }}」</p>
+  @if (tradable()) {
+    <p class="swap">🎐 {{ i18n.t().ride.charms.tradable }}</p>
+  }
   <div class="row">
     @if (full()) {
       <button type="button" class="pill primary" disabled>📔 {{ s.full }}</button>

@@ -4,7 +4,7 @@ import home from '../../../../../public/models/ride/home.json';
 import sunflower from '../../../../../public/models/ride/sunflower.json';
 import { zhTW } from '../../../core/i18n/dict.zh-tw';
 import { RIDE_ISLANDS, RIDE_SPOTS } from '../../../core/site/ride';
-import { RideData, RoadNet, STAR_GAP, starPlaces, START_NODE } from './road';
+import { Edge, RideData, RoadNet, STAR_GAP, STAR_LAPS, starPlaces, START_NODE } from './road';
 
 /** 用真的島資料測：Blender 那邊改了路網，這裡也會知道 */
 const ISLANDS: Record<(typeof RIDE_ISLANDS)[number], RideData> = {
@@ -92,6 +92,14 @@ describe('每座島的路網', () => {
         expect([...ridden].sort()).toEqual(n.edges.map((e) => e.data.id).sort());
       });
 
+      it('挑戰的路線一趟經過每段路，星星全部吃得完；重複的不到 20 公尺，也沒有急轉彎', () => {
+        const legs = n.follow(STAR_LAPS[island]);
+        const length = (edges: Edge[]) => edges.reduce((sum, e) => sum + e.length, 0);
+        expect(new Set(legs.map((l) => l.edge)).size).toBe(n.edges.length);
+        expect(length(legs.map((l) => l.edge)) - length(n.edges)).toBeLessThan(20);
+        for (const { turn } of legs.slice(1)) expect(Math.abs(turn)).toBeLessThan(1.75);
+      });
+
       it('坡度不會陡到騎不上去', () => {
         for (const e of n.edges) {
           for (let s = 0; s < e.length; s += 1) {
@@ -131,6 +139,18 @@ describe('每座島的路網', () => {
       });
     });
   }
+});
+
+describe('挑戰的路線', () => {
+  it('本島騎完剛好停在碼頭路口', () => {
+    const n = new RoadNet(ISLANDS.home);
+    const last = n.follow(STAR_LAPS.home).at(-1)!;
+    expect(n.nodeAhead(n.enter(last, 0))).toBe(n.nodeAhead(n.start()));
+  });
+
+  it('接不起來的路線會說是哪一段', () => {
+    expect(() => net.follow(['pier', 'nowhere'])).toThrow('nowhere');
+  });
 });
 
 describe('富士山島', () => {
