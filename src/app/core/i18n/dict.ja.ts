@@ -1154,7 +1154,7 @@ export const ja: Dict = {
     },
     sfx: '効果音',
     wardrobe: {
-      open: '着替え',
+      open: 'クローゼット',
       title: '着替え',
       close: 'できた',
       rider: 'だれが乗る？',

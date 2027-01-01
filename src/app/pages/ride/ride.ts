@@ -223,9 +223,8 @@ export class RidePage {
   protected readonly wishOpen = signal(false);
   /** 車子停在碼頭、可以進吊飾小舖；小舖、秒數牌的面板開著（同時只會開一個） */
   protected readonly nearShop = signal(false);
-  /** 小舖旁邊的地道口：車子停在附近、直接過去看 */
-  protected readonly nearHole = signal(false);
-  protected readonly toHole = signal(false);
+  /** 車子停在碼頭：還沒出發，或騎回來停下 */
+  protected readonly parked = signal(false);
   protected readonly panel = signal<'shop' | 'plate' | 'rack' | 'card' | null>(null);
   /** 部屋的信箱；車子停在旁邊可以打開 */
   protected readonly mailbox = inject(Mailbox);
@@ -423,16 +422,26 @@ export class RidePage {
   }
 
   /**
-   * 換裝只在出發前（選玩法、看出發前的說明）和騎完停在碼頭的時候；一出發就不能換了。
-   * 船還在海上、正在拍照也不行
+   * 換裝只在碼頭：出發前（選玩法、看說明、還沒騎出去）、騎完或騎回來停下的時候；離開碼頭就不能換了。
+   * 船還在海上、正在拍照、跟著龍飛也不行
    */
   protected readonly canDress = computed(() => {
     if (this.state() !== 'ready') return false;
     const phase = this.phase();
     if (phase === 'docked') return true;
     if (phase === 'sailing' || phase === 'photo') return false;
-    return !this.mode() || !this.briefed();
+    return !this.mode() || !this.briefed() || this.parked();
   });
+
+  /** 逛島時停在碼頭：下面那排多一顆衣櫃（其他時候在右上角） */
+  protected readonly atPier = computed(
+    () =>
+      this.canDress() &&
+      this.parked() &&
+      this.mode() === 'tour' &&
+      this.briefed() &&
+      this.phase() === 'riding',
+  );
 
   /** 這一趟換過裝了（一上島先換裝，按「換好了」才選逛島或挑戰） */
   private readonly dressed = signal(false);
@@ -440,6 +449,7 @@ export class RidePage {
   protected toggleWardrobe(): void {
     if (this.showcase()) return this.closeWardrobe();
     if (!this.canDress()) return;
+    if (this.rideSelfie()) this.toggleRideSelfie();
     this.showcase.set(matchMedia('(max-width: 640px)').matches ? 'bottom' : 'side');
   }
 
@@ -449,16 +459,22 @@ export class RidePage {
 
   /**
    * 拍照相關的快速鍵（騎車、轉頭、快門、拉近拉遠的按鍵在 ride-scene）：
-   * C 停下來拍照；F 坐上小螃蟹、下來；B 打開照片書；V 轉直轉橫；評分卡在的時候 B 貼進照片書、K 先收著、X 丟掉；
+   * C 停下來拍照；O 在碼頭打開衣櫃（Esc 換好了）；F 坐上小螃蟹、下來；B 打開照片書；V 轉直轉橫；評分卡在的時候 B 貼進照片書、K 先收著、X 丟掉；
    * 拍照時按住空白鍵收起相機直接騎；問「結束拍照嗎？」的時候再按一次 Esc 結束，按其他鍵繼續拍。
    * 這裡比場景早收到按鍵（document 比 window 先），用掉的就不往下傳，免得 Enter 又按了快門
    */
   protected onShortcut(e: KeyboardEvent): void {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if ((e.target as HTMLElement | null)?.closest('input, textarea, select, dialog')) return;
+    // 換裝面板開著：按鍵留給面板，後面的車不要跟著跑
+    if (this.showcase()) {
+      if (e.code === 'Escape') this.closeWardrobe();
+      e.stopPropagation();
+      return;
+    }
     if (e.repeat && !this.briefing()) return;
     // 拍照時按空白鍵：收起相機直接騎。不攔下來，場景接著收到空白鍵（已經回到騎車）就開始踩
-    if (e.code === 'Space' && this.phase() === 'photo' && !this.showcase()) {
+    if (e.code === 'Space' && this.phase() === 'photo') {
       this.leavePhoto();
       return;
     }
@@ -477,16 +493,14 @@ export class RidePage {
 
   private shortcut(code: string): (() => void) | null {
     // 出發前的說明還開著：Enter 出發，其他鍵（空白鍵、方向鍵）先不給場景，免得還沒看完車就跑了
-    // 換裝面板開著的時候 Enter 不算（先換好衣服）
-    if (this.briefing())
-      return code === 'Enter' && !this.showcase() ? () => this.briefed.set(true) : () => {};
+    if (this.briefing()) return code === 'Enter' ? () => this.briefed.set(true) : () => {};
     if (this.panel() === 'rack')
       return code === 'Enter' || code === 'Escape' ? () => this.leaveRack() : () => {};
     if (this.wishOpen()) return code === 'Escape' ? () => this.wishOpen.set(false) : () => {};
     if (code === 'KeyR' && this.overhead()) return () => this.followDragon();
     if (code === 'KeyF' && this.plaza()) return () => this.togglePlaza();
     if (code === 'KeyG' && this.nearShop()) return () => this.openShop();
-    if (code === 'KeyH' && this.nearHole()) return () => this.visitHole();
+    if (code === 'KeyO' && this.canDress()) return () => this.toggleWardrobe();
     if (code === 'KeyG' && this.nearMail()) return () => this.openMail();
     if (code === 'KeyT' && this.seat()) return () => this.toggleSeat();
     if (code === 'KeyG' && this.plaza() === 'pool') return () => this.openWish();
@@ -605,14 +619,7 @@ export class RidePage {
   protected openShop(greet: KokoTopic = 'enter'): void {
     this.flatShop.set(!this.ride()?.enterShop());
     this.greet.set(greet);
-    this.toHole.set(false);
     this.panel.set('shop');
-  }
-
-  /** 不看吊飾，直接走到小舖旁邊的洞口 */
-  protected visitHole(): void {
-    this.openShop();
-    this.toHole.set(true);
   }
 
   /** 從首頁直接過來逛小舖：擺好了就站到櫃檯前面，出來才換裝、選玩法 */

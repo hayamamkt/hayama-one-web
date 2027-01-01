@@ -1128,7 +1128,7 @@ export const zhTW = {
     },
     sfx: '音效',
     wardrobe: {
-      open: '換裝',
+      open: '衣櫃',
       title: '換裝',
       close: '換好了',
       rider: '誰來騎',
