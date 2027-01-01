@@ -331,12 +331,15 @@ export class Skirt {
 
   /** 照骨頭現在的姿勢，算裙子蓋在腿上的樣子 */
   drape(seat: Seat): Drape {
-    this.root.updateMatrixWorld(true);
+    // 連車子（外面那幾層）一起更新：車子剛騎走、矩陣還沒算的話，腿和裙子會差一大截
+    this.root.updateWorldMatrix(true, true);
     const toBody = this.root.matrixWorld.clone().invert();
     for (const poser of this.posers) poser.update(toBody);
     const shapes = this.parts.map(({ from }) => from.slice());
     const at = (name: string) =>
-      this.root.getObjectByName(name)!.getWorldPosition(new Vector3()).applyMatrix4(toBody);
+      new Vector3()
+        .setFromMatrixPosition(this.root.getObjectByName(name)!.matrixWorld)
+        .applyMatrix4(toBody);
     const leg = (side: Side) =>
       measure(this.legs[side], side, at(`UpperLeg${side}`), at(`LowerLeg${side}`), seat);
     const [left, right] = [leg('L'), leg('R')];
