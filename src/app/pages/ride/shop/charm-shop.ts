@@ -90,8 +90,6 @@ export class CharmShop {
   readonly flat = input(false);
   /** 剛從秒數牌回來要說的話 */
   readonly greet = input<KokoTopic>('enter');
-  /** 一進來就先去看旁邊的洞 */
-  readonly toHole = input(false);
   /** 島民證開放辦理了 */
   readonly resident = input(false);
   readonly closed = output<void>();
@@ -168,7 +166,6 @@ export class CharmShop {
       this.dialog().nativeElement.showModal();
       await this.photos.load();
       if (this.branch()) return this.chat();
-      if (this.toHole() && this.peek()) return;
       if (talkedOut(this.memory.heard) || (this.box.complete() && this.box.owned().some(isExtra)))
         await this.openB();
       const topic = this.greet();
@@ -268,15 +265,14 @@ export class CharmShop {
   }
 
   /** 走過去看旁邊的洞：先不講話，等客人問 */
-  protected peek(): boolean {
+  protected peek(): void {
     this.peeking.set(!!this.stage()?.peek(true));
-    if (!this.peeking()) return false;
+    if (!this.peeking()) return;
     this.fresh.set(null);
     this.away.set(false);
     this.queue = [];
     this.line.set('');
     clearTimeout(this.idle);
-    return true;
   }
 
   /** 回到櫃檯前面 */

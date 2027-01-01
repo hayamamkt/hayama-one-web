@@ -219,8 +219,8 @@ export interface RideSceneOptions {
   onSeat?: (state: 'can' | 'on' | null) => void;
   /** 車子停在碼頭上，可以進吊飾小舖 */
   onShop?: (near: boolean) => void;
-  /** 車子停在小舖旁邊的地道口附近 */
-  onHole?: (near: boolean) => void;
+  /** 車子停在碼頭那條路上：還沒出發，或騎回來停下 */
+  onPier?: (parked: boolean) => void;
   /** 車子停在部屋的信箱旁邊、離開了 */
   onMailbox?: (near: boolean) => void;
   /** 站在小舖櫃檯前：吊飾和摳摳在畫面上的哪裡（鏡頭還在動是 null） */
@@ -365,8 +365,6 @@ const TOWER_BLOCK_H = 6.4;
 const MAIL_NEAR = 7;
 /** 吊飾小舖開在這條路上（碼頭）：車子停在這條路就能進去 */
 const SHOP_ROAD = 'harbor';
-/** 離地道口這麼近，可以過去看（公尺） */
-const HOLE_NEAR = 12;
 /** 離島的碼頭那條路很長，要離攤子這麼近（公尺）才進得去 */
 const BRANCH_NEAR = 13;
 /** 離島的樹切成多大一塊（公尺，見 tileInstances） */
@@ -485,7 +483,7 @@ export class RideScene {
   private foot: PlazaWalk | null = null;
   private sparkle = false;
   private shop = false;
-  private nearHole = false;
+  private parked = false;
   /** 部屋的信箱（還沒開張是 null）；車子停在旁邊 */
   private mail: MailFlag | null = null;
   private atMail = false;
@@ -983,7 +981,7 @@ export class RideScene {
     this.lastKmh = -1;
     this.press = this.hop = this.fork = null;
     this.crab = this.plaza = this.seat = this.showcase = null;
-    this.canPhoto = this.shop = this.nearHole = this.overhead = this.followable = false;
+    this.canPhoto = this.shop = this.parked = this.overhead = this.followable = false;
     this.learned.walk = this.learned.look = false;
     this.canvas.style.cursor = '';
     this.onBlur(); // 放開所有按鍵
@@ -1162,7 +1160,7 @@ export class RideScene {
     this.setCrab(null);
     this.setPlaza(null);
     this.setShop(false);
-    this.setHole(false);
+    this.setPier(false);
     this.bike.lend(); // 騎士跟著飛走了，車子自己立著等
     this.flight = new DragonFollow(this.camera, this.tower!, this.baseFov);
     this.selfieBlend = 0;
@@ -1489,10 +1487,10 @@ export class RideScene {
     this.opts.onShop?.(near);
   }
 
-  private setHole(near: boolean): void {
-    if (near === this.nearHole) return;
-    this.nearHole = near;
-    this.opts.onHole?.(near);
+  private setPier(parked: boolean): void {
+    if (parked === this.parked) return;
+    this.parked = parked;
+    this.opts.onPier?.(parked);
   }
 
   private setPlaza(state: PlazaState | null): void {
@@ -1809,7 +1807,7 @@ export class RideScene {
       this.setCrab(null);
       this.setPlaza(null);
       this.setShop(false);
-      this.setHole(false);
+      this.setPier(false);
       this.rideSelfie = false;
     }
     this.opts.onPhase(phase);
@@ -2077,7 +2075,9 @@ export class RideScene {
     this.setPlaza(this.nearPlaza() ? 'near' : null);
     const { edge, s, dir } = this.place!;
     this.setShop(this.canPhoto && this.nearShop(edge.data.name));
-    this.setHole(this.shop && !!this.hole && this.hole.distanceTo(bike.root.position) < HOLE_NEAR);
+    // 換裝面板開著也算停在碼頭；挑戰開始計時就不算了
+    const waiting = this.mode === 'tour' || this.lap === null;
+    this.setPier(waiting && this.speed < STILL && !pedal && this.nearShop(edge.data.name));
     this.setMailbox(this.nearMailbox());
     this.recorder.add(dt, edge.data.id, s / edge.length, dir, this.speed > STILL);
     this.showSpeed(this.speed);

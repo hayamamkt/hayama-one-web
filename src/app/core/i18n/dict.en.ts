@@ -1173,7 +1173,7 @@ export const en: Dict = {
     },
     sfx: 'Sound effects',
     wardrobe: {
-      open: 'Outfit',
+      open: 'Wardrobe',
       title: 'Change outfit',
       close: 'Done',
       rider: "Who's riding",
