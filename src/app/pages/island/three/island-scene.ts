@@ -28,7 +28,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { BUILDINGS, type BuildingId } from '../../../core/site/island';
-import { MailFlag } from '../../../shared/three/mail-flag';
+import { MailPost } from '../../../shared/three/mail-post';
 import type { XZ } from '../../../shared/three/geometry';
 import { Gulls } from './gulls';
 import type { Hour } from '../../../core/site/daylight';
@@ -317,7 +317,9 @@ export class IslandScene {
   private fountain: DiceFountain | null = null;
   /** 希戟羅之塔和住在上面的龍 */
   private tower: SigirollTower | null = null;
-  private mail: MailFlag | null = null;
+  private mail: MailPost | null = null;
+  private mailWord = '';
+  private hasMail: boolean | null = null;
   private readonly wind = new Wind();
   private readonly breeze = new Breeze();
   private grassland: Grassland | null = null;
@@ -497,6 +499,7 @@ export class IslandScene {
       if (obj instanceof Mesh && obj.name !== PERCHED_BOX && this.buildingOf(obj))
         this.pickables.push(obj);
     });
+    this.placeMail();
 
     this.mobs.dice = root.getObjectByName('bld_sigiroll_dice');
     this.diceY = this.mobs.dice?.position.y ?? 0;
@@ -850,6 +853,7 @@ export class IslandScene {
     if (this.kingHere?.update(dt, this.camera.position, animate)) this.dirty = true;
     if (this.emotes.update(dt, this.camera, animate)) this.dirty = true;
     if (this.crabSign?.update(dt, this.camera, this.night, false, animate)) this.dirty = true;
+    this.mail?.update(dt, this.camera, animate);
     if (this.slime?.update(t, dt, animate)) this.dirty = true;
     if (this.gulls?.update(t, dt, animate)) this.dirty = true;
     if (!(animate || moved || this.dirty || this.lights.busy)) return;
@@ -1019,9 +1023,29 @@ export class IslandScene {
 
   /** 部屋的信箱：有沒拆的信就豎旗子；null 是信箱還沒開張 */
   setMail(mail: boolean | null): void {
-    if (mail === null) return;
-    if (!this.mail) this.scene.add((this.mail = new MailFlag()).root);
-    this.mail.set(mail);
+    this.hasMail = mail;
+    this.placeMail();
+  }
+
+  /** 島載好、信箱也開張了才搬 */
+  private placeMail(): void {
+    if (this.hasMail === null || !this.pickables.length) return;
+    if (!this.mail) {
+      this.mail = MailPost.install(this.scene);
+      this.mail.setWord(this.mailWord);
+      this.mail.root.userData['building'] = 'blog';
+      this.pickables.push(this.mail.root);
+      this.scene.add(this.mail.root);
+    }
+    this.mail.set(this.hasMail);
+    this.renderer.shadowMap.needsUpdate = true;
+    this.dirty = true;
+  }
+
+  /** 信箱上那塊「有信」，跟著語言換 */
+  setMailWord(word: string): void {
+    this.mailWord = word;
+    this.mail?.setWord(word);
     this.dirty = true;
   }
 

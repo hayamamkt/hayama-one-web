@@ -37,7 +37,7 @@ import {
 } from '../../../core/site/photo-score';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
-import { MAILBOX_AT, MailFlag } from '../../../shared/three/mail-flag';
+import { MAILBOX_AT, MailPost } from '../../../shared/three/mail-post';
 import { LampPool } from '../../../shared/three/lamp-pool';
 import type { Hour } from '../../../core/site/daylight';
 import { branchOf } from '../../../core/site/koko-branch';
@@ -487,7 +487,9 @@ export class RideScene {
   private shop = false;
   private nearHole = false;
   /** 部屋的信箱（還沒開張是 null）；車子停在旁邊 */
-  private mail: MailFlag | null = null;
+  private mail: MailPost | null = null;
+  private mailWord = '';
+  private hasMail: boolean | null = null;
   private atMail = false;
   /** 別的訪客騎過的身影；這一趟的路線 */
   private ghosts: GhostRiders | null = null;
@@ -753,6 +755,7 @@ export class RideScene {
     this.look.lineUp(root, data.lamps);
     this.scene.add(root, plants.scene);
     this.solids = [root, plants.scene];
+    this.placeMail();
     this.net = new RoadNet(data);
     // 骰子廣場的噴水骰塔；車子可以停在離廣場最近的那條路邊，下車走進去
     const plazaAt = root.getObjectByName('plaza')?.getWorldPosition(new Vector3());
@@ -1466,9 +1469,26 @@ export class RideScene {
 
   /** 部屋的信箱：有沒拆的信就豎旗子；null 是信箱還沒開張 */
   setMail(mail: boolean | null): void {
-    if (mail === null || !this.isHome) return;
-    if (!this.mail) this.scene.add((this.mail = new MailFlag()).root);
-    this.mail.set(mail);
+    this.hasMail = mail;
+    this.placeMail();
+  }
+
+  /** 島載好、信箱也開張了才搬 */
+  private placeMail(): void {
+    if (this.hasMail === null || !this.isHome || !this.solids.length) return;
+    if (!this.mail) {
+      this.mail = MailPost.install(this.scene);
+      this.mail.setWord(this.mailWord);
+      this.scene.add(this.mail.root);
+    }
+    this.mail.set(this.hasMail);
+    this.renderer.shadowMap.needsUpdate = true;
+  }
+
+  /** 信箱上那塊「有信」，跟著語言換 */
+  setMailWord(word: string): void {
+    this.mailWord = word;
+    this.mail?.setWord(word);
   }
 
   private setMailbox(near: boolean): void {
@@ -1939,6 +1959,7 @@ export class RideScene {
     this.animateStars(t, dt, animate);
     this.followCamera(dt);
     this.showCrabSign(dt, animate);
+    this.mail?.update(dt, this.camera, animate);
     this.followGround();
     if (this.snapping) return this.snapSharp();
     if (this.frames++ % this.quality.level.shadowGap === 0)

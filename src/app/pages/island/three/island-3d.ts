@@ -106,6 +106,7 @@ export class Island3d {
       scene.setHour(this.hour());
       scene.setSelected(this.selected());
       scene.setCover(this.cover());
+      scene.setMailWord(i18n.t().mailbox.badge);
       scene.setMail(this.mail());
       scene.setStallSign(i18n.t().ride.plaza.stall);
       scene.setCrabCoin(i18n.t().ride.crab.coin);
@@ -188,6 +189,10 @@ export class Island3d {
     effect(() => {
       const words = i18n.t().ride.plaza.stall;
       this.scene?.setStallSign(words);
+    });
+    effect(() => {
+      const word = i18n.t().mailbox.badge;
+      this.scene?.setMailWord(word);
     });
     effect(() => {
       const mail = this.mail();

@@ -241,7 +241,7 @@ def build_room(x, z, y):
         p += blooms(x + W / 2 + 0.3, z - 1.05 + k * 0.5, y + 0.15, 0.24, n=5)
 
     # 門口左邊那台腳踏車另外建（build_bike），首頁點得到它，也不會跟著房子一起放大
-    # 信箱
+    # 信箱（開張後網站會收掉這個，換成門口路邊的那個，見 src/app/shared/three/mail-post.ts；搬動時要一起改）
     mx, mz = x + W / 2 + 0.85, fz - 0.4
     p += [box(mx, mz, y, 0.08, 0.08, 0.85, mat(WOOD_D), bevel=0.01),
           box(mx, mz, y + 0.85, 0.3, 0.42, 0.26, mat("#7B4DFF"), bevel=0.06)]
