@@ -1,6 +1,6 @@
 ---
 title: "Devlog: The pier is open! A monkey minds the shop, a goblin makes deliveries, and the dragon now circles the coast"
-date: 2027-01-01T04:40:00.000Z
+date: 2027-01-01T04:20:00.000Z
 summary: "Opening day on New Year's Day: a charm shop, resident cards, sunsets, a pier where you can change outfits any time, and a goblin hauling a whole sack of fish bones."
 translation: machine
 ---
