@@ -35,6 +35,7 @@ import { drawFace, FACE_H, FACE_W, faceOf } from '../looks/face';
 import { Cloth, layCloth } from './fabric';
 import { Flutter } from './flutter';
 import { type Bones, reach } from './limb';
+import { SeatedSkirt, SKIRTS } from './seated-skirt';
 import type { Blend, PerHour } from '../../../shared/three/sky-cycle';
 
 /** 換裝時決定穿哪一件的部位（其他部位是顏色） */
@@ -142,6 +143,8 @@ export class Rider {
   /** 程式另外擺過的骨頭（揮手、坐著時的腳），和動畫給的姿勢 */
   private bent: [Object3D, Quaternion][] = [];
   private readonly flutter = new Flutter();
+  /** 坐下來的裙子：坐下時才算；null 是沒穿裙子，undefined 是換過穿搭還沒算 */
+  private seated?: SeatedSkirt | null;
   /** 下一次眨眼還有幾秒；正在閉眼的話是負的 */
   private blink = 2;
 
@@ -262,6 +265,8 @@ export class Rider {
 
   /** 換裝：照 outfit.pick 顯示衣服、上色、鋪花紋、畫臉、調變形和身形 */
   setOutfit(o: Outfit): void {
+    this.seated?.set(0);
+    this.seated = undefined;
     const opt = (part: Part) => ITEMS[part][o.pick[part]] ?? ITEMS[part][0];
     // 新髮型、新衣服萬一沒載到，先穿第一個選項，不要光著
     const worn = (part: Part) => {
@@ -381,6 +386,7 @@ export class Rider {
   /** 騎車的姿勢。crank：曲柄轉到幾弧度；steer：把手（正＝往左）；stand：停車撐地 0～1 */
   ride(crank: number, steer = 0, stand = 0): void {
     this.restBent();
+    this.seated?.set(0);
     const t = (((crank / (Math.PI * 2)) % 1) + 1) % 1;
     const turn = Math.max(-1, Math.min(1, steer / RIDE.steer));
     const w = {
@@ -400,6 +406,7 @@ export class Rider {
   /** 下車用走的：這一格走了 distance 公尺，0 就是站著 */
   stroll(dt: number, distance: number): void {
     this.restBent();
+    this.seated?.set(0);
     const { Idle, Walk } = this.act;
     this.pace += ((distance > 0 ? 1 : 0) - this.pace) * (1 - Math.exp(-dt * 12));
     Idle.time = (Idle.time + dt) % Idle.getClip().duration;
@@ -420,6 +427,7 @@ export class Rider {
   sit(clip: SitClip, time: number): void {
     this.restBent();
     for (const name of [...RIDE_CLIPS, ...FOOT_CLIPS]) this.act[name].setEffectiveWeight(0);
+    const skirt = this.seated === undefined ? (this.seated = this.skirt()) : this.seated;
     for (const name of SIT_CLIPS) this.act[name].setEffectiveWeight(name === clip ? 1 : 0);
     const a = this.act[clip];
     const length = a.getClip().duration;
@@ -428,8 +436,30 @@ export class Rider {
     // 手放在大腿上：腿比較粗的體型，手跟著墊高，才不會陷進腿裡
     const t = a.time / length;
     const down = clip === 'SitIdle' ? 1 : clip === 'SitDown' ? t : 1 - t;
+    skirt?.set(clip === 'SitIdle' ? 1 : 1 - this.sitAhead(clip, t) / SIT[this.model].slide);
     const thick = Math.max(0, this.shaped.leg - 1) * THIGH * this.eye;
     this.lift(['UpperArm', 'LowerArm', 'Hand'], thick * down);
+  }
+
+  /** 現在穿的裙子坐下來的樣子（沒穿裙子就是 null） */
+  private skirt(): SeatedSkirt | null {
+    const worn = [...this.pieces].filter(([, o]) => o.visible);
+    const skirt = worn.find(([n]) => SKIRTS.includes(n));
+    if (!skirt) return null;
+    for (const clip of SIT_CLIPS) this.act[clip].setEffectiveWeight(clip === 'SitIdle' ? 1 : 0);
+    this.act.SitIdle.time = 0;
+    this.mixer.update(0);
+    const isSkin = (m: SkinnedMesh) => (m.material as MeshBasicMaterial).name === 'outfit_skin';
+    const shoes = worn.filter(([n]) => /^(Shoes|Socks)_/.test(n)).flatMap(([, o]) => meshesOf(o));
+    return new SeatedSkirt(
+      meshesOf(skirt[1]),
+      [...meshesOf(this.root, isSkin), ...shoes],
+      this.root,
+      {
+        y: SIT_HIP,
+        edge: SIT[this.model].edge,
+      },
+    );
   }
 
   /**
@@ -583,6 +613,18 @@ export class Rider {
       if (i !== undefined && mesh.morphTargetInfluences) mesh.morphTargetInfluences[i] = +k;
     }
   }
+}
+
+/** 底下的蒙皮網格 */
+function meshesOf(
+  root: Object3D,
+  want: (mesh: SkinnedMesh) => boolean = () => true,
+): SkinnedMesh[] {
+  const found: SkinnedMesh[] = [];
+  root.traverse((o) => {
+    if (o instanceof SkinnedMesh && want(o)) found.push(o);
+  });
+  return found;
 }
 
 const includes = (list: readonly string[], v: string) => list.includes(v);

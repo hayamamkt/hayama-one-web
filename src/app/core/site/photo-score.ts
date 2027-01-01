@@ -44,6 +44,8 @@ export const THINGS = [
   'treant',
   'goblin',
   'bone_pile', // 塔底下的魚骨堆
+  'burrow', // 哥布林的地道口：塔旁邊、小舖旁邊各一個
+  'bone_sacks', // 小舖旁邊那幾包魚骨頭
   'slime_king', // 也是史萊姆（kind 是 slime）：史萊姆的加分、稀有印章都算
   'sigiroll_dragon',
   'dragon_small', // 龍正在吃小魚、抓大魚、扛巨大魚、巨大魚逃走：各有名字和評語（主角是龍，id 看牠現在在做什麼）

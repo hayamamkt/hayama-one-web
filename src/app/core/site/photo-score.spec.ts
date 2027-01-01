@@ -117,6 +117,8 @@ describe('scorePhoto', () => {
       'treant',
       'goblin',
       'bone_pile',
+      'burrow',
+      'bone_sacks',
       'sigiroll_dragon',
       'dragon_small',
       'dragon_big',

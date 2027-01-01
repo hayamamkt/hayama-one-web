@@ -10,7 +10,7 @@ import { type Sight, sightsOf } from './sights';
  *
  * 一張照片拍下來先放在「底片匣」（book 是 null），連同當下的分數和評語。
  * 想留的貼進那座島的照片書（paste），每張可以調裁切的形狀、放大縮小、移動、旋轉；拍壞的丟掉（discard）。
- * 一座島一本書，一開始都是空白的。一本最多 BOOK_PAGES 頁、一頁兩張，滿了就要先拿掉一張才能再貼（不然大家會一直塞）。
+ * 一座島一本書，一開始都是空白的。一頁兩張，頁數看那座島拍得到幾種（bookPages），滿了就要先拿掉一張才能再貼（不然大家會一直塞）。
  *
  * 以前的明信片（資料庫第 1 版）在打開第 2 版時搬過來，直接貼在書裡，沒有分數。
  */
@@ -60,11 +60,17 @@ export interface Print {
 
 export const ZOOM_MAX = 3;
 
-/** 一本照片書幾頁、一頁幾張 */
-export const BOOK_PAGES = 20;
+/** 照片書一頁幾張 */
 export const PER_PAGE = 2;
-/** 一本最多貼幾張 */
-export const BOOK_SIZE = BOOK_PAGES * PER_PAGE;
+/** 一本最少幾頁；頁數不夠時一次加幾頁 */
+const MIN_PAGES = 20;
+const PAGE_STEP = 10;
+
+/** 這座島的照片書幾頁：拍得到的每一種都貼得下一張，島上多了新東西，書自己會變厚 */
+export const bookPages = (island: RideIsland): number =>
+  Math.max(MIN_PAGES, Math.ceil(sightsOf(island).length / PER_PAGE / PAGE_STEP) * PAGE_STEP);
+/** 這座島的照片書最多貼幾張 */
+export const bookSize = (island: RideIsland): number => bookPages(island) * PER_PAGE;
 
 /** 剛貼上去的樣子：跟拍到的一樣（直的照片用直的框），稍微歪一點點，比較像手貼的 */
 export const freshPrint = (order: number, seed: number, shape: Shape = 'wide'): Print => ({
@@ -128,7 +134,7 @@ export class Photos {
 
   /** 這座島的書貼滿了沒 */
   full(island: RideIsland): boolean {
-    return this.book(island).length >= BOOK_SIZE;
+    return this.book(island).length >= bookSize(island);
   }
 
   /** 這座島底片匣裡的照片，新的在前面 */

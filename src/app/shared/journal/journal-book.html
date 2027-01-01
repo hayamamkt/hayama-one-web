@@ -73,7 +73,7 @@
             >
           }
           <small class="fill" [class.full]="full()">
-            {{ j.fill.replace('{n}', '' + book().length).replace('{max}', '' + bookSize) }}
+            {{ j.fill.replace('{n}', '' + book().length).replace('{max}', '' + bookSize()) }}
           </small>
         </h3>
         @let got = found();
@@ -121,7 +121,7 @@
                   }
                 }
                 <small class="no">
-                  {{ j.page.replace('{n}', '' + ($index + 1)).replace('{max}', '' + bookPages) }}
+                  {{ j.page.replace('{n}', '' + ($index + 1)).replace('{max}', '' + bookPages()) }}
                 </small>
               </li>
             }

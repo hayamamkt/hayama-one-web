@@ -42,7 +42,7 @@ While at it, I set a rule: from now on, any new thing added in Blender is recogn
 
 The old travel journal became a photo book, one book per island. Photos you've taken go into the film tray first, you pick the ones you want and paste them in yourself, and bad ones get thrown away. Pasted photos can be switched to landscape, square or portrait, and can be enlarged, moved and rotated, using a crop, so the original isn't touched. The postcards you collected earlier were moved in too, so they won't disappear.
 
-After pasting a dozen or so photos I found the whole book scrolled away along with the bookshelf and the film tray, so I changed it to keep the top and bottom fixed and scroll only the pages in the middle. Each book has a limit too: 20 pages and 40 photos, otherwise someone would surely keep stuffing it nonstop. Tap a photo in the film tray to spread it open and see its score from back then.
+After pasting a dozen or so photos I found the whole book scrolled away along with the bookshelf and the film tray, so I changed it to keep the top and bottom fixed and scroll only the pages in the middle. Each book has a limit too: 20 pages and 40 photos, otherwise someone would surely keep stuffing it nonstop. (There is more to photograph on the island now, so the book has since grown thicker.) Tap a photo in the film tray to spread it open and see its score from back then.
 
 ## Island residents: slimes and the Mimic
 

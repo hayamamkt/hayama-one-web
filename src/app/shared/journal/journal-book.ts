@@ -11,8 +11,8 @@ import {
 import { I18n } from '../../core/i18n/i18n';
 import { ORIGIN } from '../../core/i18n/langs';
 import {
-  BOOK_PAGES,
-  BOOK_SIZE,
+  bookPages,
+  bookSize,
   PER_PAGE,
   type Photo,
   Photos,
@@ -43,7 +43,7 @@ import { PrintEditor } from './print-editor';
  * 一座島一本（上面一排是書架，還沒去過的島顏色淡一點），一開始都是空白的。
  * 沒開放的島整本收起來，也不說還有幾座；只剩一座島時連書架也不用擺。
  * 打開一本：上面是這座島拍到幾樣、總共幾樣（sights.ts）；點開才列出拍到過的，沒拍到的不透露，
- * 中間是一頁頁貼好的照片（一頁兩張，最多 20 頁；沒滿的話最後總有空位），下面是底片匣：拍了還沒貼的照片和分數，可以貼上或丟掉。
+ * 中間是一頁頁貼好的照片（一頁兩張，頁數跟著島上拍得到的種類；沒滿的話最後總有空位），下面是底片匣：拍了還沒貼的照片和分數，可以貼上或丟掉。
  * 上下兩塊固定，只有中間的書頁會捲。
  * 點書裡的照片可以調整（print-editor.ts）、寄給朋友。
  * 另一個分頁是這座島的吊飾（charm-page.ts）；拍到怪物、還沒換吊飾的照片，角落有個小吊飾記號。
@@ -68,8 +68,8 @@ export class JournalBook {
   protected readonly stamps = RIDE_STAMPS;
   protected readonly formatTime = formatTime;
   protected readonly castName = castName;
-  protected readonly bookSize = BOOK_SIZE;
-  protected readonly bookPages = BOOK_PAGES;
+  protected readonly bookSize = computed(() => bookSize(this.open()));
+  protected readonly bookPages = computed(() => bookPages(this.open()));
   /** 翻開的是哪一本 */
   protected readonly open = signal<RideIsland>('home');
   /** 看照片還是看吊飾 */
@@ -89,11 +89,11 @@ export class JournalBook {
   protected readonly book = computed(() => this.photos.book(this.open()));
   protected readonly roll = computed(() => this.photos.roll(this.open()));
   /** 這本貼滿了沒 */
-  protected readonly full = computed(() => this.book().length >= BOOK_SIZE);
+  protected readonly full = computed(() => this.book().length >= this.bookSize());
   /** 一頁兩張；還沒滿就在最後留空位給下一張 */
   protected readonly pages = computed(() => {
     const list = this.book();
-    const slots = Math.min(list.length + 1, BOOK_SIZE);
+    const slots = Math.min(list.length + 1, this.bookSize());
     const pages: (Photo | null)[][] = [];
     for (let i = 0; i < slots; i += PER_PAGE) pages.push([list[i] ?? null, list[i + 1] ?? null]);
     return pages;

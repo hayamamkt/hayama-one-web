@@ -477,6 +477,8 @@ export const en: Dict = {
         treant: 'Little Treant',
         goblin: 'Goblin',
         bone_pile: 'Fishbone Pile',
+        burrow: 'Goblin’s Tunnel',
+        bone_sacks: 'Sack of Fishbones',
         slime_king: 'Big Puru King',
         sigiroll_dragon: 'Dragon',
         sigiroll_nest: "Dragon's Nest",
@@ -637,6 +639,16 @@ export const en: Dict = {
           'The dragon finishes dinner and drops the rest downstairs. On other islands you’d get fined for that.',
           'Nothing but bones, picked perfectly clean. A litterbug, yes, but never a wasteful one.',
           'Get your photos in now. Once the pile is full, somebody small and green comes to collect.',
+        ],
+        burrow: [
+          'A neat ring of stones around the opening. It may be a hole, but it is also somebody’s front door.',
+          'Koko says the shop came first. The goblin says the hole came first. This photo declines to take sides.',
+          'Look in, and it’s pitch black. Whoever is down there looks out and sees your lens.',
+        ],
+        bone_sacks: [
+          'The courier has already left. No doorbell, no delivery slip.',
+          'It didn’t all fit, so a few bones got to stick out and enjoy the view.',
+          'There’s even a patch sewn on. Somebody has been at this job for a while.',
         ],
         slime_king: [
           'Big Puru King: "You may photograph me. Once the crown is straight."',
