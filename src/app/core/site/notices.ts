@@ -181,9 +181,9 @@ export const NOTICES: readonly Notice[] = [
     date: '2027-01-01',
     text: {
       'zh-tw':
-        '🌇 島上有夕陽和日出了！白天換到夜晚，太陽會慢慢落進海裡，路燈和窗戶一盞一盞亮起來。傍晚五點半、清晨五點半來的那一小時，天色會停著等你拍，照片還會蓋上特別的印章。',
-      en: '🌇 The island has sunsets and sunrises now! Switch from day to night and the sun sinks into the sea while lamps and windows light up one by one. Visit in the hour after 5:30, morning or evening, and the sky holds still for you. Photos of it get a special stamp.',
-      ja: '🌇 島に夕日と日の出がやってきました！昼から夜に切り替えると、太陽がゆっくり海に沈み、街灯と窓がひとつずつ灯ります。朝と夕方の5時半から1時間は、空がそのまま待っていてくれます。写真には特別なスタンプも。',
+        '🌇 島上有夕陽和日出了！右上角可以直接選日出、白天、夕陽、夜晚，太陽會慢慢移過去，路燈和窗戶一盞一盞亮起來。選了夕陽再去騎車，對著太陽拍照，照片會蓋上特別的印章。',
+      en: '🌇 The island has sunsets and sunrises now! Pick sunrise, day, sunset or night at the top right, and the sun moves there while lamps and windows light up one by one. Pick sunset, go for a ride and photograph the sun to get a special stamp.',
+      ja: '🌇 島に夕日と日の出がやってきました！右上で日の出・昼・夕日・夜をえらぶと、太陽がゆっくり動いて、街灯と窓がひとつずつ灯ります。夕日をえらんで自転車で出かけ、太陽を撮ると、写真に特別なスタンプがつきます。',
     },
     link: ['ride', 'home'],
   },

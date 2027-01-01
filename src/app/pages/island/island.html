@@ -96,7 +96,7 @@
         <app-music-button round />
         <app-theme-button round />
         <div class="mood" role="group" [attr.aria-label]="t.island.mood">
-          @for (h of hours(); track h) {
+          @for (h of hours; track h) {
             <button
               type="button"
               [attr.aria-pressed]="light.hour() === h"
