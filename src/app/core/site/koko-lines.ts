@@ -25,6 +25,7 @@ export type KokoTopic =
   | 'owe' // 骰子廣場的帳：丟過骰子的，先客套
   | 'count' // 再報數字（{n} 是幾顆）
   | 'none' // 一顆都還沒丟
+  | 'hole' // 站在小舖旁邊的洞口問「這是什麼？」
   | 'offer' // 問要不要辦島民證（只問一次）
   | 'pass' // 先不辦
   | 'issued'; // 證件辦好了
@@ -289,6 +290,29 @@ export const KOKO: Readonly<Record<KokoTopic, Lines>> = {
       'これは……自分で持っていて。本当に。',
       '足が四本までなら歓迎。六本以上は、外で待ってもらって。',
       '写真、もう少し離して。もっと。うん、きれいだね、しまって。',
+    ],
+  },
+  hole: {
+    'zh-tw': [
+      '這個？哥布林的地道。牠說牠早就在這裡挖了，我說我早就在這裡開店了。……我們決定不要再討論。',
+      '另一頭在龍那座塔的旁邊。走路要繞一大圈，鑽這裡一下就到。過路費？沒有。我只是問過。',
+      '旁邊那幾包是龍吃剩的魚骨頭。牠丟了就走，也不留張收據。',
+      '骨頭要拿來做什麼？先放著。人家送上門的東西，我不會急著問為什麼。',
+      '頭不要伸進去看。上次我伸進去，牠剛好要出來，我們兩個都叫了。牠叫得比較大聲。……差不多大聲。',
+    ],
+    en: [
+      'This? It’s the goblin’s tunnel. It says it was digging here first. I say I opened shop here first. …We agreed to stop discussing it.',
+      'The other end is next to the dragon’s tower. It’s a long way round on foot, and no time at all through here. A toll? No. I only asked.',
+      'Those sacks are fishbones, the dragon’s leftovers. The goblin drops them off and goes. Never leaves a receipt.',
+      'What are the bones for? They can sit there for now. When something turns up at my door, I don’t rush to ask why.',
+      'Don’t stick your head in. Last time I did, the goblin was on its way out, and we both screamed. It was louder. …About the same.',
+    ],
+    ja: [
+      'これ？ゴブリンの地下道だよ。向こうは先に掘ってたって言うし、私は先に店を出してたって言う。……もう話し合わないことにした。',
+      '反対側は、竜のいる塔のすぐ横。歩くとぐるっと遠回り、ここを通ればあっという間。通行料？ないよ。聞いてみただけ。',
+      '横の袋は、竜が食べ残した魚の骨。ぽいっと置いて、すぐ帰るんだ。受け取りも書かずに。',
+      '骨を何に使うかって？とりあえず置いてある。向こうから届いたものに、あわてて理由は聞かない主義。',
+      '頭は入れないほうがいいよ。前にのぞいたら、ちょうど出てくるところで、二人とも叫んだ。向こうのほうが大声だった。……同じくらいかも。',
     ],
   },
   locked: {

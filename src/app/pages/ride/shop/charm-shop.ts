@@ -49,6 +49,8 @@ export interface CharmStage {
   skip(): void;
   /** 分店店長的變裝掉下來 */
   slip(): void;
+  /** 走過去看旁邊的洞、回到櫃檯；回傳現在是不是站在洞口 */
+  peek(on: boolean): boolean;
 }
 
 /** 放著不理牠多久會自言自語 */
@@ -88,6 +90,8 @@ export class CharmShop {
   readonly flat = input(false);
   /** 剛從秒數牌回來要說的話 */
   readonly greet = input<KokoTopic>('enter');
+  /** 一進來就先去看旁邊的洞 */
+  readonly toHole = input(false);
   /** 島民證開放辦理了 */
   readonly resident = input(false);
   readonly closed = output<void>();
@@ -128,6 +132,8 @@ export class CharmShop {
   protected readonly offering = signal(false);
   /** 摳摳正在掏：面板先讓開，看得到後面的島 */
   protected readonly watching = signal(false);
+  /** 站在旁邊的洞口 */
+  protected readonly peeking = signal(false);
   /** 剛換到的吊飾 */
   protected readonly fresh = signal<{ id: string; name: string } | null>(null);
   /** 接著要講完的幾句（一次點一下） */
@@ -162,6 +168,7 @@ export class CharmShop {
       this.dialog().nativeElement.showModal();
       await this.photos.load();
       if (this.branch()) return this.chat();
+      if (this.toHole() && this.peek()) return;
       if (talkedOut(this.memory.heard) || (this.box.complete() && this.box.owned().some(isExtra)))
         await this.openB();
       const topic = this.greet();
@@ -260,6 +267,30 @@ export class CharmShop {
     this.truth.set(true);
   }
 
+  /** 走過去看旁邊的洞：先不講話，等客人問 */
+  protected peek(): boolean {
+    this.peeking.set(!!this.stage()?.peek(true));
+    if (!this.peeking()) return false;
+    this.fresh.set(null);
+    this.away.set(false);
+    this.queue = [];
+    this.line.set('');
+    clearTimeout(this.idle);
+    return true;
+  }
+
+  /** 回到櫃檯前面 */
+  protected unpeek(): void {
+    this.stage()?.peek(false);
+    this.peeking.set(false);
+    this.topic(this.offers().length ? 'enter' : 'empty');
+  }
+
+  /** 站在洞口問：這是什麼？ */
+  protected askHole(): void {
+    this.topic('hole');
+  }
+
   /** 問骰子廣場那箱骰子的帳 */
   protected askDice(): void {
     this.fresh.set(null);
@@ -311,10 +342,11 @@ export class CharmShop {
     else this.topic('locked');
   }
 
-  /** Esc：正在挑照片就先放下，不然就離開 */
+  /** Esc：正在挑照片就先放下，在洞口就回櫃檯，不然就離開 */
   protected escape(e: Event): void {
-    if (!this.picked()) return;
+    if (!this.picked() && !this.peeking()) return;
     e.preventDefault();
+    if (this.peeking()) this.unpeek();
     this.picked.set(null);
   }
 

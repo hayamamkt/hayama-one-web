@@ -7,6 +7,7 @@
   [class.flat]="flat()"
   [class.moving]="!flat() && !at"
   [class.watching]="watching()"
+  [class.peeking]="peeking()"
   (click)="skip()"
   (cancel)="escape($event)"
   (close)="closed.emit()"
@@ -15,7 +16,12 @@
     <span aria-hidden="true">←</span> {{ c.close }}
   </button>
 
-  <div class="talk" [style.--x.px]="at?.head?.[0]" [style.--y.px]="at?.head?.[1]">
+  <div
+    class="talk"
+    [hidden]="!line()"
+    [style.--x.px]="at?.head?.[0]"
+    [style.--y.px]="at?.head?.[1]"
+  >
     <button type="button" class="bubble" (click)="talk()">
       <b>{{ branch()?.name?.[lang] ?? c.keeper }}</b>
       <span aria-live="polite">{{ line() }}</span>
@@ -37,6 +43,18 @@
       <img [src]="'/art/ride/koko/' + day + '-' + face() + '.webp'" alt="" />
     }
   </button>
+
+  @if (at?.hole; as hole) {
+    <button
+      type="button"
+      class="hole"
+      [style.--x.px]="hole[0]"
+      [style.--y.px]="hole[1]"
+      [style.--gap.px]="at?.gap"
+      [attr.aria-label]="peeking() ? c.askHole : c.hole"
+      (click)="peeking() ? askHole() : peek()"
+    ></button>
+  }
 
   <ul class="charms" [style.--gap.px]="at?.gap">
     @for (charm of charms(); track charm.id) {
@@ -64,7 +82,12 @@
   </ul>
 
   <section class="tray" [class.choosing]="picked() && !fresh()">
-    @if (fresh(); as f) {
+    @if (peeking()) {
+      <div class="asks">
+        <button type="button" class="pill primary" (click)="askHole()">{{ c.askHole }}</button>
+        <button type="button" class="pill" (click)="unpeek()">{{ c.counter }}</button>
+      </div>
+    } @else if (fresh(); as f) {
       <div class="fresh" role="status">
         <app-charm-pic [charm]="f.id" />
         <p>{{ c.got.replace('{name}', f.name) }}</p>
@@ -109,6 +132,9 @@
           <button type="button" class="pill" (click)="why()">{{ c.why }}</button>
           <button type="button" class="pill" (click)="frame()">{{ c.frame }}</button>
           <button type="button" class="pill" (click)="askDice()">{{ c.dice }}</button>
+          @if (at?.hole) {
+            <button type="button" class="pill" (click)="peek()">🕳️ {{ c.hole }}</button>
+          }
           @if (gifted()) {
             <button type="button" class="pill" (click)="catchOut()">{{ b()!.ask[lang] }}</button>
             @if (caught()) {
