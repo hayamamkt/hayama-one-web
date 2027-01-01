@@ -32,7 +32,7 @@ const EVERYWHERE: readonly Sight[] = [
 ];
 
 /** 跟著開關上島的（bone-store.ts） */
-const GOBLIN: readonly Sight[] = ['goblin', 'bone_pile'];
+const GOBLIN: readonly Sight[] = ['goblin', 'bone_pile', 'burrow', 'bone_sacks'];
 
 /** 本島才有的 */
 const HOME: readonly Sight[] = [

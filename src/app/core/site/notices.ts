@@ -89,6 +89,17 @@ export const NOTICES: readonly Notice[] = [
   ...OPEN_SEA.map((island) => SEA_NOTICES[island]).reverse(),
   ...(RESIDENT_OPEN ? [RESIDENT_NOTICE] : []),
   {
+    id: 'thicker-book',
+    date: '2027-01-01',
+    text: {
+      'zh-tw':
+        '📔 照片書加厚了！本島那本從 40 張變成 60 張，島上拍得到的每一種都貼得下。已經貼好的照片都在原位。',
+      en: '📔 The photo book got thicker! The one for the home island now holds 60 photos instead of 40, enough for one of everything you can photograph here. Photos you already pasted stay right where they are.',
+      ja: '📔 フォトブックが厚くなりました！この島の一冊は 40 枚から 60 枚に。島で撮れるものを全種類貼れます。もう貼ってある写真は、そのままの場所にあります。',
+    },
+    link: ['ride', 'home'],
+  },
+  {
     id: 'charm-shop',
     date: '2027-01-01',
     text: {

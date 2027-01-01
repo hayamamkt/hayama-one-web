@@ -1038,7 +1038,8 @@ export class RideScene {
     this.hole = burrows[1]!.position;
     this.stall?.dig(this.hole);
     this.scene.add(goblin.root, sacks.root, ...burrows);
-    this.things.push(...burrows.map((hole) => ({ id: 'burrow', parts: [hole] })));
+    // 島模型載好時已經掃過一遍了，後來才擺上去的要自己登記，拍照才認得
+    this.things.push(...[sacks.root, ...burrows].flatMap(findThings));
   }
 
   /** 換天色：開始畫以後會演一段日落或日出，還沒開始（或減少動態效果）就直接換好 */
