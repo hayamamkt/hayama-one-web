@@ -57,7 +57,7 @@ node tools/ride-kit/portraits.mjs   # 髮型那一頁的小照片要重拍
 
 ## 大頭照
 
-換裝面板選人的四張大頭照（`public/art/ride/riders/*.webp`）、髮型的小照片（`public/art/ride/hair.webp`）是用網站同一份 `rider.ts` 拍的：
+換裝面板選人的四張大頭照（`public/art/ride/riders/*.webp`）、髮型的小照片（`public/art/ride/hair.webp`）是用網站同一份 `rider.ts` 拍的。髮型那張的模特兒是沒有五官的素色人偶，看不出性別：
 
 ```bash
 node tools/ride-kit/portraits.mjs
