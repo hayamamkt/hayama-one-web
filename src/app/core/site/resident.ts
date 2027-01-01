@@ -15,7 +15,7 @@ import { today } from './wish-store';
  */
 
 /** 島民證開放辦理了沒。還沒的話整個看不到，網址加 ?resident 可以先試 */
-export const RESIDENT_OPEN: boolean = false;
+export const RESIDENT_OPEN: boolean = true;
 export const RESIDENT_PARAM = 'resident';
 export const residentOpen = (tryOut: boolean): boolean => RESIDENT_OPEN || tryOut;
 

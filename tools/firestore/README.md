@@ -22,7 +22,7 @@
 
 ## 開通島民證的 Google 登入
 
-後台的 1～5 都在 2026-12-31 做完了，在預覽登入過；還沒開放（`src/app/core/site/resident.ts` 的 `RESIDENT_OPEN`）。要開的時候照順序：
+後台的 1～5 都在 2026-12-31 做完了，`RESIDENT_OPEN`（`src/app/core/site/resident.ts`）2027-01-01 打開；剩第 6 步按發布：
 
 1. **啟用 Google**：Firebase 後台「Authentication → 登入方式」新增 Google、儲存，會自動產生一個「網頁用戶端」
 2. **用戶端**：Google Cloud 後台「Google Auth Platform → 用戶端」打開它，在「已授權的 JavaScript 來源」加 `https://hayama.one`
@@ -32,7 +32,7 @@
    已授權網域加 `hayama.one`。支援信箱會顯示給登入的訪客看，挑一個可以公開的
 4. **規則**：這個資料夾的 `firestore.rules` 整份貼上、發布。秒數牌、身影、島民證、信箱、刪資料的申請都在同一份，貼一次就好
 5. 用戶端 ID 填進 `src/app/core/site/google-login.ts` 的 `GOOGLE_CLIENT_ID`（公開的代號，不是密碼），在預覽試過
-6. 隱私權說明上線後，到「目標對象」按「發布應用程式」，再把 `RESIDENT_OPEN` 打開
+6. 隱私權說明上線後，到「目標對象」按「發布應用程式」
 
 我們只要名字、信箱和大頭貼，所以還沒「發布應用程式」時也能登入，不受測試名單限制，可以先在預覽試；
 但對外開放前，Google 要求首頁和隱私權說明打得開，而且從首頁連得過去。想在登入畫面顯示網站名稱和圖示，要另外送品牌驗證。
