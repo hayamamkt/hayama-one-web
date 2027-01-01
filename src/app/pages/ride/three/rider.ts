@@ -33,6 +33,7 @@ import {
 import { type Outfit } from '../../../core/site/outfit';
 import { drawFace, FACE_H, FACE_W, faceOf } from '../looks/face';
 import { Cloth, layCloth } from './fabric';
+import { Flutter } from './flutter';
 import { type Bones, reach } from './limb';
 import type { Blend, PerHour } from '../../../shared/three/sky-cycle';
 
@@ -63,6 +64,8 @@ export const SIT: Record<
   woman: { edge: 0.16, slide: 0.402, down: [0.1, 0.85], up: [0.15, 0.9] },
   man: { edge: 0.16, slide: 0.412, down: [0.1, 0.85], up: [0.15, 0.9] },
 };
+/** 披風：會飄，披上時鼓出來的衣服要先收起來 */
+const CAPE = 'Wear_Cape';
 export const SIT_HIP = 0.5;
 /** 走一輪前進多遠：身高（eye）的幾倍（量兩隻腳前後擺多開） */
 const STRIDE = 0.75;
@@ -138,6 +141,7 @@ export class Rider {
   private pace = 0;
   /** 程式另外擺過的骨頭（揮手、坐著時的腳），和動畫給的姿勢 */
   private bent: [Object3D, Quaternion][] = [];
+  private readonly flutter = new Flutter();
   /** 下一次眨眼還有幾秒；正在閉眼的話是負的 */
   private blink = 2;
 
@@ -286,7 +290,7 @@ export class Rider {
     const squash =
       includes(RULES.coversHair, id.hat) || (id.hat && includes(RULES.bigHair, id.hair));
     this.morph('under_hat', !!squash);
-    this.morph('under_cape', wear.value === 'Wear_Cape');
+    this.morph('under_cape', wear.value === CAPE);
     this.morph('snug', id.hair === 'Hair_Buzz');
     this.morph('in_shoes', includes(RULES.closedShoes, id.shoes));
     this.morph('under_pants', includes(RULES.longPants, id.bottom));
@@ -492,8 +496,16 @@ export class Rider {
     this.bent = [];
   }
 
-  /** 每一格叫一次：偶爾眨個眼 */
-  update(dt: number): void {
+  /** 每一格叫一次：披風照移動的速度飄（animate 是 false 就垂著）、偶爾眨個眼 */
+  update(dt: number, animate = true): void {
+    if (this.pieces.get(CAPE)?.visible) {
+      const { fly, waveA, waveB } = animate
+        ? this.flutter.update(this.root, dt)
+        : this.flutter.rest();
+      this.morph('fly', fly);
+      this.morph('wave_a', waveA);
+      this.morph('wave_b', waveB);
+    }
     const map = this.face?.map;
     if (!map) return;
     this.blink -= dt;
@@ -564,10 +576,11 @@ export class Rider {
     }
   }
 
-  private morph(name: string, on: boolean): void {
+  /** 變形開多少：0 或 false 是沒有，1 或 true 是全開 */
+  private morph(name: string, k: number | boolean): void {
     for (const mesh of this.morphs) {
       const i = mesh.morphTargetDictionary?.[name];
-      if (i !== undefined && mesh.morphTargetInfluences) mesh.morphTargetInfluences[i] = on ? 1 : 0;
+      if (i !== undefined && mesh.morphTargetInfluences) mesh.morphTargetInfluences[i] = +k;
     }
   }
 }

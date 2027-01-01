@@ -15,7 +15,7 @@ class Shape:
         self.zone = zone
         self.weights = {} if weights is None else weights
         self.tuck = None  # 戴帽子時整塊往哪裡移（沒寫就是壓進帽子裡）
-        self.caped = None  # 披上披風時每個頂點往哪裡移（沒寫就不動）
+        self.morphs = {}  # {變形名: 每個頂點往哪裡移}，同一件裡沒寫的那幾塊就不動
 
     @property
     def color(self):

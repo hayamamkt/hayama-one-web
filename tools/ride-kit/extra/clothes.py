@@ -331,7 +331,7 @@ def dino(b):
         r = np.interp(i / 39, [0, 0.25, 0.5, 0.75, 1], [0.085, 0.075, 0.054, 0.032, 0.006])
         spike(path[i] + [0, r * 0.75, -r * 0.45], (0, 1, -0.45), 0.044 - 0.0007 * i, None)
     for s in (tail, *spikes):
-        s.caped = [0, b.y(0.8), b.center] - s.points  # 縮進身體裡
+        s.morphs["under_cape"] = [0, b.y(0.8), b.center] - s.points  # 縮進身體裡
     return [suit, belly, *lines, tail, *spikes]
 
 
@@ -399,7 +399,7 @@ def party(b):
         on = a + np.outer((top.points - a) @ axis, axis)
         k = 0.75 * np.sin(np.pi * np.clip((t + 0.1) / 0.75, 0, 1)) * b.weight(top.weights, f"UpperArm.{side}")
         top.points = on + (top.points - on) * (1 + k)[:, None]
-    top.caped = flat - top.points
+    top.morphs["under_cape"] = flat - top.points
     layers, lace = petticoat(b, 1.12, 1.17, b.y(1.24))
     layers.zone = "top"
     sash = b.band(b.y(0.74), b.y(0.86), [top, layers], CREAM, lift=0.006)
@@ -473,10 +473,15 @@ BOTTOMS = {"Bottom_Flare": flare, "Bottom_Balloon": balloon, "Bottom_Ripped": ri
 
 
 # ── 身上的小東西（顏色全部在頂點上，主色可以換） ─────────
+FLY = 70  # 飄到最高時下襬往後揚幾度
+RIPPLE = 0.045  # 波浪多高（公尺）
+
+
 def cape(b):
     """
     披風：領口在胸前用扣子扣住，蓋過兩邊肩膀，從背後垂到大腿。
-    肩膀那一截量過每一件上衣（泡泡袖、恐龍的刺和尾巴太突出，披上時先收起來：Shape.caped），貼在最外面那件的外側，骨頭權重也跟著衣服走，手怎麼擺都蓋得住。
+    肩膀那一截量過每一件上衣（泡泡袖、恐龍的刺和尾巴太突出，披上時先收起來：變形 under_cape），貼在最外面那件的外側，骨頭權重也跟著衣服走，手怎麼擺都蓋得住。
+    背後那一片會飄（變形 fly 是飄到最高，wave_a、wave_b 輪流出力就是一道往下襬跑的波浪），怎麼飄在 three/flutter.ts。
     """
     tops = [part for name in b.rider.nodes if name and name.startswith("Top_") for part in b.zones(name)]
     tops += [s for make in TOPS.values() if make is not party for s in make(b) if isinstance(s.weights, np.ndarray)]
@@ -541,12 +546,28 @@ def cape(b):
     hem = np.zeros(p.shape[:2], bool)
     hem[-1] = hem[:, 0] = hem[:, -1] = True
     hem[0, 1:-1] = False
-    parts.append(cloth(p, weights, 0.93 + 0.07 * np.cos(np.radians(round_[hung]) * 9)[None] * np.ones_like(s), hem))
+    drape = cloth(p, weights, 0.93 + 0.07 * np.cos(np.radians(round_[hung]) * 9)[None] * np.ones_like(s), hem)
+    drape.morphs = flying(p, u, s)
+    parts.append(drape)
 
     clasp = (yoke[rows // 2, 0] + yoke[rows // 2, -1]) / 2 + [0, 0, 0.004]
     pin = dyed(ball(clasp, (0.021, 0.021, 0.010), 7, 12, "fixed", 1.0), YELLOW)
     pin.weights = np.repeat((yoke_weights[(rows // 2) * cols] + yoke_weights[(rows // 2 + 1) * cols - 1])[None] / 2, len(pin.points), 0)
     return [*parts, pin]
+
+
+def flying(p, u, s):
+    """披風背後那一片（rows × cols 點）怎麼飄：長度不變，越往下襬越往後揚；波浪垂直於布，越往下襬越大"""
+    up = np.radians(FLY) * step(0, 0.6, s) * (1 - 0.12 * u ** 2)
+    seg = np.diff(p, axis=0, prepend=p[:1])
+    y, z = seg[..., 1], seg[..., 2]
+    seg = np.stack([seg[..., 0], y * np.cos(up) - z * np.sin(up), z * np.cos(up) + y * np.sin(up)], -1)
+    blown = p[:1] + np.cumsum(seg, 0)
+    away = np.stack([np.zeros_like(up), np.sin(up), -np.cos(up)], -1)  # 布的外側
+    phase = s * 2 * np.pi * 1.1 + u * 0.9
+    size = RIPPLE * step(0.1, 1, s)
+    moves = {"fly": blown - p, "wave_a": away * (size * np.cos(phase))[..., None], "wave_b": away * (size * np.sin(phase))[..., None]}
+    return {name: d.reshape(-1, 3) for name, d in moves.items()}
 
 
 def wings(b):
