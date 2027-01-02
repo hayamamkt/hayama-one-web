@@ -13,7 +13,8 @@ export interface PageSeo {
   type?: 'website' | 'article';
 }
 
-const DEFAULT_IMAGE = '/og-default.png';
+/** 分享連結的預覽圖（1200×630）。換圖時要換新檔名，LINE 這類 App 才不會繼續拿快取的舊圖 */
+const DEFAULT_IMAGE = '/og-island-2027-01.jpg';
 
 /** 每頁的 <title>、描述、OG 卡片、canonical 與 hreflang */
 @Injectable({ providedIn: 'root' })
