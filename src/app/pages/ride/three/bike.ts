@@ -10,6 +10,7 @@ import {
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import type { Look } from '../../../shared/three/look';
+import { within } from '../../../shared/three/patience';
 import { OwnShade } from '../../../shared/three/own-shade';
 import { needsExtra, type Outfit } from '../../../core/site/outfit';
 import {
@@ -26,6 +27,8 @@ import { Rider } from './rider';
 
 /** 交接來的人和車（gltfpack 壓過，見 tools/ride-kit/README.md） */
 const KIT = '/models/ride/kit';
+/** 後來做的髮型、衣服那個檔最多等多久（毫秒） */
+const EXTRA_WAIT = 15_000;
 const STEER_AXIS = new Vector3(...RIDE.steerAxis).normalize();
 
 /** 一台車（小台或大台）：模型和會動的零件 */
@@ -273,7 +276,10 @@ export class Bike {
     const [rider, more] = await Promise.all([
       this.loadBase(model),
       extra && !this.extras.has(model)
-        ? this.loader.loadAsync(extraKit(model)).catch(() => null)
+        ? within(
+            this.loader.loadAsync(extraKit(model)).catch(() => null),
+            EXTRA_WAIT,
+          )
         : null,
     ]);
     if (more) {

@@ -1,4 +1,5 @@
 import { type Camera, Light, Mesh, type Scene, type WebGLRenderer } from 'three';
+import { shadersReady } from './patience';
 
 /** 著色器最多等多久（毫秒）：驅動程式一直不回報就算了，直接試畫 */
 const PATIENCE = 8000;
@@ -63,12 +64,7 @@ export class LightSwitch {
     this.renderer.compile(this.scene, this.camera);
     const trial = this.onePerProgram();
     this.show(this.on);
-    const programs = [...(this.renderer.info.programs ?? [])] as unknown as {
-      isReady(): boolean;
-    }[];
-    const until = performance.now() + PATIENCE;
-    while (!programs.every((p) => p.isReady()) && performance.now() < until)
-      await new Promise((r) => setTimeout(r, 30));
+    await shadersReady(this.renderer, PATIENCE);
     this.compiling = false;
     if (this.want !== this.on) this.trial = trial;
   }

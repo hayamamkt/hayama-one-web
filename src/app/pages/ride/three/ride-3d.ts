@@ -140,7 +140,8 @@ export class Ride3d {
   readonly surroundings = output<{ sea: number; leaves: number }>();
   /** 模型載好、開始畫了 */
   readonly ready = output<void>();
-  readonly failed = output<void>();
+  /** 載不起來、或騎到一半畫布被收走：原因（給回報問題的人抄） */
+  readonly failed = output<string>();
 
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private scene: RideScene | null = null;
@@ -219,6 +220,8 @@ export class Ride3d {
         dress(scene);
         scene.setHour(this.hour());
         await scene.load();
+        // 載入途中畫布被手機收走：蓋好了也畫不出來，當作失敗，讓出空間再試
+        if (!this.gone && !scene.alive) throw new Error('WebGL context lost');
         return { scene, canvas };
       } catch (err) {
         this.scene?.dispose();
@@ -246,7 +249,7 @@ export class Ride3d {
           this.scene = null;
           if (warm?.scene === scene) rideMemory.drop();
           else scene.dispose();
-          this.failed.emit();
+          this.failed.emit('WebGL context lost');
         });
         destroyRef.onDestroy(() => {
           observer.disconnect();
@@ -256,7 +259,7 @@ export class Ride3d {
       } catch (err) {
         if (this.gone) return;
         console.warn('騎車的 3D 場景建立失敗', err);
-        this.failed.emit();
+        this.failed.emit(err instanceof Error ? err.message : String(err));
       }
     });
     effect(() => {

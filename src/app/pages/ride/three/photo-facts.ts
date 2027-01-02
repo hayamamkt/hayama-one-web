@@ -21,6 +21,7 @@ import {
   type WebGLRenderer,
   WebGLRenderTarget,
 } from 'three';
+import { shadersReady } from '../../../shared/three/patience';
 import type { Scenery, SceneryKind, Subject, SubjectKind } from '../../../core/site/photo-score';
 
 /**
@@ -175,12 +176,7 @@ export class PhotoMeter {
     const first = this.pass(camera, { w: 1, h: 1 }, candidates);
     first.compile(this.view);
     first.restore();
-    const programs = [...(this.renderer.info.programs ?? [])] as unknown as {
-      isReady(): boolean;
-    }[];
-    const until = performance.now() + PATIENCE;
-    while (!programs.every((p) => p.isReady()) && performance.now() < until)
-      await new Promise((done) => setTimeout(done, 50));
+    await shadersReady(this.renderer, PATIENCE);
     if (this.disposed) return;
     const second = this.pass(camera, { w: 1, h: 1 }, candidates);
     second.rehearse(this.view);
