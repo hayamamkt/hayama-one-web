@@ -89,6 +89,9 @@ import { ThemeButton } from '../../shared/theme/theme-button';
 import { Daylight } from '../../core/site/daylight';
 import { stampOf } from '../../core/site/stamp';
 
+/** 載入畫面多久（毫秒）沒動靜就給「重試」；比等著色器的期限（ride-scene 的 SHADER_WAIT）長一點 */
+const STUCK_AFTER = 18_000;
+
 /**
  * 騎腳踏車：首頁點碼頭的出租腳踏車騎本島（/ride/home/），點小帆船出海去別的島。
  * 整個畫面是 3D 場景，上面疊一層操作介面：左上回家、右上時速，下面是岔路的路牌、踩踏板按鈕，
@@ -196,6 +199,10 @@ export class RidePage {
   protected readonly rhythm = signal<Rhythm>({ next: null, combo: 0, slip: false });
   protected readonly state = signal<'loading' | 'ready' | 'failed'>('loading');
   protected readonly progress = signal<number | null>(null);
+  /** 載入太久沒有動靜：給「重試」 */
+  protected readonly stuck = signal(false);
+  /** 載不起來的原因（英文的技術訊息，小小一行給回報問題的人抄） */
+  protected readonly why = signal('');
   protected readonly phase = signal<RidePhase>('sailing');
   protected readonly fork = signal<Fork | null>(null);
   protected readonly speed = signal(0);
@@ -335,6 +342,7 @@ export class RidePage {
       this.phase.set('riding');
     }
     this.resident = residentOpen(query.has(RESIDENT_PARAM));
+    if (typeof window !== 'undefined') this.watchLoading(); // 預渲染時不計時
     afterNextRender(() => {
       this.light.start();
       const island = this.island();
@@ -590,6 +598,27 @@ export class RidePage {
   // ---------------------------------------------------------------- 訪客：身影、小舖、秒數牌
 
   /** 場景好了：去拿別的訪客騎過的身影（拿不到就沒有，不影響騎車） */
+  protected onFailed(why: string): void {
+    this.why.set(why);
+    this.state.set('failed');
+  }
+
+  /** 整頁重新載入：卡住的下載、首頁那座島佔的記憶體都會放掉 */
+  protected retry(): void {
+    location.reload();
+  }
+
+  /** 進度每動一下就重新計時，STUCK_AFTER 沒動靜才算卡住 */
+  private watchLoading(): void {
+    effect((onCleanup) => {
+      this.progress();
+      this.stuck.set(false);
+      if (this.state() !== 'loading') return;
+      const timer = setTimeout(() => this.stuck.set(true), STUCK_AFTER);
+      onCleanup(() => clearTimeout(timer));
+    });
+  }
+
   protected async onReady(): Promise<void> {
     this.state.set('ready');
     const island = this.island();

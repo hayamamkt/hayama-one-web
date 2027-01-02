@@ -360,6 +360,9 @@ export const en: Dict = {
       'Take my sailboat out to sea. It lands on a different island every time: borrow a bike and ride a lap.',
     loading: 'The sailboat is heading out…',
     sailing: 'Almost there once the fog lifts',
+    stuck:
+      'The sailboat seems stuck in the fog and hasn’t moved for a while. Wait a little longer, or try again.',
+    retry: 'Try again',
     skip: 'Dock now',
     back: "Back to Hayama's island",
     speed: 'Speed',
@@ -1480,7 +1483,8 @@ export const en: Dict = {
       basket: 'Basket',
       color: 'Color',
     },
-    failed: "This device can't run the 3D island, so the sailboat can't leave port…",
+    failed:
+      'The 3D island didn’t load. The connection may have dropped, or this device may be struggling. Give it another try.',
   },
   museum: {
     title: 'The Museum',

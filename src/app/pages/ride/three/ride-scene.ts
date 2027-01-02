@@ -45,6 +45,8 @@ import { castsShadow, LAMP, Look } from '../../../shared/three/look';
 import { LightSwitch } from '../../../shared/three/light-switch';
 import { litOf, needsLamps, SkyCycle, SUN, sunDisc } from '../../../shared/three/sky-cycle';
 import { canvasAlive, discardCanvas, shrinkCanvas } from '../../../shared/three/canvas-care';
+import { notLongAfter, shadersReady } from '../../../shared/three/patience';
+import { ISLAND_BYTES, LoadProgress } from './load-progress';
 import { Quality } from '../../../shared/three/quality';
 import { type Candidate, type Measured, PHOTO_H, PHOTO_W, PhotoMeter } from './photo-facts';
 import { tagIsland, tagPlants } from './scenery-tags';
@@ -369,6 +371,11 @@ const SHOP_ROAD = 'harbor';
 const BRANCH_NEAR = 13;
 /** 離島的樹切成多大一塊（公尺，見 tileInstances） */
 const PLANT_TILE = 110;
+
+/** 必要的都到了，貼圖、稻草人、希戟羅之塔最多再等多久（毫秒） */
+const STRAGGLER_WAIT = 8000;
+/** 等顯示卡編著色器最多多久（毫秒）：有的手機一直不回報編好了 */
+const SHADER_WAIT = 15_000;
 /** 坐著時的鏡頭：在牠繞的空地上（沒有樹擋著），離圓心多遠、落後牠多少弧度、比牠高多少、看牠的哪裡 */
 const CRAB_CAM = { r: 4, behind: 1.9, up: 2.8, look: 1.3 };
 /** 點得到小螃蟹：中心離地多高、半徑、最遠多遠（公尺，連頭上的牌子） */
@@ -700,32 +707,33 @@ export class RideScene {
   async load(): Promise<void> {
     const url = this.opts.model;
     const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-    // 島分兩個檔：地形與地標、樹和花（GPU instancing）。進度條算兩個檔加起來
-    const loaded = [0, 0];
-    const total = [0, 0];
-    const progress = (i: number) => (e: ProgressEvent) => {
-      if (!e.lengthComputable || !e.total) return;
-      loaded[i] = e.loaded;
-      total[i] = e.total;
-      if (total[0] && total[1])
-        this.opts.onProgress?.((loaded[0] + loaded[1]) / (total[0] + total[1]));
-    };
-    const [gltf, plants, data, bike, scarecrow, skin, towers] = await Promise.all([
-      loader.loadAsync(`${url}.glb`, progress(0)),
-      loader.loadAsync(`${url}.plants.glb`, progress(1)),
+    const progress = new LoadProgress(ISLAND_BYTES[this.opts.island], (r) =>
+      this.opts.onProgress?.(r),
+    );
+    // 少一樣就騎不了的。島分兩個檔：地形與地標、樹和花（GPU instancing）
+    const essentials = Promise.all([
+      loader.loadAsync(`${url}.glb`, progress.track('island')),
+      loader.loadAsync(`${url}.plants.glb`, progress.track('plants')),
       fetch(`/models/ride/${this.opts.island}.json`).then((r) => {
         if (!r.ok) throw new Error(`${this.opts.island}.json ${r.status}`);
         return r.json() as Promise<RideData>;
       }),
       Bike.load(this.look, this.outfit ?? DEFAULT_OUTFIT),
-      loadMob('scarecrow').catch((err: unknown) => {
-        console.warn('稻草人載入失敗', err);
-        return null;
-      }),
-      IslandSkin.load(),
-      this.isHome ? SigirollTower.load() : null,
+    ]);
+    // 少了也能騎的：載不到，或別的都到了它還卡著，就不等
+    const scarecrowSoon = loadMob('scarecrow').catch((err: unknown) => {
+      console.warn('稻草人載入失敗', err);
+      return null;
+    });
+    const towersSoon = this.isHome ? SigirollTower.load() : Promise.resolve(null);
+    const [[gltf, plants, data, bike], scarecrow, skin, towers] = await Promise.all([
+      essentials,
+      notLongAfter(essentials, scarecrowSoon, STRAGGLER_WAIT),
+      notLongAfter(essentials, IslandSkin.load(), STRAGGLER_WAIT),
+      notLongAfter(essentials, towersSoon, STRAGGLER_WAIT),
     ]);
     if (this.disposed) return skin?.dispose();
+    progress.arrived();
     this.skin = skin;
 
     const root = gltf.scene;
@@ -906,13 +914,21 @@ export class RideScene {
     this.applyMood();
     this.applyQuality();
     this.resize();
+    progress.built();
     // 著色器先編好：不然是第一次入鏡才編，騎到那裡畫面會頓一下
-    await this.renderer.compileAsync(this.scene, this.camera).catch(() => null);
+    await this.compile(this.scene, progress.shaders);
     if (this.disposed) return;
     this.timer.connect(document);
     this.drawing = true;
+    this.tick(performance.now()); // 第一格最慢，趁載入畫面還在的時候畫完
     this.renderer.setAnimationLoop(this.tick);
     void this.settle();
+  }
+
+  /** 先把 what 用到的著色器編好。還沒放進場景的東西也可以，燈光照場景的算 */
+  private async compile(what: Object3D, onProgress?: (ratio: number) => void): Promise<void> {
+    this.renderer.compile(what, this.camera, what === this.scene ? null : this.scene);
+    await shadersReady(this.renderer, SHADER_WAIT, onProgress);
   }
 
   /** 換頁離開：停下來但不拆掉，回來時接回去就好，不用重新載入。還沒載好的不能留 */
@@ -947,7 +963,7 @@ export class RideScene {
       this.drawing = false;
       this.setHour(hour);
       this.resize();
-      await this.renderer.compileAsync(this.scene, this.camera).catch(() => null);
+      await this.compile(this.scene);
       if (this.disposed || this.opts !== opts) return; // 等的時候又走了
     }
     this.drawing = true;
@@ -1285,8 +1301,7 @@ export class RideScene {
     this.ghostList = list;
     const ghosts = await GhostRiders.load(trips, this.net, riderTint(this.cycle.now));
     if (!ghosts || this.disposed || list !== this.ghostList) return;
-    for (const o of ghosts.objects)
-      await this.renderer.compileAsync(o, this.camera, this.scene).catch(() => null);
+    for (const o of ghosts.objects) await this.compile(o);
     if (this.disposed || list !== this.ghostList) return ghosts.dispose();
     this.dismissGhosts();
     this.ghosts = ghosts;
@@ -1325,7 +1340,7 @@ export class RideScene {
     stall?.show(this.samples);
     for (const o of [rack?.root, stall?.root, rental]) {
       if (!o) continue;
-      await this.renderer.compileAsync(o, this.camera, this.scene).catch(() => null);
+      await this.compile(o);
       if (this.disposed) return;
       this.scene.add(o);
       this.collectBlockers(o, stall?.parts[1]); // 摳摳會動，不拿來擋鏡頭

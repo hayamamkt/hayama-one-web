@@ -329,6 +329,8 @@ export const zhTW = {
     description: '搭我的小帆船出海，每次都開到不一樣的島，借一台腳踏車騎一圈。',
     loading: '小帆船出海中…',
     sailing: '霧散了就快到了',
+    stuck: '小帆船好像卡在霧裡，很久沒動了。可以再等一下，或按重試重新出發。',
+    retry: '重試',
     skip: '直接靠岸',
     back: '回葉山的島',
     speed: '時速',
@@ -1371,7 +1373,7 @@ export const zhTW = {
       basket: '籃子',
       color: '顏色',
     },
-    failed: '這台裝置跑不動 3D 的島，小帆船出不了海……',
+    failed: '3D 的島沒載起來，可能是網路斷了一下，也可能是這台裝置太吃力。再試一次看看。',
   },
   museum: {
     title: '作品陳列館',

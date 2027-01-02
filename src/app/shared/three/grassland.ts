@@ -1,8 +1,12 @@
 import { LinearFilter, NoColorSpace, TextureLoader, type Mesh, type Texture } from 'three';
+import { within } from './patience';
 import type { Breeze } from './breeze';
 import { Meadow, type GrassMask, type MeadowOptions } from './meadow';
 import type { QualityLevel } from './quality';
 import { groundTint, Turf, type TurfOptions } from './turf';
+
+/** 遮罩圖最多等多久（毫秒），等不到就先不長草 */
+const MASK_WAIT = 10_000;
 
 export interface GrasslandOptions {
   turf: TurfOptions;
@@ -37,7 +41,10 @@ export class Grassland {
     clear?: (x: number, z: number) => boolean,
   ) {
     if (!info) return null;
-    const mask = await new TextureLoader().loadAsync(url).catch(() => null);
+    const mask = await within(
+      new TextureLoader().loadAsync(url).catch(() => null),
+      MASK_WAIT,
+    );
     if (!mask) return null;
     mask.flipY = false; // 圖的第一列就是 z0，不用翻
     mask.colorSpace = NoColorSpace; // 存的是數字（多少草、多高），不是顏色
